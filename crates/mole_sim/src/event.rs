@@ -30,10 +30,11 @@ pub enum Event {
     Fell { at: Vector, share: f32 },
 }
 
-/// How close the house is to breaking somewhere.
+/// How close a large part of the house is to falling. Rises at once and fades within a second.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Strain {
-    /// 0 is relaxed. At 1 a bond breaks now.
+    /// 0 is relaxed. Near 1, at least a twentieth of the house is about to come down.
     pub worst: f32,
+    /// The place where it would break.
     pub at: Vector,
 }

@@ -80,12 +80,14 @@ impl Viewer {
     }
 
     pub fn show(&mut self, name: &str) -> Result<(), JsError> {
-        if name == "level" {
+        if let Some(number) = name.strip_prefix("level") {
+            let number = number.parse::<usize>().map_or(0, |n| n.clamp(1, 10) - 1);
             let gl = glow::Context::from_webgl2_context(self.context.clone());
-            self.play = Some(Play::new(gl).map_err(fail)?);
-            self.scene.camera = (Vec3::new(0.0, 1.2, 0.0), 0.5, 0.12, 8.5);
+            let play = Play::new(gl, number).map_err(fail)?;
+            self.scene.camera = (Vec3::new(0.0, 1.2, 0.0), 0.5, 0.12, play.distance);
             self.scene.inside = false;
-            (self.yaw, self.pitch, self.dist) = (0.5, 0.12, 8.5);
+            (self.yaw, self.pitch, self.dist) = (0.5, 0.12, play.distance);
+            self.play = Some(play);
             return Ok(());
         }
         self.play = None;
@@ -159,6 +161,7 @@ impl Viewer {
             _ => None,
         };
         if let Some(play) = &mut self.play {
+            play.tricks = name == "tricks";
             play.act(self.action);
         }
     }
@@ -166,7 +169,14 @@ impl Viewer {
     /// Drops the house apart, or puts it back. A canned fall, not real physics.
     pub fn collapse(&mut self) {
         if let Some(play) = &mut self.play {
-            play.fall = play.fall.is_none().then_some(0.0);
+            if play.undermine {
+                let name = play.name.clone();
+                if let Err(e) = self.show(&name) {
+                    web_sys::console::error_1(&e.into());
+                }
+            } else {
+                play.undermine = true;
+            }
             return;
         }
         self.fall = if self.fall.is_none() {

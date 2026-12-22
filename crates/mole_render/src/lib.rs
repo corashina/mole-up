@@ -20,6 +20,7 @@ mod cast;
 mod dress;
 mod gl;
 mod ground;
+mod props;
 mod renderer;
 mod shadows;
 mod trim;
