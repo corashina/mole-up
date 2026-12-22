@@ -1,0 +1,53 @@
+# Art direction
+
+A harmless cartoon in a sunny, slightly wrong suburb. Tomasz asked for a style similar to Hello Neighbor. We take these general qualities from it and nothing else: bold saturated colour, exaggerated lines, crooked buildings and big simple shapes.
+
+**Keep it original.** Do not copy the Neighbor (moustache, argyle jumper, long gloves), his house, its red basement door, the crow-man, or any logo, name or layout.
+
+![The cottage](../../docs/art/cottage.jpg)
+
+More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.jpg), [characters](../../docs/art/characters.jpg), [soils](../../docs/art/soils.jpg), [falling cottage](../../docs/art/collapse.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
+
+## Rules
+
+| Topic | Rule |
+|---|---|
+| Shape | Big, chunky, few. Nothing is perfectly square: walls lean 1 to 4 degrees, tops are wider or narrower than bottoms, roofs are oversized and sag. |
+| Edges | Always soft. Use `Mesh::hexa` and `Mesh::block` with a visible bevel: 2 to 4 cm on furniture and trim, 4 to 8 cm on beams and stones. |
+| Detail | Put it where players look: faces, hands, doors, windows, tools. Leave large walls calm. Detail is modelled or in vertex colours, never in image files. |
+| Colour | Only from `palette.rs`. One leading wall colour per house, cream trim, one red accent. Vary planks and tiles by `shade(0.9..1.1)`. |
+| Value | It must still read in black and white. Guards are the darkest or brightest thing near them. |
+| Light | Low golden sun, violet shade. Tunnels have a warm lamp and cool gloom, never pure black. |
+| Danger | `HAZARD` orange and `ALERT` red are for guards, traps and alarms only. |
+| Motion | Snappy and elastic: anticipate, overshoot, settle. Nobody is ever hurt, only dizzy, dusty or running in pyjamas. |
+
+## Characters
+
+Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each guard must be recognisable from its outline alone.
+
+- **Homeowner:** wide and top-heavy, dressing gown, one slipper missing, shovel.
+- **Dog:** barrel chest on short legs, enormous nose, ears that swing.
+- **Gardener:** tall and thin, huge straw hat, hose coiled over one shoulder.
+- **Pest controller:** round hazard-orange suit, tank on the back, glowing scanner.
+- **Residents:** pyjamas and nightcaps.
+- **Mole paws:** wide pink hands, five thick cream claws, violet fur cuffs.
+
+## Underground
+
+The six soils differ in brightness as well as hue, and most have their own buried props: roots and worms in topsoil, bones in clay, shells in sand, stones in gravel, crystals in rock. Mud is dark and wet. Things worth breaking (pipes, cables) are the brightest objects in a tunnel.
+
+## Limits
+
+These are ceilings for the whole screen, chosen for a 2018 laptop without a graphics card. They are targets until measured on one.
+
+| Item | Limit |
+|---|---|
+| Triangles on screen | 150,000 |
+| Draw calls | 100 |
+| Small house / big house | 15,000 / 45,000 triangles |
+| Character | 4,000 triangles, 16 joints, one draw call |
+| Textures | one 128 x 128 pattern made at start-up, one 1024 shadow map |
+| Sprites (dust, dirt, sparks) | 256 |
+| Downloaded art files | none |
+
+Not allowed: post-processing passes, real-time reflections, more than one shadow map, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
