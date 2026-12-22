@@ -1,16 +1,18 @@
 //! Hands the state of a level to the renderer. It knows nothing about the browser.
 
-use mole_levels::{House, PartKind};
+use mole_levels::{House, PartKind, UtilityKind};
 use mole_render::{
-    Cloud, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place,
-    Renderer, Soil, SoilVertex, Trap,
+    Charge, Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial,
+    PieceVertex, Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
 };
-use mole_sim::{Pose, SoilMesh};
+use mole_sim::{Flood, Pose, SoilMesh};
 
 use crate::{Level, career};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
+/// Strength of the water from a burst pipe. The mole digs in it, so it must see the soil.
+const CLEAR_WATER: f32 = 0.3;
 
 pub struct View {
     renderer: Renderer,
@@ -20,8 +22,11 @@ pub struct View {
     places: Vec<Place>,
     people: Vec<Person>,
     traps: Vec<Trap>,
+    charges: Vec<Charge>,
     clouds: Vec<Cloud>,
     soils: Vec<Soil>,
+    /// Which pipes and cables are shown broken.
+    broken: Vec<bool>,
 }
 
 impl View {
@@ -35,8 +40,10 @@ impl View {
             places: Vec::new(),
             people: Vec::new(),
             traps: Vec::new(),
+            charges: Vec::new(),
             clouds: Vec::new(),
             soils: Vec::new(),
+            broken: Vec::new(),
         })
     }
 
@@ -52,6 +59,19 @@ impl View {
             // The garden leaves room for a house around the middle.
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
         });
+        let pipes: Vec<Pipe> = house
+            .utilities
+            .iter()
+            .map(|utility| Pipe {
+                kind: match utility.kind {
+                    UtilityKind::WaterPipe => Service::Water,
+                    UtilityKind::PowerCable => Service::PowerCable,
+                },
+                path: &utility.path,
+            })
+            .collect();
+        self.renderer.set_pipes(&pipes);
+        self.broken = vec![false; pipes.len()];
         self.soils = level.dust().soils().to_vec();
         self.draw_soil(level, usize::MAX)?;
 
@@ -143,12 +163,23 @@ impl View {
         }
         let guards = level.guards();
         self.people.clear();
+        // Residents first: their number never changes, but guards can join later.
+        self.people.extend(level.residents().people(blend));
         self.people.extend(guards.people(blend));
         self.traps.clear();
         self.traps.extend(guards.traps());
+        self.charges.clear();
+        self.charges.extend(level.gear().charges());
         self.clouds.clear();
         self.clouds.extend(guards.clouds());
         let sim = level.sim();
+        self.clouds.extend(sim.floods().iter().map(water));
+        for (i, (utility, broken)) in sim.utilities().iter().zip(&mut self.broken).enumerate() {
+            if let (Some(at), false) = (utility.broken_at, *broken) {
+                self.renderer.break_pipe(i, at.to_array());
+                *broken = true;
+            }
+        }
         self.places.clear();
         self.places.extend((0..sim.pieces().len()).map(|piece| {
             place(
@@ -156,6 +187,9 @@ impl View {
                 sim.piece_cracks(piece),
             )
         }));
+        for (piece, pose) in level.residents().open_doors(sim, blend) {
+            self.places[piece] = place(pose, sim.piece_cracks(piece));
+        }
         self.renderer.frame(&Frame {
             size,
             eye: sim.mole().eye_between(blend).to_array(),
@@ -166,8 +200,9 @@ impl View {
             places: &self.places,
             people: &self.people,
             traps: &self.traps,
+            charges: &self.charges,
             clouds: &self.clouds,
-            ..Frame::default()
+            sonar: level.gear().pulse(),
         })
     }
 
@@ -175,6 +210,16 @@ impl View {
     #[must_use]
     pub fn ready(&self) -> bool {
         self.renderer.ready()
+    }
+}
+
+/// Water from a burst pipe. It thins out in its last second.
+fn water(flood: &Flood) -> Cloud {
+    Cloud {
+        kind: CloudKind::Water,
+        position: flood.at.to_array(),
+        radius: flood.radius,
+        strength: flood.left.clamp(0.0, 1.0) * CLEAR_WATER,
     }
 }
 

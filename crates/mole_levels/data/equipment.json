@@ -1,9 +1,9 @@
 {
   "claws": [
-    { "price": 0, "dig_speed": 1.0, "max_hardness": 1 },
-    { "price": 120, "dig_speed": 1.35, "max_hardness": 1 },
-    { "price": 420, "dig_speed": 1.7, "max_hardness": 2 },
-    { "price": 850, "dig_speed": 2.2, "max_hardness": 3 }
+    { "price": 0, "dig_speed": 1.0, "max_hardness": 1, "tunnel_width": 1.0 },
+    { "price": 120, "dig_speed": 1.35, "max_hardness": 1, "tunnel_width": 1.1 },
+    { "price": 420, "dig_speed": 1.7, "max_hardness": 2, "tunnel_width": 1.2 },
+    { "price": 850, "dig_speed": 2.2, "max_hardness": 3, "tunnel_width": 1.3 }
   ],
   "sonar": [
     { "price": 150, "range_m": 8.0, "cooldown_s": 12.0, "noise_radius_m": 5.0, "shows_guards": false },

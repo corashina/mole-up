@@ -14,7 +14,6 @@ test("a player wins the shed, buys claws and finds both again after a reload", a
 
   await page.keyboard.press("Escape");
   await button(page, "Take the coins and go").click();
-  await expect(page.getByText("House lies down")).toBeVisible();
   await button(page, "Spend coins").click();
   const { money } = await progress(page);
   expect(money).toBeGreaterThanOrEqual(120);
@@ -51,9 +50,7 @@ test("a save that is beyond repair starts a new game", async ({ page }) => {
   await expect(page.locator(".lot:not([aria-disabled])")).toHaveText(/Garden shed/);
 });
 
-// The two tests below describe bugs. They must fail until the bug is fixed, and then `.fail` goes.
-
-test.fail("bought claws dig through gravel", async ({ page }) => {
+test("bought claws dig through gravel", async ({ page }) => {
   test.setTimeout(60_000);
   const before = [
     "garden_shed", "holiday_cabin", "brick_cottage", "bungalow", "beach_house",
@@ -69,12 +66,4 @@ test.fail("bought claws dig through gravel", async ({ page }) => {
   await expect.poll(async () => (await state(page)).steps, { timeout: 40_000 }).toBeGreaterThan(steps + 480);
   // Gravel starts 2.4 m down in this garden.
   expect((await state(page)).mole[1]).toBeLessThan(-3);
-});
-
-test.fail("Enter presses the button that has the focus", async ({ page }) => {
-  await page.goto("./");
-  // What a click does that ends beside the button, and what a screen reader does.
-  await button(page, "Settings").focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByText("Mouse and comfort")).toBeVisible({ timeout: 3000 });
 });

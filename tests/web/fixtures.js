@@ -63,7 +63,8 @@ const drawNothing = (page) =>
 
 /**
  * Opens the page and starts a house, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
+ * first one only opens when the ones before it are in `won`. `loadout` holds the levels of equipment,
+ * such as `{ sonar: 2 }`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
@@ -78,7 +79,7 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
       Element.prototype.requestPointerLock = () => {};
     });
   }
-  if (won.length > 0) {
+  if (won.length > 0 || Object.keys(loadout).length > 0) {
     await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won, { loadout }));
   }
   await page.goto("./");
