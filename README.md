@@ -33,7 +33,7 @@ cd tests/web && npm ci && npx playwright install chromium && npm test
 | The game's work per frame, 95% of frames | 8 ms |
 | The game's work per frame, slowest | 33 ms |
 
-They run without a graphics card, so they do not measure drawing speed. Check that on a real PC.
+They run without a graphics card, so they do not measure drawing speed. The work per frame is processor time, without the time that other programs take. Check the real speed on a real PC.
 
 ## Layout
 

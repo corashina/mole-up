@@ -186,6 +186,11 @@ impl Soil {
         self.density[self.index(cell)]
     }
 
+    /// Densities of some grid points side by side, along x.
+    pub(crate) fn row(&self, from: [usize; 3], length: usize) -> &[f32] {
+        &self.density[self.index(from)..][..length]
+    }
+
     pub(crate) fn kind_at(&self, cell: [usize; 3]) -> u8 {
         self.kind[self.index(cell)]
     }
