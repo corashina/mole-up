@@ -1,0 +1,29 @@
+{
+  "id": "bungalow",
+  "name": "Bungalow",
+  "teaches": "The dog digs down into shallow tunnels. Cut the power cable to hide in a blackout.",
+  "payout": 320,
+  "ground": { "plot": [36, 32], "layers": [ { "soil": "topsoil", "to": 0.8 }, { "soil": "clay", "to": 6 } ],
+    "pockets": [ { "soil": "gravel", "min": [5.5, -1.2, 4.5], "max": [12, 0.1, 15] } ] },
+  "blocks": [
+    { "id": "main", "at": [-2.4, 0], "size": [12.0, 8.0], "storeys": 1, "storey_height": 2.7,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.4],
+      "foundation": { "kind": "strip", "depth": 0.7 },
+      "roof": { "shape": "gable", "height": 2.0, "material": "roof_tile" },
+      "doors": [ { "side": "south", "bay": 2 } ] },
+    { "id": "garage", "at": [6.2, 1.2], "size": [5.2, 5.6], "storeys": 1, "storey_height": 2.5,
+      "walls": "wood", "floors": "wood", "span": "z", "bays": 2,
+      "foundation": { "kind": "slab" },
+      "roof": { "shape": "flat", "height": 0.3, "material": "metal" },
+      "doors": [ { "side": "south", "bay": 0 }, { "side": "south", "bay": 1 } ] }
+  ],
+  "utilities": [
+    { "id": "house_cable", "kind": "power_cable", "path": [ [17, -1.1, -6], [0, -1.1, -6], [0, -1.1, 1.5] ] }
+  ],
+  "guards": [
+    { "kind": "homeowner", "spawn": [-2, 6], "patrol": [ [11, 6], [11, -6], [-11, -6], [-11, 6] ], "joins_at": 0.3 },
+    { "kind": "dog", "spawn": [-11, 2], "patrol": [ [2, 7], [-11, 6], [-11, -6], [-11, 6] ] }
+  ],
+  "start": [14, -12],
+  "viewpoints": [ [13, 11], [-13, 11] ]
+}

@@ -1,0 +1,27 @@
+{
+  "win_share": 0.7,
+  "full_collapse_bonus": 1.5,
+  "repeat_share": 0.25,
+  "tunnel_radius": 1.0,
+  "soils": {
+    "topsoil": { "hardness": 1, "seconds_per_m3": 0.15, "noise": 0.8, "flooded": "mud" },
+    "clay":    { "hardness": 1, "seconds_per_m3": 0.22, "noise": 1.0, "flooded": "mud" },
+    "sand":    { "hardness": 1, "seconds_per_m3": 0.11, "noise": 0.6, "caves_in_after": 12.0, "flooded": "mud" },
+    "mud":     { "hardness": 1, "seconds_per_m3": 0.08, "noise": 0.7 },
+    "gravel":  { "hardness": 2, "seconds_per_m3": 0.36, "noise": 1.6 },
+    "rock":    { "hardness": 3, "seconds_per_m3": 0.7, "noise": 2.0 }
+  },
+  "materials": {
+    "wood":      { "density": 500,  "safety": 2.2, "wall_thickness": 0.1 },
+    "brick":     { "density": 1400, "safety": 1.9, "wall_thickness": 0.2 },
+    "stone":     { "density": 1900, "safety": 1.8, "wall_thickness": 0.3 },
+    "concrete":  { "density": 2000, "safety": 2.6, "wall_thickness": 0.2 },
+    "glass":     { "density": 700,  "safety": 1.4, "wall_thickness": 0.1 },
+    "metal":     { "density": 900,  "safety": 2.8, "wall_thickness": 0.1 },
+    "roof_tile": { "density": 700,  "safety": 1.8, "wall_thickness": 0.1 }
+  },
+  "utilities": {
+    "water_pipe":  { "seconds": 25, "flood_radius": 3.0, "guard_sight": 1.0, "scanner_off": false, "distracts": "gardener",  "mole_speed": 0.6 },
+    "power_cable": { "seconds": 35, "flood_radius": 0.0, "guard_sight": 0.5, "scanner_off": true,  "distracts": "homeowner", "mole_speed": 1.0 }
+  }
+}
