@@ -1,0 +1,38 @@
+use rapier3d::math::Vector;
+
+/// Something that happened in the last step, for sound, dust, guards and the interface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    /// Claws scraped soil, about six times a second while digging. `volume` is the soil taken
+    /// since the last scrape in cubic metres. `strength` is 1 in soft soil and less in hard soil.
+    Dug {
+        at: Vector,
+        soil: usize,
+        volume: f32,
+        strength: f32,
+    },
+    /// The claws are too weak for this soil.
+    TooHard { at: Vector, soil: usize },
+    /// Bonds of one material broke.
+    Cracked {
+        at: Vector,
+        material: usize,
+        count: u32,
+    },
+    /// Something landed. `energy` is in joules.
+    Impact {
+        at: Vector,
+        material: usize,
+        energy: f32,
+    },
+    /// A section let go. `share` is its part of the weight of the whole house.
+    Fell { at: Vector, share: f32 },
+}
+
+/// How close the house is to breaking somewhere.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Strain {
+    /// 0 is relaxed. At 1 a bond breaks now.
+    pub worst: f32,
+    pub at: Vector,
+}
