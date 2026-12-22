@@ -134,3 +134,55 @@ function summary(times) {
   times.sort((a, b) => a - b);
   return { p95: times[Math.floor(times.length * 0.95)], slowest: times[times.length - 1] };
 }
+
+/** Points to dig to, one after the other: down beside the shed, then under its pads. */
+const UNDER_SHED = [
+  [-3.5, -1.2, 5.0],
+  [-2.4, -1.0, 1.9],
+  [0.0, -1.0, 1.9],
+  [2.4, -1.0, 1.9],
+  [2.4, -1.0, -1.9],
+  [0.0, -1.0, -1.9],
+  [-2.4, -1.0, -1.9],
+];
+
+/** Digs under the whole garden shed, so that it falls. The shed must have been started. */
+export async function digUnderShed(page) {
+  await page.mouse.move(320, 180);
+  await page.mouse.down();
+  await page.keyboard.down("KeyW");
+
+  // Steers with mouse movement, as a player does.
+  const reached = await page.evaluate(async (route) => {
+    const pixelsPerRadian = 1 / 0.0023;
+    let reached = 0;
+    for (const target of route) {
+      const giveUp = window.gameState().steps + 8 * 60;
+      while (window.gameState().steps < giveUp) {
+        const { mole, yaw, pitch, steps } = window.gameState();
+        const [x, y, z] = target.map((value, axis) => value - mole[axis]);
+        if (Math.hypot(x, y, z) < 0.6) {
+          reached += 1;
+          break;
+        }
+        const turn = Math.atan2(x, -z) - yaw;
+        const shortest = Math.atan2(Math.sin(turn), Math.cos(turn));
+        const tilt = Math.atan2(y, Math.hypot(x, z)) - pitch;
+        window.dispatchEvent(
+          new MouseEvent("mousemove", {
+            movementX: Math.round(shortest * pixelsPerRadian),
+            movementY: Math.round(-tilt * pixelsPerRadian),
+          }),
+        );
+        // The game follows the mouse once in each frame.
+        while (window.gameState().steps === steps) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      }
+    }
+    return reached;
+  }, UNDER_SHED);
+  expect(reached, "the mole reaches every point").toBe(UNDER_SHED.length);
+  await page.mouse.up();
+  await page.keyboard.up("KeyW");
+}
