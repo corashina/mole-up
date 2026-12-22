@@ -7,7 +7,7 @@
 use crate::house::kit::{blossom, noise, rail, slab};
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface, box_corners};
 use crate::palette::{self, Rgb};
-use glam::{Affine3A, EulerRot, Quat, Vec3};
+use glam::{Affine3A, EulerRot, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -89,14 +89,54 @@ impl Plot {
 pub fn garden(half: f32, house: (f32, f32)) -> Mesh {
     let p = Plot::new((half, half), house, false);
     let mut m = lawn(&p);
-    m.append(&dressing(&p));
+    m.append(&dressing(&p).mesh);
     m
 }
 
-/// Like [`garden`] but without the lawn, for a game whose soil draws it. Colour
-/// the top of that soil with [`Turf`]. `half` goes along x and z.
-pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Mesh {
-    dressing(&Plot::new(half, house, true))
+/// A garden for a game whose soil can go away. Colour the top of that soil with
+/// [`Turf`].
+#[derive(Clone, Debug, Default)]
+pub struct Surroundings {
+    /// A vertex keeps the number of its thing in `info[1]` (low byte) and
+    /// `info[3]` (high byte), as house pieces do.
+    pub mesh: Mesh,
+    /// Where each thing stands, along x and z. Thing 0 is the land beyond the
+    /// fence, which stands nowhere.
+    pub feet: Vec<Vec2>,
+}
+
+/// Like [`garden`] but without the lawn. `half` goes along x and z.
+pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Surroundings {
+    let parts = dressing(&Plot::new(half, house, true));
+    let mut mesh = parts.mesh;
+    let ends = parts.starts.iter().skip(1).map(|(start, _)| *start);
+    let mut from = 0;
+    for (number, to) in ends.chain([mesh.vertices.len()]).enumerate() {
+        for v in &mut mesh.vertices[from..to] {
+            v.info[1] = number as u8;
+            v.info[3] = (number >> 8) as u8;
+        }
+        from = to;
+    }
+    Surroundings {
+        mesh,
+        feet: parts.starts.into_iter().map(|(_, foot)| foot).collect(),
+    }
+}
+
+/// A mesh that remembers where one thing ends and the next begins.
+struct Parts {
+    mesh: Mesh,
+    /// First vertex and foot of each thing.
+    starts: Vec<(usize, Vec2)>,
+}
+
+impl Parts {
+    /// The next vertices belong to a thing that stands here.
+    fn start(&mut self, x: f32, z: f32) {
+        self.starts
+            .push((self.mesh.vertices.len(), Vec2::new(x, z)));
+    }
 }
 
 /// Colours of the lawn, for soil that the player can dig away.
@@ -120,15 +160,18 @@ impl Turf {
 }
 
 /// Everything on and around the lawn, but not the lawn itself.
-fn dressing(p: &Plot) -> Mesh {
+fn dressing(p: &Plot) -> Parts {
     let mut rng = Rng::new(77);
-    let mut m = Mesh::new();
-    m.append(&countryside(p.hx, p.hz));
-    m.append(&path(p, &mut rng));
-    m.append(&grass(p, &mut rng));
-    m.append(&fence_around(p));
+    let mut m = Parts {
+        mesh: countryside(p.hx, p.hz),
+        starts: vec![(0, Vec2::INFINITY)],
+    };
+    path(&mut m, p, &mut rng);
+    grass(&mut m, p, &mut rng);
+    fence_around(&mut m, p);
     let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
-        m.append_at(
+        m.start(x, z);
+        m.mesh.append_at(
             piece,
             Affine3A::from_rotation_translation(
                 Quat::from_rotation_y(yaw),
@@ -441,14 +484,15 @@ pub fn cloud(seed: u32) -> Mesh {
 }
 
 /// Stepping stones, none of them quite in line.
-fn path(p: &Plot, rng: &mut Rng) -> Mesh {
-    let mut m = Mesh::new();
+fn path(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
     let mut z = p.hd + 0.45;
     let mut i = 0;
     while z < p.hz + 0.4 {
         let (rx, rz) = (rng.range(0.42, 0.56), rng.range(0.24, 0.31));
         let x = p.path_x(z) + 0.1 * if i % 2 == 0 { 1.0 } else { -1.0 };
         let y = p.height(x, z);
+        parts.start(x, z);
+        let m = &mut parts.mesh;
         let turn = rng.range(-0.3, 0.3);
         let c = Surface::new(
             palette::PATH_STONE
@@ -472,9 +516,9 @@ fn path(p: &Plot, rng: &mut Rng) -> Mesh {
         };
         let hub = m.vertex(v(x, y + 0.062, z), Vec3::Y, c);
         let (top, rim, low) = (
-            ring(&mut m, 0.84, 0.058, 1.0),
-            ring(&mut m, 1.0, 0.025, 0.25),
-            ring(&mut m, 1.02, -0.04, 0.0),
+            ring(m, 0.84, 0.058, 1.0),
+            ring(m, 1.0, 0.025, 0.25),
+            ring(m, 1.02, -0.04, 0.0),
         );
         for a in 0..N {
             let b = (a + 1) % N;
@@ -485,12 +529,10 @@ fn path(p: &Plot, rng: &mut Rng) -> Mesh {
         z += rz * 2.0 + rng.range(0.1, 0.2);
         i += 1;
     }
-    m
 }
 
 /// Tufts, daisies and tulips, thickest along the fence and the house.
-fn grass(p: &Plot, rng: &mut Rng) -> Mesh {
-    let mut m = Mesh::new();
+fn grass(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
     let count = ((p.hx + p.hz) * 6.0) as i32;
     for i in 0..count {
         let (mut x, mut z) = (
@@ -518,8 +560,10 @@ fn grass(p: &Plot, rng: &mut Rng) -> Mesh {
         if p.taken(x, z, 0.12) || (p.hw == 0.0 && (z - 2.0).abs() < 1.3) {
             continue;
         }
+        parts.start(x, z);
+        let m = &mut parts.mesh;
         let at = v(x, p.height(x, z) - 0.02, z);
-        tuft(&mut m, at, rng.range(0.16, 0.32), rng);
+        tuft(m, at, rng.range(0.16, 0.32), rng);
         if i % 4 == 0 {
             let petals = [
                 palette::CLOUD,
@@ -530,9 +574,9 @@ fn grass(p: &Plot, rng: &mut Rng) -> Mesh {
             let up = v(rng.range(-0.3, 0.3), 1.0, rng.range(0.1, 0.5));
             let h = rng.range(0.2, 0.36);
             let head = at + v(rng.range(-0.06, 0.06), h, rng.range(-0.06, 0.06));
-            blade(&mut m, at, head, 0.022, palette::HEDGE, palette::GRASS);
+            blade(m, at, head, 0.022, palette::HEDGE, palette::GRASS);
             blossom(
-                &mut m,
+                m,
                 head,
                 up,
                 rng.range(0.08, 0.13),
@@ -541,7 +585,6 @@ fn grass(p: &Plot, rng: &mut Rng) -> Mesh {
             );
         }
     }
-    m
 }
 
 /// Three-sided blade from `a` to a point at `b`.
@@ -580,8 +623,7 @@ pub fn tuft(m: &mut Mesh, at: Vec3, h: f32, rng: &mut Rng) {
 }
 
 /// Fence on all four sides, open at the path.
-fn fence_around(p: &Plot) -> Mesh {
-    let mut m = Mesh::new();
+fn fence_around(parts: &mut Parts, p: &Plot) {
     let (e, f) = (p.hx - 0.35, p.hz - 0.35);
     let runs = [
         (v(-e, 0.0, f), v(-GATE, 0.0, f)),
@@ -591,13 +633,16 @@ fn fence_around(p: &Plot) -> Mesh {
         (v(-e, 0.0, -f), v(-e, 0.0, f)),
     ];
     for (i, (a, b)) in runs.into_iter().enumerate() {
-        m.append(&picket_fence(
-            a,
-            b,
-            0.95,
-            palette::TRIM_CREAM,
-            40 + i as u32,
-        ));
+        // One length from post to post, so that it can sink without the others.
+        let lengths = ((b - a).length() / 2.4).round().max(1.0);
+        for k in 0..lengths as u32 {
+            let at = |k: u32| a.lerp(b, k as f32 / lengths);
+            let middle = (at(k) + at(k + 1)) * 0.5;
+            parts.start(middle.x, middle.z);
+            let seed = 40 + i as u32 + k * 8;
+            let fence = picket_fence(at(k), at(k + 1), 0.95, palette::TRIM_CREAM, seed);
+            parts.mesh.append(&fence);
+        }
     }
     // Gate posts with round tops.
     for x in [-GATE, GATE] {
@@ -615,7 +660,8 @@ fn fence_around(p: &Plot) -> Mesh {
             5,
             Surface::paint(palette::DOOR_RED),
         );
-        m.append_at(
+        parts.start(x, f);
+        parts.mesh.append_at(
             &post,
             Affine3A::from_rotation_translation(
                 Quat::from_rotation_z(-0.06 * x.signum()),
@@ -623,7 +669,6 @@ fn fence_around(p: &Plot) -> Mesh {
             ),
         );
     }
-    m
 }
 
 /// Wonky picket fence from `a` to `b`; pickets vary, lean and sometimes miss.
@@ -1274,8 +1319,16 @@ mod tests {
 
     #[test]
     fn long_gardens_keep_their_things_inside_the_fence() {
-        let m = surroundings((30.0, 24.0), (26.0, 14.0));
+        let Surroundings { mesh: m, feet } = surroundings((30.0, 24.0), (26.0, 14.0));
         sound("long garden", &m);
+        // Every thing stays close to the place where it stands.
+        for v in &m.vertices {
+            let number = usize::from(v.info[1]) | usize::from(v.info[3]) << 8;
+            let p = v.position();
+            let far = feet[number].distance(Vec2::new(p.x, p.z));
+            assert!(number == 0 || far < 3.5, "thing {number} reaches {far} m");
+        }
+        assert!(feet.len() > 200, "{}", feet.len());
         let on = |x: f32, z: f32| {
             m.vertices.iter().any(|v| {
                 let p = v.position();
