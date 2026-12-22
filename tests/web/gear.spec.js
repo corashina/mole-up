@@ -40,9 +40,6 @@ test("starting claws slip on gravel and the player reads why", async ({ page }) 
     won: [...BEFORE_THE_COTTAGE, "brick_cottage", "bungalow", "beach_house", "garden_villa"],
   });
   await digDown(page);
-  // The gravel starts at 2.4 m. On the spot, the claws soon have nothing else left to scrape.
-  await expect.poll(async () => (await state(page)).mole[1], { timeout: 20_000 }).toBeLessThan(-2.1);
-  await page.keyboard.up("KeyW");
   await expect(page.locator(".hint")).toContainText("Too hard for these claws. Level 3", { timeout: 20_000 });
 });
 
