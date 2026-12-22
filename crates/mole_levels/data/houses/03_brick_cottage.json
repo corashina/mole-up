@@ -1,7 +1,7 @@
 {
   "id": "brick_cottage",
   "name": "Brick cottage",
-  "teaches": "Brick walls give way in the middle, not at the corners. Break the water pipe to soften the clay under the back wall.",
+  "teaches": "Break the water pipe to soften the clay under the back wall.",
   "payout": 240,
   "ground": { "plot": [30, 30], "layers": [ { "soil": "topsoil", "to": 0.6 }, { "soil": "clay", "to": 6 } ] },
   "blocks": [
