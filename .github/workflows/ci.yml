@@ -59,8 +59,9 @@ jobs:
       - run: npm test
         working-directory: tests/web
       # Firefox and WebKit, the engine of Safari. One system is enough for them.
+      # Firefox finds no WebGL on Linux without a screen, so it gets a virtual one.
       - if: runner.os == 'Linux' && !cancelled()
-        run: npx playwright install --with-deps firefox webkit && npm run test:others
+        run: npx playwright install --with-deps firefox webkit && xvfb-run --auto-servernum npm run test:others
         working-directory: tests/web
       - uses: actions/upload-artifact@v7
         if: always()
