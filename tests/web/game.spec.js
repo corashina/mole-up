@@ -62,9 +62,12 @@ test("the game starts, draws and keeps running", async ({ page }) => {
   expect(blue, "the sky is blue").toBeGreaterThan(green);
   expect(green, "the sky is blue").toBeGreaterThan(red);
 
-  // The sky pulses with the simulation, so a stopped loop keeps one colour.
   await page.waitForTimeout(3000);
-  expect(await pixel(page), "the picture moves").not.toEqual([red, green, blue, alpha]);
+  const later = await pixel(page);
+  expect(later[3], "the canvas is still drawn").toBe(255);
+  // The sky pulses with the simulation, so a stopped loop keeps one colour. Wait for a change
+  // instead of comparing two fixed moments, which can land on the same colour of the pulse.
+  await expect.poll(() => pixel(page), { message: "the picture moves" }).not.toEqual(later);
   await expect(page.locator("#problem")).toBeHidden();
 });
 
