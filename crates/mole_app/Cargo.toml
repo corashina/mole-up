@@ -23,6 +23,7 @@ web-sys = { workspace = true, features = [
     "PerformanceMark",
     "WebGl2RenderingContext",
     "Window",
+    "console",
 ] }
 
 [lints]

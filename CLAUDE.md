@@ -10,7 +10,7 @@ A first-person browser game in Rust. The player is a mole who digs under a house
 - **The simulation is repeatable.** Use a fixed step (`mole_core::FixedStep`) and a seeded random generator. Never read the clock inside game rules.
 - **Units:** metres, seconds, radians. Y points up and the lawn is at `y = 0`.
 - **The tone is a harmless cartoon.** Residents and guards never get hurt.
-- `prototype/` is throwaway. Learn from it, but do not import it or extend it.
+- The shed prototype on branch `claude/project-thread-74ltxd` is throwaway. Learn from it, but do not copy it in.
 - The engine is not decided. Code so far draws with WebGL2 through `glow`. Ask before you add an engine.
 
 ## Who owns what

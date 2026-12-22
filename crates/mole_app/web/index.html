@@ -19,11 +19,22 @@
     <p id="problem" role="alert" hidden></p>
     <script type="module">
       import init from "./mole_app.js";
+
+      function show(message) {
+        const problem = document.getElementById("problem");
+        problem.textContent = message;
+        problem.hidden = false;
+      }
+
+      window.addEventListener("error", () => {
+        show("The game stopped because of an error. Reload the page to play on.");
+      });
+      document.getElementById("game").addEventListener("webglcontextlost", () => {
+        show("Your graphics card was reset. Reload the page to play on.");
+      });
       init().catch((error) => {
         console.error(error);
-        const problem = document.getElementById("problem");
-        problem.textContent = `The game could not start. ${error?.message ?? error}`;
-        problem.hidden = false;
+        show(`The game could not start. ${error?.message ?? error}`);
       });
     </script>
   </body>

@@ -1,10 +1,31 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, test } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 
 const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
-const dist = new URL("../../dist/mole_app/", import.meta.url).pathname;
+const dist = fileURLToPath(new URL("../../dist/mole_app/", import.meta.url));
+
+/** Every test fails on a page error. A test that causes one on purpose empties the list. */
+const test = base.extend({
+  problems: [
+    async ({ page }, use) => {
+      const problems = [];
+      page.on("pageerror", (error) => problems.push(String(error)));
+      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
+      page.on("console", (message) => {
+        // Chromium reports wrong WebGL calls as warnings.
+        if (message.type() === "error" || /GL_INVALID|WebGL: INVALID/.test(message.text())) {
+          problems.push(message.text());
+        }
+      });
+      await use(problems);
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
 
 /** Waits until the game reports its first drawn frame, and returns when that was. */
 async function firstFrame(page) {
@@ -18,19 +39,9 @@ function report(name, value, budget, unit) {
   console.log(`${name}: ${value.toFixed(1)} ${unit} (budget ${budget} ${unit})`);
 }
 
-test("the game starts and draws without errors", async ({ page }) => {
-  const problems = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
-
-  await page.goto("./");
-  await firstFrame(page);
-
-  // The page behind the canvas has the same blue, so read the canvas itself.
-  const pixel = await page.evaluate(
+/** Reads one pixel of the canvas. The page behind it has a similar blue. */
+function pixel(page) {
+  return page.evaluate(
     () =>
       new Promise((resolve) => {
         requestAnimationFrame(() => {
@@ -41,17 +52,55 @@ test("the game starts and draws without errors", async ({ page }) => {
         });
       }),
   );
-  expect(pixel[3], "the canvas was drawn").toBe(255);
+}
+
+test("the game starts, draws and keeps running", async ({ page }) => {
+  await page.goto("./");
+  await firstFrame(page);
+  const [red, green, blue, alpha] = await pixel(page);
+  expect(alpha, "the canvas was drawn").toBe(255);
+  expect(blue, "the sky is blue").toBeGreaterThan(green);
+  expect(green, "the sky is blue").toBeGreaterThan(red);
+
+  // The sky pulses with the simulation, so a stopped loop keeps one colour.
+  await page.waitForTimeout(3000);
+  expect(await pixel(page), "the picture moves").not.toEqual([red, green, blue, alpha]);
   await expect(page.locator("#problem")).toBeHidden();
-  expect(problems).toEqual([]);
 });
 
-test("a browser without WebGL2 gets a clear message", async ({ page }) => {
+test("a browser without WebGL2 gets a clear message", async ({ page, problems }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
   await page.goto("./");
   await expect(page.locator("#problem")).toContainText("WebGL2");
+  expect(problems.splice(0).join()).toContain("WebGL2");
+});
+
+test("a graphics reset gets a clear message", async ({ page, problems }) => {
+  await page.goto("./");
+  await firstFrame(page);
+  await page.evaluate(() => {
+    const gl = document.getElementById("game").getContext("webgl2");
+    gl.getExtension("WEBGL_lose_context").loseContext();
+  });
+  await expect(page.locator("#problem")).toContainText("graphics card was reset");
+  problems.length = 0;
+});
+
+test("a very sharp screen does not multiply the drawing work", async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 2,
+  });
+  await page.goto("./");
+  await firstFrame(page);
+  const pixels = await page.evaluate(() => {
+    const canvas = document.getElementById("game");
+    return canvas.width * canvas.height;
+  });
+  expect(pixels).toBeLessThanOrEqual(1920 * 1200);
+  await page.close();
 });
 
 test("the download stays small", () => {
@@ -93,7 +142,8 @@ test("each frame leaves time to spare", async ({ page }) => {
   });
   await page.goto("./");
   await firstFrame(page);
-  await page.waitForFunction(() => window.frameWork.length >= 200);
+  // By default Playwright checks once per frame, and its own work would be counted as the game's.
+  await page.waitForFunction(() => window.frameWork.length >= 200, null, { polling: 100 });
 
   const frames = await page.evaluate(() => window.frameWork.slice(20));
   frames.sort((a, b) => a - b);

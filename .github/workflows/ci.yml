@@ -18,7 +18,11 @@ env:
 jobs:
   rust:
     name: Format, lint and unit tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +35,11 @@ jobs:
 
   browser:
     name: Browser build and speed checks
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -52,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: browser-build
+          name: browser-build-${{ matrix.os }}
           path: |
             dist
             tests/web/playwright-report

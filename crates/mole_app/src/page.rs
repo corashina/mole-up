@@ -9,8 +9,9 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, Window};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
-/// Sharper screens than this cost a lot of fill rate and look hardly any better.
-const MAX_PIXEL_RATIO: f64 = 1.5;
+/// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
+/// picture, so a 4K monitor costs no more than this.
+const MAX_PIXELS: f64 = 1920.0 * 1200.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
@@ -25,6 +26,11 @@ struct Page {
 
 #[wasm_bindgen(start)]
 fn start() -> Result<(), JsValue> {
+    // Without this, a crash shows only "unreachable" and a function number.
+    std::panic::set_hook(Box::new(|panic| {
+        web_sys::console::error_1(&panic.to_string().into());
+    }));
+
     let window = web_sys::window().ok_or("no window")?;
     let canvas: HtmlCanvasElement = window
         .document()
@@ -86,9 +92,13 @@ impl Page {
     }
 
     fn fit_canvas(&self) {
-        let ratio = self.window.device_pixel_ratio().min(MAX_PIXEL_RATIO);
-        let width = (f64::from(self.canvas.client_width()) * ratio) as u32;
-        let height = (f64::from(self.canvas.client_height()) * ratio) as u32;
+        let width = f64::from(self.canvas.client_width());
+        let height = f64::from(self.canvas.client_height());
+        let ratio = self
+            .window
+            .device_pixel_ratio()
+            .min((MAX_PIXELS / (width * height).max(1.0)).sqrt());
+        let (width, height) = ((width * ratio) as u32, (height * ratio) as u32);
         // Setting the size clears the canvas and reallocates it, so do it only on a change.
         if (self.canvas.width(), self.canvas.height()) != (width, height) {
             self.canvas.set_width(width);

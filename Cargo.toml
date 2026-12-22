@@ -2,8 +2,6 @@
 resolver = "3"
 # Every folder in crates/ joins the workspace by itself. Adding a crate needs no edit here.
 members = ["crates/*", "xtask"]
-# A throwaway test with its own manifest, never part of the game.
-exclude = ["prototype"]
 
 [workspace.package]
 version = "0.1.0"

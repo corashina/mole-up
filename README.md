@@ -21,10 +21,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --workspace --exclude xtask --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace
 
-cargo xtask web && cd tests/web && npm ci && npx playwright install chromium && npm test
+cd tests/web && npm ci && npx playwright install chromium && npm test
 ```
 
-The browser tests check that the game starts without errors and stays within `tests/web/budgets.json`:
+`npm test` builds the game first. It checks that the game starts, keeps running without errors and stays within `tests/web/budgets.json`:
 
 | Limit | Value |
 |---|---|
@@ -45,7 +45,6 @@ They run without a graphics card, so they do not measure drawing speed. Check th
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
 | `.claude` | Nine Claude subagents, one per role, and the ready-made skills they load |
-| `prototype` | A throwaway test of digging and collapse, not part of the game |
 
 ## Add a crate
 
