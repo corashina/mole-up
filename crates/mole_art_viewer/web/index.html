@@ -40,8 +40,8 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 import init, { Viewer } from "./mole_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
-  const scenes = { level: "Level 1", cottage: "Cottage", shed: "Shed", tunnel: "Tunnel", cast: "Characters", soils: "Soils" };
-  const acts = { idle: "Idle", walk: "Walk", alert: "Alert", work: "Work", panic: "Panic", strike: "Strike", point: "Point", dazed: "Dazed" };
+  const scenes = { level1: "Level 1", level3: "Level 3", cottage: "Cottage", shed: "Shed", tunnel: "Tunnel", cast: "Characters", soils: "Soils" };
+  const acts = { idle: "Idle", walk: "Walk", alert: "Alert", work: "Work", panic: "Panic", strike: "Strike", point: "Point", dazed: "Dazed", tricks: "Trap and smoke" };
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
@@ -66,12 +66,16 @@ import init, { Viewer } from "./mole_art_viewer.js";
       press($("acts"), null);
       down = false; label(false);
       fall.hidden = !v.can_collapse();
-      // The shed and the soil samples have no characters.
-      for (const x of $("acts").children) if (x !== fall) x.hidden = key === "soils" || key === "shed";
+      // The shed and the soil samples have no characters. Only level 1 shows a trap in its tunnel.
+      for (const x of $("acts").children) if (x !== fall) x.hidden = ["soils", "shed"].includes(key) || (x.textContent === acts.tricks && key !== "level1");
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, (b) => show(k, b))]);
-    for (const [k, l] of Object.entries(acts)) button($("acts"), l, (b) => { v.act(k); press($("acts"), b); });
+    for (const [k, l] of Object.entries(acts)) button($("acts"), l, (b) => {
+      v.act(k);
+      if (k === "tricks") v.look(-2, -1.9, 4.6, 0.4, 0.3, 0);
+      press($("acts"), b);
+    });
     $("acts").append(fall);
     const pick = () => { const [k, b] = all.find(([k]) => "#" + k === location.hash) ?? all[0]; show(k, b); };
     addEventListener("hashchange", pick);
