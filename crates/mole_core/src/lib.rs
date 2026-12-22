@@ -2,6 +2,8 @@
 //!
 //! Units everywhere: metres, seconds, radians. Y points up and the lawn is at `y = 0`.
 
+mod auto_resolution;
 mod fixed_step;
 
+pub use auto_resolution::AutoResolution;
 pub use fixed_step::FixedStep;
