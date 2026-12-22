@@ -13,7 +13,7 @@ body{background:#ffd9a0;color:#2a2030;font:600 16px/1.4 Nunito,system-ui,sans-se
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
 canvas:active{cursor:grabbing}
 h1{position:fixed;left:20px;top:14px;margin:0;font:400 clamp(28px,5vw,44px)/1 "Lilita One",Nunito,sans-serif;color:#fbefd5;text-shadow:0 3px 0 #2a2030,2px 0 0 #2a2030,-2px 0 0 #2a2030,0 -2px 0 #2a2030;pointer-events:none}
-#info{position:fixed;right:16px;top:16px;background:#fbefd5;border:3px solid #2a2030;border-radius:12px 15px 11px 16px;padding:6px 12px;font-size:14px}
+#info{position:fixed;right:16px;top:16px;max-width:calc(100% - 32px);background:#fbefd5;border:3px solid #2a2030;border-radius:12px 15px 11px 16px;padding:6px 12px;font-size:14px}
 #bar{position:fixed;left:0;right:0;bottom:16px;display:grid;gap:12px;pointer-events:none}
 nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 12px}
 nav button{pointer-events:auto}
@@ -66,7 +66,8 @@ import init, { Viewer } from "./mole_art_viewer.js";
       press($("acts"), null);
       down = false; label(false);
       fall.hidden = !v.can_collapse();
-      $("acts").hidden = key === "soils";
+      // The shed and the soil samples have no characters.
+      for (const x of $("acts").children) if (x !== fall) x.hidden = key === "soils" || key === "shed";
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, (b) => show(k, b))]);
