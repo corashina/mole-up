@@ -1,4 +1,4 @@
-import { checkFrameWork, expect, startHouse, state, test, timeFrames } from "./fixtures.js";
+import { checkFrameWork, expect, startHouse, startTiming, state, steadyFrames, test } from "./fixtures.js";
 
 const EVERYTHING = { claws: 4, sonar: 3, map: 2, vibration_sensor: 2, quiet_paws: 3 };
 const BEFORE_THE_COTTAGE = ["garden_shed", "holiday_cabin"];
@@ -47,13 +47,15 @@ test("starting claws slip on gravel and the player reads why", async ({ page }) 
 });
 
 test("all equipment at once stays within the time for a frame", async ({ page }) => {
-  await timeFrames(page);
+  test.setTimeout(60_000);
+  await steadyFrames(page);
   await startHouse(page, { house: "Brick cottage", won: BEFORE_THE_COTTAGE, owned: EVERYTHING });
   await page.waitForFunction(() => window.gameState().drawn && window.gameState().sounds === 1, null, { timeout: 60_000 });
   await digDown(page);
-  await page.evaluate(() => (window.frameWork.length = 0));
+  const { steps } = await state(page);
+  await startTiming(page);
   await page.keyboard.press("KeyQ");
-  await page.waitForFunction(() => window.frameWork.length > 240, null, { timeout: 60_000 });
+  await expect.poll(async () => (await state(page)).steps, { timeout: 40_000 }).toBeGreaterThan(steps + 240);
   await checkFrameWork(page, "All equipment");
   expect((await state(page)).weak_points).toBeGreaterThan(0);
 });
