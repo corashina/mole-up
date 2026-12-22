@@ -17,7 +17,7 @@ async function digDown(page) {
 }
 
 test("the sonar finds the house, and says when it is not ready", async ({ page }) => {
-  await startHouse(page, { house: "Brick cottage", won: BEFORE_THE_COTTAGE, owned: { sonar: 3 } });
+  await startHouse(page, { house: "Brick cottage", won: BEFORE_THE_COTTAGE, loadout: { sonar: 3 } });
   expect((await state(page)).echoes).toBe(0);
   await page.keyboard.press("KeyQ");
   await expect.poll(async () => (await state(page)).echoes).toBeGreaterThan(5);
@@ -49,7 +49,7 @@ test("starting claws slip on gravel and the player reads why", async ({ page }) 
 test("all equipment at once stays within the time for a frame", async ({ page }) => {
   test.setTimeout(60_000);
   await steadyFrames(page);
-  await startHouse(page, { house: "Brick cottage", won: BEFORE_THE_COTTAGE, owned: EVERYTHING });
+  await startHouse(page, { house: "Brick cottage", won: BEFORE_THE_COTTAGE, loadout: EVERYTHING });
   await page.waitForFunction(() => window.gameState().drawn && window.gameState().sounds === 1, null, { timeout: 60_000 });
   await digDown(page);
   const { steps } = await state(page);
@@ -62,7 +62,7 @@ test("all equipment at once stays within the time for a frame", async ({ page })
 
 test("a charge goes off after its fuse and costs one charge", async ({ page }) => {
   test.setTimeout(60_000);
-  await startHouse(page, { owned: { explosives: 1 } });
+  await startHouse(page, { loadout: { explosives: 1 } });
   await page.keyboard.press("KeyE");
   await expect(page.locator(".hint")).toContainText("Bang in");
   await expect(page.locator(".hint")).toBeHidden({ timeout: 40_000 });
