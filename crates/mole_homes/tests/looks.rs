@@ -198,6 +198,25 @@ fn residents_have_room_in_the_garden() {
 }
 
 #[test]
+fn the_house_shows_from_the_start() {
+    let mut wrong = Vec::new();
+    for (house, home) in all() {
+        let start = Vec2::from(house.start);
+        for t in &home.things {
+            let high = t.mesh.bounds().is_some_and(|(_, high)| high.y > 0.6);
+            let hides = |b: &mole_levels::Block| {
+                let near = start.move_towards(Vec2::from(b.at), 7.0);
+                (0..=20).any(|i| holds(&corners(t), start.lerp(near, i as f32 / 20.0), 0.4))
+            };
+            if high && house.blocks.iter().any(hides) {
+                wrong.push(format!("{} thing at {:?}", house.id, t.at));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?} hide the house");
+}
+
+#[test]
 fn things_do_not_stand_in_each_other() {
     for (house, home) in all() {
         for (i, a) in home.things.iter().enumerate() {
