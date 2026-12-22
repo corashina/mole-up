@@ -1,0 +1,332 @@
+//! Which key or mouse button does what.
+//!
+//! Keys are physical positions (`KeyboardEvent.code`), so WASD stays in place
+//! on every keyboard layout. Escape always pauses and can't be bound.
+
+use crate::text;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Something the player can do in a house.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameAction {
+    /// Move the way the mole looks.
+    Forward,
+    /// Move backwards.
+    Back,
+    /// Move left.
+    Left,
+    /// Move right.
+    Right,
+    /// Jump on the lawn, climb in a tunnel.
+    Up,
+    /// Run to the nearest open hole, to watch the house fall.
+    Surface,
+    /// Dig, for as long as it is held.
+    Dig,
+    /// Send out a sonar ping.
+    Sonar,
+    /// Open or close the map. The interface handles this one itself.
+    Map,
+    /// Plant a charge.
+    Charge,
+}
+
+impl GameAction {
+    /// Every action, in the order of the settings screen.
+    pub const ALL: [Self; 10] = [
+        Self::Forward,
+        Self::Back,
+        Self::Left,
+        Self::Right,
+        Self::Up,
+        Self::Surface,
+        Self::Dig,
+        Self::Sonar,
+        Self::Map,
+        Self::Charge,
+    ];
+
+    /// Name in the save. Never change one, or players lose that binding.
+    fn save_name(self) -> &'static str {
+        match self {
+            Self::Forward => "forward",
+            Self::Back => "back",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Up => "up",
+            Self::Surface => "surface",
+            Self::Dig => "dig",
+            Self::Sonar => "sonar",
+            Self::Map => "map",
+            Self::Charge => "charge",
+        }
+    }
+}
+
+/// A key or mouse button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Binding {
+    /// A `KeyboardEvent.code`.
+    Key(&'static str),
+    /// A `MouseEvent.button`.
+    Mouse(u8),
+}
+
+impl Binding {
+    /// The binding for a key, or `None` if the game can't have that key.
+    pub fn key(code: &str) -> Option<Self> {
+        let (code, _) = text::KEYS.iter().find(|(known, _)| *known == code)?;
+        Some(Self::Key(code))
+    }
+
+    /// The binding for a mouse button, if it is one we can name.
+    pub fn mouse(button: i16) -> Option<Self> {
+        let button = u8::try_from(button).ok()?;
+        (usize::from(button) < text::MOUSE_BUTTONS.len()).then_some(Self::Mouse(button))
+    }
+
+    fn from_save(text: &str) -> Option<Self> {
+        match text.strip_prefix("Mouse") {
+            Some(button) => Self::mouse(button.parse().ok()?),
+            None => Self::key(text),
+        }
+    }
+
+    fn to_save(self) -> String {
+        match self {
+            Self::Key(code) => code.to_owned(),
+            Self::Mouse(button) => format!("Mouse{button}"),
+        }
+    }
+}
+
+/// The binding of every action. No two actions ever share one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "BTreeMap<String, String>", into = "BTreeMap<String, String>")]
+pub struct Controls([Binding; GameAction::ALL.len()]);
+
+impl Default for Controls {
+    fn default() -> Self {
+        Self([
+            Binding::Key("KeyW"),
+            Binding::Key("KeyS"),
+            Binding::Key("KeyA"),
+            Binding::Key("KeyD"),
+            Binding::Key("Space"),
+            Binding::Key("KeyR"),
+            Binding::Mouse(0),
+            Binding::Key("KeyQ"),
+            Binding::Key("KeyM"),
+            Binding::Key("KeyE"),
+        ])
+    }
+}
+
+impl Controls {
+    /// What an action is bound to.
+    pub fn binding(&self, action: GameAction) -> Binding {
+        self.0[action as usize]
+    }
+
+    /// The action a key or button triggers.
+    pub fn action(&self, binding: Binding) -> Option<GameAction> {
+        GameAction::ALL
+            .into_iter()
+            .find(|&action| self.binding(action) == binding)
+    }
+
+    /// Binds an action, unless another action already uses the binding. Then
+    /// nothing changes and that action comes back, so the player can be offered
+    /// a [`swap`](Self::swap).
+    pub fn rebind(&mut self, action: GameAction, binding: Binding) -> Result<(), GameAction> {
+        match self.action(binding) {
+            Some(other) if other != action => Err(other),
+            _ => {
+                self.0[action as usize] = binding;
+                Ok(())
+            }
+        }
+    }
+
+    /// Exchanges the bindings of two actions.
+    pub fn swap(&mut self, a: GameAction, b: GameAction) {
+        self.0.swap(a as usize, b as usize);
+    }
+
+    fn has_duplicates(&self) -> bool {
+        GameAction::ALL
+            .into_iter()
+            .any(|action| self.action(self.binding(action)) != Some(action))
+    }
+}
+
+/// Reads leniently: a binding we don't know keeps its default, so one odd entry
+/// never costs the player the rest of the settings.
+impl From<BTreeMap<String, String>> for Controls {
+    fn from(saved: BTreeMap<String, String>) -> Self {
+        let mut controls = Self::default();
+        for action in GameAction::ALL {
+            let binding = saved
+                .get(action.save_name())
+                .and_then(|text| Binding::from_save(text));
+            if let Some(binding) = binding {
+                controls.0[action as usize] = binding;
+            }
+        }
+        if controls.has_duplicates() {
+            return Self::default();
+        }
+        controls
+    }
+}
+
+impl From<Controls> for BTreeMap<String, String> {
+    fn from(controls: Controls) -> Self {
+        GameAction::ALL
+            .into_iter()
+            .map(|action| {
+                let binding = controls.binding(action).to_save();
+                (action.save_name().to_owned(), binding)
+            })
+            .collect()
+    }
+}
+
+/// What the player is doing right now with keys and mouse.
+#[derive(Debug, Clone, Default)]
+pub struct PlayInput {
+    held: [bool; GameAction::ALL.len()],
+    pressed: [bool; GameAction::ALL.len()],
+    look_pixels: [f32; 2],
+}
+
+impl PlayInput {
+    /// A key or button went down.
+    pub fn press(&mut self, action: GameAction) {
+        self.held[action as usize] = true;
+        self.pressed[action as usize] = true;
+    }
+
+    /// A key or button came back up.
+    pub fn release(&mut self, action: GameAction) {
+        self.held[action as usize] = false;
+    }
+
+    /// The mouse moved.
+    pub fn look(&mut self, right: f32, down: f32) {
+        self.look_pixels[0] += right;
+        self.look_pixels[1] += down;
+    }
+
+    /// Forgets everything, for a pause or a new house.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Whether an action is held down.
+    pub fn held(&self, action: GameAction) -> bool {
+        self.held[action as usize]
+    }
+
+    /// Whether an action was pressed since the last call. A quick tap between
+    /// two frames still counts.
+    pub fn take_pressed(&mut self, action: GameAction) -> bool {
+        std::mem::take(&mut self.pressed[action as usize])
+    }
+
+    /// Mouse movement since the last call, in pixels right and down.
+    pub fn take_look(&mut self) -> [f32; 2] {
+        std::mem::take(&mut self.look_pixels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_bindings_do_not_clash() {
+        assert!(!Controls::default().has_duplicates());
+    }
+
+    #[test]
+    fn free_key_is_bound() {
+        let mut controls = Controls::default();
+        assert_eq!(
+            controls.rebind(GameAction::Sonar, Binding::Key("KeyF")),
+            Ok(())
+        );
+        assert_eq!(
+            controls.action(Binding::Key("KeyF")),
+            Some(GameAction::Sonar)
+        );
+    }
+
+    #[test]
+    fn taken_key_names_its_owner_and_changes_nothing() {
+        let mut controls = Controls::default();
+        let result = controls.rebind(GameAction::Sonar, Binding::Key("KeyM"));
+        assert_eq!(result, Err(GameAction::Map));
+        assert_eq!(controls, Controls::default());
+    }
+
+    #[test]
+    fn pressing_the_same_key_again_is_no_conflict() {
+        let mut controls = Controls::default();
+        assert_eq!(
+            controls.rebind(GameAction::Sonar, Binding::Key("KeyQ")),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn swap_leaves_both_actions_bound() {
+        let mut controls = Controls::default();
+        controls.swap(GameAction::Sonar, GameAction::Dig);
+        assert_eq!(controls.binding(GameAction::Sonar), Binding::Mouse(0));
+        assert_eq!(controls.binding(GameAction::Dig), Binding::Key("KeyQ"));
+    }
+
+    #[test]
+    fn escape_cannot_be_bound() {
+        assert_eq!(Binding::key("Escape"), None);
+    }
+
+    #[test]
+    fn control_key_cannot_be_bound() {
+        // Ctrl with W held to walk would close the tab.
+        assert_eq!(Binding::key("ControlLeft"), None);
+    }
+
+    #[test]
+    fn bindings_survive_saving() {
+        let mut controls = Controls::default();
+        controls.swap(GameAction::Charge, GameAction::Dig);
+        let text = serde_json::to_string(&controls).unwrap();
+        assert_eq!(serde_json::from_str::<Controls>(&text).unwrap(), controls);
+    }
+
+    #[test]
+    fn unknown_saved_key_falls_back_to_the_default() {
+        let saved = r#"{"sonar":"KeyZZZ","map":"Tab"}"#;
+        let controls: Controls = serde_json::from_str(saved).unwrap();
+        assert_eq!(controls.binding(GameAction::Sonar), Binding::Key("KeyQ"));
+        assert_eq!(controls.binding(GameAction::Map), Binding::Key("Tab"));
+    }
+
+    #[test]
+    fn saved_clash_resets_the_controls() {
+        let controls: Controls = serde_json::from_str(r#"{"sonar":"KeyW"}"#).unwrap();
+        assert_eq!(controls, Controls::default());
+    }
+
+    #[test]
+    fn quick_tap_is_still_seen_once() {
+        let mut input = PlayInput::default();
+        input.press(GameAction::Sonar);
+        input.release(GameAction::Sonar);
+        assert!(input.take_pressed(GameAction::Sonar));
+        assert!(!input.take_pressed(GameAction::Sonar));
+    }
+}
