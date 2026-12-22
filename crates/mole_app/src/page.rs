@@ -1,20 +1,17 @@
+//! The browser side: start-up, the frame loop and what a frame does.
+
 use std::{cell::RefCell, rc::Rc};
 
-use js_sys::{Array, Float32Array};
-use mole_audio::{Ear, Event as Heard, Scene, Slider, bank};
-use mole_audio_events::{SoundLink, ear};
-use mole_audio_web::GameAudio;
+use mole_audio::{Ear, Scene};
 use mole_core::{AutoResolution, FixedStep};
-use mole_guards::Mood;
-use mole_ui::hud::AlertStage;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
-    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, MessageEvent,
-    WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
+    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext, Window,
 };
 
-use crate::menus::{Menus, Request, Situation};
-use crate::{Controls, Intent, Level, View};
+use crate::menus::{Menus, Request};
+use crate::speaker::Speaker;
+use crate::{Controls, Intent, Playing, Situation, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -28,27 +25,19 @@ const WARM_UP_MS: f64 = 3000.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
-/// The house being played.
-struct Playing {
-    level: Level,
-    sound: SoundLink,
-}
-
-struct Page {
-    window: Window,
-    canvas: HtmlCanvasElement,
-    view: View,
-    clock: FixedStep,
-    resolution: AutoResolution,
-    controls: Controls,
-    menus: Menus,
-    playing: Option<Playing>,
-    /// Made after the first frame, so it does not delay it. None as well when there is no sound.
-    audio: Option<GameAudio>,
-    /// The player has clicked or pressed a key. Browsers allow no sound before that.
-    may_play_sound: bool,
-    last_time_ms: Option<f64>,
-    steps_run: u64,
+/// Everything on the page. The files next to this one read it through [`with_page`].
+pub(crate) struct Page {
+    pub window: Window,
+    pub canvas: HtmlCanvasElement,
+    pub view: View,
+    pub clock: FixedStep,
+    pub resolution: AutoResolution,
+    pub controls: Controls,
+    pub menus: Menus,
+    pub playing: Option<Playing>,
+    pub speaker: Speaker,
+    pub last_time_ms: Option<f64>,
+    pub steps_run: u64,
 }
 
 thread_local! {
@@ -56,7 +45,7 @@ thread_local! {
     static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
 }
 
-fn with_page<R>(work: impl FnOnce(&mut Page) -> R) -> Option<R> {
+pub(crate) fn with_page<R>(work: impl FnOnce(&mut Page) -> R) -> Option<R> {
     PAGE.with_borrow_mut(|page| page.as_mut().map(work))
 }
 
@@ -96,96 +85,13 @@ fn start() -> Result<(), JsValue> {
         controls: Controls::default(),
         playing: None,
         menus: Menus::new(&overlay)?,
-        audio: None,
-        may_play_sound: false,
+        speaker: Speaker::default(),
         last_time_ms: None,
         steps_run: 0,
     };
     PAGE.set(Some(page));
     listen_to_player(&window, &document)?;
     start_frames(window)
-}
-
-/// Reads for tests and bug reports. It never changes the game.
-#[wasm_bindgen]
-pub fn game_state() -> String {
-    with_page(|page| {
-        let intent = page.controls.intent();
-        // Nothing of this without a house, so that a test cannot read an old one by mistake.
-        let level = page.playing.as_ref().map_or_else(String::new, |Playing { level, .. }| {
-            let mole = level.mole_position();
-            let squad = level.guards().squad();
-            let guards: Vec<String> = squad
-                .guards()
-                .map(|guard| format!("[{:.2},{:.2}]", guard.at.x, guard.at.z))
-                .collect();
-            format!(
-                r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{},"hits_left":{},"alertness":{:.3},"guards":[{}]"#,
-                mole.x,
-                mole.y,
-                mole.z,
-                level.sim().damage_share(),
-                level.sim().strain().worst,
-                level.sim().moving_bodies(),
-                level.won(),
-                squad.hits_left(),
-                squad.alertness(),
-                guards.join(","),
-            )
-        });
-        format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3},"drawn":{}{level}}}"#,
-            page.steps_run,
-            intent.forward,
-            intent.right,
-            intent.yaw,
-            intent.pitch,
-            intent.dig,
-            intent.climb,
-            intent.surface,
-            page.menus.in_house(),
-            page.menus.is_paused(),
-            page.resolution.scale(),
-            page.audio.as_ref().map_or(0.0, GameAudio::ready),
-            page.view.ready(),
-        )
-    })
-    .unwrap_or_default()
-}
-
-/// For the sound worker: how many sounds there are to make.
-#[wasm_bindgen]
-pub fn sound_count() -> usize {
-    bank::count()
-}
-
-/// For the sound worker: the samples of one sound.
-#[wasm_bindgen]
-pub fn make_sound(number: usize) -> Vec<f32> {
-    bank::render(number)
-}
-
-/// Makes all sounds in a worker and hands them to the page one by one.
-fn make_sounds() -> Result<(), JsValue> {
-    let options = WorkerOptions::new();
-    options.set_type(WorkerType::Module);
-    let worker = Worker::new_with_options("./sound-worker.js", &options)?;
-    listen(&worker, "message", |event: MessageEvent| {
-        let message: Array = event.data().unchecked_into();
-        let number = message.get(0).as_f64().unwrap_or(f64::MAX) as usize;
-        let samples: Float32Array = message.get(1).unchecked_into();
-        with_page(|page| {
-            // Fails only when memory runs out. The game goes on without that sound.
-            page.audio
-                .as_mut()
-                .map(|audio| audio.store(number, &samples))
-        });
-    })?;
-    listen(&worker, "error", |_: Event| {
-        web_sys::console::warn_1(&"The game could not make its sounds.".into());
-    })?;
-    // The worker reuses the compiled program, so it does not download or compile it again.
-    worker.post_message(&wasm_bindgen::module())
 }
 
 fn start_frames(window: Window) -> Result<(), JsValue> {
@@ -210,16 +116,16 @@ fn start_frames(window: Window) -> Result<(), JsValue> {
 fn listen_to_player(window: &Window, document: &Document) -> Result<(), JsValue> {
     for name in ["mousedown", "keydown"] {
         listen(window, name, |_: Event| {
-            with_page(Page::allow_sound);
+            with_page(|page| page.speaker.allow());
         })?;
     }
     listen(document, "visibilitychange", |_: Event| {
-        with_page(|page| page.audio.as_ref().map(GameAudio::pause_when_hidden));
+        with_page(|page| page.speaker.pause_when_hidden());
     })
 }
 
 /// Listens for as long as the page is open.
-fn listen<E: FromWasmAbi + 'static>(
+pub(crate) fn listen<E: FromWasmAbi + 'static>(
     target: &EventTarget,
     name: &str,
     react: impl FnMut(E) + 'static,
@@ -264,42 +170,22 @@ impl Page {
             if let Some(performance) = self.window.performance() {
                 let _ = performance.mark("mole:first-frame");
             }
-            self.start_audio();
+            self.speaker.start(&self.menus.settings());
         } else {
             self.play_sound((elapsed_ms / 1000.0) as f32);
         }
     }
 
     fn step(&mut self, intent: &Intent) {
-        let Some(Playing { level, sound }) = &mut self.playing else {
-            return;
-        };
-        let wins = level.step(intent);
-        if let Some(audio) = &mut self.audio {
-            sound.step(level.sim(), audio.director());
-            let guards = level.guards();
-            sound.guards(guards.events(), guards.squad().guards(), audio.director());
-            if wins {
-                audio.director().event(Heard::HouseDown);
-            }
+        if let Some(playing) = &mut self.playing {
+            playing.step(intent, self.speaker.director());
         }
     }
 
-    /// What the displays show.
     fn situation(&self) -> Situation {
         self.playing
             .as_ref()
-            .map_or_else(Situation::default, |Playing { level, .. }| {
-                let squad = level.guards().squad();
-                Situation {
-                    mole: level.mole_position().to_array(),
-                    collapsed: level.sim().damage_share(),
-                    strain: level.sim().strain().worst,
-                    hits_left: squad.hits_left() as u8,
-                    alertness: squad.alertness(),
-                    stage: stage(squad.mood()),
-                }
-            })
+            .map_or_else(Situation::default, Playing::situation)
     }
 
     fn follow_menus(&mut self) {
@@ -308,7 +194,7 @@ impl Page {
             match request {
                 Request::Start(number) => self.start_house(number),
                 Request::Leave => self.playing = None,
-                Request::Settings => self.set_volumes(),
+                Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
         }
     }
@@ -316,67 +202,21 @@ impl Page {
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
         let house = self.menus.house(number);
-        let mut level = Level::new(house, self.menus.rules(), self.steps_run);
+        let mut playing = Playing::new(house, self.menus.rules(), self.steps_run);
         let [x, z] = house.start;
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);
-        report(self.view.load(house, &mut level));
-        self.playing = Some(Playing {
-            sound: SoundLink::new(level.sim()),
-            level,
-        });
-    }
-
-    fn set_volumes(&mut self) {
-        let settings = self.menus.settings();
-        if let Some(audio) = &mut self.audio {
-            for (slider, percent) in [
-                (Slider::Master, settings.master_volume),
-                (Slider::Music, settings.music_volume),
-                (Slider::Effects, settings.effects_volume),
-            ] {
-                audio
-                    .director()
-                    .set_volume(slider, f32::from(percent) / 100.0);
-            }
-        }
-    }
-
-    fn start_audio(&mut self) {
-        match GameAudio::new(1).and_then(|audio| make_sounds().map(|()| audio)) {
-            Ok(audio) => self.audio = Some(audio),
-            Err(error) => web_sys::console::warn_2(&"The game has no sound:".into(), &error),
-        }
-        self.set_volumes();
-        if self.may_play_sound {
-            self.allow_sound();
-        }
-    }
-
-    fn allow_sound(&mut self) {
-        self.may_play_sound = true;
-        if let Some(audio) = &mut self.audio {
-            audio.unlock();
-        }
+        report(self.view.load(house, &mut playing.level));
+        self.playing = Some(playing);
     }
 
     fn play_sound(&mut self, seconds: f32) {
-        let Some(audio) = &mut self.audio else {
-            return;
-        };
-        let (listener, mut scene) = match &self.playing {
-            Some(Playing { level, sound }) => {
-                let yaw = self.controls.intent().yaw;
-                let sim = level.sim();
-                (
-                    ear(sim.mole().eye(), yaw),
-                    sound.scene(sim, level.guards().squad().alertness()),
-                )
-            }
+        let (ear, mut scene) = match &self.playing {
+            Some(playing) => playing.sound(self.controls.intent().yaw),
             None => (Ear::default(), Scene::default()),
         };
         scene.menu = self.playing.is_none() || self.menus.is_paused();
-        audio.update(seconds, &listener, &scene);
+        self.speaker.play(seconds, &ear, &scene);
     }
 
     fn fit_canvas(&self) {
@@ -411,15 +251,6 @@ impl Page {
         let look = [intent.yaw, intent.pitch];
         let blend = self.clock.blend();
         report(self.view.frame(level, look, blend, size, seconds, dig));
-    }
-}
-
-fn stage(mood: Mood) -> AlertStage {
-    match mood {
-        Mood::Calm => AlertStage::Calm,
-        Mood::Curious => AlertStage::Curious,
-        Mood::Alert => AlertStage::Alert,
-        Mood::Hunting => AlertStage::Hunting,
     }
 }
 
