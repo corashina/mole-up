@@ -87,7 +87,7 @@ impl Action {
         let (windup, active, recover, cooldown, range, radius, depth) = match self {
             Self::Whack => (1.0, 0.1, 1.2, 2.5, 1.6, 0.9, 1.0),
             Self::Pounce => (0.5, 0.1, 1.2, 2.0, 2.5, 0.8, 0.3),
-            Self::DigDown => (0.7, 1.5, 1.5, 5.0, 3.0, 0.8, 1.8),
+            Self::DigDown => (0.8, 0.8, 1.5, 5.0, 3.0, 0.8, 1.8),
             Self::Hose => (1.0, 4.0, 1.0, 9.0, 4.0, 3.0, 4.0),
             Self::SetTrap => (1.5, 0.0, 0.5, 8.0, 1.5, 0.6, 1.5),
             Self::Scan => (0.8, 0.4, 0.4, 7.0, 6.0, 6.0, 3.0),
@@ -144,7 +144,7 @@ pub(crate) const MOUND_DEPTH: f32 = 0.6;
 /// While digging, the dog follows a scent this close, at this many metres per second. A mole that
 /// keeps moving outruns it.
 pub(crate) const DIG_SCENT: f32 = 2.0;
-pub(crate) const DIG_FOLLOW_SPEED: f32 = 0.5;
+pub(crate) const DIG_FOLLOW_SPEED: f32 = 0.8;
 
 pub(crate) const MAX_HITS: u32 = 3;
 /// Seconds after a hit when nothing can hurt the mole and nobody starts a new strike.

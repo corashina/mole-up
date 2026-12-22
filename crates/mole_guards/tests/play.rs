@@ -193,6 +193,30 @@ fn the_homeowner_whacks_a_mole_that_stays_up_but_misses_one_that_leaves() {
 }
 
 #[test]
+fn a_fast_mole_is_hit_if_it_keeps_going_and_missed_if_it_turns() {
+    let hit = |turns: bool| {
+        let mut squad = one(GuardKind::Homeowner);
+        let mut place = at(-3.0, 0.0, 1.0);
+        let mut heading = at(2.3, 0.0, 0.0);
+        for _ in 0..180 {
+            place = place + heading * FRAME;
+            let mole = Mole {
+                at: place,
+                surfaced: true,
+            };
+            for event in squad.update(FRAME, mole, &OpenGround) {
+                if turns && matches!(event.what, Happening::WindingUp { .. }) {
+                    heading = at(0.0, 0.0, 2.3);
+                }
+            }
+        }
+        squad.hits_left() < 3
+    };
+    assert!(hit(false));
+    assert!(!hit(true));
+}
+
+#[test]
 fn walls_hide_the_mole() {
     struct Wall;
     impl World for Wall {

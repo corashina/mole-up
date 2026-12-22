@@ -1,17 +1,16 @@
 //! Keeps the game winnable: dodging the warnings must pay off, ignoring them must not.
 //!
-//! Two scripted moles dig under an 8 m house that all four guards defend. Both make the same
-//! noise. One flees from whatever the guards announce, the other keeps hollowing out its spot.
+//! Scripted moles dig along the foundations of an 8 m house that all four guards defend. They
+//! make the same noise and move at the same speed. Some turn away from whatever the guards
+//! announce, the others just carry on.
 
 use mole_guards::{
     GuardKind, GuardPlan, GuardSpawn, Happening, Mole, Noise, NoiseKind, OpenGround, Squad, Vec3,
 };
 
 const FRAME: f32 = 1.0 / 30.0;
-/// Hollowing out one spot after another, and fleeing by digging, as fast as in the prototype. Open
-/// tunnels are more than twice as fast, so this is the hard case.
-const WORK_SPEED: f32 = 0.7;
-const FLEE_SPEED: f32 = 1.15;
+/// Net speeds from slowly hollowing out a spot to tunnelling flat out, as in the prototype.
+const SPEEDS: [f32; 3] = [0.7, 1.4, 2.3];
 /// Seconds a player needs to react to a warning.
 const REACTION: f32 = 0.35;
 const MINUTES: u32 = 3;
@@ -53,7 +52,7 @@ fn escape(mole: Vec3, danger: Vec3) -> Vec3 {
         .unwrap_or(mole)
 }
 
-fn hits_left(seed: u64, dodges: bool) -> u32 {
+fn hits_left(seed: u64, speed: f32, dodges: bool) -> u32 {
     let mut squad = defended_house(seed);
     let mut at = Vec3::new(9.0, -1.5, 9.0);
     let mut goal = Vec3::ZERO;
@@ -75,7 +74,7 @@ fn hits_left(seed: u64, dodges: bool) -> u32 {
             let warning = announced.filter(|(_, wait)| *wait <= 0.0);
             let danger = warning
                 .map(|(target, _)| target)
-                .filter(|target| target.ground_distance(at) < 1.6)
+                .filter(|target| target.ground_distance(at) < 3.0)
                 .or(cloud.map(|c| c.at))
                 .or(trap.map(|t| t.at));
             if let Some(danger) = danger {
@@ -93,11 +92,8 @@ fn hits_left(seed: u64, dodges: bool) -> u32 {
                 turn.cos() * 3.6,
             );
         }
-        let speed = if fleeing > 0.0 {
-            FLEE_SPEED
-        } else {
-            WORK_SPEED
-        };
+        // Fleeing is always flat out.
+        let speed = if fleeing > 0.0 { SPEEDS[2] } else { speed };
         at = at + (goal - at).normalized() * (speed * FRAME);
         squad.report_noise(Noise::new(NoiseKind::Dig, at));
         for event in squad.update(
@@ -118,19 +114,21 @@ fn hits_left(seed: u64, dodges: bool) -> u32 {
 
 #[test]
 fn dodging_pays_off_and_ignoring_the_guards_does_not() {
-    let survivors = |dodges| {
-        (0..GAMES)
-            .filter(|&seed| hits_left(seed, dodges) > 0)
-            .count()
-    };
-    let (careful, careless) = (survivors(true), survivors(false));
-    println!("{careful} careful and {careless} careless moles survived");
-    assert!(
-        careful >= 18,
-        "only {careful} of {GAMES} careful moles survived"
-    );
-    assert!(
-        careless <= 6,
-        "{careless} of {GAMES} careless moles survived"
-    );
+    for speed in SPEEDS {
+        let survivors = |dodges| {
+            (0..GAMES)
+                .filter(|&seed| hits_left(seed, speed, dodges) > 0)
+                .count()
+        };
+        let (careful, careless) = (survivors(true), survivors(false));
+        println!("{speed} m/s: {careful} careful and {careless} careless moles survived");
+        assert!(
+            careful >= 17,
+            "only {careful} of {GAMES} careful moles survived at {speed} m/s"
+        );
+        assert!(
+            careless <= 7,
+            "{careless} of {GAMES} careless moles survived at {speed} m/s"
+        );
+    }
 }

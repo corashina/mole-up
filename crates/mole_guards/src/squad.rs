@@ -49,6 +49,8 @@ pub(crate) struct Shared {
     /// Time from which water or smoke may be used again.
     pub next_cloud: f32,
     pub mole_speed: f32,
+    /// Which way the mole has been heading. Guards only use it with a clue they just got.
+    pub mole_heading: Vec3,
     /// Scales how far guards see. Below 1 when the lights are out.
     pub visibility: f32,
     pub scanner_works: bool,
@@ -139,6 +141,7 @@ impl Squad {
             strike_busy: false,
             next_cloud: 0.0,
             mole_speed: 0.0,
+            mole_heading: Vec3::ZERO,
             visibility: 1.0,
             scanner_works: true,
             callouts: Vec::new(),
@@ -222,10 +225,12 @@ impl Squad {
         if !dt.is_finite() || dt <= 0.0 || !mole.at.is_finite() {
             return &self.shared.events;
         }
-        let moved = self.last_mole.map_or(0.0, |last| last.distance(mole.at));
+        let moved = self.last_mole.map_or(Vec3::ZERO, |last| mole.at - last);
         self.last_mole = Some(mole.at);
         let blend = 1.0 - (-dt / 0.15).exp();
-        self.shared.mole_speed += (moved / dt - self.shared.mole_speed) * blend;
+        self.shared.mole_speed += (moved.length() / dt - self.shared.mole_speed) * blend;
+        let blend = 1.0 - (-dt / 0.3).exp();
+        self.shared.mole_heading = self.shared.mole_heading.lerp(moved * (1.0 / dt), blend);
 
         self.leftover += dt.min(LONGEST_FRAME);
         while self.leftover >= STEP && self.shared.hits_left > 0 {

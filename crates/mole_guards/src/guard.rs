@@ -583,9 +583,24 @@ impl Guard {
         let fresh = clue.is_some_and(|c| c.certainty >= KNOWN) && age < 0.6;
         let depth = target.depth();
 
+        // Aims where the mole will be when the action lands, so a mole that ignores the warning
+        // runs into it at any speed, and one that turns away escapes.
+        let aim = |action: Action| {
+            let moves = action.moveset();
+            let digging = if action == Action::DigDown {
+                moves.active * (depth / moves.depth).min(1.0)
+            } else {
+                0.0
+            };
+            let known = age < 0.5 && action != Action::SetTrap;
+            let lead = if known { moves.windup + digging } else { 0.0 };
+            target + shared.mole_heading.on_ground() * lead
+        };
         // A broom or a leap needs open air. Digging, water and smoke do not.
-        let in_reach =
-            || world.line_of_sight(self.eye(), target.on_ground() + Vec3::new(0.0, 0.15, 0.0));
+        let in_reach = |action: Action| {
+            let spot = aim(action).on_ground() + Vec3::new(0.0, 0.15, 0.0);
+            world.line_of_sight(self.eye(), spot)
+        };
 
         let choice = match self.kind {
             // Also thumps the ground where the digging sounds close, which often misses.
@@ -593,11 +608,13 @@ impl Guard {
                 if trust >= 0.4
                     && age < 1.5
                     && depth <= Action::Whack.moveset().depth
-                    && in_reach() =>
+                    && in_reach(Action::Whack) =>
             {
                 Action::Whack
             }
-            GuardKind::Dog if fresh && depth <= Action::Pounce.moveset().depth && in_reach() => {
+            GuardKind::Dog
+                if fresh && depth <= Action::Pounce.moveset().depth && in_reach(Action::Pounce) =>
+            {
                 Action::Pounce
             }
             GuardKind::Dog
@@ -606,9 +623,13 @@ impl Guard {
                 Action::DigDown
             }
             // Water when fairly sure where the mole is, a trap when it is only a hunch.
-            GuardKind::Gardener if trust >= 0.45 && ready(Action::Hose, target) => Action::Hose,
+            GuardKind::Gardener if trust >= 0.45 && ready(Action::Hose, aim(Action::Hose)) => {
+                Action::Hose
+            }
             GuardKind::Gardener if trust > 0.0 && self.trap_fits(target, shared) => Action::SetTrap,
-            GuardKind::PestController if trust >= 0.5 && ready(Action::Smoke, target) => {
+            GuardKind::PestController
+                if trust >= 0.5 && ready(Action::Smoke, aim(Action::Smoke)) =>
+            {
                 Action::Smoke
             }
             // Scans on patrol too, just not as often.
@@ -620,7 +641,8 @@ impl Guard {
             }
             _ => return None,
         };
-        ready(choice, target).then_some((choice, target))
+        let spot = aim(choice);
+        ready(choice, spot).then_some((choice, spot))
     }
 
     /// Stands where the walls stopped it on the way to this spot.
