@@ -11,7 +11,8 @@ pub enum Event {
         volume: f32,
         strength: f32,
     },
-    /// The claws are too weak for this soil.
+    /// The claws are too weak for the soil straight ahead. Softer soil beside it can still give way,
+    /// so `Dug` may come in the same step.
     TooHard { at: Vector, soil: usize },
     /// Bonds of one material broke.
     Cracked {

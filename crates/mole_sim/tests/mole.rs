@@ -1,8 +1,8 @@
 //! The mole, played through the same controls as the player has.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
-use mole_sim::{Event, Intent, MOLE_RADIUS, STEP, Sim, Vector};
+use mole_sim::{Claws, Event, Intent, MOLE_RADIUS, STEP, Sim, Vector};
 
 fn shed() -> Sim {
     let campaign = mole_levels::campaign().expect("levels load");
@@ -174,4 +174,133 @@ fn the_house_and_the_soil_block_the_view() {
     assert!(!sim.line_of_sight(front, back));
     assert!(sim.line_of_sight(front, Vector::new(8.0, 1.0, 6.0)));
     assert!(!sim.line_of_sight(front, Vector::new(0.7, -2.0, 6.0)));
+}
+
+/// Digs straight down, and rests at the bottom.
+fn in_a_hole() -> Sim {
+    let mut sim = shed();
+    let down = Intent {
+        forward: 1.0,
+        dig: true,
+        pitch: -1.4,
+        ..Intent::default()
+    };
+    hold(&mut sim, 1.2, down);
+    hold(&mut sim, 0.5, Intent::default());
+    assert!(sim.mole().position.y < -1.5, "{}", sim.mole().position);
+    sim
+}
+
+/// Steps until the mole is over the lawn beside a hole. Returns the seconds it took.
+fn seconds_to_leave(sim: &mut Sim, intent: &Intent) -> Option<f32> {
+    (0..240_u8).find_map(|step| {
+        sim.step(intent);
+        let at = sim.mole().position;
+        let on_lawn = at.y > 0.2 && sim.soil().sample(Vector::new(at.x, -0.15, at.z)) > 0.0;
+        on_lawn.then_some(f32::from(step) * STEP)
+    })
+}
+
+#[test]
+fn climbs_over_the_rim_on_every_side_of_a_hole() {
+    for turn in 0..8_u8 {
+        for (name, forward, up, pitch) in [
+            ("the climb key", 0.0, true, 0.0),
+            ("walking and the climb key", 1.0, true, 0.0),
+            ("walking and looking up", 1.0, false, 0.8),
+        ] {
+            let mut sim = in_a_hole();
+            let climb = Intent {
+                forward,
+                up,
+                pitch,
+                yaw: f32::from(turn) * FRAC_PI_4,
+                ..Intent::default()
+            };
+            let seconds = seconds_to_leave(&mut sim, &climb);
+            assert!(
+                seconds.is_some_and(|s| s < 2.0),
+                "{name}, turned {turn} eighths: {seconds:?}, {}",
+                sim.mole().position
+            );
+            hold(&mut sim, 1.0, Intent::default());
+            let at = sim.mole().position;
+            assert!(
+                sim.mole().grounded && at.y > 0.2,
+                "{name}, turned {turn} eighths: fell back to {at}"
+            );
+        }
+    }
+}
+
+#[test]
+fn digging_up_ends_on_the_lawn_and_digging_along_does_not() {
+    let mut sim = in_a_hole();
+    let mut intent = Intent {
+        forward: 1.0,
+        dig: true,
+        yaw: FRAC_PI_2,
+        ..Intent::default()
+    };
+    hold(&mut sim, 2.0, intent);
+    assert!(sim.mole().position.y < -1.5, "{}", sim.mole().position);
+    intent.pitch = 0.8;
+    assert!(seconds_to_leave(&mut sim, &intent).is_some());
+}
+
+#[test]
+fn better_claws_and_open_tunnels_are_faster() {
+    let along = |claws: f32, dig: bool, run: bool| {
+        let mut sim = in_a_hole();
+        let mut intent = Intent {
+            forward: 1.0,
+            dig: true,
+            yaw: FRAC_PI_2,
+            ..Intent::default()
+        };
+        sim.set_claws(Claws {
+            speed: claws,
+            hardness: 1,
+            radius: 1.0,
+        });
+        if !dig {
+            // Open the tunnel first, then go back through it.
+            hold(&mut sim, 3.0, intent);
+            intent.yaw = -FRAC_PI_2;
+            (intent.dig, intent.run) = (false, run);
+        }
+        hold(&mut sim, 0.3, intent);
+        let from = sim.mole().position;
+        hold(&mut sim, 0.5, intent);
+        sim.mole().position.distance(from) / 0.5
+    };
+    let digging = [1.0, 1.35, 1.7, 2.2].map(|claws| along(claws, true, false));
+    for (speed, promised) in digging.into_iter().zip([2.3, 2.7, 3.0, 3.4]) {
+        assert!((speed - promised).abs() < 0.15, "{digging:?}");
+    }
+    let (crawling, running) = (along(1.0, false, false), along(1.0, false, true));
+    assert!(crawling > 3.0 && running > 5.0, "{crawling} {running}");
+}
+
+#[test]
+fn says_that_soil_is_too_hard_while_clay_beside_it_gives_way() {
+    let campaign = mole_levels::campaign().expect("levels load");
+    // The town house stands on gravel, which starts at 2.4 m.
+    let mut sim = Sim::new(&campaign.houses[6], &campaign.rules);
+    let down = Intent {
+        forward: 1.0,
+        dig: true,
+        pitch: -1.5,
+        ..Intent::default()
+    };
+    let above = hold(&mut sim, 0.5, down);
+    let too_hard = |events: &[Event]| {
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::TooHard { .. }))
+            .count()
+    };
+    assert_eq!(too_hard(&above), 0);
+    hold(&mut sim, 1.5, down);
+    assert!(too_hard(&hold(&mut sim, 1.0, down)) >= 4);
 }
