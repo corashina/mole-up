@@ -36,9 +36,6 @@ A house `id` is stored in saved games. Never change one after release.
 
 ## What the checks cannot tell you
 
-`Support` and `plan` are a quick, rough model: loads run straight down, and nothing holds sideways. They catch a house that cannot stand or cannot be won, and compare how large the houses are. They do not tell which footings bring a house down. The physics in `mole_sim` decides that, and there a house falls when its weight is no longer above the footings that are left:
-
-- A house on separate pads needs more digging than `plan` says.
-- A brick or stone house can fall from fewer footings, because a break spreads. The `safety` of a material in `rules.json` controls how far. Test each change of it in `mole_sim`.
+`Support` and `plan` are a quick, rough model: loads run straight down, and nothing holds sideways. They catch a house that cannot stand or cannot be won, and compare how large the houses are. They do not tell which footings bring a house down. The physics in `mole_sim` decides that. There a house falls when its weight is no longer above the footings that are left, and most houses need more digging than `plan` says. Test each change of a house or of a material's `safety` in `mole_sim` too.
 
 Only playing shows whether a level is fun. `dig_seconds` leaves out guards, wrong turns and looking around.
