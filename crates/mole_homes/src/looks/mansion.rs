@@ -263,7 +263,9 @@ pub fn grand_mansion(house: &House) -> Home {
         s.put(street_lamp(), x * 4.2, 21.6, 0.0);
         s.put(street_lamp(), x * 5.4, 9.9, 0.0);
         s.put(urn(), x * 3.4, 6.75, 0.0);
-        s.put(bench(p::TRIM_CREAM), x * 5.2, 19.2, -x * 2.5);
     }
+    // The residents wait to the left of the fountain.
+    s.put(bench(p::TRIM_CREAM), 5.2, 19.2, -2.5);
+    s.put(bench(p::TRIM_CREAM), -8.4, 19.0, 2.3);
     s.home
 }

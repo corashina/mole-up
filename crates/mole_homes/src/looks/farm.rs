@@ -195,8 +195,8 @@ pub fn farmhouse(house: &House) -> Home {
     s.put(hay_stack(), 12.6, 12.6, 0.4);
     s.put(hay_stack(), 9.4, -11.6, 1.2);
     s.put(pumpkins(), -11.6, 11.8, 0.2);
-    s.put(pumpkins(), -8.2, 12.6, 1.4);
-    s.put(scarecrow(), -10.0, 14.2, 0.2);
+    s.put(pumpkins(), -14.2, 12.6, 1.4);
+    s.put(scarecrow(), -12.4, 14.6, 0.2);
     s.put(vegetables(5.0, 2.5), -6.5, -16.8, 0.0);
     s.put(milk_churns(), -3.6, 4.9, 0.0);
     s.put(well(), -20.6, 2.0, 0.6);

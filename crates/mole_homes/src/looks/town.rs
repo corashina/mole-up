@@ -150,7 +150,7 @@ pub fn town_house(house: &House) -> Home {
             vec![washer(), workbench(1.6), barrel()],
         ],
     );
-    s.put(street_lamp(), -3.6, 15.4, 0.0);
+    s.put(street_lamp(), -5.6, 15.4, 0.0);
     s.put(street_lamp(), 9.4, 15.4, 0.0);
     s.put(pillar_box(), 4.4, 15.8, 0.0);
     s.put(bench(p::HEDGE), 12.4, 3.4, -1.57);

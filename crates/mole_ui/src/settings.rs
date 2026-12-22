@@ -28,6 +28,10 @@ pub struct Settings {
     pub reduce_shake: bool,
     /// Whether to replace flashes with something calmer.
     pub reduce_flashing: bool,
+    /// Whether to show hints to new players.
+    pub hints: bool,
+    /// Whether to put warning sounds into words.
+    pub captions: bool,
     /// Keys and mouse buttons.
     pub controls: Controls,
 }
@@ -43,6 +47,8 @@ impl Default for Settings {
             text_size: 100,
             reduce_shake: false,
             reduce_flashing: false,
+            hints: true,
+            captions: true,
             controls: Controls::default(),
         }
     }
@@ -86,6 +92,8 @@ pub enum Toggle {
     InvertLook,
     ReduceShake,
     ReduceFlashing,
+    Hints,
+    Captions,
 }
 
 impl Settings {
@@ -118,6 +126,8 @@ impl Settings {
             Toggle::InvertLook => self.invert_look,
             Toggle::ReduceShake => self.reduce_shake,
             Toggle::ReduceFlashing => self.reduce_flashing,
+            Toggle::Hints => self.hints,
+            Toggle::Captions => self.captions,
         }
     }
 
@@ -127,6 +137,8 @@ impl Settings {
             Toggle::InvertLook => &mut self.invert_look,
             Toggle::ReduceShake => &mut self.reduce_shake,
             Toggle::ReduceFlashing => &mut self.reduce_flashing,
+            Toggle::Hints => &mut self.hints,
+            Toggle::Captions => &mut self.captions,
         };
         *value = !*value;
     }

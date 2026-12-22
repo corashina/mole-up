@@ -62,7 +62,7 @@ pub fn brick_cottage(house: &House) -> Home {
         ]],
     );
     s.put(well(), 9.6, 2.0, 0.4);
-    s.put(rose_arch(), 0.0, 11.4, 0.0);
+    s.put(rose_arch(), 4.6, 11.2, 0.0);
     s.put(beehives(), -10.6, -9.6, 0.5);
     s.put(vegetables(3.4, 2.6), 9.8, -4.6, 0.0);
     s.put(pots(), 2.2, 4.1, 0.0);

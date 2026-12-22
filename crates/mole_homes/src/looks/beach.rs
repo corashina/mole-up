@@ -159,7 +159,7 @@ pub fn beach_house(house: &House) -> Home {
     s.put(surfboard(p::WALL_BUTTER), 11.2, -4.6, -0.3);
     s.put(surfboard(p::WALL_CORAL), 12.0, -4.3, 0.2);
     s.put(surfboard(p::ROOF_SEA), 12.8, -4.7, 0.0);
-    s.put(sandcastle(), -5.4, 11.6, 0.3);
+    s.put(sandcastle(), -7.4, 12.6, 0.3);
     s.put(life_ring(), 6.0, 15.4, 0.0);
     s.put(campfire(), 13.0, 3.4, 0.9);
     s.put(fairy_lights(5.0), -12.0, 11.4, 0.3);

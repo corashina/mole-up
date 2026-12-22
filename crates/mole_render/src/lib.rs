@@ -7,6 +7,7 @@
 //! let mut renderer = Renderer::new(gl)?;             // ready to draw soil and sky at once
 //! renderer.set_level(Level { half: (12.0, 12.0), house: (5.4, 4.4), home: Home::default() });
 //! renderer.set_pieces(&pieces)?;                     // once for each level
+//! renderer.set_pipes(&pipes);                        // before the soil
 //! renderer.set_soil(chunk, &soil)?;                  // whenever a chunk changed
 //! renderer.burst(Burst::Dig(Soil::Clay), at, dir);   // for each event that makes dust
 //! renderer.frame(&Frame { size, eye, yaw, pitch, dt, places: &places, ..Frame::default() })?;
@@ -20,6 +21,7 @@ mod cast;
 mod dress;
 mod gl;
 mod ground;
+mod pipes;
 mod props;
 mod renderer;
 mod shadows;
@@ -29,5 +31,8 @@ pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::home::Home;
-pub use mole_art::soil::Soil;
-pub use renderer::{Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap};
+pub use mole_art::soil::{Service, Soil};
+pub use pipes::Pipe;
+pub use renderer::{
+    Charge, Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap,
+};

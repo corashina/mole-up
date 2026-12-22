@@ -23,7 +23,7 @@ pub mod sounds;
 mod synth;
 
 pub use director::{
-    Activity, Bus, Command, Director, Ear, Event, Guard, GuardMood, LoopId, LoopSound, Material,
-    Scene, Slider, Soil, SonarTarget, Ui, Vec3, Voice,
+    Activity, Bus, Command, Cry, Director, Ear, Event, Guard, GuardMood, LoopId, LoopSound,
+    Material, Scene, Slider, Soil, SonarTarget, Ui, Vec3, Voice,
 };
 pub use sounds::Sound;

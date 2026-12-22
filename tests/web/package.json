@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "pretest": "cargo xtask web",
-    "test": "playwright test"
+    "test": "playwright test --project=chromium",
+    "test:others": "playwright test --project=firefox --project=webkit"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

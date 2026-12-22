@@ -48,3 +48,11 @@ test("the displays leave the page alone while nothing changes", async ({ page })
   });
   expect(changes).toBe(0);
 });
+
+test("Enter presses the button that has the focus", async ({ page }) => {
+  await page.goto("./");
+  // What a click does that ends beside the button, and what a screen reader does.
+  await page.getByRole("button", { name: "Settings" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Mouse and comfort")).toBeVisible();
+});

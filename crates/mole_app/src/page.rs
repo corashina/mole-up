@@ -11,7 +11,8 @@ use web_sys::{
 
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
-use crate::{Controls, Intent, Playing, Situation, View};
+use crate::view::Moment;
+use crate::{Controls, Playing, Situation, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -152,17 +153,22 @@ impl Page {
         self.follow_menus();
         self.menus.steer(&mut self.controls);
         if !self.menus.is_paused() {
-            let intent = self.controls.intent();
-            for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
+            if let Some(playing) = &mut self.playing {
+                self.menus.use_equipment(&mut playing.level);
+            }
+            let seconds = elapsed_ms / 1000.0 * f64::from(self.pace());
+            for _ in 0..self.clock.advance(seconds) {
                 self.steps_run += 1;
-                self.step(&intent);
+                self.step();
             }
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
-        if self.playing.is_some() {
-            let situation = self.situation();
-            self.menus.show(&situation, self.controls.intent().yaw);
+        if let Some(playing) = &self.playing {
+            let yaw = self.controls.intent().yaw;
+            let kit = playing.level.gear().kit();
+            self.menus.show(&playing.situation(), yaw, kit);
+            self.show_help();
         }
 
         if first_frame {
@@ -176,10 +182,16 @@ impl Page {
         }
     }
 
-    fn step(&mut self, intent: &Intent) {
+    fn step(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.step(intent, self.speaker.director());
+            playing.step(&mut self.controls, self.speaker.director());
         }
+    }
+
+    /// Speed of the world, where 1 is normal.
+    fn pace(&self) -> f32 {
+        let feel = self.playing.as_ref().map(|p| p.handling.feel());
+        feel.map_or(1.0, |feel| feel.pace())
     }
 
     fn situation(&self) -> Situation {
@@ -188,12 +200,26 @@ impl Page {
             .map_or_else(Situation::default, Playing::situation)
     }
 
+    fn show_help(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if let Some(lessons) = playing.guide.take_learnt() {
+            self.menus.learnt(lessons);
+        }
+        let yaw = self.controls.intent().yaw;
+        self.menus.show_guide(&playing.help(yaw));
+    }
+
     fn follow_menus(&mut self) {
         let situation = self.situation();
         for request in self.menus.take_requests(&situation) {
             match request {
                 Request::Start(number) => self.start_house(number),
-                Request::Leave => self.playing = None,
+                Request::Leave => {
+                    self.playing = None;
+                    self.speaker.leave_house();
+                }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
         }
@@ -201,8 +227,15 @@ impl Page {
 
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
+        self.speaker.leave_house();
         let house = self.menus.house(number);
-        let mut playing = Playing::new(house, self.menus.rules(), self.steps_run);
+        let mut playing = Playing::new(
+            house,
+            self.menus.rules(),
+            self.menus.kit(house),
+            self.steps_run,
+            self.menus.lessons(),
+        );
         let [x, z] = house.start;
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);
@@ -237,7 +270,10 @@ impl Page {
 
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
-        let Some(Playing { level, .. }) = &mut self.playing else {
+        let Some(Playing {
+            level, handling, ..
+        }) = &mut self.playing
+        else {
             // The title hides the canvas, so draw only as long as that loads shaders and models.
             if !self.view.ready() {
                 report(self.view.prepare(size));
@@ -247,10 +283,17 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
-        let dig = f32::from(u8::from(intent.dig));
-        let look = [intent.yaw, intent.pitch];
-        let blend = self.clock.blend();
-        report(self.view.frame(level, look, blend, size, seconds, dig));
+        let feel = handling.feel_mut();
+        feel.frame(seconds);
+        let moment = Moment {
+            size,
+            look: [intent.yaw, intent.pitch],
+            blend: self.clock.blend(),
+            seconds: seconds * feel.pace(),
+            sway: feel.sway(self.menus.settings().reduce_shake),
+            paws: feel.paws(),
+        };
+        report(self.view.frame(level, &moment));
     }
 }
 

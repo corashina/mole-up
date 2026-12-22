@@ -9,12 +9,16 @@ use mole_guards::{
 };
 
 const FRAME: f32 = 1.0 / 30.0;
-/// Net speeds from slowly hollowing out a spot to tunnelling flat out, as in the prototype.
-const SPEEDS: [f32; 3] = [0.7, 1.4, 2.3];
+/// Net speeds from slowly hollowing out a spot to tunnelling flat out, with the first claws and
+/// with the best.
+const SPEEDS: [f32; 4] = [0.7, 1.4, 2.3, 3.4];
+/// Fleeing is flat out, whatever the mole was doing.
+const FLEEING: f32 = 2.3;
 /// Seconds a player needs to react to a warning.
 const REACTION: f32 = 0.35;
 const MINUTES: u32 = 3;
-const GAMES: u64 = 20;
+/// Fewer games than this say more about luck than about the guards.
+const GAMES: u64 = 60;
 
 fn defended_house(seed: u64) -> Squad {
     let corners = [(6.0, 6.0), (-6.0, 6.0), (-6.0, -6.0), (6.0, -6.0)];
@@ -92,9 +96,12 @@ fn hits_left(seed: u64, speed: f32, dodges: bool) -> u32 {
                 turn.cos() * 3.6,
             );
         }
-        // Fleeing is always flat out.
-        let speed = if fleeing > 0.0 { SPEEDS[2] } else { speed };
-        at = at + (goal - at).normalized() * (speed * FRAME);
+        let speed = if fleeing > 0.0 {
+            speed.max(FLEEING)
+        } else {
+            speed
+        };
+        at = at + (goal - at).normalized() * (speed * FRAME).min(at.distance(goal));
         squad.report_noise(Noise::new(NoiseKind::Dig, at));
         for event in squad.update(
             FRAME,
@@ -114,20 +121,25 @@ fn hits_left(seed: u64, speed: f32, dodges: bool) -> u32 {
 
 #[test]
 fn dodging_pays_off_and_ignoring_the_guards_does_not() {
-    for speed in SPEEDS {
-        let survivors = |dodges| {
-            (0..GAMES)
-                .filter(|&seed| hits_left(seed, speed, dodges) > 0)
-                .count()
-        };
-        let (careful, careless) = (survivors(true), survivors(false));
+    let survivors = |speed, dodges| {
+        (0..GAMES)
+            .filter(|&seed| hits_left(seed, speed, dodges) > 0)
+            .count() as u64
+    };
+    // Side by side, because these are many games.
+    let results = std::thread::scope(|scope| {
+        let runs = SPEEDS
+            .map(|speed| scope.spawn(move || (survivors(speed, true), survivors(speed, false))));
+        runs.map(|run| run.join().unwrap())
+    });
+    for (speed, (careful, careless)) in SPEEDS.into_iter().zip(results) {
         println!("{speed} m/s: {careful} careful and {careless} careless moles survived");
         assert!(
-            careful >= 17,
+            careful * 100 >= GAMES * 85,
             "only {careful} of {GAMES} careful moles survived at {speed} m/s"
         );
         assert!(
-            careless <= 7,
+            careless * 100 <= GAMES * 35,
             "{careless} of {GAMES} careless moles survived at {speed} m/s"
         );
     }

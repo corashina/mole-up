@@ -77,14 +77,14 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. While someone digs, it is drawn again at most ten times a second. Such a single frame may pass 150,000 triangles: the mansion then has about 200,000. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
 
-Measured with every guard close by while all footings are dug away at once, in thousands of triangles:
+Measured with every guard and resident in the garden and all footings dug away at once, pipes included, in thousands of triangles:
 
 | House | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Standing | 36 | 43 | 61 | 70 | 61 | 86 | 74 | 83 | 78 | 112 |
-| Falling | 41 | 50 | 70 | 85 | 75 | 105 | 90 | 105 | 98 | 146 |
+| Standing | 41 | 48 | 67 | 75 | 66 | 91 | 77 | 86 | 78 | 111 |
+| Falling | 45 | 56 | 76 | 91 | 80 | 110 | 93 | 108 | 99 | 148 |
 
-People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
+People have a coarse copy (about a third of the triangles) for shadows and from 22 m on. Everybody but the nearest two gets it from 7 m on, because up to ten people can be in sight at once.
 
 ### Guard actions
 
@@ -103,6 +103,10 @@ A change of action takes 0.15 s. The renderer does this by itself.
 `Frame::traps` draws the gardener's snap traps; the jaws open as `armed` goes to 1. `Frame::clouds` fills round parts of the tunnels with green smoke or blue water. The soil shader does this, so it adds no draw call and costs nothing without a cloud. At most the four nearest clouds show. [Picture](../../docs/art/trap-and-smoke.jpg).
 
 Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`. [Picture](../../docs/art/garden-hole.jpg).
+
+Pipes and cables are drawn only where digging uncovers them, so the rest of a run costs nothing. A break leaves a hole of 0.6 m between two jagged ends. The game calls `set_pipes` for each level and `break_pipe` for each break. [Picture](../../docs/art/pipes.jpg).
+
+`Frame::charges` draws the mole's explosives: round cartoon bombs with a fuse that burns down. The renderer throws the sparks. A bomb swells faster and faster before the bang. [Picture](../../docs/art/charge.jpg).
 
 Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 

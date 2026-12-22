@@ -161,7 +161,7 @@ pub fn garden_villa(house: &House) -> Home {
         ]],
     );
     s.put(hedge_snail(), -8.6, 11.8, -0.4);
-    s.put(rose_arch(), 0.0, 14.2, 0.0);
+    s.put(rose_arch(), 0.0, 17.0, 0.0);
     s.put(fountain(1.3), 6.4, 12.4, 0.0);
     s.put(bench(p::TRIM_CREAM), 10.0, 14.2, -2.6);
     // The pond that the guards walk around, and the long hedge.

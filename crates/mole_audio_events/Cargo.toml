@@ -1,6 +1,6 @@
 [package]
 name = "mole_audio_events"
-description = "Turns what happens in the simulation and what the guards do into sound"
+description = "Turns what happens in the simulation and what guards and residents do into sound"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 mole_audio = { path = "../mole_audio" }
 mole_guards = { path = "../mole_guards" }
+mole_residents = { path = "../mole_residents" }
 mole_sim = { path = "../mole_sim" }
 
 [dev-dependencies]

@@ -1,9 +1,12 @@
 //! Checks every look against the level it belongs to.
 
+use std::collections::BTreeSet;
+
 use glam::{Vec2, Vec3};
 use mole_art::home::{Home, Thing};
 use mole_art::mesh::Mesh;
 use mole_levels::{Guard, House};
+use mole_residents::{Residents, Surroundings};
 
 fn all() -> Vec<(House, Home)> {
     let campaign = mole_levels::campaign().expect("the levels load");
@@ -47,6 +50,21 @@ fn corners(t: &Thing) -> Vec<Vec2> {
 fn away([x0, z0, x1, z1]: [f32; 4], p: Vec2) -> f32 {
     let x = (x0 - p.x).max(p.x - x1).max(0.0);
     x.hypot((z0 - p.y).max(p.y - z1).max(0.0))
+}
+
+/// Whether a thing is the steps right in front of a door, where everybody may walk.
+fn steps(home: &Home, t: &Thing) -> bool {
+    let low = t.mesh.bounds().map_or(0.0, |(low, _)| low.z);
+    home.things.len() > 1 && t.yaw == 0.0 && low > -0.2
+}
+
+/// Whether a body of radius `r` at `p` touches the outline around a ground plan.
+fn holds(plan: &[Vec2], p: Vec2, r: f32) -> bool {
+    (0..16).all(|i| {
+        let way = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 16.0);
+        let edge = plan.iter().map(|q| q.dot(way)).fold(f32::MIN, f32::max);
+        p.dot(way) < edge + r
+    })
 }
 
 fn from_line(a: [f32; 2], b: [f32; 2], p: Vec2) -> f32 {
@@ -110,9 +128,7 @@ fn things_leave_room_for_the_player_and_the_guards() {
                 }
                 continue;
             }
-            // Steps belong right in front of the door.
-            let steps =
-                home.things.len() > 1 && t.yaw == 0.0 && t.mesh.bounds().unwrap().0.z > -0.2;
+            let steps = steps(&home, t);
             for b in blocks {
                 let gap = near(&|p| away(*b, p));
                 if gap < 0.01 && !steps {
@@ -139,6 +155,46 @@ fn things_leave_room_for_the_player_and_the_guards() {
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// Residents run out and wait in the garden without knowing about the things there.
+#[test]
+fn residents_have_room_in_the_garden() {
+    const BODY: f32 = 0.25;
+    let rules = mole_levels::campaign().expect("the levels load").rules;
+    let creaks = Surroundings {
+        strain: 0.9,
+        ..Surroundings::default()
+    };
+    let mut wrong = BTreeSet::new();
+    for (house, home) in all() {
+        let things: Vec<_> = home.things.iter().map(|t| (t, corners(t))).collect();
+        for seed in 0..12 {
+            let mut residents = Residents::new(&house, &rules, seed);
+            for step in 0..20 * 60 {
+                residents.step(&creaks);
+                if step % 6 != 0 {
+                    continue;
+                }
+                for at in residents.people(1.0).map(|p| p.at) {
+                    let at = Vec2::new(at[0], at[2]);
+                    for (t, plan) in &things {
+                        // They run through a gate.
+                        let gate = plan.iter().all(|q| q.distance(t.at.into()) > 0.5);
+                        let hit = if gate {
+                            plan.iter().any(|q| q.distance(at) < BODY)
+                        } else {
+                            holds(plan, at, BODY)
+                        };
+                        if hit && !steps(&home, t) {
+                            wrong.insert(format!("{} thing at {:?}", house.id, t.at));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "somebody runs through {wrong:#?}");
 }
 
 #[test]

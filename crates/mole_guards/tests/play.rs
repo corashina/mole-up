@@ -235,6 +235,58 @@ fn a_guard_cuts_off_a_fast_mole_instead_of_trailing_it() {
 }
 
 #[test]
+fn nobody_loses_a_mole_in_plain_sight() {
+    // It sits still on the lawn. Guards may take their time to find it, but not to finish.
+    for kind in [GuardKind::Homeowner, GuardKind::Dog] {
+        for seed in 0..40 {
+            let patrol = [at(6.0, 0.0, 5.0), at(6.0, 0.0, -5.0), at(-6.0, 0.0, 0.0)];
+            let mut squad = Squad::new(GuardPlan {
+                seed,
+                ..plan(vec![GuardSpawn::new(kind, Vec3::ZERO).patrolling(patrol)])
+            });
+            let log = play(&mut squad, &OpenGround, 120.0, None, |_| surfaced(3.0, 6.0));
+            let times: Vec<f32> = log
+                .iter()
+                .filter(|(_, e)| matches!(e.what, Happening::MoleHit { .. }))
+                .map(|(t, _)| *t)
+                .collect();
+            assert_eq!(times.len(), 3, "{kind:?}, seed {seed}: {times:?}");
+            let took = times[2] - times[0];
+            assert!(took < 12.0, "{kind:?}, seed {seed} took {took} s");
+        }
+    }
+}
+
+#[test]
+fn a_dog_follows_a_curve_but_not_a_sharp_turn() {
+    // Circles 3 m wide on each side, at full speed. The careful mole turns back at each warning.
+    let hits_on = |dodges: bool| {
+        let mut squad = garden(vec![GuardSpawn::new(GuardKind::Dog, at(0.0, 0.0, 0.0))]);
+        let (mut angle, mut way, mut react) = (0.0_f32, 1.0, None);
+        let mut hits = 0;
+        for _ in 0..60 * 60 {
+            react = react.map(|left: f32| left - FRAME);
+            if react.is_some_and(|left| left <= 0.0) {
+                (way, react) = (-way, None);
+            }
+            angle += way * 2.3 / 3.0 * FRAME;
+            let mole = hidden(angle.cos() * 3.0, -1.0, angle.sin() * 3.0);
+            squad.report_noise(Noise::new(NoiseKind::Dig, mole.at));
+            for event in squad.update(FRAME, mole, &OpenGround) {
+                match event.what {
+                    Happening::WindingUp { .. } if dodges => react = Some(0.35),
+                    Happening::MoleHit { .. } => hits += 1,
+                    _ => {}
+                }
+            }
+        }
+        hits
+    };
+    assert_eq!(hits_on(false), 3);
+    assert_eq!(hits_on(true), 0);
+}
+
+#[test]
 fn the_broom_reaches_the_foundations_but_not_far_below() {
     let hits_at = |depth: f32| {
         let mut squad = one(GuardKind::Homeowner);

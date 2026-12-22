@@ -1,15 +1,19 @@
 //! Joins the menus, the displays, the shop and the saves to the game.
 
-use mole_gear::{GearBalance, Kit, Progress, shop};
+use mole_gear::kit::UseError;
+use mole_gear::save::{self, Loaded};
+use mole_gear::{Equipment, GearBalance, Kit, Progress, shop};
+use mole_guide::Lessons;
 use mole_levels::{Campaign, House, Rules};
-use mole_ui::dom::Ui;
-use mole_ui::hud::HudView;
+use mole_ui::dom::{LocalStore, Ui};
+use mole_ui::guide::GuideView;
+use mole_ui::hud::{Hint, HudView};
 use mole_ui::screens::{Ending, HouseReport};
-use mole_ui::{Settings, UiAction};
+use mole_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
 
-use crate::{Controls, Situation, career};
+use crate::{Controls, Level, Situation, career};
 
 /// What the page has to do because of the menus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +28,6 @@ pub enum Request {
 
 struct Attempt {
     house: usize,
-    kit: Kit,
     outline: [[f32; 2]; 4],
 }
 
@@ -33,6 +36,7 @@ pub struct Menus {
     campaign: Campaign,
     balance: GearBalance,
     progress: Progress,
+    lessons: Lessons,
     attempt: Option<Attempt>,
 }
 
@@ -51,12 +55,18 @@ impl Menus {
             campaign,
             balance,
             progress,
+            lessons: load_lessons(),
             attempt: None,
         })
     }
 
     pub fn house(&self, number: usize) -> &House {
         &self.campaign.houses[number]
+    }
+
+    /// What the player owns, packed for this house.
+    pub fn kit(&self, house: &House) -> Kit {
+        Kit::new(&self.balance, &self.progress.loadout, career::plot(house))
     }
 
     pub fn rules(&self) -> &Rules {
@@ -84,6 +94,24 @@ impl Menus {
             controls.read(|action| self.ui.held(action));
         } else {
             controls.release_all();
+        }
+    }
+
+    /// Uses the equipment that has a key of its own, and says so when it does nothing.
+    pub fn use_equipment(&self, level: &mut Level) {
+        let tell = |equipment, used: Result<(), UseError>| {
+            let hint = used
+                .err()
+                .and_then(|error| Hint::for_use_error(equipment, error));
+            if let Some(hint) = hint {
+                self.ui.flash_hint(hint);
+            }
+        };
+        if self.ui.take_pressed(GameAction::Sonar) {
+            tell(Equipment::Sonar, level.ping());
+        }
+        if self.ui.take_pressed(GameAction::Charge) {
+            tell(Equipment::Explosives, level.plant_charge());
         }
     }
 
@@ -123,6 +151,7 @@ impl Menus {
             }
             UiAction::ResetProgress => {
                 self.progress = Progress::default();
+                self.learnt(&Lessons::default());
                 self.progress_changed();
                 None
             }
@@ -135,7 +164,6 @@ impl Menus {
         let house = &self.campaign.houses[number];
         self.attempt = Some(Attempt {
             house: number,
-            kit: Kit::new(&self.balance, &self.progress.loadout, career::plot(house)),
             outline: career::outline(house),
         });
         Request::Start(number)
@@ -143,7 +171,7 @@ impl Menus {
 
     /// Shows how the house and the mole are doing. Touches the page only where a visible value
     /// changed.
-    pub fn show(&mut self, situation: &Situation, heading: f32) {
+    pub fn show(&mut self, situation: &Situation, heading: f32, kit: &Kit) {
         let Some(attempt) = &self.attempt else {
             return;
         };
@@ -155,15 +183,29 @@ impl Menus {
             target: self.campaign.rules.win_share,
             strain: situation.strain,
             depth_m: -situation.mole[1],
-            hint: None,
+            hint: situation.hint,
             mole: situation.mole,
             heading,
             house_outline: &attempt.outline,
-            kit: &attempt.kit,
+            kit,
         });
         if situation.hits_left == 0 && self.ui.is_playing() {
             self.finish(Ending::Caught, situation);
         }
+    }
+
+    /// What the player has learnt so far.
+    pub fn lessons(&self) -> Lessons {
+        self.lessons.clone()
+    }
+
+    pub fn learnt(&mut self, lessons: &Lessons) {
+        self.lessons = lessons.clone();
+        self.ui.save(lessons);
+    }
+
+    pub fn show_guide(&self, view: &GuideView) {
+        self.ui.show_guide(view);
     }
 
     fn finish(&mut self, ending: Ending, situation: &Situation) {
@@ -188,5 +230,13 @@ impl Menus {
         self.ui.save(&self.progress);
         let cards = career::house_cards(&self.campaign, &self.progress);
         self.ui.show_progress(&self.progress, cards);
+    }
+}
+
+/// Losing these only means hearing the hints again, so trouble is not worth a message.
+fn load_lessons() -> Lessons {
+    match save::load(&LocalStore) {
+        Ok(Loaded::Latest(lessons) | Loaded::Backup(lessons)) => lessons,
+        _ => Lessons::default(),
     }
 }

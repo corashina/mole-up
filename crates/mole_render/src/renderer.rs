@@ -9,18 +9,22 @@ use mole_art::garden::{self, Turf};
 use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::{ao, palette, trap};
+use mole_art::{ao, charge, palette, trap};
 
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
 use crate::ground::Ground;
+use crate::pipes::{Pipe, Pipes};
 use crate::props::Props;
 use crate::shadows::Shadows;
 
-/// Height of the picture as an angle.
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
+/// In a crowd, everybody but the nearest few is drawn that way from nearer on.
+const CROWD: usize = 2;
+const CROWD_DISTANT: f32 = 7.0;
+/// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
 /// The mole's paws have their own, because a wide view would stretch them.
 const PAWS_VIEW: f32 = 1.2;
@@ -29,8 +33,10 @@ const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
 /// new shadow of the house costs as much as the house.
 const STEADY: f32 = 0.004;
-/// The pulse is drawn as a ring that fades over this distance.
-const SONAR_REACH: f32 = 14.0;
+/// The pulse is drawn as a ring that fades over this distance: the reach of the best sonar.
+const SONAR_REACH: f32 = 20.0;
+/// Seconds between two sparks of a fuse.
+const FUSE_SPARK: f32 = 0.05;
 
 /// Sizes that the garden around the house is built from.
 #[derive(Clone, Debug)]
@@ -100,6 +106,15 @@ pub struct Cloud {
 /// Clouds that show at once. The nearest win.
 const MAX_CLOUDS: usize = 4;
 
+/// An explosive that will go off.
+#[derive(Clone, Copy, Debug)]
+pub struct Charge {
+    /// The middle of the mole that left it. The charge lies on the floor, 0.32 m lower.
+    pub position: [f32; 3],
+    /// How much of the fuse is left: 1 when it is lit and 0 at the bang.
+    pub fuse: f32,
+}
+
 /// Everything that changes from one frame to the next.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
@@ -114,6 +129,13 @@ pub struct Frame<'a> {
     pub dt: f32,
     /// 0 rests the paws, 1 digs at full strength.
     pub dig: f32,
+    /// Seconds into `Action::Work`, to move the paws in time with the soil. None digs at the
+    /// usual pace.
+    pub scoop: Option<f32>,
+    /// 0 stands still, 1 paddles along.
+    pub walk: f32,
+    /// Seconds into `Action::Walk`.
+    pub stride: f32,
     /// In the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
     /// keeps the last places.
     pub places: &'a [Place],
@@ -121,6 +143,7 @@ pub struct Frame<'a> {
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
     pub traps: &'a [Trap],
+    pub charges: &'a [Charge],
     /// Only the four nearest show.
     pub clouds: &'a [Cloud],
 }
@@ -134,10 +157,14 @@ impl Default for Frame<'_> {
             pitch: 0.0,
             dt: 0.0,
             dig: 0.0,
+            scoop: None,
+            walk: 0.0,
+            stride: 0.0,
             places: &[],
             people: &[],
             sonar: None,
             traps: &[],
+            charges: &[],
             clouds: &[],
         }
     }
@@ -169,7 +196,7 @@ struct Later {
 struct Actor {
     character: Character,
     model: Model,
-    /// For shadows and from [`DISTANT`] metres on.
+    /// For shadows, and from [`DISTANT`] or [`CROWD_DISTANT`] metres on.
     coarse: Model,
 }
 
@@ -234,12 +261,16 @@ pub struct Renderer {
     /// The shapes of the garden until then.
     garden_due: Option<Mesh>,
     props: Props,
+    pipes: Pipes,
     ground: Ground,
     house: Option<House>,
     models: Vec<Actor>,
     cast: Cast,
     paws: Option<(Character, Model)>,
     trap: Option<Model>,
+    charge: Option<Model>,
+    /// Seconds until the fuses throw their next spark.
+    spark_due: f32,
     effects: Effects,
     /// Seconds, for the idle movement of the paws.
     clock: f32,
@@ -280,11 +311,14 @@ impl Renderer {
             garden: None,
             garden_due: None,
             props: Props::default(),
+            pipes: Pipes::default(),
             house: None,
             models: Vec::new(),
             cast: Cast::default(),
             paws: None,
             trap: None,
+            charge: None,
+            spark_due: 0.0,
             effects: Effects::default(),
             clock: 0.0,
             dig_clock: 0.0,
@@ -322,8 +356,19 @@ impl Renderer {
         }
         self.props = Props::new(&garden.feet);
         self.garden_due = Some(garden.mesh);
+        self.pipes.set(&[]);
         self.effects = Effects::default();
         self.shadows.changed = true;
+    }
+
+    /// Lays the pipes and cables of a level. Call it before [`Self::set_soil`]: digging shows them.
+    pub fn set_pipes(&mut self, pipes: &[Pipe]) {
+        self.pipes.set(pipes);
+    }
+
+    /// Breaks a pipe, by its number in [`Self::set_pipes`]. A pipe has one break at most.
+    pub fn break_pipe(&mut self, pipe: usize, at: [f32; 3]) {
+        self.pipes.burst(pipe, at.into());
     }
 
     /// Sets or replaces one chunk of soil. No triangles removes it.
@@ -338,6 +383,7 @@ impl Renderer {
     ) -> Result<(), String> {
         self.shadows.changed = true;
         self.props.soil(chunk, vertices, indices);
+        self.pipes.soil(vertices);
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
@@ -437,6 +483,17 @@ impl Renderer {
         if self.trap.is_none() && !frame.traps.is_empty() {
             self.trap = Some(Model::new(&self.gl, &trap::build())?);
         }
+        if self.charge.is_none() && !frame.charges.is_empty() {
+            self.charge = Some(Model::new(&self.gl, &charge::build())?);
+        }
+        self.spark_due -= frame.dt;
+        if self.spark_due <= 0.0 {
+            self.spark_due = FUSE_SPARK;
+            for c in frame.charges {
+                let flame = Vec3::from(c.position) + charge::flame(c.fuse);
+                self.effects.burst(Burst::Fuse, flame, Vec3::Y);
+            }
+        }
         self.cast.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
             .people
@@ -457,7 +514,7 @@ impl Renderer {
         if self.later.is_some() {
             self.draw_shadows(&people, frame.dt);
         }
-        self.draw_picture(frame, &people);
+        self.draw_picture(frame, &people)?;
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
     }
@@ -590,7 +647,7 @@ impl Renderer {
         }
     }
 
-    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) {
+    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) -> Result<(), String> {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
         let turn = Quat::from_euler(EulerRot::YXZ, -frame.yaw, frame.pitch, 0.0);
@@ -665,9 +722,18 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
-        for p in people.iter().filter(|p| p.seen(&camera)) {
+        if let Some(pipes) = self.pipes.model(gl)? {
+            count(&mut self.stats, pipes).draw(gl);
+        }
+        let mut seen: Vec<_> = people
+            .iter()
+            .filter(|p| p.seen(&camera))
+            .map(|p| (p.middle.distance(eye), p))
+            .collect();
+        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (i, (distance, p)) in seen.into_iter().enumerate() {
             let actor = &self.models[p.model];
-            let near = p.middle.distance(eye) < DISTANT;
+            let near = distance < if i < CROWD { DISTANT } else { CROWD_DISTANT };
             self.solid.set(gl, "u_joints", floats(&p.joints));
             count(
                 &mut self.stats,
@@ -680,6 +746,15 @@ impl Renderer {
             let seen = |t: &&Trap| ball_seen(&camera, t.position.into(), 0.6);
             for t in frame.traps.iter().filter(seen) {
                 let joints = trap::pose(t.armed, Mat4::from_translation(t.position.into()));
+                self.solid.set(gl, "u_joints", floats(&joints));
+                count(&mut self.stats, model).draw(gl);
+            }
+        }
+
+        if let Some(model) = &self.charge {
+            let seen = |c: &&Charge| ball_seen(&camera, c.position.into(), 0.6);
+            for c in frame.charges.iter().filter(seen) {
+                let joints = charge::pose(c.fuse, Mat4::from_translation(c.position.into()));
                 self.solid.set(gl, "u_joints", floats(&joints));
                 count(&mut self.stats, model).draw(gl);
             }
@@ -724,15 +799,20 @@ impl Renderer {
             let low = Vec3::new(0.0, -0.13, 0.05) * (1.0 - self.dig);
             let place = look.inverse() * Mat4::from_translation(low);
             let rest = paws.pose(Action::Idle, self.clock, place);
-            let work = paws.pose(Action::Work, self.dig_clock, place);
-            let joints: [Mat4; MAX_JOINTS] =
-                std::array::from_fn(|i| rest[i] + (work[i] - rest[i]) * self.dig);
+            let walk = paws.pose(Action::Walk, frame.stride, place);
+            let scoop = frame.scoop.unwrap_or(self.dig_clock);
+            let work = paws.pose(Action::Work, scoop, place);
+            let joints: [Mat4; MAX_JOINTS] = std::array::from_fn(|i| {
+                let calm = rest[i] + (walk[i] - rest[i]) * frame.walk.clamp(0.0, 1.0);
+                calm + (work[i] - calm) * self.dig
+            });
             self.fixed.begin_paws(gl);
             light(&self.solid);
             self.solid.set(gl, "u_view_proj", &hands.to_cols_array());
             self.solid.set(gl, "u_joints", floats(&joints));
             count(&mut self.stats, model).draw(gl);
         }
+        Ok(())
     }
 }
 
