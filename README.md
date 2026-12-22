@@ -30,6 +30,7 @@ cd tests/web && npm ci && npx playwright install chromium && npm test
 |---|---|
 | Download, compressed | 3,000 KB |
 | First frame at 25 Mbit/s | 3 s |
+| Loading the largest house | 3 s |
 | The game's work per frame, 95% of frames | 8 ms |
 | The game's work per frame, slowest | 33 ms |
 

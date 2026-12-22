@@ -7,6 +7,7 @@
 mod build;
 mod displays;
 mod hud;
+mod loading;
 mod menus;
 mod pictures;
 mod store;
@@ -20,6 +21,7 @@ use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use hud::Hud;
 use js_sys::{Function, Promise, Reflect};
+use loading::Loading;
 use menus::Content;
 use mole_gear::save::{self, Loaded, SaveDocument};
 use mole_gear::{Equipment, GearBalance, Progress};
@@ -52,6 +54,7 @@ struct State {
     document: Document,
     root: HtmlElement,
     backdrop: Element,
+    loading: Loading,
     menus: HtmlElement,
     hud: Hud,
     screens: Screens,
@@ -80,6 +83,8 @@ impl Ui {
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = Hud::new(&root)?;
         let backdrop = pictures::backdrop(&root)?;
+        // Below the menus, so that the player can still pause or leave.
+        let loading = Loading::new(&root)?;
         let menus = add_html(&root, "div", "menus")?;
         let calm = window
             .match_media("(prefers-reduced-motion: reduce)")?
@@ -89,6 +94,7 @@ impl Ui {
             document,
             root,
             backdrop,
+            loading,
             menus,
             hud,
             screens: Screens::default(),
@@ -153,6 +159,11 @@ impl Ui {
             state.content.report = Some(report);
             state.changed_screen()
         });
+    }
+
+    /// Covers the picture with a sign while a house is built. `None` takes it away.
+    pub fn show_loading(&self, house: Option<&str>) {
+        self.with(|state| state.loading.show(house));
     }
 
     /// Shows this frame on the HUD. Cheap when nothing visible changed.

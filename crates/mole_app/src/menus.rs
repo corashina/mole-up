@@ -59,6 +59,12 @@ impl Menus {
         &self.campaign.houses[number]
     }
 
+    /// Covers the picture while this house is built. `None` shows the picture again.
+    pub fn show_loading(&self, number: Option<usize>) {
+        self.ui
+            .show_loading(number.map(|number| self.house(number).name.as_str()));
+    }
+
     pub fn rules(&self) -> &Rules {
         &self.campaign.rules
     }

@@ -19,8 +19,7 @@ pub struct Level {
 impl Level {
     /// `seed` decides what the guards do by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
-        let sim = Sim::new(house, rules);
+    pub fn new(sim: Sim, house: &House, rules: &Rules, seed: u64) -> Self {
         Self {
             guards: Guards::new(house, &sim, seed),
             dust: Dust::new(&sim),
@@ -62,6 +61,11 @@ impl Level {
     }
 
     #[must_use]
+    pub fn into_sim(self) -> Sim {
+        self.sim
+    }
+
+    #[must_use]
     pub fn sim(&self) -> &Sim {
         &self.sim
     }
@@ -93,7 +97,8 @@ mod tests {
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
-        Level::new(&campaign.houses[0], &campaign.rules, 1)
+        let (house, rules) = (&campaign.houses[0], &campaign.rules);
+        Level::new(Sim::new(house, rules), house, rules, 1)
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.

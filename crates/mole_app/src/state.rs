@@ -12,7 +12,7 @@ pub fn game_state() -> String {
     let fields = with_page(|page| {
         let mut fields = page_fields(page);
         // Nothing of this without a house, so that a test cannot read an old one by mistake.
-        if let Some(playing) = &page.playing {
+        if let (Some(playing), None) = (&page.playing, &page.loading) {
             fields.extend(house_fields(playing));
         }
         fields
@@ -39,11 +39,14 @@ fn page_fields(page: &Page) -> Vec<Field> {
         ("dig", intent.dig.to_string()),
         ("climb", intent.climb.to_string()),
         ("surface", intent.surface.to_string()),
-        ("house", page.menus.in_house().to_string()),
+        ("house", page.house_is_ready().to_string()),
         ("paused", page.menus.is_paused().to_string()),
         ("scale", page.resolution.scale().to_string()),
         ("sounds", format!("{:.3}", page.speaker.ready())),
-        ("drawn", page.view.ready().to_string()),
+        (
+            "drawn",
+            (page.loading.is_none() && page.view.ready()).to_string(),
+        ),
     ]
 }
 

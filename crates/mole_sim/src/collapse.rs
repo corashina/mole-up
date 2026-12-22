@@ -265,6 +265,8 @@ pub struct Collapse {
     pub structure: Structure,
     pub world: PhysicsWorld,
     pub soil: ColliderHandle,
+    /// The shape of the soil before anybody dug, for building the level again.
+    pub untouched: Voxels,
     base: RigidBodyHandle,
     pieces: Vec<PieceState>,
     bonds: Vec<BondState>,
@@ -293,10 +295,15 @@ pub struct Collapse {
 pub struct Ground {
     world: PhysicsWorld,
     soil: ColliderHandle,
+    untouched: Voxels,
 }
 
 impl Ground {
-    pub fn new(soil: &Soil) -> Self {
+    /// `untouched` is the shape of the same soil from an earlier level, if there is one. Making it
+    /// takes longer than everything else.
+    pub fn new(soil: &Soil, untouched: Option<Voxels>) -> Self {
+        let untouched =
+            untouched.unwrap_or_else(|| Voxels::new(Vector::splat(CELL), &soil.solid_cells()));
         let mut world = PhysicsWorld {
             gravity: Vector::new(0.0, -GRAVITY, 0.0),
             ..PhysicsWorld::default()
@@ -307,7 +314,7 @@ impl Ground {
         world.integration_parameters.max_ccd_substeps = 0;
         world.integration_parameters.normalized_max_linear_velocity = MOST_SPEED;
         let ground = world.colliders.insert(
-            ColliderBuilder::voxels(Vector::splat(CELL), &soil.solid_cells())
+            ColliderBuilder::new(SharedShape::new(untouched.clone()))
                 .translation(soil.origin() - Vector::splat(CELL * 0.5))
                 .friction(0.9)
                 .user_data(NOT_A_PIECE),
@@ -318,6 +325,7 @@ impl Ground {
         Self {
             world,
             soil: ground,
+            untouched,
         }
     }
 }
@@ -328,6 +336,7 @@ impl Collapse {
         let Ground {
             mut world,
             soil: ground,
+            untouched,
         } = ground;
         let base = world.bodies.insert(RigidBodyBuilder::fixed());
         let pieces: Vec<PieceState> = structure
@@ -419,6 +428,7 @@ impl Collapse {
             structure,
             world,
             soil: ground,
+            untouched,
             base,
             pieces,
             bonds,

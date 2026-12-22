@@ -5,6 +5,7 @@
 //! | `level` | One house: the simulation and everything that acts in it, step by step |
 //! | `guards`, `dust` | Parts of a level |
 //! | `playing` | A level with its sound, and what the displays show of it |
+//! | `loading` | Builds a house in small parts, behind a sign |
 //! | `view` | Hands a level to the renderer |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
@@ -18,6 +19,7 @@ mod controls;
 mod dust;
 mod guards;
 mod level;
+mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
 #[cfg(target_arch = "wasm32")]
@@ -33,5 +35,6 @@ pub use controls::{Controls, Intent};
 pub use dust::Dust;
 pub use guards::Guards;
 pub use level::Level;
+pub use loading::{Loading, Progress};
 pub use playing::{Playing, Situation};
 pub use view::View;

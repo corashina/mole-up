@@ -8,6 +8,7 @@ use mole_audio::{Director, Ear, Event as Heard, Scene};
 use mole_audio_events::{SoundLink, ear};
 use mole_guards::Mood;
 use mole_levels::{House, Rules};
+use mole_sim::Sim;
 use mole_ui::hud::{AlertStage, LIVES};
 
 use crate::{Intent, Level};
@@ -45,10 +46,10 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// Builds a house afresh. `seed` decides what happens by chance.
+    /// `sim` must be new. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
-        let level = Level::new(house, rules, seed);
+    pub fn new(sim: Sim, house: &House, rules: &Rules, seed: u64) -> Self {
+        let level = Level::new(sim, house, rules, seed);
         Self {
             sound: SoundLink::new(level.sim()),
             level,

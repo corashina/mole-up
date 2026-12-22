@@ -1,6 +1,7 @@
 //! Builds a level in parts, so that a browser can draw a picture between them.
 
 use mole_levels::{House, Rules};
+use rapier3d::parry::shape::Voxels;
 
 use crate::{
     Sim, Soil,
@@ -14,8 +15,9 @@ pub struct SimBuilder(Stage);
 /// What is there so far.
 enum Stage {
     Nothing,
-    House(Structure),
-    Soil(Structure, Soil),
+    /// With the shape of the soil if an earlier level has left it.
+    House(Structure, Option<Voxels>),
+    Soil(Structure, Option<Voxels>, Soil),
     Ground(Structure, Soil, Ground),
     Unsettled(Collapse, Soil),
 }
@@ -27,11 +29,12 @@ impl Default for SimBuilder {
 }
 
 impl SimBuilder {
-    /// Builds the house of an old level afresh. This saves cutting it into pieces again. The
-    /// result is the same as that of a new builder.
+    /// Builds the house of an old level afresh. It keeps what takes long: the pieces and the
+    /// shape of the soil. The result is the same as that of a new builder.
     #[must_use]
     pub fn again(old: Sim) -> Self {
-        Self(Stage::House(old.into_structure()))
+        let (structure, untouched) = old.into_start();
+        Self(Stage::House(structure, Some(untouched)))
     }
 
     /// Builds the next part. Returns the level once all are there. Call it with the same house
@@ -42,13 +45,13 @@ impl SimBuilder {
     /// `mole_levels::problems` finds that.
     pub fn step(&mut self, house: &House, rules: &Rules) -> Option<Sim> {
         self.0 = match std::mem::replace(&mut self.0, Stage::Nothing) {
-            Stage::Nothing => Stage::House(Structure::new(house, rules)),
-            Stage::House(structure) => {
+            Stage::Nothing => Stage::House(Structure::new(house, rules), None),
+            Stage::House(structure, untouched) => {
                 let soil = Soil::new(&house.ground, rules, &structure.hollows);
-                Stage::Soil(structure, soil)
+                Stage::Soil(structure, untouched, soil)
             }
-            Stage::Soil(structure, soil) => {
-                let ground = Ground::new(&soil);
+            Stage::Soil(structure, untouched, soil) => {
+                let ground = Ground::new(&soil, untouched);
                 Stage::Ground(structure, soil, ground)
             }
             Stage::Ground(structure, soil, ground) => {

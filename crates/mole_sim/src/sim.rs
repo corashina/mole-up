@@ -1,5 +1,6 @@
 use mole_levels::{House, Rules};
 use rapier3d::math::{Pose, Vector};
+use rapier3d::parry::shape::Voxels;
 
 use crate::{
     Claws, Event, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, collapse::Collapse,
@@ -47,9 +48,9 @@ impl Sim {
         }
     }
 
-    /// The house in its finished state, whatever happened to it since.
-    pub(crate) fn into_structure(self) -> Structure {
-        self.house.structure
+    /// The house and the shape of the soil as they were at the start.
+    pub(crate) fn into_start(self) -> (Structure, Voxels) {
+        (self.house.structure, self.house.untouched)
     }
 
     /// Moves everything on by [`STEP`] seconds.
