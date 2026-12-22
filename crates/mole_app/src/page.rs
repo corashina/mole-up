@@ -1,7 +1,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use js_sys::{Array, Float32Array};
-use mole_audio::{Ear, Scene, Slider, bank};
+use mole_audio::{Ear, Event as Heard, Scene, Slider, bank};
+use mole_audio_events::{SoundLink, ear};
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
@@ -11,7 +12,7 @@ use web_sys::{
 };
 
 use crate::menus::{Menus, Request, Situation};
-use crate::{Camera, Controls, Level, View};
+use crate::{Camera, Controls, Intent, Level, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -25,6 +26,12 @@ const WARM_UP_MS: f64 = 3000.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
+/// The house being played.
+struct Playing {
+    level: Level,
+    sound: SoundLink,
+}
+
 struct Page {
     window: Window,
     canvas: HtmlCanvasElement,
@@ -33,8 +40,7 @@ struct Page {
     resolution: AutoResolution,
     controls: Controls,
     menus: Menus,
-    /// The house being played.
-    level: Option<Level>,
+    playing: Option<Playing>,
     /// Made after the first frame, so it does not delay it. None as well when there is no sound.
     audio: Option<GameAudio>,
     /// The player has clicked or pressed a key. Browsers allow no sound before that.
@@ -86,7 +92,7 @@ fn start() -> Result<(), JsValue> {
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
-        level: None,
+        playing: None,
         menus: Menus::new(&overlay)?,
         audio: None,
         may_play_sound: false,
@@ -104,7 +110,7 @@ pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
         // Nothing of this without a house, so that a test cannot read an old one by mistake.
-        let level = page.level.as_ref().map_or_else(String::new, |level| {
+        let level = page.playing.as_ref().map_or_else(String::new, |Playing { level, .. }| {
             let mole = level.mole_position();
             format!(
                 r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{}"#,
@@ -233,14 +239,12 @@ impl Page {
             let intent = self.controls.intent();
             for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
                 self.steps_run += 1;
-                if let Some(level) = &mut self.level {
-                    level.step(&intent);
-                }
+                self.step(&intent);
             }
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
-        if self.level.is_some() {
+        if self.playing.is_some() {
             let situation = self.situation();
             self.menus.show(&situation, self.controls.intent().yaw);
         }
@@ -256,11 +260,24 @@ impl Page {
         }
     }
 
+    fn step(&mut self, intent: &Intent) {
+        let Some(Playing { level, sound }) = &mut self.playing else {
+            return;
+        };
+        let wins = level.step(intent);
+        if let Some(audio) = &mut self.audio {
+            sound.step(level.sim(), audio.director());
+            if wins {
+                audio.director().event(Heard::HouseDown);
+            }
+        }
+    }
+
     /// What the displays show. The guards join here later.
     fn situation(&self) -> Situation {
-        self.level
+        self.playing
             .as_ref()
-            .map_or_else(Situation::default, |level| Situation {
+            .map_or_else(Situation::default, |Playing { level, .. }| Situation {
                 mole: level.mole_position().to_array(),
                 collapsed: level.sim().damage_share(),
                 strain: level.sim().strain().worst,
@@ -273,7 +290,7 @@ impl Page {
         for request in self.menus.take_requests(&situation) {
             match request {
                 Request::Start(number) => self.start_house(number),
-                Request::Leave => self.level = None,
+                Request::Leave => self.playing = None,
                 Request::Settings => self.set_volumes(),
             }
         }
@@ -287,7 +304,10 @@ impl Page {
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);
         report(self.view.load(house, &mut level));
-        self.level = Some(level);
+        self.playing = Some(Playing {
+            sound: SoundLink::new(level.sim()),
+            level,
+        });
     }
 
     fn set_volumes(&mut self) {
@@ -327,16 +347,16 @@ impl Page {
         let Some(audio) = &mut self.audio else {
             return;
         };
-        let (mut ear, mut scene) = (Ear::default(), Scene::default());
-        if let Some(level) = &mut self.level {
-            for event in level.take_heard() {
-                audio.director().event(event);
+        let (listener, mut scene) = match &self.playing {
+            Some(Playing { level, sound }) => {
+                let yaw = self.controls.intent().yaw;
+                let sim = level.sim();
+                (ear(sim.mole().eye(), yaw), sound.scene(sim, 0.0))
             }
-            ear = level.ear(self.controls.intent().yaw);
-            scene = level.scene();
-        }
-        scene.menu = self.level.is_none() || self.menus.is_paused();
-        audio.update(seconds, &ear, &scene);
+            None => (Ear::default(), Scene::default()),
+        };
+        scene.menu = self.playing.is_none() || self.menus.is_paused();
+        audio.update(seconds, &listener, &scene);
     }
 
     fn fit_canvas(&self) {
@@ -357,7 +377,7 @@ impl Page {
 
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
-        let Some(level) = &mut self.level else {
+        let Some(Playing { level, .. }) = &mut self.playing else {
             // The title hides the canvas, so draw only as long as that loads shaders and models.
             if !self.view.ready() {
                 report(self.view.prepare(size));

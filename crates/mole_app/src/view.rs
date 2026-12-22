@@ -56,7 +56,7 @@ impl View {
             // The garden leaves room for a house around the middle.
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
         });
-        self.soils = level.soils().collect();
+        self.soils = level.soils().to_vec();
         self.was_moving = false;
         self.draw_soil(level, usize::MAX)?;
 

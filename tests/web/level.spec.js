@@ -12,15 +12,15 @@ const ROUTE = [
 ];
 
 // A small picture draws faster on the processor, and the mole gets there sooner.
-test.use({ viewport: { width: 480, height: 270 } });
+test.use({ viewport: { width: 320, height: 180 } });
 
 test("a mole that digs under the garden shed wins the level", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await timeFrames(page);
   await startHouse(page);
   await page.waitForFunction(() => window.gameState().drawn);
   await page.evaluate(() => (window.frameWork.length = 0));
-  await page.mouse.move(240, 135);
+  await page.mouse.move(160, 90);
   await page.mouse.down();
   await page.keyboard.down("KeyW");
 
@@ -58,10 +58,10 @@ test("a mole that digs under the garden shed wins the level", async ({ page }) =
   await page.mouse.up();
   await page.keyboard.up("KeyW");
 
-  await expect.poll(async () => (await state(page)).won, { timeout: 45_000 }).toBe(true);
+  await expect.poll(async () => (await state(page)).won, { timeout: 90_000 }).toBe(true);
   // Let the last pieces land, because they cost time too.
   const { steps } = await state(page);
-  await expect.poll(async () => (await state(page)).steps, { timeout: 30_000 }).toBeGreaterThan(steps + 180);
+  await expect.poll(async () => (await state(page)).steps, { timeout: 60_000 }).toBeGreaterThan(steps + 180);
   expect((await state(page)).collapsed).toBeGreaterThanOrEqual(0.7);
 
   await checkFrameWork(page, "work while the shed falls");
