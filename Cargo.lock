@@ -365,6 +365,7 @@ dependencies = [
  "mole_audio_events",
  "mole_audio_web",
  "mole_core",
+ "mole_feel",
  "mole_gear",
  "mole_guards",
  "mole_guide",
@@ -438,6 +439,14 @@ dependencies = [
 [[package]]
 name = "mole_core"
 version = "0.1.0"
+
+[[package]]
+name = "mole_feel"
+version = "0.1.0"
+dependencies = [
+ "mole_levels",
+ "mole_sim",
+]
 
 [[package]]
 name = "mole_gear"

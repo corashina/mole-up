@@ -4,12 +4,13 @@
 use std::f32::consts::{PI, TAU};
 
 use mole_app::career::plot;
-use mole_app::{Intent, Playing};
+use mole_app::{Controls, Intent, Playing};
 use mole_gear::equipment::Loadout;
 use mole_gear::{GearBalance, Kit};
 use mole_guide::{Lesson, Lessons};
 use mole_levels::{EQUIPMENT_JSON, House};
 use mole_sim::{MOLE_RADIUS, STEP};
+use mole_ui::GameAction;
 use mole_ui::guide::{Height, Tip};
 
 /// Houses that a newcomer has to finish without help from anybody.
@@ -51,6 +52,7 @@ fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played 
         yaw: (-x).atan2(z) + ((seed % 4) as f32 - 1.5) * 0.35,
         ..Intent::default()
     };
+    let mut controls = Controls::default();
     let mut played = Played {
         seconds: 0.0,
         won: false,
@@ -59,7 +61,8 @@ fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played 
     let mut card = None;
     let mut card_seconds = 0.0;
     while played.seconds < PATIENCE && !played.won && playing.situation().hits_left > 0 {
-        playing.step(&intent, None);
+        press(&mut controls, &intent);
+        playing.step(&mut controls, None);
         played.won = playing.level.won();
         played.seconds += STEP;
         card_seconds += STEP;
@@ -84,6 +87,18 @@ fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played 
         };
     }
     played
+}
+
+/// Does with the keys and the mouse what a newcomer wants.
+fn press(controls: &mut Controls, wanted: &Intent) {
+    let now = controls.intent();
+    controls.turn([wanted.yaw - now.yaw, wanted.pitch - now.pitch]);
+    controls.read(|action| match action {
+        GameAction::Forward => wanted.forward > 0.0,
+        GameAction::Dig => wanted.dig,
+        GameAction::Up => wanted.climb,
+        _ => false,
+    });
 }
 
 /// Turns from one angle towards another, the short way round.

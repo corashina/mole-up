@@ -217,6 +217,7 @@ impl Play {
             traps: if self.tricks { &traps } else { &[] },
             charges: if self.tricks { &charges } else { &[] },
             clouds: if self.tricks { &clouds } else { &[] },
+            ..Frame::default()
         })
     }
 }

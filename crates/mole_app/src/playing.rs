@@ -14,7 +14,7 @@ use mole_ui::Hint;
 use mole_ui::guide::GuideView;
 use mole_ui::hud::{AlertStage, LIVES};
 
-use crate::{Intent, Level};
+use crate::{Controls, Handling, Level};
 
 /// What the displays show of the house being played.
 #[derive(Clone, Copy, Debug)]
@@ -47,6 +47,7 @@ impl Default for Situation {
 
 pub struct Playing {
     pub level: Level,
+    pub handling: Handling,
     sound: SoundLink,
     pub guide: Guide,
 }
@@ -60,6 +61,7 @@ impl Playing {
         let mut sound = SoundLink::new(level.sim());
         sound.paws = level.gear().kit().paw_noise();
         Self {
+            handling: Handling::new(house, &level),
             sound,
             guide: Guide::new(level.sim(), rules.win_share, lessons),
             level,
@@ -67,14 +69,17 @@ impl Playing {
     }
 
     /// Moves the house on by one step. `director` hears what happens, if there is sound.
-    pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
-        let wins = self.level.step(intent);
+    pub fn step(&mut self, controls: &mut Controls, director: Option<&mut Director>) {
+        let intent = self.handling.steer(self.level.sim(), controls);
+        let wins = self.level.step(&intent);
+        self.handling.step(&mut self.level, &intent);
         let guards = self.level.guards();
         self.guide.step(
             self.level.sim(),
             guards.squad(),
             guards.events(),
-            intent.yaw,
+            // During a run to a hole the mole does not go where the player looks.
+            controls.intent().yaw,
         );
         let sounds = self.level.gear_mut().take_sounds();
         if let Some(director) = director {

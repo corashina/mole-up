@@ -11,7 +11,8 @@ use web_sys::{
 
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
-use crate::{Controls, Intent, Playing, Situation, View};
+use crate::view::Moment;
+use crate::{Controls, Playing, Situation, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -155,10 +156,10 @@ impl Page {
             if let Some(playing) = &mut self.playing {
                 self.menus.use_equipment(&mut playing.level);
             }
-            let intent = self.controls.intent();
-            for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
+            let seconds = elapsed_ms / 1000.0 * f64::from(self.pace());
+            for _ in 0..self.clock.advance(seconds) {
                 self.steps_run += 1;
-                self.step(&intent);
+                self.step();
             }
         }
         self.fit_canvas();
@@ -181,10 +182,16 @@ impl Page {
         }
     }
 
-    fn step(&mut self, intent: &Intent) {
+    fn step(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.step(intent, self.speaker.director());
+            playing.step(&mut self.controls, self.speaker.director());
         }
+    }
+
+    /// Speed of the world, where 1 is normal.
+    fn pace(&self) -> f32 {
+        let feel = self.playing.as_ref().map(|p| p.handling.feel());
+        feel.map_or(1.0, |feel| feel.pace())
     }
 
     fn situation(&self) -> Situation {
@@ -263,7 +270,10 @@ impl Page {
 
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
-        let Some(Playing { level, .. }) = &mut self.playing else {
+        let Some(Playing {
+            level, handling, ..
+        }) = &mut self.playing
+        else {
             // The title hides the canvas, so draw only as long as that loads shaders and models.
             if !self.view.ready() {
                 report(self.view.prepare(size));
@@ -273,10 +283,17 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
-        let dig = f32::from(u8::from(intent.dig));
-        let look = [intent.yaw, intent.pitch];
-        let blend = self.clock.blend();
-        report(self.view.frame(level, look, blend, size, seconds, dig));
+        let feel = handling.feel_mut();
+        feel.frame(seconds);
+        let moment = Moment {
+            size,
+            look: [intent.yaw, intent.pitch],
+            blend: self.clock.blend(),
+            seconds: seconds * feel.pace(),
+            sway: feel.sway(self.menus.settings().reduce_shake),
+            paws: feel.paws(),
+        };
+        report(self.view.frame(level, &moment));
     }
 }
 
