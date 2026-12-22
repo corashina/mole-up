@@ -44,11 +44,11 @@ impl Intent {
     /// Direction the mole looks in.
     #[must_use]
     pub fn look(&self) -> Vector {
-        let (sin, cos) = self.yaw.sin_cos();
+        let (sin, cos) = libm::sincosf(self.yaw);
         Vector::new(
-            sin * self.pitch.cos(),
-            self.pitch.sin(),
-            -cos * self.pitch.cos(),
+            sin * libm::cosf(self.pitch),
+            libm::sinf(self.pitch),
+            -cos * libm::cosf(self.pitch),
         )
     }
 }
@@ -144,7 +144,7 @@ impl Mole {
         let p = self.position;
         self.before = p;
         self.burrowed = p.y < -0.12 && soil.sample(p - soil.normal(p) * 1.2) > -0.6;
-        let (sin, cos) = intent.yaw.sin_cos();
+        let (sin, cos) = libm::sincosf(intent.yaw);
         let ahead = if self.burrowed {
             intent.look()
         } else {
