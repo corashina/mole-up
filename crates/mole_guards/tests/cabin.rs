@@ -11,8 +11,11 @@ const FRAME: f32 = 1.0 / 30.0;
 const DIG_SPEED: f32 = 2.3;
 /// Seconds a player needs to react to a warning.
 const REACTION: f32 = 0.35;
-/// Seconds of digging it takes to undermine one post.
-const WORK: f32 = 12.0;
+/// Seconds a player digs at one post: quick, usual and thorough. One time alone would not do,
+/// because it can fall in step with his swings.
+const WORK: [f32; 3] = [2.0, 4.0, 6.0];
+/// How deep the mole is while it undermines a post, as measured with the real digging.
+const DEPTH: f32 = -1.25;
 const GAMES: u64 = 20;
 /// Half the cabin's width and depth. Its floor is half a metre above the lawn.
 const HALF: (f32, f32) = (3.6, 2.7);
@@ -28,7 +31,7 @@ impl World for Cabin {
     }
 }
 
-fn hits_taken(seed: u64, dodges: bool) -> u32 {
+fn hits_taken(seed: u64, seconds: f32, dodges: bool) -> u32 {
     let patrol = [(6.0, 5.0), (6.0, -5.0), (-6.0, -5.0), (-6.0, 5.0)];
     let homeowner = GuardSpawn::new(GuardKind::Homeowner, Vec3::new(0.0, 0.0, 4.5))
         .patrolling(patrol.map(|(x, z)| Vec3::new(x, 0.0, z)));
@@ -43,15 +46,15 @@ fn hits_taken(seed: u64, dodges: bool) -> u32 {
         seed,
     });
     let around = [(-3.3, -2.4), (-1.1, -2.4), (1.1, -2.4), (3.3, -2.4)];
-    let mut posts: Vec<Vec3> = around.map(|(x, z)| Vec3::new(x, -0.7, z)).to_vec();
-    posts.extend(around.map(|(x, z)| Vec3::new(-x, -0.7, -z)));
+    let mut posts: Vec<Vec3> = around.map(|(x, z)| Vec3::new(x, DEPTH, z)).to_vec();
+    posts.extend(around.map(|(x, z)| Vec3::new(-x, DEPTH, -z)));
 
-    let mut at = Vec3::new(-10.0, -0.7, -10.0);
+    let mut at = Vec3::new(-10.0, DEPTH, -10.0);
     let mut warning: Option<(Vec3, f32)> = None;
     let mut fleeing = 0.0;
     let mut shelter = at;
     for post in posts {
-        let mut work = WORK;
+        let mut work = seconds;
         while work > 0.0 && squad.hits_left() > 0 {
             fleeing -= FRAME;
             if let Some((target, wait)) = &mut warning {
@@ -59,7 +62,7 @@ fn hits_taken(seed: u64, dodges: bool) -> u32 {
                 if dodges && *wait <= 0.0 {
                     if target.ground_distance(at) < 2.5 {
                         // To the other side of the middle, and a little deeper.
-                        shelter = Vec3::new(-0.5 * at.x, -1.6, -at.z.signum());
+                        shelter = Vec3::new(-0.5 * at.x, -2.2, -at.z.signum());
                         fleeing = 2.0;
                     }
                     warning = None;
@@ -97,9 +100,17 @@ fn hits_taken(seed: u64, dodges: bool) -> u32 {
 
 #[test]
 fn the_homeowner_is_worth_dodging() {
-    let total = |dodges| (0..GAMES).map(|seed| hits_taken(seed, dodges)).sum::<u32>();
+    let total = |dodges| {
+        let games = WORK
+            .into_iter()
+            .flat_map(|w| (0..GAMES).map(move |g| (g, w)));
+        games
+            .map(|(seed, work)| hits_taken(seed, work, dodges))
+            .sum::<u32>()
+    };
     let (careful, careless) = (total(true), total(false));
-    println!("hits in {GAMES} games: {careful} when dodging, {careless} when not");
-    assert!(careful <= 4, "dodging still cost {careful} hits");
-    assert!(careless >= 15, "ignoring him cost only {careless} hits");
+    let games = GAMES * WORK.len() as u64;
+    println!("hits in {games} games: {careful} when dodging, {careless} when not");
+    assert!(careful <= 6, "dodging still cost {careful} hits");
+    assert!(careless >= 45, "ignoring him cost only {careless} hits");
 }
