@@ -8,11 +8,12 @@ use mole_gear::kit::UseError;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, Vector};
 
-use crate::{Dust, Gear, Guards, Intent};
+use crate::{Dust, Gear, Guards, Intent, Residents};
 
 pub struct Level {
     sim: Sim,
     guards: Guards,
+    residents: Residents,
     dust: Dust,
     gear: Gear,
     win_share: f32,
@@ -20,7 +21,7 @@ pub struct Level {
 }
 
 impl Level {
-    /// `kit` is what the mole carries. `seed` decides what the guards do by chance.
+    /// `kit` is what the mole carries. `seed` decides what guards and residents do by chance.
     #[must_use]
     pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
         let mut sim = Sim::new(house, rules);
@@ -28,6 +29,7 @@ impl Level {
         guards.set_paws(kit.paw_noise());
         Self {
             guards,
+            residents: Residents::new(house, rules, &sim, seed),
             dust: Dust::new(&sim),
             gear: Gear::new(kit, house, &mut sim, rules.tunnel_radius),
             win_share: rules.win_share,
@@ -50,6 +52,9 @@ impl Level {
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
         self.gear.step(&mut self.sim, &mut self.guards);
+        // Everybody leaves the house while a fuse burns.
+        let fuses: Vec<[f32; 3]> = self.gear.charges().map(|charge| charge.position).collect();
+        self.residents.step(&self.sim, &fuses);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
@@ -101,6 +106,11 @@ impl Level {
     #[must_use]
     pub fn guards(&self) -> &Guards {
         &self.guards
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        &self.residents
     }
 
     #[must_use]

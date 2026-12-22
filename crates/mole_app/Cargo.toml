@@ -19,6 +19,7 @@ mole_gear = { path = "../mole_gear" }
 mole_guards = { path = "../mole_guards" }
 mole_levels = { path = "../mole_levels" }
 mole_render = { path = "../mole_render" }
+mole_residents = { path = "../mole_residents" }
 mole_sim = { path = "../mole_sim" }
 mole_ui = { path = "../mole_ui" }
 

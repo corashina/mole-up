@@ -163,6 +163,8 @@ impl View {
         }
         let guards = level.guards();
         self.people.clear();
+        // Residents first: their number never changes, but guards can join later.
+        self.people.extend(level.residents().people(blend));
         self.people.extend(guards.people(blend));
         self.traps.clear();
         self.traps.extend(guards.traps());
@@ -185,6 +187,9 @@ impl View {
                 sim.piece_cracks(piece),
             )
         }));
+        for (piece, pose) in level.residents().open_doors(sim, blend) {
+            self.places[piece] = place(pose, sim.piece_cracks(piece));
+        }
         self.renderer.frame(&Frame {
             size,
             eye: sim.mole().eye_between(blend).to_array(),
