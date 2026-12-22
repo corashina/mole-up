@@ -155,4 +155,25 @@ mod tests {
             .any(|cloud| matches!(cloud.0, Burst::Crash(_)));
         assert!(crashed, "a falling house raises dust");
     }
+
+    #[test]
+    fn a_cut_cable_goes_on_sparking_until_the_power_is_back() {
+        let campaign = campaign().expect("the levels load");
+        let (house, rules) = (&campaign.houses[3], &campaign.rules);
+        let mut level = Level::new(Sim::new(house, rules), house, rules, 1);
+        let (_, at) = level
+            .sim
+            .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)
+            .expect("the bungalow has a cable");
+        let sparks = |level: &mut Level, seconds: usize| {
+            (0..seconds * 60).for_each(|_| _ = level.step(&Intent::default()));
+            let clouds = level.dust_mut().take();
+            clouds.filter(|cloud| cloud.0 == Burst::Sparks).count()
+        };
+        assert_eq!(sparks(&mut level, 1), 0);
+        level.sim.explode(at, 0.3, 0.0);
+        assert!((3..20).contains(&sparks(&mut level, 2)));
+        sparks(&mut level, 34);
+        assert_eq!(sparks(&mut level, 1), 0);
+    }
 }

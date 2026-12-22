@@ -6,6 +6,8 @@
 //! beyond the resting force strains a bond. An overloaded bond wears out, then breaks.
 //! Pieces that nothing holds up become rigid bodies, and break further when they land.
 
+mod blast;
+
 use std::sync::Mutex;
 
 use mole_levels::PartKind;
@@ -49,7 +51,7 @@ const CHUNK_PIECES: usize = 10;
 const CHUNK_WEAKNESS: f32 = 6.0;
 /// Sweeps of the load solver in each step.
 const SWEEPS: usize = 14;
-/// Probes below a footing, and the support lost when each finds no soil.
+/// Probes below a footing, and the support lost when each finds nothing that holds.
 const PROBES: [(f32, f32); 3] = [(0.3, 0.7), (0.55, 0.4), (0.8, 0.2)];
 /// A house that has lost its balance creaks for this long before it tips over, in seconds.
 const TIPPING: f32 = 1.5;
@@ -60,6 +62,8 @@ const MOST_SPEED: f32 = 20.0;
 /// Speed that rubble can have beyond what its fall gave it, and its fastest spin.
 const KICK: f32 = 4.0;
 const MOST_SPIN: f32 = 10.0;
+/// Share of the extra speed from a blast that is taken back in each step.
+const KICK_FADES: f32 = 0.02;
 /// Rubble that stays within this distance counts as still, and turns into ground after this many
 /// steps. Its speed says little, because jammed pieces tremble at high speed in one place.
 const TREMBLE: f32 = 0.05;
@@ -160,6 +164,8 @@ struct Before {
     /// Where its middle was when it last really moved, and how many steps ago that was.
     resting_place: Vector,
     still: u16,
+    /// Speed it may have beyond what its fall gave it: [`KICK`], or more just after a blast.
+    kick: f32,
 }
 
 /// Lifts a body back out when the middle of one of its pieces is inside solid soil.
@@ -448,6 +454,7 @@ impl Collapse {
                 speed: 0.0,
                 resting_place: Vector::ZERO,
                 still: 0,
+                kick: KICK,
             }],
             turn: 0,
         }
@@ -530,8 +537,7 @@ impl Collapse {
                 .map(|foot| {
                     let lost: f32 = PROBES
                         .iter()
-                        .filter(|(depth, _)| soil.sample(*foot - Vector::Y * *depth) < 0.0)
-                        .map(|(_, share)| share)
+                        .map(|(depth, share)| share * (1.0 - soil.hold(*foot - Vector::Y * *depth)))
                         .sum();
                     (1.0 - lost).max(0.0)
                 })
@@ -623,7 +629,9 @@ impl Collapse {
             // Bodies start at the origin, so this is where the middle was in the finished house.
             let centre = body.center_of_mass();
             let start = body.position().inverse_transform_point(centre);
-            let most_energy = GRAVITY * (start.y - centre.y) + KICK * KICK / 2.0;
+            let kick = &mut self.before[index(handle)].kick;
+            *kick += (KICK - *kick) * KICK_FADES;
+            let most_energy = GRAVITY * (start.y - centre.y) + *kick * *kick / 2.0;
             let most = (2.0 * most_energy).max(0.0).sqrt();
             let limit = |velocity: Vector| {
                 let mut kept = velocity.clamp_length_max(most.max(SLOWEST_LIMIT));
@@ -955,6 +963,7 @@ impl Collapse {
             speed: 0.0,
             resting_place: Vector::ZERO,
             still: 0,
+            kick: KICK,
         };
         let before = from.map_or(fresh, |from| Before {
             still: 0,

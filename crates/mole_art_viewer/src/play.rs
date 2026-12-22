@@ -6,7 +6,7 @@ use glam::Vec3;
 use mole_art::palette;
 use mole_art::soil::Soil;
 use mole_render::{
-    Action, Burst, Cloud, CloudKind, Frame, Kind, Level, Person, Piece, PieceMaterial, Place,
+    Action, Burst, Cloud, CloudKind, Frame, Kind, Level, Person, Piece, PieceMaterial, Pipe, Place,
     Renderer, Stats, Trap,
 };
 use mole_sim::{Claws, Event, STEP, Sim, SoilMesh, Vector};
@@ -49,6 +49,15 @@ impl Play {
             half: (house.ground.plot[0] * 0.5, house.ground.plot[1] * 0.5),
             house: (block.size[0], block.size[1]),
         });
+        let pipes: Vec<Pipe> = house
+            .utilities
+            .iter()
+            .map(|u| Pipe {
+                kind: level::service(u.kind),
+                path: &u.path,
+            })
+            .collect();
+        renderer.set_pipes(&pipes);
         let mut sim = Sim::new(house, &campaign.rules);
         let slabs = level::slabs(&sim);
         let pieces: Vec<Piece> = slabs

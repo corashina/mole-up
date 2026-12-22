@@ -14,12 +14,13 @@ use crate::cast::Cast;
 use crate::dress::{self, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
 use crate::ground::Ground;
+use crate::pipes::{Pipe, Pipes};
 use crate::props::Props;
 use crate::shadows::Shadows;
 
-/// Height of the picture as an angle.
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
+/// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
 /// The mole's paws have their own, because a wide view would stretch them.
 const PAWS_VIEW: f32 = 1.2;
@@ -216,6 +217,7 @@ pub struct Renderer {
     /// Whether the things in the garden lie where the soil of a new level leaves them.
     garden_settled: bool,
     props: Props,
+    pipes: Pipes,
     ground: Ground,
     house: Option<House>,
     models: Vec<Actor>,
@@ -262,6 +264,7 @@ impl Renderer {
             garden_due: None,
             garden_settled: true,
             props: Props::default(),
+            pipes: Pipes::default(),
             house: None,
             models: Vec::new(),
             cast: Cast::default(),
@@ -300,18 +303,30 @@ impl Renderer {
         self.props = Props::new(&garden.feet);
         self.garden_due = Some(garden.mesh);
         self.garden_settled = false;
+        self.pipes.set(&[]);
         self.effects = Effects::default();
         self.shadows.changed = true;
     }
 
     /// Starts the same level again. The house and the garden stay, because building them takes
-    /// most of the time. Only the soil has to be set again.
+    /// most of the time. Only the soil and the pipes have to be set again.
     pub fn restart(&mut self) {
         self.ground.clear();
         self.props.reset();
         self.garden_settled = false;
+        self.pipes.set(&[]);
         self.effects = Effects::default();
         self.shadows = Shadows::default();
+    }
+
+    /// Lays the pipes and cables of a level. Call it before [`Self::set_soil`]: digging shows them.
+    pub fn set_pipes(&mut self, pipes: &[Pipe]) {
+        self.pipes.set(pipes);
+    }
+
+    /// Breaks a pipe, by its number in [`Self::set_pipes`]. A pipe has one break at most.
+    pub fn break_pipe(&mut self, pipe: usize, at: [f32; 3]) {
+        self.pipes.burst(pipe, at.into());
     }
 
     /// Sets or replaces one chunk of soil. No triangles removes it.
@@ -326,6 +341,7 @@ impl Renderer {
     ) -> Result<(), String> {
         self.shadows.changed = true;
         self.props.soil(chunk, vertices, indices);
+        self.pipes.soil(vertices);
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
@@ -429,7 +445,7 @@ impl Renderer {
         if self.later.is_some() {
             self.draw_shadows(&people, frame.dt);
         }
-        self.draw_picture(frame, &people);
+        self.draw_picture(frame, &people)?;
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
     }
@@ -564,7 +580,7 @@ impl Renderer {
         }
     }
 
-    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) {
+    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) -> Result<(), String> {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
         let turn = Quat::from_euler(EulerRot::YXZ, -frame.yaw, frame.pitch, 0.0);
@@ -628,6 +644,9 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
+        if let Some(pipes) = self.pipes.model(gl)? {
+            count(&mut self.stats, pipes).draw(gl);
+        }
         for p in people.iter().filter(|p| p.seen(&camera)) {
             let actor = &self.models[p.model];
             let near = p.middle.distance(eye) < DISTANT;
@@ -696,6 +715,7 @@ impl Renderer {
             self.solid.set(gl, "u_joints", floats(&joints));
             count(&mut self.stats, model).draw(gl);
         }
+        Ok(())
     }
 }
 
