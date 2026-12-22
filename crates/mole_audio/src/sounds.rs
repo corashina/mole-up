@@ -155,8 +155,6 @@ sounds! {
     StepPestController = "Pest controller walks", spec(-19.0, 5, 9.0, 2, 0.08, 0.05), guards::step_pest_controller;
     /// A stamp or a heavy blow lands.
     Stomp = "Stomp", spec(-13.0, 3, 14.0, 2, 0.15, 0.05), guards::stomp;
-    /// A shovel bites.
-    Shovel = "Shovel", spec(-16.0, 3, 12.0, 2, 0.15, 0.05), guards::shovel;
     /// A blow misses.
     Swing = "Swing", spec(-22.0, 2, 7.0, 1, 0.1, 0.08), guards::swing;
     /// The homeowner wonders.

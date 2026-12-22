@@ -370,10 +370,14 @@ pub struct Director {
     loops: Vec<Running>,
     /// Falling pieces that may still get a sound of their own right now.
     impacts: f32,
+    /// The same for parts that break.
+    breaks: f32,
     rumble: f32,
     rumble_at: Vec3,
     rumble_sent: f32,
-    next_creak: f64,
+    last_creak: f64,
+    /// Stretches or shortens the present wait a little, so that creaks never sound like a clock.
+    creak_spread: f32,
     next_dust: f64,
     /// Until when, and by how many dB, the music makes room.
     duck: (f64, f32),
@@ -407,10 +411,12 @@ impl Director {
             playing: Vec::with_capacity(32),
             loops: Vec::with_capacity(8),
             impacts: 8.0,
+            breaks: 5.0,
             rumble: 0.0,
             rumble_at: [0.0; 3],
             rumble_sent: 0.0,
-            next_creak: 0.0,
+            last_creak: f64::NEG_INFINITY,
+            creak_spread: 1.0,
             next_dust: 0.0,
             duck: (0.0, 0.0),
             duck_sent: 0.0,
@@ -530,7 +536,7 @@ impl Director {
             Event::Attack { guard, at } => match guard {
                 Guard::Homeowner => {
                     self.play_at(Sound::Stomp, at, 1.0, 1.0);
-                    self.play_at(Sound::Shovel, at, 1.0, 1.0);
+                    self.play_at(Sound::Swing, at, 1.0, 1.0);
                 }
                 Guard::Dog | Guard::Gardener | Guard::PestController => {
                     self.play_at(Sound::Swing, at, 1.0, 1.0)
@@ -615,6 +621,7 @@ impl Director {
         self.ear = *ear;
         self.playing.retain(|&(end, _)| end > now);
         self.impacts = (self.impacts + 26.0 * dt).min(8.0);
+        self.breaks = (self.breaks + 9.0 * dt).min(5.0);
         self.rumble *= (-dt / 0.55).exp();
 
         if !scene.menu {
@@ -708,8 +715,15 @@ impl Director {
             material.sound()
         };
         let many = (pieces as f32).log2().min(5.0);
-        self.play_at(sound, at, 0.55 + 0.09 * many, 1.0 - 0.04 * many);
         self.shake(at, 0.02 * pieces.min(12) as f32);
+        // A house that comes apart breaks something in every step. Without a limit the snaps
+        // would take all the voices, and nobody would hear the pieces land.
+        let price = 1.2 - 0.14 * many;
+        if self.breaks < price {
+            return;
+        }
+        self.breaks -= price;
+        self.play_at(sound, at, 0.55 + 0.09 * many, 1.0 - 0.04 * many);
     }
 
     /// Hundreds of pieces land in a collapse. The hardest few hits are played one by one and the
@@ -794,11 +808,11 @@ impl Director {
     fn creaks(&mut self, scene: &Scene) {
         let stress = unit(scene.stress);
         if stress < 0.12 || scene.collapsing {
-            // The first creak after a quiet spell should not wait for an old timer.
-            self.next_creak = self.next_creak.min(self.now + 1.5);
             return;
         }
-        if self.now >= self.next_creak {
+        // Worked out anew each frame, so that a sudden rise brings the next creak forward.
+        let wait = (7.5 * (1.0 - stress).powf(1.6) + 1.0) * self.creak_spread;
+        if self.now >= self.last_creak + f64::from(wait) {
             let sound = if stress > 0.85 && self.rng.chance(0.35) {
                 Sound::Groan
             } else if stress > 0.72 {
@@ -812,8 +826,8 @@ impl Director {
             if stress > 0.4 {
                 self.make_room(1.1, -3.0 - 4.0 * stress);
             }
-            let wait = 7.5 * (1.0 - stress).powf(1.6) + 1.0;
-            self.next_creak = self.now + f64::from(wait * self.rng.range(0.75, 1.25));
+            self.last_creak = self.now;
+            self.creak_spread = self.rng.range(0.75, 1.25);
         }
         if stress > 0.5 && self.now >= self.next_dust {
             self.play_at(Sound::Dust, scene.weakest, stress, 1.0);
@@ -1281,6 +1295,18 @@ mod tests {
             "{some} creaks a minute at medium stress"
         );
         assert!(many > 35, "{many} creaks a minute just before the collapse");
+    }
+
+    #[test]
+    fn a_sudden_strain_does_not_wait_for_the_slow_creaks() {
+        let mut game = Game::new();
+        game.scene.stress = 0.15;
+        let first = plays(&game.run(0.5));
+        assert!(first.iter().any(|p| p.0 == Sound::CreakSoft), "{first:?}");
+        game.scene.stress = 0.99;
+        let next = plays(&game.run(1.5));
+        let urgent = [Sound::CreakUrgent, Sound::Groan];
+        assert!(next.iter().any(|p| urgent.contains(&p.0)), "{next:?}");
     }
 
     #[test]

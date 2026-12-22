@@ -104,8 +104,9 @@ This is the largest risk. The prototype shows that the method works for one shed
 - Only load beyond the resting load counts as strain, so every house stands at the start.
 - A bond above 85% of its limit wears out, then breaks. This gives the player seconds of warning.
 - A group of parts with no soil under it becomes a falling body. It shatters when it lands.
-- **Large houses need two levels of detail (not built yet).** A wall section 2 to 3 m wide is one part while it holds. It splits into small jagged pieces only when it breaks.
-- Moving pieces have a limit of about 500 at one time. Above it, small old rubble goes to sleep, then turns into static rubble.
+- One level of detail is enough. Pieces are 0.55 to 1.6 m wide and get larger with the house. The mansion has about 1,800 pieces. Measured on 22 December.
+- A house that has lost its balance creaks for 1.5 seconds, then tips over.
+- Above 450 moving bodies, fallen parts stop breaking up until some rubble comes to rest.
 - A pinned test must show that the same digging gives the same collapse in the same build.
 
 ### 3.5 Graphics
@@ -121,8 +122,8 @@ This is the largest risk. The prototype shows that the method works for one shed
 | Download, compressed | 3 MB at most | Prototype 0.8 MB |
 | First frame at 25 Mbit/s | 3 s at most | Prototype starts in about 0.5 s from a local file |
 | Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Prototype: 144 FPS on Tomasz's PC (RTX 4070 Ti, 144 Hz screen). Not measured on a weak laptop |
-| Game work in each frame, 95% of frames | 8 ms at most | 1.5 to 4 ms average while the shed falls |
-| Slowest frame of a collapse | 33 ms at most | About 18 ms for one physics step |
+| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: 4.1 ms average, 9.4 ms for 95%. Farmhouse: 5.1 ms for 95% |
+| Slowest frame of a collapse | 33 ms at most | 30 ms for one step of the mansion, 7.5 ms for the farmhouse |
 
 If a weak laptop can't hold 60 FPS during a large collapse, a short drop to 30 FPS is acceptable. Physics uses one processor core, so the game runs on any simple web host.
 
@@ -187,8 +188,8 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 
 ### Milestone 1: the shed in the real game
 - [ ] Merge the foundation, guards, art, levels, equipment and audio branches
-- [ ] Physics: build `mole_sim` from the lessons of the prototype, with tests first
-- [ ] Physics: read the garden shed from `mole_levels`
+- [x] Physics: build `mole_sim` from the lessons of the prototype, with tests first
+- [x] Physics: read all ten houses from `mole_levels`
 - [ ] Graphics: build `mole_render` and draw soil, shed, paws and dust in the final style
 - [ ] Audio: connect creaks, cracks, impacts and digging to simulation events
 - [ ] Interface: show damage and strain, pause menu
@@ -213,8 +214,7 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 - **First possible release.** Six houses and three guards are a complete small game. Tomasz can choose to put it online here and add the large houses later.
 
 ### Milestone 4: large houses
-- [ ] Physics: two levels of detail in the collapse
-- [ ] Test the farmhouse and the mansion early, before their final art
+- [x] Test the farmhouse and the mansion early, before their final art
 - [ ] Levels 7 to 10
 - [ ] Pest controller, gravel, rock and explosives
 - **Done when:** the mansion falls within the speed targets. If it can't, we make the late houses smaller.
@@ -227,7 +227,7 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 - [ ] Put the game online. Tomasz chooses the place
 - **Done when:** a stranger can open a link and play to the end.
 
-**Test the mansion's physics during milestone 1,** in a separate experiment. It is the only risk that could change the level list.
+**The mansion's physics was tested on 22 December.** It is fast enough, so the level list stays.
 
 ## 6. Who does what
 
@@ -271,7 +271,7 @@ Fix these in milestone 1.
 - **Digging speed.** Solved on 22 December. The level data now uses 0.15 seconds for each cubic metre of topsoil. The guards aim ahead of the mole, so they work from 0.7 to 2.3 m/s.
 - **Level length.** Pure digging takes about 6 seconds for the shed and 36 for the mansion. Guards and exploring must fill the rest of the 2 to 10 minutes. Check this in play tests.
 - **Shadow map.** The art direction allows 1024. The prototype uses 2048.
-- **Piece count.** Large houses would need 5,000 to 13,000 small pieces. Two levels of detail solve this.
+- **Piece count.** Solved. Larger houses use larger pieces.
 
 ## 10. Left to the builder
 
