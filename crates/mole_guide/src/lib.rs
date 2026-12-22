@@ -140,7 +140,7 @@ impl Guide {
         let mole = sim.mole().eye().to_array();
         let tip = self.shown.map(|shown| {
             let (title, words) = words::of(shown.lesson);
-            let goal = self.facts.goal().filter(|_| rules::has_arrow(shown.lesson));
+            let goal = rules::goal(shown.lesson, &self.facts);
             Tip {
                 title,
                 words,

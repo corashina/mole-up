@@ -2,7 +2,7 @@
 //!
 //! Short, plain, and true: a test compares them with the numbers of the game where it can.
 
-use mole_ui::GameAction::{Back, Dig, Forward, Left, Right, Up};
+use mole_ui::GameAction::{Back, Dig, Forward, Left, Right, Surface, Up};
 use mole_ui::guide::Word::{self, Key, Say};
 
 use crate::Lesson;
@@ -57,11 +57,9 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Watch => (
             "Here it comes",
             &[
-                Say("Look up and hold"),
-                Key(Dig),
-                Say("and"),
-                Key(Forward),
-                Say("to dig yourself out. Then watch it fall."),
+                Say("Press"),
+                Key(Surface),
+                Say("to run out of the ground. Then watch it fall."),
             ],
         ),
         Lesson::Rest => (
@@ -128,7 +126,9 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         ),
         Lesson::Sand => (
             "This is sand",
-            &[Say("It is quicker to dig than topsoil, and quieter.")],
+            &[Say(
+                "It is quick and quiet to dig, but it slides back into your tunnel.",
+            )],
         ),
         Lesson::Mud => (
             "This is mud",
@@ -141,6 +141,18 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Rock => (
             "This is rock",
             &[Say("Only the best claws get through. It is very loud.")],
+        ),
+        Lesson::Pipe => (
+            "A water pipe",
+            &[Say(
+                "Dig straight at it to burst it. Wet soil turns to mud, and mud holds up less.",
+            )],
+        ),
+        Lesson::Cable => (
+            "A power cable",
+            &[Say(
+                "Dig straight at it to cut it. In the dark, guards see less and scanners stop.",
+            )],
         ),
     }
 }
@@ -204,6 +216,10 @@ mod tests {
         assert!(soil("gravel").hardness > 1 && soil("gravel").noise > 1.0);
         let hardest = rules.soils.values().map(|s| s.hardness).max();
         assert_eq!(Some(soil("rock").hardness), hardest);
+        assert!(sand.caves_in_after.is_some());
+        assert_eq!(top.flooded.as_deref(), Some("mud"));
+        let dark = &rules.utilities[&mole_levels::UtilityKind::PowerCable];
+        assert!(dark.guard_sight < 1.0 && dark.scanner_off);
     }
 
     /// Hits on a mole that stays where it is for a minute and keeps digging.
