@@ -58,6 +58,10 @@ jobs:
         working-directory: tests/web
       - run: npm test
         working-directory: tests/web
+      # Firefox and WebKit, the engine of Safari. One system is enough for them.
+      - if: runner.os == 'Linux' && !cancelled()
+        run: npx playwright install --with-deps firefox webkit && npm run test:others
+        working-directory: tests/web
       - uses: actions/upload-artifact@v7
         if: always()
         with:
