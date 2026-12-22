@@ -563,6 +563,25 @@ mod tests {
     }
 
     #[test]
+    fn a_burning_fuse_empties_the_house_before_the_bang() {
+        let mut level = play(2, &[(Equipment::Explosives, 1)]);
+        let inside = |level: &Level| {
+            let [[west, north], _, [east, south], _] =
+                crate::career::outline(&campaign().expect("the levels load").houses[2]);
+            let people = level.residents().people(1.0);
+            people
+                .filter(|p| (west..east).contains(&p.position[0]))
+                .filter(|p| (north..south).contains(&p.position[2]))
+                .count()
+        };
+        assert!(inside(&level) > 0);
+        assert_eq!(level.plant_charge(), Ok(()));
+        wait(&mut level, 4.9);
+        assert_eq!(level.gear().charges().count(), 1, "the fuse still burns");
+        assert_eq!(inside(&level), 0);
+    }
+
+    #[test]
     fn the_sonar_does_not_show_a_broken_pipe() {
         let campaign = campaign().expect("the levels load");
         let house = &campaign.houses[2];

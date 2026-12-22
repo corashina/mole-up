@@ -138,13 +138,13 @@ pub fn stomp(rng: &mut Rng) -> Vec<f32> {
 }
 
 /// Vowels as three resonances of the throat, in hertz.
-const AH: [f32; 3] = [730.0, 1090.0, 2440.0];
-const OO: [f32; 3] = [320.0, 870.0, 2240.0];
-const EH: [f32; 3] = [530.0, 1840.0, 2480.0];
-const EE: [f32; 3] = [290.0, 2250.0, 3000.0];
-const MM: [f32; 3] = [250.0, 1050.0, 2100.0];
+pub(super) const AH: [f32; 3] = [730.0, 1090.0, 2440.0];
+pub(super) const OO: [f32; 3] = [320.0, 870.0, 2240.0];
+pub(super) const EH: [f32; 3] = [530.0, 1840.0, 2480.0];
+pub(super) const EE: [f32; 3] = [290.0, 2250.0, 3000.0];
+pub(super) const MM: [f32; 3] = [250.0, 1050.0, 2100.0];
 
-struct Syllable {
+pub(super) struct Syllable {
     length: f32,
     from: [f32; 3],
     to: [f32; 3],
@@ -152,7 +152,12 @@ struct Syllable {
     pitch: (f32, f32),
 }
 
-const fn syllable(length: f32, from: [f32; 3], to: [f32; 3], pitch: (f32, f32)) -> Syllable {
+pub(super) const fn syllable(
+    length: f32,
+    from: [f32; 3],
+    to: [f32; 3],
+    pitch: (f32, f32),
+) -> Syllable {
     Syllable {
         length,
         from,
@@ -162,7 +167,13 @@ const fn syllable(length: f32, from: [f32; 3], to: [f32; 3], pitch: (f32, f32)) 
 }
 
 /// Cartoon mumbling: the tune of speech without any words, so it needs no translation.
-fn mumble(rng: &mut Rng, hz: f32, size: f32, breath: f32, words: &[Syllable]) -> Vec<f32> {
+pub(super) fn mumble(
+    rng: &mut Rng,
+    hz: f32,
+    size: f32,
+    breath: f32,
+    words: &[Syllable],
+) -> Vec<f32> {
     let gap = 0.025;
     let total: f32 = words.iter().map(|w| w.length + gap).sum();
     let mut b = silence(total + 0.08);

@@ -87,6 +87,23 @@ pub enum GuardMood {
     Hunting,
 }
 
+/// What somebody who lives in the house has to say. They are scared, never hurt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Cry {
+    /// Wakes up.
+    Huh,
+    /// Runs for the door.
+    Scream,
+    /// Sees a part of the house fall.
+    Gasp,
+    /// Sees the mole.
+    Eek,
+    /// Is out and safe.
+    Phew,
+    /// Hops out of the way.
+    Hup,
+}
+
 /// Something a guard does for a while.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[expect(missing_docs, reason = "the names say it all")]
@@ -207,6 +224,18 @@ pub enum Event {
     TrapSprung { at: Vec3 },
     /// The mole lost one of its three hits.
     MoleHit,
+
+    /// Somebody who lives in the house cries out. `voice` is the pitch: 1 for a grown-up, more
+    /// for somebody small. The same person keeps the same voice. `after` is how many seconds they
+    /// need to react, because people who scream at the very same moment sound like one.
+    Resident {
+        cry: Cry,
+        voice: f32,
+        after: f32,
+        at: Vec3,
+    },
+    /// Somebody bursts through a door.
+    DoorBurst { at: Vec3 },
 
     /// The sonar was used.
     SonarPing,
@@ -546,6 +575,30 @@ impl Director {
             Event::TrapPlaced { at } => self.play_at(Sound::TrapPlaced, at, 1.0, 1.0),
             Event::TrapSprung { at } => self.play_at(Sound::TrapSnap, at, 1.0, 1.0),
             Event::MoleHit => self.play_here(Sound::MoleHurt, 1.0),
+
+            Event::Resident {
+                cry,
+                voice,
+                after,
+                at,
+            } => {
+                let sound = match cry {
+                    Cry::Huh => Sound::ResidentHuh,
+                    Cry::Scream => Sound::ResidentScream,
+                    Cry::Gasp => Sound::ResidentGasp,
+                    Cry::Eek => Sound::ResidentEek,
+                    Cry::Phew => Sound::ResidentPhew,
+                    Cry::Hup => Sound::ResidentHup,
+                };
+                let mut heard = self.place(sound, at, 1.0);
+                heard.rate = if voice.is_finite() {
+                    voice.clamp(0.6, 2.0)
+                } else {
+                    1.0
+                };
+                self.play(sound, Bus::Effects, heard, f64::from(after.max(0.0)));
+            }
+            Event::DoorBurst { at } => self.play_at(Sound::DoorBurst, at, 1.0, 1.0),
 
             Event::SonarPing => self.play_here(Sound::SonarPing, 1.0),
             Event::SonarEcho { target, at } => {

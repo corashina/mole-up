@@ -5,7 +5,7 @@
 //! each frame.
 
 use mole_audio::{Director, Ear, Event as Heard, Scene};
-use mole_audio_events::{SoundLink, ear};
+use mole_audio_events::{SoundLink, ear, residents};
 use mole_gear::Kit;
 use mole_guards::Mood;
 use mole_levels::{House, Rules};
@@ -68,6 +68,7 @@ impl Playing {
             let guards = self.level.guards();
             self.sound
                 .guards(guards.events(), guards.squad().guards(), director);
+            residents(self.level.residents().events(), director);
             if wins {
                 director.event(Heard::HouseDown);
             }
