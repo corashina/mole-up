@@ -27,9 +27,11 @@ const EXTRA_HEIGHT: f32 = 2.4;
 /// Sag difference at which a bond without damage reaches its strength, in metres.
 const GIVE: f32 = 0.009;
 /// Footings carry this many times their resting load before the soil gives way.
-const BEARING: f32 = 2.5;
+const BEARING: f32 = 5.0;
 /// How far the house sinks into untouched soil, in metres.
 const REST_SAG: f32 = 0.01;
+/// A part of the house that sinks deeper than this is falling, in metres.
+const SINK: f32 = 0.12;
 /// Walls are strong when squeezed and weaker when pulled apart.
 const SQUEEZE: f32 = 5.0;
 const PULL: f32 = 0.8;
@@ -38,10 +40,10 @@ const WEAR_FROM: f32 = 0.85;
 const WEAR: f32 = 0.75;
 /// Bond strength broken by each newton-second of impact.
 const SHATTER: f32 = 16.0;
-/// Bonds that may break by impact in one step. This spreads a big crash over several frames.
-const BREAKS_PER_STEP: usize = 60;
+/// Bonds that may break in fallen parts in one step. This spreads a big crash over several frames.
+const BREAKS_PER_STEP: usize = 25;
 /// Above this many moving bodies, chunks stop breaking up until some come to rest.
-const MOST_MOVING: usize = 450;
+const MOST_MOVING: usize = 250;
 /// Fallen chunks with more pieces than this go on breaking under their own weight.
 const CHUNK_PIECES: usize = 10;
 const CHUNK_WEAKNESS: f32 = 6.0;
@@ -51,6 +53,22 @@ const SWEEPS: usize = 14;
 const PROBES: [(f32, f32); 3] = [(0.3, 0.7), (0.55, 0.4), (0.8, 0.2)];
 /// A house that has lost its balance creaks for this long before it tips over, in seconds.
 const TIPPING: f32 = 1.5;
+/// Marks colliders that are ground, where house pieces carry their index.
+const NOT_A_PIECE: u128 = u128::MAX;
+/// Nothing moves faster than this, in metres per second. The roof of the mansion lands at 17.
+const MOST_SPEED: f32 = 20.0;
+/// Speed that rubble can have beyond what its fall gave it, and its fastest spin.
+const KICK: f32 = 5.0;
+const MOST_SPIN: f32 = 10.0;
+/// Rubble slower than this counts as still, and turns into ground after this many steps.
+const CRAWL: f32 = 0.15;
+const STILL_STEPS: u16 = 20;
+/// Hits with this speed set still rubble in motion again, in metres per second.
+const LOOSEN: f32 = 2.5;
+/// Slower pieces touch down without a sound, in metres per second.
+const LANDING_SPEED: f32 = 0.7;
+/// Each step looks at one in this many bodies to see whether it can turn into ground.
+const FREEZE_TURNS: usize = 8;
 /// The mole can push rubble lighter than this, in kilograms.
 const LIGHT: f32 = 60.0;
 /// Rubble this close to fresh digging wakes up, because its floor may be gone.
@@ -120,6 +138,84 @@ impl EventHandler for Hits {
     fn handle_soft_body_tear_event(&self, _: &SoftBodySet, _: &SoftBodyTearEvent) {}
 }
 
+/// A body as it was before the last physics step.
+#[derive(Clone, Copy)]
+struct Before {
+    pose: Pose,
+    speed: f32,
+    /// Steps since the body last moved faster than a crawl.
+    still: u16,
+}
+
+/// Bodies are never removed, so the index alone names one.
+fn index(body: RigidBodyHandle) -> usize {
+    body.into_raw_parts().0 as usize
+}
+
+/// Drops a few boxes on a patch of soil. Browsers compile code when it first runs, which made
+/// the first landing of a level stutter for 30 ms. This moves the stutter to the loading time.
+fn warm_up() {
+    let mut world = PhysicsWorld {
+        gravity: Vector::new(0.0, -GRAVITY, 0.0),
+        ..PhysicsWorld::default()
+    };
+    let cells: Vec<IVector> = (0..64).map(|i| IVector::new(i % 8, 0, i / 8)).collect();
+    let soil = ColliderBuilder::voxels(Vector::splat(CELL), &cells);
+    world.colliders.insert(soil);
+    for i in 0..6 {
+        let at = Vector::new(1.0 + 0.1 * i as f32, 0.45 + 0.22 * i as f32, 1.0);
+        let body = world
+            .bodies
+            .insert(RigidBodyBuilder::dynamic().translation(at));
+        for side in [-0.2, 0.2] {
+            let shape = ColliderBuilder::cuboid(0.2, 0.1, 0.2)
+                .translation(Vector::new(side, 0.0, 0.0))
+                .active_events(ActiveEvents::CONTACT_FORCE_EVENTS);
+            world
+                .colliders
+                .insert_with_parent(shape, body, &mut world.bodies);
+        }
+    }
+    let hits = Hits(Mutex::new(Vec::new()));
+    for _ in 0..30 {
+        world.step_with_events(&(), &hits);
+    }
+}
+
+/// Lets rubble move again after it came to rest.
+fn loosen(body: &mut RigidBody) {
+    if body.is_fixed() {
+        body.set_body_type(RigidBodyType::Dynamic, true);
+    } else if body.is_sleeping() {
+        body.wake_up(true);
+    }
+}
+
+/// Solid ground around and below the garden, so that rubble can't fall out of the world.
+fn surroundings(soil: &Soil) -> impl Iterator<Item = ColliderBuilder> {
+    const WIDE: f32 = 20.0;
+    let (low, high) = soil.extent();
+    let middle = (low + high) / 2.0;
+    let half = (high - low) / 2.0;
+    let sides = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)].map(|(x, z)| {
+        let at = Vector::new(x * (half.x + WIDE), 0.0, z * (half.z + WIDE));
+        let size = if x == 0.0 {
+            Vector::new(half.x + 2.0 * WIDE, half.y, WIDE)
+        } else {
+            Vector::new(WIDE, half.y, half.z)
+        };
+        (middle + at, size)
+    });
+    let below = Vector::new(middle.x, low.y - WIDE, middle.z);
+    let floor = (below, Vector::new(half.x, WIDE, half.z));
+    sides.into_iter().chain([floor]).map(|(at, half)| {
+        ColliderBuilder::cuboid(half.x, half.y, half.z)
+            .translation(at)
+            .friction(0.9)
+            .user_data(NOT_A_PIECE)
+    })
+}
+
 pub struct Collapse {
     pub structure: Structure,
     pub world: PhysicsWorld,
@@ -141,6 +237,10 @@ pub struct Collapse {
     tipping: f32,
     /// Too many bodies are moving to add more.
     crowded: bool,
+    /// Every body before the last physics step, by [`index`].
+    before: Vec<Before>,
+    /// Which bodies [`Collapse::settle_rubble`] looks at next.
+    turn: usize,
 }
 
 impl Collapse {
@@ -153,11 +253,16 @@ impl Collapse {
         // Continuous collision took up to 400 ms a step for a falling house. The ground is
         // metres thick, so nothing can pass through it between two steps.
         world.integration_parameters.max_ccd_substeps = 0;
+        world.integration_parameters.normalized_max_linear_velocity = MOST_SPEED;
         let ground = world.colliders.insert(
             ColliderBuilder::voxels(Vector::splat(CELL), &soil.solid_cells())
                 .translation(soil.origin() - Vector::splat(CELL * 0.5))
-                .friction(0.9),
+                .friction(0.9)
+                .user_data(NOT_A_PIECE),
         );
+        for block in surroundings(soil) {
+            world.colliders.insert(block);
+        }
         let base = world.bodies.insert(RigidBodyBuilder::fixed());
         let pieces: Vec<PieceState> = structure
             .pieces
@@ -196,8 +301,9 @@ impl Collapse {
             .iter()
             .map(|b| {
                 let hold = |i: usize| {
-                    let m = &structure.materials[structure.pieces[i].material];
-                    m.density * m.safety
+                    let piece = &structure.pieces[i];
+                    let m = &structure.materials[piece.material];
+                    m.density * m.safety * piece.soundness
                 };
                 let strength = STRENGTH * height * GRAVITY * hold(b.a).min(hold(b.b)) * b.area;
                 BondState {
@@ -259,9 +365,18 @@ impl Collapse {
             check_support: true,
             tipping: 0.0,
             crowded: false,
+            before: vec![Before {
+                pose: Pose::IDENTITY,
+                speed: 0.0,
+                still: 0,
+            }],
+            turn: 0,
         };
         collapse.measure_footing(soil);
         collapse.find_resting_load();
+        warm_up();
+        // The first step of a world is slow, so it is taken while the level loads.
+        collapse.world.step();
         collapse
     }
 
@@ -308,12 +423,13 @@ impl Collapse {
         for cell in cells {
             shape.set_voxel(*cell, false);
         }
-        for (_, body) in self.world.bodies.iter_mut() {
-            if body.is_dynamic()
-                && body.is_sleeping()
-                && (body.center_of_mass() - near).length() < WAKE_RADIUS
-            {
-                body.wake_up(true);
+        let base = self.base;
+        for (handle, body) in self.world.bodies.iter_mut() {
+            // Everything above the hole may lose its hold too.
+            let mut away = body.center_of_mass() - near;
+            away.y = away.y.min(0.0);
+            if handle != base && away.length() < WAKE_RADIUS {
+                loosen(body);
             }
         }
         self.measure_footing(soil);
@@ -366,7 +482,7 @@ impl Collapse {
                 }
                 if stiffness > 0.0 {
                     let piece = &mut self.pieces[i];
-                    piece.sag += ((force / stiffness).min(0.6) - piece.sag) * 1.5;
+                    piece.sag += ((force / stiffness).min(2.0 * SINK) - piece.sag) * 1.5;
                 }
             }
         }
@@ -379,7 +495,8 @@ impl Collapse {
         let broken = self.wear_bonds();
         let sank = self.sink_footings(soil);
         self.report_cracks(&broken, events);
-        if !broken.is_empty() || sank || self.check_support {
+        let sinks = |p: &PieceState| p.body == self.base && p.sag - p.rest_sag > SINK;
+        if !broken.is_empty() || sank || self.check_support || self.pieces.iter().any(sinks) {
             self.release_loose(events);
         }
         let mut split = Vec::new();
@@ -391,15 +508,102 @@ impl Collapse {
         }
         self.split(&split);
 
+        for (handle, body) in self.world.bodies.iter() {
+            let before = &mut self.before[index(handle)];
+            before.pose = *body.position();
+            before.speed = body.linvel().length();
+        }
         let hits = Hits(Mutex::new(Vec::new()));
         self.world.step_with_events(&(), &hits);
         let hits = hits.0.into_inner().expect("one thread");
+        self.calm_rubble();
+        self.settle_rubble();
         self.land(&hits, events);
         for p in &mut self.pieces {
             p.settle *= 0.93;
-            p.touch -= STEP;
+            // Bodies at rest report no contacts, but they still lie on what they lay on.
+            if !self.world.bodies[p.body].is_sleeping() {
+                p.touch -= STEP;
+            }
         }
         self.measure_damage();
+    }
+
+    /// Slows rubble that moves faster than its fall explains. Without this, a footing that is
+    /// squeezed between the soil and a house a hundred times its weight shoots away.
+    fn calm_rubble(&mut self) {
+        for (handle, body) in self.world.bodies.iter_mut() {
+            if !body.is_dynamic() || body.is_sleeping() {
+                continue;
+            }
+            // Bodies start at the origin, so this is where the middle was in the finished house.
+            let centre = body.center_of_mass();
+            let start = body.position().inverse_transform_point(centre);
+            let fallen = (start.y - centre.y).max(0.0);
+            let most = (2.0 * GRAVITY * fallen + KICK * KICK).sqrt();
+            let (velocity, spin) = (body.linvel(), body.angvel());
+            if velocity.length() > most {
+                let kept = velocity.clamp_length_max(most);
+                // It has already moved at full speed in this step, so take that back too.
+                let back = body.translation() - (velocity - kept) * STEP;
+                body.set_translation(back, false);
+                body.set_linvel(kept, false);
+            }
+            // Rapier also counts the trembling of jammed pieces as movement, which never ends.
+            let before = &mut self.before[index(handle)];
+            let crawls = velocity.length() < CRAWL && spin.length() < 2.0 * CRAWL;
+            before.still = if crawls {
+                before.still.saturating_add(1)
+            } else {
+                0
+            };
+            if spin.length() > MOST_SPIN {
+                body.set_angvel(spin.clamp_length_max(MOST_SPIN), false);
+            }
+        }
+    }
+
+    /// Brings rubble to rest. A pile sleeps only as a whole, so a few pieces that still roll
+    /// would keep hundreds awake. Still pieces that lie on the ground therefore turn into
+    /// ground themselves, layer by layer, until something disturbs them.
+    fn settle_rubble(&mut self) {
+        self.turn = (self.turn + 1) % FREEZE_TURNS;
+        let mut resting = Vec::new();
+        for (handle, body) in self.world.bodies.iter() {
+            let still = body.is_dynamic() && self.before[index(handle)].still > STILL_STEPS;
+            let its_turn = index(handle) % FREEZE_TURNS == self.turn;
+            if its_turn && still && body.colliders().len() <= CHUNK_PIECES {
+                let on_ground = body.colliders().iter().any(|c| self.lies_on_ground(*c));
+                if on_ground {
+                    resting.push(handle);
+                }
+            }
+        }
+        for handle in resting {
+            self.world.bodies[handle].set_body_type(RigidBodyType::Fixed, false);
+        }
+    }
+
+    /// Whether a fallen piece rests on soil, or on rubble that is part of the ground by now.
+    fn lies_on_ground(&self, collider: ColliderHandle) -> bool {
+        let height = self.world.colliders[collider].position().translation.y;
+        self.world
+            .narrow_phase
+            .contact_pairs_with(collider)
+            .any(|pair| {
+                let other = if pair.collider1 == collider {
+                    pair.collider2
+                } else {
+                    pair.collider1
+                };
+                let other = &self.world.colliders[other];
+                let ground = other.user_data == NOT_A_PIECE
+                    || other
+                        .parent()
+                        .is_some_and(|b| b != self.base && self.world.bodies[b].is_fixed())
+                        && other.position().translation.y < height;
+                ground && pair.has_any_active_contact()
+            })
     }
 
     fn break_bond(&mut self, bond: usize) {
@@ -416,6 +620,7 @@ impl Collapse {
 
     /// Wears out overloaded bonds. Returns those that broke.
     fn wear_bonds(&mut self) -> Vec<usize> {
+        let mut chunk_breaks = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
         let mut worst = Strain::default();
         for (i, (state, bond)) in self.bonds.iter_mut().zip(&self.structure.bonds).enumerate() {
@@ -446,7 +651,8 @@ impl Collapse {
             }
             if stress > WEAR_FROM {
                 state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
-                if state.damage >= 1.0 && (standing || !self.crowded) {
+                if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
+                    chunk_breaks -= usize::from(!standing);
                     broken.push(i);
                 }
             }
@@ -529,7 +735,13 @@ impl Collapse {
         for group in self.groups(|i| self.standing(i)) {
             let held: f32 = group.iter().map(|&i| self.pieces[i].footing).sum();
             let mass: f32 = group.iter().map(|&i| self.structure.pieces[i].mass).sum();
-            if held * self.soil_bearing > mass * GRAVITY * 0.5 {
+            let n = group.len() as f32;
+            let mean = group
+                .iter()
+                .map(|&i| self.pieces[i].sag - self.pieces[i].rest_sag)
+                .sum::<f32>()
+                / n;
+            if held * self.soil_bearing > mass * GRAVITY * 0.5 && mean < SINK {
                 if self.balanced(&group, mass) {
                     continue;
                 }
@@ -538,12 +750,6 @@ impl Collapse {
                     continue;
                 }
             }
-            let n = group.len() as f32;
-            let mean = group
-                .iter()
-                .map(|&i| self.pieces[i].sag - self.pieces[i].rest_sag)
-                .sum::<f32>()
-                / n;
             for &i in &group {
                 self.pieces[i].settle = self.pieces[i].sag - self.pieces[i].rest_sag - mean;
                 // A section that hung on has been strained already, so it comes down in chunks.
@@ -602,6 +808,16 @@ impl Collapse {
             .linear_damping(0.05)
             .angular_damping(0.4);
         let handle = self.world.bodies.insert(body);
+        let fresh = Before {
+            pose,
+            speed: 0.0,
+            still: 0,
+        };
+        let before = from.map_or(fresh, |from| Before {
+            still: 0,
+            ..self.before[index(from)]
+        });
+        self.before.push(before);
         let (mut centre, mut mass) = (Vector::ZERO, 0.0);
         for &i in group {
             let piece = &self.structure.pieces[i];
@@ -643,12 +859,12 @@ impl Collapse {
         let mut breaks_left = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
         for &(collider, impulse) in hits {
-            if collider == self.soil {
-                continue;
-            }
             let Some(shape) = self.world.colliders.get(collider) else {
                 continue;
             };
+            if shape.user_data == NOT_A_PIECE {
+                continue;
+            }
             let start = shape.user_data as usize;
             let at = shape.position().translation;
             self.pieces[start].touch = 0.25;
@@ -664,12 +880,20 @@ impl Collapse {
             if push <= 0.0 || (self.standing(start) && push < mass) {
                 continue;
             }
-            if push > moving * 0.3 {
+            if !self.standing(start) && push > moving * LOOSEN {
+                loosen(&mut self.world.bodies[self.pieces[start].body]);
+            }
+            // Rubble that lies under a pile is pressed hard, but it did not land on anything.
+            let speed = match self.before.get(index(self.pieces[start].body)) {
+                Some(before) if !self.standing(start) => before.speed,
+                _ => 0.0,
+            };
+            if push > moving * 0.3 && speed > LANDING_SPEED {
                 let material = self.structure.pieces[start].material;
                 events.push(Event::Impact {
                     at,
                     material,
-                    energy: push * push / (2.0 * moving),
+                    energy: (push * push / (2.0 * moving)).min(moving * speed * speed / 2.0),
                 });
             }
             self.shatter_from(
@@ -741,6 +965,7 @@ impl Collapse {
                 self.make_body(group, pose, Some(body));
             }
             self.world.bodies[body].recompute_mass_properties_from_colliders(&self.world.colliders);
+            self.world.bodies[body].wake_up(true);
             for &i in &groups[0] {
                 self.pieces[i].group = groups[0].len();
             }
@@ -775,6 +1000,24 @@ impl Collapse {
         pose.translation -=
             self.world.bodies[state.body].position().rotation * Vector::Y * state.settle;
         pose
+    }
+
+    /// Where a piece is on the way from the step before (0) to the last step (1).
+    pub fn position_between(&self, i: usize, blend: f32) -> Pose {
+        let now = self.position(i);
+        if self.standing(i) {
+            return now;
+        }
+        let handle = self.pieces[i].body;
+        let (before, body) = (
+            &self.before[index(handle)],
+            self.world.bodies[handle].position(),
+        );
+        let between = Pose::from_parts(
+            before.pose.translation.lerp(body.translation, blend),
+            before.pose.rotation.slerp(body.rotation, blend),
+        );
+        between * body.inverse() * now
     }
 
     /// How cracked a piece looks, from 0 to 1.
@@ -829,11 +1072,13 @@ impl Collapse {
         } else {
             return Vector::ZERO;
         };
-        let body = self.world.colliders[collider]
-            .parent()
-            .expect("every piece has a body");
+        let Some(body) = self.world.colliders[collider].parent() else {
+            return push;
+        };
+        let light = body != self.base && self.world.bodies[body].mass() < LIGHT;
         let body = &mut self.world.bodies[body];
-        if body.is_dynamic() && body.mass() < LIGHT {
+        if light {
+            loosen(body);
             let kick = -push.normalize_or_zero() * body.mass() * 0.25;
             body.apply_impulse_at_point(kick, nearest.point, true);
         }
@@ -842,10 +1087,9 @@ impl Collapse {
 
     /// Bodies that are falling, rolling or sliding.
     pub fn moving_bodies(&self) -> usize {
-        self.world
-            .bodies
-            .iter()
-            .filter(|(_, b)| b.is_dynamic() && !b.is_sleeping())
-            .count()
+        let moves = |(handle, body): &(RigidBodyHandle, &RigidBody)| {
+            body.is_dynamic() && !body.is_sleeping() && self.before[index(*handle)].still < 6
+        };
+        self.world.bodies.iter().filter(moves).count()
     }
 }

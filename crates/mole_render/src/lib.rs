@@ -1,0 +1,27 @@
+//! Draws the game with WebGL2.
+//!
+//! The caller owns the canvas, its size and the frame loop. It hands over soil and house pieces
+//! as plain arrays, so this crate depends on neither the browser nor the simulation.
+//!
+//! ```ignore
+//! let mut renderer = Renderer::new(gl)?;             // ready to draw soil and sky at once
+//! renderer.set_level(Level { half: 12.0, house: (5.4, 4.4) });
+//! renderer.set_pieces(&pieces)?;                     // once for each level
+//! renderer.set_soil(chunk, &soil)?;                  // whenever a chunk changed
+//! renderer.burst(Burst::Dig(Soil::Clay), at, dir);   // for each event that makes dust
+//! renderer.frame(&Frame { size, eye, yaw, pitch, dt, places: &places, ..Frame::default() })?;
+//! ```
+//!
+//! Units are metres, seconds and radians. Y is up and the lawn is at `y = 0`. The camera
+//! looks along `(sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`: a positive yaw turns right
+//! and a positive pitch looks up.
+
+mod dress;
+mod gl;
+mod renderer;
+
+pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
+pub use mole_art::characters::{Action, Kind};
+pub use mole_art::effects::Burst;
+pub use mole_art::soil::Soil;
+pub use renderer::{Frame, Level, Person, Place, Renderer, Sonar, Stats};

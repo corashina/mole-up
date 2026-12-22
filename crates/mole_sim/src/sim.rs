@@ -117,6 +117,13 @@ impl Sim {
         self.house.position(piece)
     }
 
+    /// Like [`Sim::piece_pose`], but `blend` of the way from the step before to the last one.
+    /// Use it with `FixedStep::blend`, so motion is smooth on screens faster than 60 Hz.
+    #[must_use]
+    pub fn piece_pose_between(&self, piece: usize, blend: f32) -> Pose {
+        self.house.position_between(piece, blend)
+    }
+
     /// How cracked a piece looks, from 0 to 1.
     #[must_use]
     pub fn piece_cracks(&self, piece: usize) -> f32 {

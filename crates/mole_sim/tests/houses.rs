@@ -89,6 +89,81 @@ fn one_tunnel_through_the_middle_does_not_win() {
     });
 }
 
+/// Fallen pieces whose middle is more than a soil cell inside solid ground.
+fn buried(sim: &Sim) -> usize {
+    let places = (0..sim.pieces().len()).map(|i| sim.piece_pose(i).translation);
+    places.filter(|p| sim.soil().sample(*p) >= 1.0).count()
+}
+
+fn highest(sim: &Sim) -> f32 {
+    (0..sim.pieces().len())
+        .map(|i| sim.piece_pose(i).translation.y)
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_house_without_any_foundation_falls_and_its_pieces_stay_on_the_ground() {
+    for_each_house(|sim| {
+        let top = highest(sim);
+        undermine(sim, |_| true);
+        let mut peak = top;
+        for _ in 0..60 * 10 {
+            sim.step(&Intent::default());
+            peak = peak.max(highest(sim));
+        }
+        let (down, buried) = (sim.damage_share() * 100.0, buried(sim));
+        if down >= 70.0 && buried == 0 && peak < top + 2.0 {
+            return Ok(());
+        }
+        Err(format!(
+            "{down:.0}% came down, {buried} pieces are in the ground, one flew {peak} m high"
+        ))
+    });
+}
+
+#[test]
+fn a_flat_house_becomes_quiet() {
+    for_each_house(|sim| {
+        undermine(sim, |_| true);
+        wait(sim, 25.0);
+        let landings = wait(sim, 1.0)
+            .iter()
+            .filter(|e| matches!(e, Event::Impact { .. }))
+            .count();
+        let moving = sim.moving_bodies();
+        if landings < 10 && moving < 40 {
+            return Ok(());
+        }
+        Err(format!(
+            "{landings} landings in a second and {moving} moving bodies"
+        ))
+    });
+}
+
+#[test]
+fn drawing_between_steps_follows_falling_pieces() {
+    let mut sim = level(0);
+    undermine(&mut sim, |_| true);
+    let mut checked = 0;
+    for _ in 0..120 {
+        let before: Vec<Vector> = (0..sim.pieces().len())
+            .map(|i| sim.piece_pose(i).translation)
+            .collect();
+        sim.step(&Intent::default());
+        for (i, before) in before.iter().enumerate() {
+            let now = sim.piece_pose(i).translation;
+            assert!(sim.piece_pose_between(i, 1.0).translation.distance(now) < 1e-4);
+            if now.distance(*before) > 0.05 {
+                let start = sim.piece_pose_between(i, 0.0).translation;
+                // A piece also loses its sag after it lets go, a few millimetres a step.
+                assert!(start.distance(*before) < 0.02, "{start} is not {before}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 100, "only {checked} fast pieces");
+}
+
 #[test]
 fn undermining_most_of_a_house_wins() {
     for_each_house(|sim| {
