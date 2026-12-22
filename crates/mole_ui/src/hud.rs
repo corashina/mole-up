@@ -66,6 +66,8 @@ pub enum Hint {
     HouseFalling,
     /// Enough has collapsed to win. Shown by itself once it has.
     TargetReached,
+    /// The whole house is down. Shown by itself once it is.
+    NothingLeft,
     /// A charge is about to go off. Shown by itself while one is planted.
     ChargeTicking {
         /// Whole seconds left.
@@ -246,12 +248,7 @@ impl HudValues {
             }),
             has_map: kit.map().is_some(),
             charges: kit.explosives().map(|e| e.charges_left()),
-            hint: most_urgent([
-                view.hint,
-                ticking_charge(kit),
-                flash,
-                view.is_won().then_some(Hint::TargetReached),
-            ]),
+            hint: most_urgent([view.hint, ticking_charge(kit), flash, winning(view)]),
             tremors: kit
                 .vibration_sensor()
                 .map(|sensor| TremorMarks::new(sensor.tremors(view.mole, view.heading)))
@@ -263,6 +260,15 @@ impl HudValues {
     pub fn changed<T: PartialEq>(&self, shown: Option<&Self>, value: fn(&Self) -> T) -> bool {
         shown.is_none_or(|shown| value(shown) != value(self))
     }
+}
+
+fn winning(view: &HudView<'_>) -> Option<Hint> {
+    let hint = if percent(view.collapsed) == 100 {
+        Hint::NothingLeft
+    } else {
+        Hint::TargetReached
+    };
+    view.is_won().then_some(hint)
 }
 
 fn ticking_charge(kit: &Kit) -> Option<Hint> {
@@ -278,7 +284,7 @@ fn most_urgent(hints: [Option<Hint>; 4]) -> Option<Hint> {
         Hint::ChargeTicking { .. } => 3,
         Hint::HouseFalling => 2,
         // Stays up for the rest of the level, so anything new goes before it.
-        Hint::TargetReached => 0,
+        Hint::TargetReached | Hint::NothingLeft => 0,
         _ => 1,
     };
     // `max_by_key` keeps the last of equals and the game's hint comes first,
@@ -299,6 +305,7 @@ fn steps(part: f32, count: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text;
     use mole_gear::equipment::Loadout;
     use mole_gear::kit::Surroundings;
     use mole_gear::map::Plot;
@@ -402,6 +409,11 @@ mod tests {
         assert_eq!(HudValues::new(&won, None).hint, Some(Hint::TargetReached));
         let flash = Some(Hint::NoCharges);
         assert_eq!(HudValues::new(&won, flash).hint, flash);
+        let all = HudView {
+            collapsed: 1.0,
+            ..won
+        };
+        assert_eq!(HudValues::new(&all, None).hint, Some(Hint::NothingLeft));
     }
 
     #[test]
@@ -502,5 +514,23 @@ mod tests {
         kit.feel_footstep([0.0; 3], step);
         let tremors = HudValues::new(&view(&kit), None).tremors;
         assert_eq!((tremors.shiver, tremors.marks), (10, [None; 4]));
+    }
+
+    #[test]
+    fn fallen_house_no_longer_stands_firm() {
+        let kit = kit(&[]);
+        let state = |collapsed, strain| {
+            let view = HudView {
+                collapsed,
+                strain,
+                ..view(&kit)
+            };
+            text::house_state(&HudValues::new(&view, None))
+        };
+        assert_eq!(state(0.0, 0.1), "Standing firm");
+        assert_eq!(state(0.4, 0.1), "The rest holds");
+        assert_eq!(state(0.4, 0.9), "About to go");
+        assert_eq!(state(1.0, 0.0), "Nothing left");
+        assert_eq!(state(1.0, 0.9), "Nothing left");
     }
 }
