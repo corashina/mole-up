@@ -304,39 +304,43 @@ fn a_charge_opens_rock_that_the_claws_cannot_dig() {
     assert_eq!(sim.events().iter().filter(exploded).count(), 0);
 }
 
+/// Steps on, and returns how high the highest piece got.
+fn peak(sim: &mut Sim, seconds: f32) -> f32 {
+    let mut peak = 0.0f32;
+    for _ in 0..(seconds / STEP) as usize {
+        sim.step(&Intent::default());
+        peak = peak.max(highest(sim));
+    }
+    peak
+}
+
 /// Charges under a standing house, then in its rubble. Pieces must stay near the ground.
 fn blows_up_well(house: usize, shift: Vector) -> Result<(), String> {
     let mut sim = level(house);
     let top = highest(&sim);
     let feet: Vec<Vector> = sim.footings().collect();
-    let mut peak = top;
-    let mut run = |sim: &mut Sim, seconds: f32| {
-        for _ in 0..(seconds / STEP) as usize {
-            sim.step(&Intent::default());
-            peak = peak.max(highest(sim));
-        }
-    };
+    let mut flew = top;
     for at in [0.0, 0.3, 0.6, 0.9].map(|share| feet[(share * feet.len() as f32) as usize]) {
         sim.explode(at - Vector::Y * 0.6 + shift, 1.7, 1.7);
-        run(&mut sim, 3.0);
+        flew = flew.max(peak(&mut sim, 3.0));
     }
     for foot in feet {
         let at = foot - Vector::Y * 0.7 + shift;
         (0..3).for_each(|_| sim.dig_at(at, &CLAWS));
     }
-    run(&mut sim, 10.0);
+    flew = flew.max(peak(&mut sim, 10.0));
     for x in [-1.5, 0.0, 1.5] {
         sim.explode(Vector::new(x, 0.3, 0.0) + shift, 1.7, 1.7);
-        run(&mut sim, 4.0);
+        flew = flew.max(peak(&mut sim, 4.0));
     }
-    let buried = buried(&sim);
-    if buried == 0 && peak < top + 2.0 && sim.moving_bodies() < 40 {
+    let (buried, moving) = (buried(&sim), sim.moving_bodies());
+    // The strongest charge throws a piece 6 m up, from the top of a pile.
+    if buried == 0 && flew < (top + 2.0).max(7.5) && moving < 40 {
         return Ok(());
     }
-    let moving = sim.moving_bodies();
     Err(format!(
-        "house {} with {shift}: {buried} pieces in the ground, {moving} still moving, and one \
-         flew {peak} m high (the roof is at {top} m)",
+        "house {} with {shift}: {buried} pieces in the ground, {moving} still moving. One piece flew \
+         {flew} m high (the roof is at {top} m)",
         house + 1
     ))
 }

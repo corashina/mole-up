@@ -12,8 +12,9 @@ const FORCE: f32 = 4.0;
 /// Share of its hold on the ground that a footing loses right at a charge of power 1.
 const SHAKES_LOOSE: f32 = 3.0;
 /// Rubble is thrown from within this many times that reach, at this speed in metres per second.
+/// The strongest charge throws a small piece 6 m high.
 const THROW_REACH: f32 = 1.5;
-const THROW: f32 = 8.0;
+const THROW: f32 = 6.7;
 /// Rubble of this weight gets half that speed, in kilograms.
 const HEAVY: f32 = 400.0;
 
