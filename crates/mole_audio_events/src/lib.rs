@@ -94,6 +94,11 @@ impl SoundLink {
                         });
                     }
                 }
+                // These have no sound of their own yet.
+                Event::CavedIn { .. }
+                | Event::Exploded { .. }
+                | Event::UtilityBroke { .. }
+                | Event::UtilityEnded { .. } => {}
             }
         }
         for hit in self.hits.hardest() {
