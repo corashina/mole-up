@@ -1,6 +1,7 @@
 //! Level 1 drawn by `mole_render`, the way the game does it.
 
 use crate::level::{self, Slab};
+use crate::scenes::show_off;
 use glam::Vec3;
 use mole_art::soil::Soil;
 use mole_render::{Action, Burst, Frame, Kind, Level, Person, Piece, Place, Renderer, Stats};
@@ -11,7 +12,9 @@ pub struct Play {
     clock: f32,
     /// Seconds since the house gave way.
     pub fall: Option<f32>,
-    pub dig: bool,
+    dig: bool,
+    /// What the buttons told the people to do, and since when.
+    chosen: Option<(Action, f32)>,
 }
 
 impl Play {
@@ -21,7 +24,7 @@ impl Play {
         let mut renderer = Renderer::new(gl)?;
         let block = &house.blocks[0];
         renderer.set_level(Level {
-            half: house.ground.plot[0].max(house.ground.plot[1]) * 0.5,
+            half: (house.ground.plot[0] * 0.5, house.ground.plot[1] * 0.5),
             house: (block.size[0], block.size[1]),
         });
         for (i, (vertices, indices)) in level::soil(house).iter().enumerate() {
@@ -46,7 +49,14 @@ impl Play {
             clock: 0.0,
             fall: None,
             dig: false,
+            chosen: None,
         })
+    }
+
+    /// Makes everyone do one thing. Working people also mean a digging mole.
+    pub fn act(&mut self, action: Option<Action>) {
+        self.dig = action == Some(Action::Work);
+        self.chosen = action.map(|a| (a, self.clock));
     }
 
     pub fn stats(&self) -> Stats {
@@ -88,15 +98,22 @@ impl Play {
                 Place {
                     position: at.to_array(),
                     rotation: turn.to_array(),
+                    crack: (*fall * 0.4).min(1.0),
                 }
             }));
         }
-        let person = |kind, action, x: f32, z: f32, yaw| Person {
-            kind,
-            action,
-            seconds: self.clock,
-            position: [x, 0.0, z],
-            yaw,
+        let person = |kind, own, x: f32, z: f32, yaw| {
+            let (action, seconds) = match self.chosen {
+                Some((action, start)) => show_off(action, self.clock - start),
+                None => (own, self.clock),
+            };
+            Person {
+                kind,
+                action,
+                seconds,
+                position: [x, 0.0, z],
+                yaw,
+            }
         };
         let people = [
             person(Kind::Homeowner, Action::Alert, 4.6, 4.0, 0.4),
@@ -111,7 +128,7 @@ impl Play {
             dig: f32::from(u8::from(self.dig)),
             places: &places,
             people: &people,
-            sonar: None,
+            ..Frame::default()
         })
     }
 }

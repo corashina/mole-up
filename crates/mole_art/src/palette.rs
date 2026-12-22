@@ -111,6 +111,8 @@ colours! {
     /// Danger: only guards' tools and alerts may use this as a main colour.
     HAZARD = 0xFF9F1C;
     ALERT = 0xFF4B3A;
+    /// The pest controller's smoke.
+    SMOKE = 0xB8C46A;
     /// Sonar and equipment glow.
     SONAR = 0x4CF0D2;
 

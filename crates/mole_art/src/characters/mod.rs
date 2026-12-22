@@ -26,7 +26,8 @@ pub enum Kind {
     MolePaws,
 }
 
-/// What a character is doing. Poses loop; `t` is seconds since it began.
+/// What a character is doing. `t` is seconds since it began. Poses loop, but
+/// [`Action::WindUp`] and [`Action::Strike`] play once and hold their end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Idle,
@@ -37,6 +38,16 @@ pub enum Action {
     Work,
     /// Residents and guards fleeing, arms up.
     Panic,
+    /// The warning before a guard acts. Ready after 0.5 s, then trembles for as
+    /// long as it takes.
+    WindUp,
+    /// Homeowner: slams the shovel down. Dog: pounces. Starts where the wind-up
+    /// ends. The others go straight to their [`Action::Work`].
+    Strike,
+    /// Points ahead and shouts: the mole is there!
+    Point,
+    /// Knocked silly for a moment.
+    Dazed,
 }
 
 /// One joint. Parents always come before their children.
@@ -75,10 +86,39 @@ pub struct Character {
     pub joints: Vec<Joint>,
 }
 
+/// How long a change from one action to the next takes.
+pub const BLEND_SECONDS: f32 = 0.15;
+
 impl Character {
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
-        let turns = turns(self.kind, action, t);
+        self.assemble(&turns(self.kind, action, t), root)
+    }
+
+    /// A pose on the way from one action to another. `k` runs from 0 to 1 in
+    /// about [`BLEND_SECONDS`].
+    pub fn pose_between(
+        &self,
+        from: (Action, f32),
+        to: (Action, f32),
+        k: f32,
+        root: Mat4,
+    ) -> [Mat4; MAX_JOINTS] {
+        let k = k.clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        let (a, b) = (
+            turns(self.kind, from.0, from.1),
+            turns(self.kind, to.0, to.1),
+        );
+        let mixed = std::array::from_fn(|i| Turn {
+            rot: a[i].rot.slerp(b[i].rot, k),
+            shift: a[i].shift.lerp(b[i].shift, k),
+            scale: a[i].scale.lerp(b[i].scale, k),
+        });
+        self.assemble(&mixed, root)
+    }
+
+    fn assemble(&self, turns: &[Turn; MAX_JOINTS], root: Mat4) -> [Mat4; MAX_JOINTS] {
         let mut out = [root; MAX_JOINTS];
         for (i, j) in self.joints.iter().enumerate() {
             let u = turns[i];
@@ -106,6 +146,13 @@ pub fn build(kind: Kind) -> Character {
 }
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
+    use Action::{Alert, Dazed, Idle, Point, Strike, WindUp, Work};
+    let action = match (kind, action) {
+        (Kind::MolePaws, WindUp | Strike | Point | Dazed) => Idle,
+        (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
+        (Kind::Gardener | Kind::PestController, Strike) => Work,
+        (_, a) => a,
+    };
     match kind {
         Kind::Dog => dog::turns(action, t),
         Kind::MolePaws => paws::turns(action, t),

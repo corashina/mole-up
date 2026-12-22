@@ -9,6 +9,7 @@
 
 pub mod ao;
 pub mod characters;
+pub mod coarse;
 pub mod effects;
 pub mod garden;
 pub mod house;
@@ -17,5 +18,6 @@ pub mod palette;
 pub mod shader;
 pub mod soil;
 pub mod texture;
+pub mod trap;
 
 pub use mesh::{Material, Mesh, Vertex};

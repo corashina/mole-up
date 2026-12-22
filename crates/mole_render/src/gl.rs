@@ -100,8 +100,6 @@ pub struct Model {
     array: glow::VertexArray,
     buffers: [glow::Buffer; 2],
     count: i32,
-    /// A ball around the mesh: middle and radius.
-    ball: (Vec3, f32),
 }
 
 impl Model {
@@ -113,19 +111,11 @@ impl Model {
             gl.bind_vertex_array(Some(array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffers[0]));
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(buffers[1]));
-            let step = Vertex::STRIDE as i32;
-            gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, step, 0);
-            gl.vertex_attrib_pointer_f32(1, 4, glow::BYTE, true, step, 12);
-            gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, step, 16);
-            gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, false, step, 20);
-            for i in 0..4 {
-                gl.enable_vertex_attrib_array(i);
-            }
+            describe_vertices(gl);
             let mut model = Self {
                 array,
                 buffers,
                 count: 0,
-                ball: (Vec3::ZERO, 0.0),
             };
             model.replace(gl, mesh);
             Ok(model)
@@ -147,24 +137,22 @@ impl Model {
             gl.bind_vertex_array(None);
         }
         self.count = mesh.indices.len() as i32;
-        let (lo, hi) = mesh.bounds().unwrap_or_default();
-        self.ball = ((lo + hi) * 0.5, (hi - lo).length() * 0.5);
     }
 
     pub fn triangles(&self) -> u32 {
         self.count as u32 / 3
     }
 
-    /// Whether an unmoved model can show up in a view. Errs on the side of yes.
-    pub fn seen(&self, view_proj: &Mat4) -> bool {
-        ball_seen(view_proj, self.ball.0, self.ball.1)
+    pub fn draw(&self, gl: &glow::Context) {
+        self.draw_first(gl, self.triangles());
     }
 
-    pub fn draw(&self, gl: &glow::Context) {
-        // SAFETY: `count` is the number of indices in the bound buffer.
+    pub fn draw_first(&self, gl: &glow::Context, triangles: u32) {
+        let count = self.count.min(triangles as i32 * 3);
+        // SAFETY: the bound buffer holds at least `count` indices.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
-            gl.draw_elements(glow::TRIANGLES, self.count, glow::UNSIGNED_INT, 0);
+            gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_INT, 0);
         }
     }
 
@@ -232,11 +220,49 @@ impl Poses {
     }
 }
 
-/// The surface pattern and the shadow map, with everything else that never changes.
+struct ShadowMap {
+    texture: glow::Texture,
+    target: glow::Framebuffer,
+}
+
+impl ShadowMap {
+    /// Empty, which means full sun. Leaves its texture bound.
+    fn new(gl: &glow::Context) -> Result<Self, String> {
+        // SAFETY: the context is alive.
+        unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.bind_texture(TEXTURE_2D, Some(texture));
+            let n = SHADOW_SIZE as i32;
+            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, n, n);
+            for (key, value) in [
+                (TEXTURE_MIN_FILTER, LINEAR),
+                (TEXTURE_MAG_FILTER, LINEAR),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+                (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE),
+                (TEXTURE_COMPARE_FUNC, LEQUAL),
+            ] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
+            }
+            let target = gl.create_framebuffer()?;
+            gl.bind_framebuffer(FRAMEBUFFER, Some(target));
+            let depth = Some(texture);
+            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, depth, 0);
+            gl.clear(DEPTH_BUFFER_BIT);
+            gl.bind_framebuffer(FRAMEBUFFER, None);
+            Ok(Self { texture, target })
+        }
+    }
+}
+
+/// The surface pattern and the shadow maps, with everything else that never changes.
 pub struct Fixed {
     pub pattern: glow::Texture,
-    pub shadow_map: glow::Texture,
-    pub shadow_target: glow::Framebuffer,
+    /// What the picture reads.
+    shadows: ShadowMap,
+    /// Only what stands still. Copying it is far cheaper than drawing it again.
+    still_shadows: ShadowMap,
     pub empty: glow::VertexArray,
     pub sprites: (glow::VertexArray, glow::Buffer),
 }
@@ -265,28 +291,9 @@ impl Fixed {
             gl.generate_mipmap(TEXTURE_2D);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
-            let shadow_map = gl.create_texture()?;
             gl.active_texture(TEXTURE1);
-            gl.bind_texture(TEXTURE_2D, Some(shadow_map));
-            let n = SHADOW_SIZE as i32;
-            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, n, n);
-            for (key, value) in [
-                (TEXTURE_MIN_FILTER, LINEAR),
-                (TEXTURE_MAG_FILTER, LINEAR),
-                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
-                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
-                (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE),
-                (TEXTURE_COMPARE_FUNC, LEQUAL),
-            ] {
-                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
-            }
-            let shadow_target = gl.create_framebuffer()?;
-            gl.bind_framebuffer(FRAMEBUFFER, Some(shadow_target));
-            let depth = Some(shadow_map);
-            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, depth, 0);
-            // An empty map means full sun until the first shadows are drawn.
-            gl.clear(DEPTH_BUFFER_BIT);
-            gl.bind_framebuffer(FRAMEBUFFER, None);
+            let shadows = ShadowMap::new(gl)?;
+            let still_shadows = ShadowMap::new(gl)?;
 
             let sprites = (gl.create_vertex_array()?, gl.create_buffer()?);
             gl.bind_vertex_array(Some(sprites.0));
@@ -303,26 +310,45 @@ impl Fixed {
             gl.bind_vertex_array(None);
             Ok(Self {
                 pattern,
-                shadow_map,
-                shadow_target,
+                shadows,
+                still_shadows,
                 empty: gl.create_vertex_array()?,
                 sprites,
             })
         }
     }
 
-    /// Clears the shadow map and draws into it until [`Self::end_shadows`].
-    pub fn begin_shadows(&self, gl: &glow::Context) {
+    /// Clears the map of still things and draws into it until [`Self::end_shadows`].
+    pub fn begin_still_shadows(&self, gl: &glow::Context) {
+        self.begin_shadows(gl, &self.still_shadows);
+        // SAFETY: a plain call on a live context.
+        unsafe { gl.clear(glow::DEPTH_BUFFER_BIT) };
+    }
+
+    /// Starts the picture's map from the still things. More can be drawn on top until
+    /// [`Self::end_shadows`].
+    pub fn begin_moving_shadows(&self, gl: &glow::Context) {
+        self.begin_shadows(gl, &self.shadows);
+        let n = SHADOW_SIZE as i32;
+        // SAFETY: both maps have this size and the same format.
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.still_shadows.target));
+            let (bits, filter) = (glow::DEPTH_BUFFER_BIT, glow::NEAREST);
+            gl.blit_framebuffer(0, 0, n, n, 0, 0, n, n, bits, filter);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.shadows.target));
+        }
+    }
+
+    fn begin_shadows(&self, gl: &glow::Context, map: &ShadowMap) {
         // SAFETY: the framebuffer came from this context.
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.shadow_target));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(map.target));
             gl.viewport(0, 0, SHADOW_SIZE as i32, SHADOW_SIZE as i32);
             gl.enable(glow::DEPTH_TEST);
             gl.depth_mask(true);
             gl.disable(glow::BLEND);
             // The lawn has no underside, so both faces must block the sun.
             gl.disable(glow::CULL_FACE);
-            gl.clear(glow::DEPTH_BUFFER_BIT);
             gl.enable(glow::POLYGON_OFFSET_FILL);
             gl.polygon_offset(2.0, 4.0);
         }
@@ -349,7 +375,7 @@ impl Fixed {
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
             gl.active_texture(glow::TEXTURE1);
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.shadow_map));
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.pattern));
         }
@@ -392,7 +418,28 @@ impl Fixed {
     }
 }
 
-fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
+/// Tells the bound vertex array how a [`Vertex`] in the bound buffer is laid out.
+pub fn describe_vertices(gl: &glow::Context) {
+    let step = Vertex::STRIDE as i32;
+    // SAFETY: offsets and types match `Vertex`.
+    unsafe {
+        gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, step, 0);
+        gl.vertex_attrib_pointer_f32(1, 4, glow::BYTE, true, step, 12);
+        gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, step, 16);
+        gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, false, step, 20);
+        for i in 0..4 {
+            gl.enable_vertex_attrib_array(i);
+        }
+    }
+}
+
+/// Middle and radius of a ball around a mesh.
+pub fn ball(mesh: &Mesh) -> (Vec3, f32) {
+    let (lo, hi) = mesh.bounds().unwrap_or_default();
+    ((lo + hi) * 0.5, (hi - lo).length() * 0.5)
+}
+
+pub fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
     let w = view_proj.row(3);
     (0..3).map(|i| view_proj.row(i)).all(|side| {
         [w + side, w - side].iter().all(|plane: &Vec4| {
@@ -402,13 +449,13 @@ fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
 }
 
 /// Plain data that may be read as bytes: no padding and no pointers.
-trait Plain: Copy {}
+pub trait Plain: Copy {}
 impl Plain for Vertex {}
 impl Plain for Sprite {}
 impl Plain for u32 {}
 impl Plain for f32 {}
 
-fn bytes<T: Plain>(v: &[T]) -> &[u8] {
+pub fn bytes<T: Plain>(v: &[T]) -> &[u8] {
     // SAFETY: `Plain` types have no padding, and the length is the size of the slice.
     unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), size_of_val(v)) }
 }

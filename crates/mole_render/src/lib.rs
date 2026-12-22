@@ -5,7 +5,7 @@
 //!
 //! ```ignore
 //! let mut renderer = Renderer::new(gl)?;             // ready to draw soil and sky at once
-//! renderer.set_level(Level { half: 12.0, house: (5.4, 4.4) });
+//! renderer.set_level(Level { half: (12.0, 12.0), house: (5.4, 4.4) });
 //! renderer.set_pieces(&pieces)?;                     // once for each level
 //! renderer.set_soil(chunk, &soil)?;                  // whenever a chunk changed
 //! renderer.burst(Burst::Dig(Soil::Clay), at, dir);   // for each event that makes dust
@@ -16,12 +16,16 @@
 //! looks along `(sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`: a positive yaw turns right
 //! and a positive pitch looks up.
 
+mod cast;
 mod dress;
 mod gl;
+mod ground;
 mod renderer;
+mod shadows;
+mod trim;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::soil::Soil;
-pub use renderer::{Frame, Level, Person, Place, Renderer, Sonar, Stats};
+pub use renderer::{Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap};

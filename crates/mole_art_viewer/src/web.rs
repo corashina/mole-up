@@ -27,6 +27,8 @@ pub struct Viewer {
     clock: f32,
     fall: Option<f32>,
     action: Option<Action>,
+    /// When it was chosen, on `clock`.
+    acted: f32,
     yaw: f32,
     pitch: f32,
     dist: f32,
@@ -67,6 +69,7 @@ impl Viewer {
             clock: 0.0,
             fall: None,
             action: None,
+            acted: 0.0,
             yaw: 0.0,
             pitch: 0.0,
             dist: 1.0,
@@ -142,17 +145,22 @@ impl Viewer {
 
     /// Makes every character do one thing: idle, walk, alert, work or panic.
     pub fn act(&mut self, name: &str) {
-        if let Some(play) = &mut self.play {
-            play.dig = name == "work";
-        }
+        self.acted = self.clock;
         self.action = match name {
             "idle" => Some(Action::Idle),
             "walk" => Some(Action::Walk),
             "alert" => Some(Action::Alert),
             "work" => Some(Action::Work),
             "panic" => Some(Action::Panic),
+            "windup" => Some(Action::WindUp),
+            "strike" => Some(Action::Strike),
+            "point" => Some(Action::Point),
+            "dazed" => Some(Action::Dazed),
             _ => None,
         };
+        if let Some(play) = &mut self.play {
+            play.act(self.action);
+        }
     }
 
     /// Drops the house apart, or puts it back. A canned fall, not real physics.
@@ -266,8 +274,11 @@ impl Viewer {
             } else {
                 a.place
             };
-            let action = self.action.unwrap_or(a.action);
-            let joints = a.character.pose(action, t + a.offset, place);
+            let (action, t) = match self.action {
+                Some(action) => scenes::show_off(action, t - self.acted),
+                None => (a.action, t + a.offset),
+            };
+            let joints = a.character.pose(action, t, place);
             items.push(Draw {
                 model: m,
                 joints,
