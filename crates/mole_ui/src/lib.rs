@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod controls;
+pub mod guide;
 pub mod hud;
 pub mod navigation;
 pub mod screens;

@@ -45,6 +45,8 @@ pub struct Guards {
     hard: Vec<bool>,
     /// How far digging each soil is heard, where 1 is usual.
     loudness: Vec<f32>,
+    /// How far the noise of the paws carries, where 1 is without quiet paws.
+    paws: f32,
     walked: f32,
     /// How much of the house had come down when the guards last looked where the rubble lies.
     rubble: f32,
@@ -150,6 +152,7 @@ impl Guards {
             seen: Vec::new(),
             hard: kinds.iter().map(|kind| kind.noise > 0.9).collect(),
             loudness: kinds.iter().map(|kind| kind.noise.min(1.5)).collect(),
+            paws: 1.0,
             walked: 0.0,
             rubble: 0.0,
             steps: 0,
@@ -157,11 +160,32 @@ impl Guards {
         }
     }
 
+    /// Sets how far the noise of the paws carries, where 1 is without quiet paws.
+    pub fn set_paws(&mut self, paws: f32) {
+        self.paws = paws;
+    }
+
+    /// Tells the guards about a noise of the equipment. They react in the next step.
+    pub fn hear(&mut self, noise: &mole_gear::noise::Noise) {
+        let kind = match noise.kind {
+            mole_gear::NoiseKind::Footstep => NoiseKind::Footstep,
+            mole_gear::NoiseKind::Dig => NoiseKind::Dig,
+            mole_gear::NoiseKind::HardDig => NoiseKind::HardDig,
+            mole_gear::NoiseKind::Sonar => NoiseKind::Sonar,
+            mole_gear::NoiseKind::Explosion => NoiseKind::Explosion,
+        };
+        let at = point(Vector::from_array(noise.position));
+        self.squad
+            .report_noise(Noise::new(kind, at).with_radius(noise.radius_m));
+    }
+
     /// Moves the guards on after a step of the simulation. The dog may dig in it.
     pub fn step(&mut self, sim: &mut Sim) {
         self.steps = self.steps.wrapping_add(1);
         self.listen(sim);
         self.squad.set_house_damage(sim.damage_share());
+        self.squad.set_visibility(sim.guard_sight());
+        self.squad.set_scanner_works(!sim.scanner_off());
         if self.rubble != sim.damage_share() && sim.moving_bodies() == 0 {
             self.rubble = sim.damage_share();
             self.walk_around_rubble(sim);
@@ -209,10 +233,17 @@ impl Guards {
                         NoiseKind::Dig
                     };
                     let noise = Noise::new(kind, point(at));
-                    noise.with_radius(noise.radius * self.loudness[soil])
+                    noise.with_radius(noise.radius * self.loudness[soil] * self.paws)
                 }
                 Event::Fell { at, share } if share >= LOUD_FALL => {
                     Noise::new(NoiseKind::Collapse, point(at))
+                }
+                Event::UtilityBroke { at, utility, .. } => {
+                    let effect = &sim.utilities()[utility].effect;
+                    let lawn = point(at).on_ground();
+                    self.squad
+                        .send_away(kind(effect.distracts), lawn, effect.seconds);
+                    continue;
                 }
                 _ => continue,
             };
@@ -227,11 +258,10 @@ impl Guards {
         }
         if self.walked >= STRIDE {
             self.walked = 0.0;
-            let mut noise = Noise::new(NoiseKind::Footstep, point(mole.position));
-            if runs {
-                noise = noise.with_radius(RUN_HEARD);
-            }
-            self.squad.report_noise(noise);
+            let noise = Noise::new(NoiseKind::Footstep, point(mole.position));
+            let radius = if runs { RUN_HEARD } else { noise.radius };
+            self.squad
+                .report_noise(noise.with_radius(radius * self.paws));
         }
     }
 
@@ -314,7 +344,7 @@ impl Guards {
         })
     }
 
-    /// The water and smoke to draw. They thin out in their last second.
+    /// The gardener's water and the smoke to draw. They thin out in their last second.
     pub fn clouds(&self) -> impl Iterator<Item = Cloud> + '_ {
         self.squad.clouds().iter().map(|cloud| Cloud {
             kind: match cloud.kind {
@@ -376,7 +406,7 @@ fn vector(at: Vec3) -> Vector {
 #[cfg(test)]
 mod tests {
     use mole_levels::campaign;
-    use mole_sim::Intent;
+    use mole_sim::{Intent, UtilityKind};
 
     use super::*;
 
@@ -460,5 +490,28 @@ mod tests {
         assert!(sim.soil().sample(below) <= 0.0);
         let beside = below + Vector::X * 0.9;
         assert!(nearest_tunnel(&sim, beside).is_some());
+    }
+
+    #[test]
+    fn a_burst_pipe_draws_the_gardener_to_it() {
+        let (mut sim, mut guards) = play(5);
+        let (pipe, at) = sim
+            .nearest_utility(UtilityKind::WaterPipe, Vector::ZERO)
+            .expect("the villa has a pipe");
+        let gardener = |guards: &Guards| {
+            let mut all = guards.squad().guards();
+            all.find(|g| g.kind == GuardKind::Gardener).map(|g| g.at)
+        };
+        sim.explode(at, 0.3, 0.0);
+        let mut nearest = f32::INFINITY;
+        for _ in 0..60 * 20 {
+            sim.step(&Intent::default());
+            guards.step(&mut sim);
+            if let Some(gardener) = gardener(&guards) {
+                nearest = nearest.min(gardener.ground_distance(point(at)));
+            }
+        }
+        assert!(sim.utilities()[pipe].broken_at.is_some());
+        assert!(nearest < 3.0, "the gardener stayed {nearest} m away");
     }
 }

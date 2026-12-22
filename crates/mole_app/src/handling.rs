@@ -111,6 +111,7 @@ mod tests {
     use mole_ui::GameAction;
 
     use super::*;
+    use crate::gear::kit_with;
 
     /// Plays with these keys held for some steps.
     fn hold(
@@ -129,7 +130,7 @@ mod tests {
     fn below_the_lawn() -> (Level, Handling, Controls) {
         let campaign = campaign().expect("the levels load");
         let house = &campaign.houses[0];
-        let level = Level::new(house, &campaign.rules, 1);
+        let level = Level::new(house, &campaign.rules, kit_with(house, &[]), 1);
         let handling = Handling::new(house, &level);
         let mut game = (level, handling, Controls::default());
         game.2.turn([0.6, -0.8]);

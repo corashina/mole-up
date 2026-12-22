@@ -1,7 +1,7 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{digging, gear, guards, house};
+use crate::synth::{digging, gear, guards, house, residents};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -199,6 +199,21 @@ sounds! {
     TrapPlaced = "Trap is set", spec(-22.0, 1, 8.0, 2, 0.2, 0.03), guards::trap_placed;
     /// A trap snaps shut.
     TrapSnap = "Trap snaps", spec(-15.0, 2, 10.0, 2, 0.2, 0.03), guards::trap;
+
+    /// Somebody in the house wakes up.
+    ResidentHuh = "Resident: huh?", spec(-24.0, 2, 11.0, 1, 0.25, 0.04), residents::huh;
+    /// Somebody screams and runs.
+    ResidentScream = "Resident: waaah!", spec(-18.0, 3, 15.0, 1, 0.22, 0.04), residents::scream;
+    /// Somebody sees a part of the house fall.
+    ResidentGasp = "Resident: ooooh!", spec(-19.0, 2, 14.0, 1, 0.3, 0.04), residents::gasp;
+    /// Somebody sees the mole.
+    ResidentEek = "Resident: a mole!", spec(-19.0, 2, 14.0, 1, 0.4, 0.04), residents::eek;
+    /// Somebody is out and safe.
+    ResidentPhew = "Resident: phew", spec(-24.0, 2, 10.0, 1, 0.3, 0.04), residents::phew;
+    /// Somebody hops out of the way.
+    ResidentHup = "Resident: hup!", spec(-22.0, 3, 10.0, 1, 0.2, 0.05), residents::hup;
+    /// A door flies open.
+    DoorBurst = "Door flies open", spec(-18.0, 2, 13.0, 1, 0.15, 0.06), residents::door;
 
     /// The sonar goes out.
     SonarPing = "Sonar", spec(-18.0, 1, 20.0, 2, 0.2, 0.0), gear::sonar_ping;

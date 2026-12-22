@@ -368,8 +368,10 @@ dependencies = [
  "mole_feel",
  "mole_gear",
  "mole_guards",
+ "mole_guide",
  "mole_levels",
  "mole_render",
+ "mole_residents",
  "mole_sim",
  "mole_ui",
  "wasm-bindgen",
@@ -408,6 +410,7 @@ dependencies = [
  "mole_audio",
  "mole_guards",
  "mole_levels",
+ "mole_residents",
  "mole_sim",
 ]
 
@@ -459,6 +462,19 @@ name = "mole_guards"
 version = "0.1.0"
 
 [[package]]
+name = "mole_guide"
+version = "0.1.0"
+dependencies = [
+ "mole_gear",
+ "mole_guards",
+ "mole_levels",
+ "mole_sim",
+ "mole_ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mole_levels"
 version = "0.1.0"
 dependencies = [
@@ -473,6 +489,15 @@ dependencies = [
  "glam 0.34.4",
  "glow",
  "mole_art",
+]
+
+[[package]]
+name = "mole_residents"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "mole_levels",
+ "mole_sim",
 ]
 
 [[package]]

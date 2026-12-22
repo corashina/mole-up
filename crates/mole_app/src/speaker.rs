@@ -55,6 +55,13 @@ impl Speaker {
         self.audio.as_mut().map(GameAudio::director)
     }
 
+    /// Ends the lasting sounds of a house that the player left.
+    pub fn leave_house(&mut self) {
+        if let Some(director) = self.director() {
+            director.stop_everything();
+        }
+    }
+
     pub fn play(&mut self, seconds: f32, ear: &Ear, scene: &Scene) {
         if let Some(audio) = &mut self.audio {
             audio.update(seconds, ear, scene);

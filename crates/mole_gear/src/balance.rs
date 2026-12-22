@@ -14,10 +14,20 @@ use std::fmt;
 pub struct ClawsLevel {
     /// Price in the shop.
     pub price: u32,
-    /// Digging speed, where 1.0 is the starting claws.
+    /// How fast soil gives way, where 1.0 is the starting claws.
     pub dig_speed: f32,
     /// The hardest soil these claws can dig.
     pub max_hardness: u8,
+    /// How wide a tunnel they dig, where 1.0 is the starting claws.
+    pub tunnel_width: f32,
+}
+
+impl ClawsLevel {
+    /// How fast the mole moves while it digs, where 1.0 is with the starting claws. `mole_sim`
+    /// moves it by the same rule: at the full digging speed the best claws would be hard to steer.
+    pub fn pace(&self) -> f32 {
+        self.dig_speed.sqrt()
+    }
 }
 
 /// One level of sonar.
@@ -161,10 +171,11 @@ impl GearBalance {
 
     /// Placeholder numbers, for tests and previews until the real table exists.
     pub fn placeholder() -> Self {
-        let claws = |price, dig_speed, max_hardness| ClawsLevel {
+        let claws = |price, dig_speed, max_hardness, tunnel_width| ClawsLevel {
             price,
             dig_speed,
             max_hardness,
+            tunnel_width,
         };
         let sonar = |price, range_m, cooldown_s, noise_radius_m, shows_guards| SonarLevel {
             price,
@@ -198,10 +209,10 @@ impl GearBalance {
         };
         Self {
             claws: vec![
-                claws(0, 1.0, 1),
-                claws(150, 1.35, 2),
-                claws(400, 1.75, 3),
-                claws(900, 2.25, 4),
+                claws(0, 1.0, 1, 1.0),
+                claws(150, 1.35, 2, 1.1),
+                claws(400, 1.75, 3, 1.2),
+                claws(900, 2.25, 4, 1.3),
             ],
             sonar: vec![
                 sonar(200, 8.0, 8.0, 14.0, false),
@@ -235,6 +246,7 @@ impl GearBalance {
         }
         for (i, l) in self.claws.iter().enumerate() {
             above_zero(Equipment::Claws, i, "dig_speed", l.dig_speed)?;
+            above_zero(Equipment::Claws, i, "tunnel_width", l.tunnel_width)?;
         }
         if !self.claws.is_sorted_by_key(|l| l.max_hardness) {
             return Err(BalanceError::ClawsGetWeaker);

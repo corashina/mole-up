@@ -3,27 +3,35 @@
 //!
 //! Each part has its own file and its own turn in [`Level::step`].
 
+use mole_gear::Kit;
+use mole_gear::kit::UseError;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, Vector};
 
-use crate::{Dust, Guards, Intent};
+use crate::{Dust, Gear, Guards, Intent, Residents};
 
 pub struct Level {
     sim: Sim,
     guards: Guards,
+    residents: Residents,
     dust: Dust,
+    gear: Gear,
     win_share: f32,
     won: bool,
 }
 
 impl Level {
-    /// `seed` decides what the guards do by chance.
+    /// `kit` is what the mole carries. `seed` decides what guards and residents do by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
-        let sim = Sim::new(house, rules);
+    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
+        let mut sim = Sim::new(house, rules);
+        let mut guards = Guards::new(house, &sim, seed);
+        guards.set_paws(kit.paw_noise());
         Self {
-            guards: Guards::new(house, &sim, seed),
+            guards,
+            residents: Residents::new(house, rules, &sim, seed),
             dust: Dust::new(&sim),
+            gear: Gear::new(kit, house, &mut sim, rules.tunnel_radius),
             win_share: rules.win_share,
             won: false,
             sim,
@@ -36,9 +44,29 @@ impl Level {
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
+        self.gear.step(&mut self.sim, &mut self.guards);
+        // Everybody leaves the house while a fuse burns.
+        let fuses: Vec<[f32; 3]> = self.gear.charges().map(|charge| charge.position).collect();
+        self.residents.step(&self.sim, &fuses);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
+    }
+
+    /// Sends out a pulse of the sonar.
+    ///
+    /// # Errors
+    /// If there is no sonar or it is not ready yet.
+    pub fn ping(&mut self) -> Result<(), UseError> {
+        self.gear.ping(&self.sim, &self.guards)
+    }
+
+    /// Leaves a charge where the mole is, and lights the fuse.
+    ///
+    /// # Errors
+    /// If there are no explosives or none are left.
+    pub fn plant_charge(&mut self) -> Result<(), UseError> {
+        self.gear.plant_charge(&self.sim)
     }
 
     /// Soil chunks to draw again, at most `limit` of them.
@@ -55,6 +83,15 @@ impl Level {
     }
 
     #[must_use]
+    pub fn gear(&self) -> &Gear {
+        &self.gear
+    }
+
+    pub fn gear_mut(&mut self) -> &mut Gear {
+        &mut self.gear
+    }
+
+    #[must_use]
     pub fn sim(&self) -> &Sim {
         &self.sim
     }
@@ -62,6 +99,11 @@ impl Level {
     #[must_use]
     pub fn guards(&self) -> &Guards {
         &self.guards
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        &self.residents
     }
 
     #[must_use]
@@ -83,10 +125,12 @@ mod tests {
 
     use super::*;
     use crate::dust::Cloud;
+    use crate::gear::kit_with;
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
-        Level::new(&campaign.houses[0], &campaign.rules, 1)
+        let house = &campaign.houses[0];
+        Level::new(house, &campaign.rules, kit_with(house, &[]), 1)
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.
@@ -142,5 +186,26 @@ mod tests {
             .take()
             .any(|cloud| matches!(cloud.0, Burst::Crash(_)));
         assert!(crashed, "a falling house raises dust");
+    }
+
+    #[test]
+    fn a_cut_cable_goes_on_sparking_until_the_power_is_back() {
+        let campaign = campaign().expect("the levels load");
+        let house = &campaign.houses[3];
+        let mut level = Level::new(house, &campaign.rules, kit_with(house, &[]), 1);
+        let (_, at) = level
+            .sim
+            .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)
+            .expect("the bungalow has a cable");
+        let sparks = |level: &mut Level, seconds: usize| {
+            (0..seconds * 60).for_each(|_| _ = level.step(&Intent::default()));
+            let clouds = level.dust_mut().take();
+            clouds.filter(|cloud| cloud.0 == Burst::Sparks).count()
+        };
+        assert_eq!(sparks(&mut level, 1), 0);
+        level.sim.explode(at, 0.3, 0.0);
+        assert!((3..20).contains(&sparks(&mut level, 2)));
+        sparks(&mut level, 34);
+        assert_eq!(sparks(&mut level, 1), 0);
     }
 }

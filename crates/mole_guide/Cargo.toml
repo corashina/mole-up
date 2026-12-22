@@ -1,0 +1,21 @@
+[package]
+name = "mole_guide"
+description = "Teaches a new player the game: when to give which hint, and what warning sounds say in words"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mole_gear = { path = "../mole_gear" }
+mole_guards = { path = "../mole_guards" }
+mole_sim = { path = "../mole_sim" }
+mole_ui = { path = "../mole_ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+mole_levels = { path = "../mole_levels" }
+
+[lints]
+workspace = true

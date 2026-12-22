@@ -82,6 +82,9 @@ impl Feel {
                         self.falling = Some((at, WORTH_SEEING));
                     }
                 }
+                Event::Exploded { at, .. } => self.camera.shake(felt(at)),
+                Event::CavedIn { .. } | Event::UtilityBroke { .. } | Event::UtilityEnded { .. } => {
+                }
             }
         }
         self.watch(sim, intent);
