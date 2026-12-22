@@ -77,6 +77,7 @@ Change this choice only if the drawing on a real PC is too slow and the cause is
 | `mole_sim` (new) | Soil, digging, house support, collapse, mole movement | This thread |
 | `mole_levels` | Ten houses, soils, prices and rules as data | Houses and levels |
 | `mole_guards` | Homeowner, dog, gardener, pest controller | Guards |
+| `mole_residents` | The people in the house: they wake, run out and watch from the garden | Residents |
 | `mole_art` | Palette, models, characters | Graphics |
 | `mole_render` (new) | WebGL2 drawing of soil, houses, characters, dust | Graphics |
 | Equipment and interface crates | Upgrades, shop, map, sonar, menus, saves | Equipment and interface |
