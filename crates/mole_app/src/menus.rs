@@ -1,12 +1,15 @@
 //! Joins the menus, the displays, the shop and the saves to the game.
 
 use mole_gear::kit::UseError;
+use mole_gear::save::{self, Loaded};
 use mole_gear::{Equipment, GearBalance, Kit, Progress, shop};
+use mole_guide::Lessons;
 use mole_levels::{Campaign, House, Rules};
-use mole_ui::dom::Ui;
-use mole_ui::hud::HudView;
+use mole_ui::dom::{LocalStore, Ui};
+use mole_ui::guide::GuideView;
+use mole_ui::hud::{Hint, HudView};
 use mole_ui::screens::{Ending, HouseReport};
-use mole_ui::{GameAction, Hint, Settings, UiAction};
+use mole_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
 
@@ -33,6 +36,7 @@ pub struct Menus {
     campaign: Campaign,
     balance: GearBalance,
     progress: Progress,
+    lessons: Lessons,
     attempt: Option<Attempt>,
 }
 
@@ -51,6 +55,7 @@ impl Menus {
             campaign,
             balance,
             progress,
+            lessons: load_lessons(),
             attempt: None,
         })
     }
@@ -146,6 +151,7 @@ impl Menus {
             }
             UiAction::ResetProgress => {
                 self.progress = Progress::default();
+                self.learnt(&Lessons::default());
                 self.progress_changed();
                 None
             }
@@ -188,6 +194,20 @@ impl Menus {
         }
     }
 
+    /// What the player has learnt so far.
+    pub fn lessons(&self) -> Lessons {
+        self.lessons.clone()
+    }
+
+    pub fn learnt(&mut self, lessons: &Lessons) {
+        self.lessons = lessons.clone();
+        self.ui.save(lessons);
+    }
+
+    pub fn show_guide(&self, view: &GuideView) {
+        self.ui.show_guide(view);
+    }
+
     fn finish(&mut self, ending: Ending, situation: &Situation) {
         let Some(attempt) = &self.attempt else {
             return;
@@ -210,5 +230,13 @@ impl Menus {
         self.ui.save(&self.progress);
         let cards = career::house_cards(&self.campaign, &self.progress);
         self.ui.show_progress(&self.progress, cards);
+    }
+}
+
+/// Losing these only means hearing the hints again, so trouble is not worth a message.
+fn load_lessons() -> Lessons {
+    match save::load(&LocalStore) {
+        Ok(Loaded::Latest(lessons) | Loaded::Backup(lessons)) => lessons,
+        _ => Lessons::default(),
     }
 }

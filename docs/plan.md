@@ -223,7 +223,7 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 ### Milestone 5: finish
 - [ ] Balance all ten levels with people who have not seen the game
 - [ ] Settings: volume, mouse speed, key choice, reduced camera shake
-- [ ] Text subtitles for warning sounds
+- [x] Text subtitles for warning sounds
 - [ ] Test in Chrome, Edge, Firefox and Safari
 - [ ] Put the game online. Tomasz chooses the place
 - **Done when:** a stranger can open a link and play to the end.

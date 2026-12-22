@@ -167,6 +167,7 @@ impl Page {
             let yaw = self.controls.intent().yaw;
             let kit = playing.level.gear().kit();
             self.menus.show(&playing.situation(), yaw, kit);
+            self.show_help();
         }
 
         if first_frame {
@@ -192,6 +193,17 @@ impl Page {
             .map_or_else(Situation::default, Playing::situation)
     }
 
+    fn show_help(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if let Some(lessons) = playing.guide.take_learnt() {
+            self.menus.learnt(lessons);
+        }
+        let yaw = self.controls.intent().yaw;
+        self.menus.show_guide(&playing.help(yaw));
+    }
+
     fn follow_menus(&mut self) {
         let situation = self.situation();
         for request in self.menus.take_requests(&situation) {
@@ -215,6 +227,7 @@ impl Page {
             self.menus.rules(),
             self.menus.kit(house),
             self.steps_run,
+            self.menus.lessons(),
         );
         let [x, z] = house.start;
         self.controls = Controls::default();

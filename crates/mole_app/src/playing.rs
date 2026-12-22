@@ -8,8 +8,10 @@ use mole_audio::{Director, Ear, Event as Heard, Scene};
 use mole_audio_events::{SoundLink, ear, residents};
 use mole_gear::Kit;
 use mole_guards::Mood;
+use mole_guide::{Guide, Lessons};
 use mole_levels::{House, Rules};
 use mole_ui::Hint;
+use mole_ui::guide::GuideView;
 use mole_ui::hud::{AlertStage, LIVES};
 
 use crate::{Intent, Level};
@@ -46,26 +48,39 @@ impl Default for Situation {
 pub struct Playing {
     pub level: Level,
     sound: SoundLink,
+    pub guide: Guide,
 }
 
 impl Playing {
-    /// Builds a house afresh. `kit` is what the mole carries. `seed` decides what happens by chance.
+    /// Builds a house afresh. `kit` is what the mole carries, `seed` decides what happens by chance,
+    /// and `lessons` is what the player knows already.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
+    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64, lessons: Lessons) -> Self {
         let level = Level::new(house, rules, kit, seed);
         let mut sound = SoundLink::new(level.sim());
         sound.paws = level.gear().kit().paw_noise();
-        Self { level, sound }
+        Self {
+            sound,
+            guide: Guide::new(level.sim(), rules.win_share, lessons),
+            level,
+        }
     }
 
     /// Moves the house on by one step. `director` hears what happens, if there is sound.
     pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
         let wins = self.level.step(intent);
+        let guards = self.level.guards();
+        self.guide.step(
+            self.level.sim(),
+            guards.squad(),
+            guards.events(),
+            intent.yaw,
+        );
         let sounds = self.level.gear_mut().take_sounds();
         if let Some(director) = director {
             sounds.for_each(|sound| director.event(sound));
-            self.sound.step(self.level.sim(), director);
             let guards = self.level.guards();
+            self.sound.step(self.level.sim(), director);
             self.sound
                 .guards(guards.events(), guards.squad().guards(), director);
             residents(self.level.residents().events(), director);
@@ -86,8 +101,18 @@ impl Playing {
             hits_left: squad.hits_left() as u8,
             alertness: squad.alertness(),
             stage: stage(squad.mood()),
-            hint: self.level.gear().hint(),
+            hint: if self.guide.is_falling() {
+                Some(Hint::HouseFalling)
+            } else {
+                self.level.gear().hint()
+            },
         }
+    }
+
+    /// What the guide shows to a player who looks along `yaw`.
+    #[must_use]
+    pub fn help(&self, yaw: f32) -> GuideView {
+        self.guide.view(self.level.sim(), yaw)
     }
 
     /// Where the player listens from, and how the house sounds in this frame.

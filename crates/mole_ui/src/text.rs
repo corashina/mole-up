@@ -1,6 +1,7 @@
 //! Every word the player can read, so a translation has one place to start.
 
 use crate::controls::{Binding, GameAction};
+use crate::guide::{Height, Side, Way};
 use crate::hud::{AlertStage, Hint, HudValues, Strain, percent};
 use crate::screens::{Ending, HouseReport, Notice, Question};
 use crate::settings::{Slider, Toggle};
@@ -44,6 +45,7 @@ pub mod heading {
     pub const SETTINGS: &str = "Settings";
     pub const SOUND: &str = "Sound";
     pub const COMFORT: &str = "Mouse and comfort";
+    pub const HELP: &str = "Help";
     pub const CONTROLS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
     pub const START_OVER: &str = "Start over";
@@ -216,6 +218,8 @@ pub fn toggle(toggle: Toggle) -> &'static str {
         Toggle::InvertLook => "Mouse up looks down",
         Toggle::ReduceShake => "Less shaking",
         Toggle::ReduceFlashing => "Less flashing",
+        Toggle::Hints => "Hints for new players",
+        Toggle::Captions => "Warning sounds as text",
     }
 }
 
@@ -439,6 +443,28 @@ pub fn collapsed(percent: u8, target: u8) -> String {
 /// Lives left, for screen readers.
 pub fn lives(left: u8, of: u8) -> String {
     format!("{left} of {of} lives left")
+}
+
+/// Where a sound comes from.
+pub fn side(side: Side) -> &'static str {
+    match side {
+        Side::Ahead => "ahead",
+        Side::Right => "right",
+        Side::Behind => "behind",
+        Side::Left => "left",
+    }
+}
+
+/// The distance under the arrow of a hint.
+pub fn way(way: Way) -> String {
+    let metres = way.metres;
+    match way.height {
+        Height::Below => format!("{metres} m, down"),
+        Height::Level => format!("{metres} m"),
+        Height::Above => format!("{metres} m, up"),
+        Height::StraightUp => format!("{metres} m, straight up"),
+        Height::StraightDown => format!("{metres} m, straight down"),
+    }
 }
 
 /// The line at the bottom of the HUD.

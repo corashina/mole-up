@@ -6,18 +6,21 @@
 
 mod build;
 mod displays;
+mod guide;
 mod hud;
 mod menus;
 mod pictures;
 mod store;
 
 use crate::controls::{Binding, GameAction, PlayInput};
+use crate::guide::GuideView;
 use crate::hud::{Hint, HudValues, HudView};
 use crate::navigation::{Area, Nav, next_focus};
 use crate::screens::{Command, HouseCard, HouseReport, Notice, Screen, Screens, UiAction};
 use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
+use guide::GuideCards;
 use hud::Hud;
 use js_sys::{Function, Promise, Reflect};
 use menus::Content;
@@ -33,7 +36,7 @@ use web_sys::{
     MouseEvent, Window, console,
 };
 
-const STYLE: &str = include_str!("ui.css");
+const STYLE: &str = concat!(include_str!("ui.css"), include_str!("guide.css"));
 /// How long a one-off hint stays.
 const FLASH_MS: f64 = 2600.0;
 /// Escape both releases the mouse, which pauses, and may arrive as a key. Within
@@ -54,6 +57,7 @@ struct State {
     backdrop: Element,
     menus: HtmlElement,
     hud: Hud,
+    guide: GuideCards,
     screens: Screens,
     content: Content,
     controls: Controls,
@@ -79,6 +83,7 @@ impl Ui {
         let root = add_html(parent, "div", "mole-ui")?;
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = Hud::new(&root)?;
+        let guide = GuideCards::new(&hud.root)?;
         let backdrop = pictures::backdrop(&root)?;
         let menus = add_html(&root, "div", "menus")?;
         let calm = window
@@ -91,6 +96,7 @@ impl Ui {
             backdrop,
             menus,
             hud,
+            guide,
             screens: Screens::default(),
             content: Content {
                 balance,
@@ -173,6 +179,20 @@ impl Ui {
             state.flash = state.flash.filter(|(_, until)| now < *until);
             let flash = state.flash.map(|(hint, _)| hint);
             state.hud.update(view, HudValues::new(view, flash))
+        });
+    }
+
+    /// Shows this frame's help for new players and its sounds in words, as far as the player wants
+    /// them. Cheap when nothing changed.
+    pub fn show_guide(&self, view: &GuideView) {
+        self.with(|state| {
+            let settings = &state.content.settings;
+            let view = GuideView {
+                tip: view.tip.filter(|_| settings.hints),
+                captions: view.captions.map(|line| line.filter(|_| settings.captions)),
+            };
+            let layout = &state.content.layout;
+            state.guide.show(view, &settings.controls, layout)
         });
     }
 
@@ -537,6 +557,7 @@ impl State {
         classes.toggle_with_force("calm", settings.reduce_shake)?;
         classes.toggle_with_force("no-flash", settings.reduce_flashing)?;
         self.hud.show_keys(&settings.controls, &self.content.layout);
+        self.guide.forget();
         Ok(())
     }
 
