@@ -21,3 +21,15 @@ export const test = base.extend({
     { auto: true },
   ],
 });
+
+/** What the game says about itself. */
+export const state = (page) => page.evaluate(() => window.gameState());
+
+/** Opens the page and starts the first house, the way a player with a keyboard would. */
+export async function startHouse(page) {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Pick a house" }).press("Enter");
+  await page.getByRole("button", { name: "Garden shed" }).press("Enter");
+  await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
+  await page.waitForFunction(() => document.pointerLockElement !== null);
+}

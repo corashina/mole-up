@@ -222,6 +222,9 @@ dependencies = [
  "mole_audio",
  "mole_audio_web",
  "mole_core",
+ "mole_gear",
+ "mole_levels",
+ "mole_ui",
  "wasm-bindgen",
  "web-sys",
 ]
