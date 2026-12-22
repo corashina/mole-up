@@ -11,11 +11,13 @@
     <style>
       html, body { margin: 0; height: 100%; background: #73bff2; overflow: hidden; }
       #game { display: block; width: 100%; height: 100%; }
+      #ui { position: fixed; inset: 0; }
       #problem { position: fixed; inset: auto 0 45%; text-align: center; font: 600 1.25rem system-ui, sans-serif; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="ui"></div>
     <p id="problem" role="alert" hidden></p>
     <script type="module">
       import init, { game_state } from "./mole_app.js";

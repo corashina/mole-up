@@ -363,6 +363,9 @@ dependencies = [
  "mole_audio",
  "mole_audio_web",
  "mole_core",
+ "mole_gear",
+ "mole_levels",
+ "mole_ui",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -461,6 +464,7 @@ dependencies = [
 name = "mole_sim"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "mole_levels",
  "rapier3d",
 ]
@@ -602,6 +606,7 @@ dependencies = [
  "foldhash",
  "glamx",
  "hashbrown 0.17.2",
+ "indexmap",
  "log",
  "num-derive",
  "num-traits",
@@ -791,6 +796,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1a7200d82ff1c7b4235efd12f11e2537a402c91cf83a5cb97ce80eef787fde7"
 dependencies = [
  "approx",
+ "libm",
  "num-complex",
  "num-traits",
  "wide",

@@ -7,6 +7,9 @@ use crate::text;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Browsers sometimes report one huge movement that no hand made. A real flick stays below this.
+const LARGEST_JUMP_PIXELS: f32 = 500.0;
+
 /// Something the player can do in a house.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameAction {
@@ -215,8 +218,9 @@ impl PlayInput {
 
     /// The mouse moved.
     pub fn look(&mut self, right: f32, down: f32) {
-        self.look_pixels[0] += right;
-        self.look_pixels[1] += down;
+        let limit = |pixels: f32| pixels.clamp(-LARGEST_JUMP_PIXELS, LARGEST_JUMP_PIXELS);
+        self.look_pixels[0] += limit(right);
+        self.look_pixels[1] += limit(down);
     }
 
     /// Forgets everything, for a pause or a new house.
@@ -328,5 +332,12 @@ mod tests {
         input.release(GameAction::Sonar);
         assert!(input.take_pressed(GameAction::Sonar));
         assert!(!input.take_pressed(GameAction::Sonar));
+    }
+
+    #[test]
+    fn false_jump_of_the_mouse_is_cut_short() {
+        let mut input = PlayInput::default();
+        input.look(-9000.0, 40.0);
+        assert_eq!(input.take_look(), [-LARGEST_JUMP_PIXELS, 40.0]);
     }
 }

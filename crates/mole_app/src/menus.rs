@@ -1,0 +1,219 @@
+//! Joins the menus, the displays, the shop and the saves to the game.
+
+use mole_gear::{GearBalance, Kit, Progress, shop};
+use mole_levels::{Campaign, House};
+use mole_ui::dom::Ui;
+use mole_ui::hud::{AlertStage, HudView, LIVES};
+use mole_ui::screens::{Ending, HouseReport};
+use mole_ui::{Settings, UiAction};
+use wasm_bindgen::JsValue;
+use web_sys::HtmlElement;
+
+use crate::Controls;
+use crate::career;
+
+/// What the displays show of the house being played. The simulation and the guards fill it in.
+#[derive(Clone, Copy, Debug)]
+pub struct Situation {
+    pub mole: [f32; 3],
+    /// How much of the house has collapsed, 0 to 1.
+    pub collapsed: f32,
+    /// Load on the most strained joint still holding, where 1 is its limit.
+    pub strain: f32,
+    /// Times the guards can still catch the mole.
+    pub hits_left: u8,
+    pub alertness: f32,
+    pub stage: AlertStage,
+}
+
+impl Situation {
+    /// An untouched house, with the mole on the lawn.
+    #[must_use]
+    pub fn at_start(house: &House) -> Self {
+        let [x, z] = house.start;
+        Self {
+            mole: [x, 0.0, z],
+            collapsed: 0.0,
+            strain: 0.0,
+            hits_left: LIVES,
+            alertness: 0.0,
+            stage: AlertStage::Calm,
+        }
+    }
+}
+
+/// What the page has to do because of the menus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// Build this house afresh. Holds its place in the campaign.
+    Start(usize),
+    /// Forget the house.
+    Leave,
+    /// Take over the settings.
+    Settings,
+}
+
+struct Attempt {
+    house: usize,
+    kit: Kit,
+    outline: [[f32; 2]; 4],
+}
+
+pub struct Menus {
+    ui: Ui,
+    campaign: Campaign,
+    balance: GearBalance,
+    progress: Progress,
+    attempt: Option<Attempt>,
+}
+
+impl Menus {
+    /// Shows the title inside an element that covers the canvas.
+    pub fn new(overlay: &HtmlElement) -> Result<Self, JsValue> {
+        let explain = |error: &dyn std::fmt::Display| JsValue::from_str(&error.to_string());
+        let campaign = mole_levels::campaign().map_err(|error| explain(&error))?;
+        let balance =
+            GearBalance::from_json(mole_levels::EQUIPMENT_JSON).map_err(|error| explain(&error))?;
+        let ui = Ui::new(overlay, balance.clone())?;
+        let progress = ui.load::<Progress>().unwrap_or_default();
+        ui.show_progress(&progress, career::house_cards(&campaign, &progress));
+        Ok(Self {
+            ui,
+            campaign,
+            balance,
+            progress,
+            attempt: None,
+        })
+    }
+
+    pub fn house(&self, number: usize) -> &House {
+        &self.campaign.houses[number]
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.ui.settings()
+    }
+
+    /// Whether the world must stand still.
+    pub fn is_paused(&self) -> bool {
+        self.ui.is_paused()
+    }
+
+    /// Whether the player is in a house, paused or not.
+    pub fn in_house(&self) -> bool {
+        self.attempt.is_some()
+    }
+
+    /// Passes the keys and the mouse on, or lets go of them while a menu is open.
+    pub fn steer(&self, controls: &mut Controls) {
+        if self.ui.is_playing() {
+            controls.turn(self.ui.take_look());
+            controls.read(|action| self.ui.held(action));
+        } else {
+            controls.release_all();
+        }
+    }
+
+    /// Handles what the player chose since the last frame. `situation` is how the house stands now.
+    pub fn take_requests(&mut self, situation: Option<&Situation>) -> Vec<Request> {
+        let actions = self.ui.take_actions();
+        actions
+            .into_iter()
+            .filter_map(|action| self.react(action, situation))
+            .collect()
+    }
+
+    fn react(&mut self, action: UiAction, situation: Option<&Situation>) -> Option<Request> {
+        match action {
+            UiAction::StartHouse(id) => {
+                let number = self.campaign.houses.iter().position(|h| h.id == id)?;
+                Some(self.start(number))
+            }
+            UiAction::RestartHouse => {
+                let number = self.attempt.as_ref()?.house;
+                Some(self.start(number))
+            }
+            UiAction::CashIn => {
+                self.finish(Ending::Won, situation?);
+                None
+            }
+            UiAction::LeaveHouse => {
+                self.attempt = None;
+                Some(Request::Leave)
+            }
+            UiAction::Buy(equipment) => {
+                // The shop only offers what the player can pay for.
+                if shop::buy(&self.balance, &mut self.progress, equipment).is_ok() {
+                    self.progress_changed();
+                }
+                None
+            }
+            UiAction::ResetProgress => {
+                self.progress = Progress::default();
+                self.progress_changed();
+                None
+            }
+            UiAction::SettingsChanged => Some(Request::Settings),
+            UiAction::Pause | UiAction::Resume => None,
+        }
+    }
+
+    fn start(&mut self, number: usize) -> Request {
+        let house = &self.campaign.houses[number];
+        self.attempt = Some(Attempt {
+            house: number,
+            kit: Kit::new(&self.balance, &self.progress.loadout, career::plot(house)),
+            outline: career::outline(house),
+        });
+        Request::Start(number)
+    }
+
+    /// Shows how the house and the mole are doing. Touches the page only where a visible value
+    /// changed.
+    pub fn show(&mut self, situation: &Situation, heading: f32) {
+        let Some(attempt) = &self.attempt else {
+            return;
+        };
+        self.ui.update(&HudView {
+            hits_left: situation.hits_left,
+            alertness: situation.alertness,
+            stage: situation.stage,
+            collapsed: situation.collapsed,
+            target: self.campaign.rules.win_share,
+            strain: situation.strain,
+            depth_m: -situation.mole[1],
+            hint: None,
+            mole: situation.mole,
+            heading,
+            house_outline: &attempt.outline,
+            kit: &attempt.kit,
+        });
+        if situation.hits_left == 0 && self.ui.is_playing() {
+            self.finish(Ending::Caught, situation);
+        }
+    }
+
+    fn finish(&mut self, ending: Ending, situation: &Situation) {
+        let Some(attempt) = &self.attempt else {
+            return;
+        };
+        let house = &self.campaign.houses[attempt.house];
+        let collapsed = situation.collapsed;
+        let won = ending == Ending::Won;
+        let payout = career::finish(&self.campaign, &mut self.progress, house, collapsed, won);
+        let report = HouseReport {
+            house: house.name.clone(),
+            ending,
+            collapsed,
+            payout,
+        };
+        self.progress_changed();
+        self.ui.show_result(report);
+    }
+
+    fn progress_changed(&self) {
+        self.ui.save(&self.progress);
+        let cards = career::house_cards(&self.campaign, &self.progress);
+        self.ui.show_progress(&self.progress, cards);
+    }
+}

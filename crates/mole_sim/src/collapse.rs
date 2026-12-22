@@ -58,11 +58,16 @@ const NOT_A_PIECE: u128 = u128::MAX;
 /// Nothing moves faster than this, in metres per second. The roof of the mansion lands at 17.
 const MOST_SPEED: f32 = 20.0;
 /// Speed that rubble can have beyond what its fall gave it, and its fastest spin.
-const KICK: f32 = 5.0;
+const KICK: f32 = 4.0;
 const MOST_SPIN: f32 = 10.0;
-/// Rubble slower than this counts as still, and turns into ground after this many steps.
-const CRAWL: f32 = 0.15;
-const STILL_STEPS: u16 = 20;
+/// Rubble that stays within this distance counts as still, and turns into ground after this many
+/// steps. Its speed says little, because jammed pieces tremble at high speed in one place.
+const TREMBLE: f32 = 0.05;
+const STILL_STEPS: u16 = 30;
+/// Even rubble that went too high may move this fast, so that it comes down again.
+const SLOWEST_LIMIT: f32 = 1.0;
+/// How deep the middle of a fallen piece can be pressed into the soil, in soil cells.
+const SOIL_GIVES: f32 = 0.4;
 /// Hits with this speed set still rubble in motion again, in metres per second.
 const LOOSEN: f32 = 2.5;
 /// Slower pieces touch down without a sound, in metres per second.
@@ -143,8 +148,30 @@ impl EventHandler for Hits {
 struct Before {
     pose: Pose,
     speed: f32,
-    /// Steps since the body last moved faster than a crawl.
+    /// Where its middle was when it last really moved, and how many steps ago that was.
+    resting_place: Vector,
     still: u16,
+}
+
+/// Lifts a body back out when the middle of one of its pieces is inside solid soil.
+fn push_out_of_soil(body: &mut RigidBody, colliders: &ColliderSet, soil: &Soil) {
+    let middles = body.colliders().iter().filter_map(|c| {
+        let middle = colliders[*c].position_wrt_parent()?.translation;
+        let middle = body.position().transform_point(middle);
+        Some((soil.sample(middle), middle))
+    });
+    let Some((depth, deepest)) = middles.max_by(|a, b| a.0.total_cmp(&b.0)) else {
+        return;
+    };
+    if depth > SOIL_GIVES {
+        let out = soil.normal(deepest);
+        let velocity = body.linvel();
+        body.set_translation(
+            body.translation() + out * (depth - SOIL_GIVES) * CELL,
+            false,
+        );
+        body.set_linvel(velocity - out * velocity.dot(out).min(0.0), false);
+    }
 }
 
 /// Bodies are never removed, so the index alone names one.
@@ -368,6 +395,7 @@ impl Collapse {
             before: vec![Before {
                 pose: Pose::IDENTITY,
                 speed: 0.0,
+                resting_place: Vector::ZERO,
                 still: 0,
             }],
             turn: 0,
@@ -516,7 +544,7 @@ impl Collapse {
         let hits = Hits(Mutex::new(Vec::new()));
         self.world.step_with_events(&(), &hits);
         let hits = hits.0.into_inner().expect("one thread");
-        self.calm_rubble();
+        self.calm_rubble(soil);
         self.settle_rubble();
         self.land(&hits, events);
         for p in &mut self.pieces {
@@ -530,8 +558,9 @@ impl Collapse {
     }
 
     /// Slows rubble that moves faster than its fall explains. Without this, a footing that is
-    /// squeezed between the soil and a house a hundred times its weight shoots away.
-    fn calm_rubble(&mut self) {
+    /// squeezed between the soil and a house a hundred times its weight shoots away, or gets
+    /// pressed through the soil.
+    fn calm_rubble(&mut self, soil: &Soil) {
         for (handle, body) in self.world.bodies.iter_mut() {
             if !body.is_dynamic() || body.is_sleeping() {
                 continue;
@@ -539,24 +568,33 @@ impl Collapse {
             // Bodies start at the origin, so this is where the middle was in the finished house.
             let centre = body.center_of_mass();
             let start = body.position().inverse_transform_point(centre);
-            let fallen = (start.y - centre.y).max(0.0);
-            let most = (2.0 * GRAVITY * fallen + KICK * KICK).sqrt();
-            let (velocity, spin) = (body.linvel(), body.angvel());
-            if velocity.length() > most {
-                let kept = velocity.clamp_length_max(most);
-                // It has already moved at full speed in this step, so take that back too.
-                let back = body.translation() - (velocity - kept) * STEP;
-                body.set_translation(back, false);
-                body.set_linvel(kept, false);
-            }
-            // Rapier also counts the trembling of jammed pieces as movement, which never ends.
-            let before = &mut self.before[index(handle)];
-            let crawls = velocity.length() < CRAWL && spin.length() < 2.0 * CRAWL;
-            before.still = if crawls {
-                before.still.saturating_add(1)
-            } else {
-                0
+            let most_energy = GRAVITY * (start.y - centre.y) + KICK * KICK / 2.0;
+            let most = (2.0 * most_energy).max(0.0).sqrt();
+            let limit = |velocity: Vector| {
+                let mut kept = velocity.clamp_length_max(most.max(SLOWEST_LIMIT));
+                kept.y = kept.y.min(most);
+                kept
             };
+            // Rapier pushes overlapping pieces apart without counting that as speed. So limit
+            // how far the body really went in this step too.
+            let before = &mut self.before[index(handle)];
+            let went = (centre - before.pose.transform_point(start)) / STEP;
+            let too_far = (went - limit(went)) * STEP;
+            if too_far != Vector::ZERO {
+                body.set_translation(body.translation() - too_far, false);
+            }
+            let (velocity, spin) = (body.linvel(), body.angvel());
+            if limit(velocity) != velocity {
+                body.set_linvel(limit(velocity), false);
+            }
+            push_out_of_soil(body, &self.world.colliders, soil);
+            // Rapier also counts the trembling of jammed pieces as movement, which never ends.
+            if centre.distance(before.resting_place) > TREMBLE {
+                before.resting_place = centre;
+                before.still = 0;
+            } else {
+                before.still = before.still.saturating_add(1);
+            }
             if spin.length() > MOST_SPIN {
                 body.set_angvel(spin.clamp_length_max(MOST_SPIN), false);
             }
@@ -792,7 +830,7 @@ impl Collapse {
             .sum::<Vector>()
             / mass;
         (0..DIRECTIONS).all(|k| {
-            let (z, x) = (k as f32 / DIRECTIONS as f32 * std::f32::consts::TAU).sin_cos();
+            let (z, x) = libm::sincosf(k as f32 / DIRECTIONS as f32 * std::f32::consts::TAU);
             let along = |p: Vector| p.x * x + p.z * z;
             let feet = group.iter().filter(|&&i| self.pieces[i].footing > 0.0);
             feet.flat_map(|&i| &self.structure.pieces[i].feet)
@@ -811,6 +849,7 @@ impl Collapse {
         let fresh = Before {
             pose,
             speed: 0.0,
+            resting_place: Vector::ZERO,
             still: 0,
         };
         let before = from.map_or(fresh, |from| Before {

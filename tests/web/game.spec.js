@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, test } from "./fixtures.js";
+import { expect, startHouse, test } from "./fixtures.js";
 
 const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
 const dist = fileURLToPath(new URL("../../dist/mole_app/", import.meta.url));
@@ -87,7 +87,7 @@ test("a browser without sound still runs the game", async ({ page }) => {
   });
   await page.goto("./");
   await firstFrame(page);
-  await page.locator("#game").click();
+  await page.mouse.click(5, 5);
   const steps = () => page.evaluate(() => window.gameState().steps);
   const before = await steps();
   await expect.poll(steps).toBeGreaterThan(before);
@@ -146,8 +146,7 @@ test("each frame leaves time to spare", async ({ page }) => {
         window.frameWork.push(performance.now() - start);
       });
   });
-  await page.goto("./");
-  await firstFrame(page);
+  await startHouse(page);
   // By default Playwright checks once per frame, and its own work would be counted as the game's.
   await page.waitForFunction(() => window.frameWork.length >= 200, null, { polling: 100 });
 

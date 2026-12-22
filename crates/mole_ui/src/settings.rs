@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Radians the view turns per pixel of mouse movement at 100% sensitivity.
-const TURN_PER_PIXEL: f32 = 0.0022;
+const TURN_PER_PIXEL: f32 = 0.0023;
 
 /// Everything the player can adjust.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,12 +131,6 @@ impl Settings {
         *value = !*value;
     }
 
-    /// Loudness of music and of effects, 0 to 1, with the master volume in.
-    pub fn volumes(&self) -> (f32, f32) {
-        let part = |volume: u16| f32::from(volume) * f32::from(self.master_volume) / 10_000.0;
-        (part(self.music_volume), part(self.effects_volume))
-    }
-
     /// Turns mouse pixels (right, down) into radians to turn (right, up).
     pub fn look(&self, [right, down]: [f32; 2]) -> [f32; 2] {
         let turn = TURN_PER_PIXEL * f32::from(self.mouse_sensitivity) / 100.0;
@@ -201,17 +195,6 @@ mod tests {
                 ..Settings::default()
             }
         );
-    }
-
-    #[test]
-    fn master_volume_scales_the_others() {
-        let settings = Settings {
-            master_volume: 50,
-            music_volume: 50,
-            effects_volume: 100,
-            ..Settings::default()
-        };
-        assert_eq!(settings.volumes(), (0.25, 0.5));
     }
 
     #[test]

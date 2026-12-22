@@ -40,7 +40,7 @@ impl Slab {
         for i in 0..n {
             let (a, b) = (self.outline[i], self.outline[(i + 1) % n]);
             let edge = [b[0] - a[0], b[1] - a[1]];
-            let length = edge[0].hypot(edge[1]).max(1e-6);
+            let length = libm::hypotf(edge[0], edge[1]).max(1e-6);
             // Positive on the right of an anticlockwise edge, which is outside.
             out = out.max((edge[1] * (p.x - a[0]) - edge[0] * (p.y - a[1])) / length);
         }

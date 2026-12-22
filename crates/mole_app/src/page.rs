@@ -4,22 +4,27 @@ use std::{cell::RefCell, rc::Rc};
 
 use glow::HasContext;
 use js_sys::{Array, Float32Array};
-use mole_audio::{Ear, Scene, bank};
+use mole_audio::{Ear, Scene, Slider, bank};
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
-    Document, Event, EventTarget, HtmlCanvasElement, KeyboardEvent, MessageEvent, MouseEvent,
+    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, MessageEvent,
     WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
 };
 
 use crate::Controls;
+use crate::menus::{Menus, Request, Situation};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
 /// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
+
+/// Right after opening, the page is busy making its sounds. Slow frames then say nothing about
+/// drawing, and changing the resolution costs a slow frame of its own.
+const WARM_UP_MS: f64 = 3000.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
@@ -30,6 +35,9 @@ struct Page {
     clock: FixedStep,
     resolution: AutoResolution,
     controls: Controls,
+    menus: Menus,
+    /// How the house stands that is being played.
+    situation: Option<Situation>,
     /// Made after the first frame, so it does not delay it. None as well when there is no sound.
     audio: Option<GameAudio>,
     /// The player has clicked or pressed a key. Browsers allow no sound before that.
@@ -68,6 +76,11 @@ fn start() -> Result<(), JsValue> {
         .ok_or("This browser has no WebGL2, which the game needs.")?
         .dyn_into()?;
 
+    let overlay: HtmlElement = document
+        .get_element_by_id("ui")
+        .ok_or("the page has no #ui element")?
+        .dyn_into()?;
+
     let page = Page {
         window: window.clone(),
         canvas: canvas.clone(),
@@ -75,13 +88,15 @@ fn start() -> Result<(), JsValue> {
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
+        menus: Menus::new(&overlay)?,
+        situation: None,
         audio: None,
         may_play_sound: false,
         last_time_ms: None,
         steps_run: 0,
     };
     PAGE.set(Some(page));
-    listen_to_player(&window, &document, &canvas)?;
+    listen_to_player(&window, &document)?;
     start_frames(window)
 }
 
@@ -91,14 +106,17 @@ pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
         format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{},"sounds":{:.3}}}"#,
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3}}}"#,
             page.steps_run,
             intent.forward,
             intent.right,
             intent.yaw,
             intent.pitch,
             intent.dig,
+            intent.climb,
             intent.surface,
+            page.menus.in_house(),
+            page.menus.is_paused(),
             page.resolution.scale(),
             page.audio.as_ref().map_or(0.0, GameAudio::ready),
         )
@@ -159,68 +177,15 @@ fn start_frames(window: Window) -> Result<(), JsValue> {
     Ok(())
 }
 
-fn listen_to_player(
-    window: &Window,
-    document: &Document,
-    canvas: &HtmlCanvasElement,
-) -> Result<(), JsValue> {
-    let captured = {
-        let document = document.clone();
-        move || document.pointer_lock_element().is_some()
-    };
-
-    listen(canvas, "mousedown", {
-        let captured = captured.clone();
-        let canvas = canvas.clone();
-        move |event: MouseEvent| {
+/// The menus read the keys and the mouse themselves. This is only about sound.
+fn listen_to_player(window: &Window, document: &Document) -> Result<(), JsValue> {
+    for name in ["mousedown", "keydown"] {
+        listen(window, name, |_: Event| {
             with_page(Page::allow_sound);
-            if captured() {
-                if event.button() == 0 {
-                    with_page(|page| page.controls.mouse_button(true));
-                }
-            } else {
-                // The first click only captures the mouse, so it does not dig by accident.
-                canvas.request_pointer_lock();
-            }
-        }
-    })?;
-    listen(window, "mouseup", |event: MouseEvent| {
-        if event.button() == 0 {
-            with_page(|page| page.controls.mouse_button(false));
-        }
-    })?;
-    listen(window, "mousemove", {
-        let captured = captured.clone();
-        move |event: MouseEvent| {
-            if captured() {
-                let (right, down) = (event.movement_x() as f32, event.movement_y() as f32);
-                with_page(|page| page.controls.mouse_moved(right, down));
-            }
-        }
-    })?;
-    listen(document, "pointerlockchange", move |_: Event| {
-        if !captured() {
-            with_page(|page| page.controls.release_all());
-        }
-    })?;
-    listen(window, "blur", |_: Event| {
-        with_page(|page| page.controls.release_all());
-    })?;
+        })?;
+    }
     listen(document, "visibilitychange", |_: Event| {
         with_page(|page| page.audio.as_ref().map(GameAudio::pause_when_hidden));
-    })?;
-    listen(window, "keydown", |event: KeyboardEvent| {
-        // Leave browser shortcuts such as Ctrl+W and Ctrl+S alone.
-        if event.ctrl_key() || event.alt_key() || event.meta_key() {
-            return;
-        }
-        with_page(Page::allow_sound);
-        if with_page(|page| page.controls.key_down(&event.code(), event.repeat())) == Some(true) {
-            event.prevent_default();
-        }
-    })?;
-    listen(window, "keyup", |event: KeyboardEvent| {
-        with_page(|page| page.controls.key_up(&event.code()));
     })
 }
 
@@ -246,12 +211,21 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
-        self.resolution.frame(elapsed_ms / 1000.0);
-        for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
-            self.steps_run += 1;
+        if time_ms > WARM_UP_MS {
+            self.resolution.frame(elapsed_ms / 1000.0);
+        }
+        self.follow_menus();
+        self.menus.steer(&mut self.controls);
+        if !self.menus.is_paused() {
+            for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
+                self.steps_run += 1;
+            }
         }
         self.fit_canvas();
         self.draw();
+        if let Some(situation) = &self.situation {
+            self.menus.show(situation, self.controls.intent().yaw);
+        }
 
         if first_frame {
             // The speed test reads this mark as the load time.
@@ -264,11 +238,40 @@ impl Page {
         }
     }
 
+    fn follow_menus(&mut self) {
+        for request in self.menus.take_requests(self.situation.as_ref()) {
+            match request {
+                Request::Start(number) => {
+                    self.situation = Some(Situation::at_start(self.menus.house(number)));
+                    self.controls = Controls::default();
+                }
+                Request::Leave => self.situation = None,
+                Request::Settings => self.set_volumes(),
+            }
+        }
+    }
+
+    fn set_volumes(&mut self) {
+        let settings = self.menus.settings();
+        if let Some(audio) = &mut self.audio {
+            for (slider, percent) in [
+                (Slider::Master, settings.master_volume),
+                (Slider::Music, settings.music_volume),
+                (Slider::Effects, settings.effects_volume),
+            ] {
+                audio
+                    .director()
+                    .set_volume(slider, f32::from(percent) / 100.0);
+            }
+        }
+    }
+
     fn start_audio(&mut self) {
         match GameAudio::new(1).and_then(|audio| make_sounds().map(|()| audio)) {
             Ok(audio) => self.audio = Some(audio),
             Err(error) => web_sys::console::warn_2(&"The game has no sound:".into(), &error),
         }
+        self.set_volumes();
         if self.may_play_sound {
             self.allow_sound();
         }
@@ -290,10 +293,16 @@ impl Page {
             right: [yaw.cos(), 0.0, yaw.sin()],
             ..Ear::default()
         };
-        // Until the menus and the house exist, the page is a menu.
-        let scene = Scene {
-            menu: true,
-            ..Scene::default()
+        let scene = match &self.situation {
+            Some(situation) if !self.menus.is_paused() => Scene {
+                alertness: situation.alertness,
+                stress: situation.strain,
+                ..Scene::default()
+            },
+            _ => Scene {
+                menu: true,
+                ..Scene::default()
+            },
         };
         audio.update(seconds, &ear, &scene);
     }
