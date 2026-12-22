@@ -237,7 +237,8 @@ fn claws(campaign: &Campaign, house: &House, say: &mut impl FnMut(String)) {
     }
 }
 
-/// Guards stay outdoors, and the dog, broom and traps reach about this far under a house.
+/// Guards stay outdoors. The homeowner reaches about this far under a house and the dog further,
+/// so using the shortest reach makes this check strict.
 const GUARD_REACH: f32 = 1.5;
 
 /// A guarded house must not be winnable from the middle, where few guards can reach.
