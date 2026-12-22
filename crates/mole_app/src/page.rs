@@ -163,6 +163,7 @@ impl Page {
         if self.playing.is_some() {
             let situation = self.situation();
             self.menus.show(&situation, self.controls.intent().yaw);
+            self.show_help();
         }
 
         if first_frame {
@@ -188,6 +189,17 @@ impl Page {
             .map_or_else(Situation::default, Playing::situation)
     }
 
+    fn show_help(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if let Some(lessons) = playing.guide.take_learnt() {
+            self.menus.learnt(lessons);
+        }
+        let yaw = self.controls.intent().yaw;
+        self.menus.show_guide(&playing.help(yaw));
+    }
+
     fn follow_menus(&mut self) {
         let situation = self.situation();
         for request in self.menus.take_requests(&situation) {
@@ -202,7 +214,12 @@ impl Page {
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
         let house = self.menus.house(number);
-        let mut playing = Playing::new(house, self.menus.rules(), self.steps_run);
+        let mut playing = Playing::new(
+            house,
+            self.menus.rules(),
+            self.steps_run,
+            self.menus.lessons(),
+        );
         let [x, z] = house.start;
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);

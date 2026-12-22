@@ -17,6 +17,7 @@ mole_audio_events = { path = "../mole_audio_events" }
 mole_core = { path = "../mole_core" }
 mole_gear = { path = "../mole_gear" }
 mole_guards = { path = "../mole_guards" }
+mole_guide = { path = "../mole_guide" }
 mole_levels = { path = "../mole_levels" }
 mole_render = { path = "../mole_render" }
 mole_sim = { path = "../mole_sim" }

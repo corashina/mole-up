@@ -367,6 +367,7 @@ dependencies = [
  "mole_core",
  "mole_gear",
  "mole_guards",
+ "mole_guide",
  "mole_levels",
  "mole_render",
  "mole_sim",
@@ -447,6 +448,19 @@ dependencies = [
 [[package]]
 name = "mole_guards"
 version = "0.1.0"
+
+[[package]]
+name = "mole_guide"
+version = "0.1.0"
+dependencies = [
+ "mole_gear",
+ "mole_guards",
+ "mole_levels",
+ "mole_sim",
+ "mole_ui",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "mole_levels"

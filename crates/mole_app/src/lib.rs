@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `level` | One house: the simulation and everything that acts in it, step by step |
 //! | `guards`, `dust` | Parts of a level |
-//! | `playing` | A level with its sound, and what the displays show of it |
+//! | `playing` | A level with its sound, its hints for new players, and what the displays show of it |
 //! | `view` | Hands a level to the renderer |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
