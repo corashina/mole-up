@@ -31,8 +31,7 @@ ul { list-style: none; margin: 14px 0 0; padding: 0; }
 li { padding: 4px 0; }
 b { display: inline-block; width: 18px; height: 18px; border-radius: 4px; margin-right: 8px; vertical-align: -3px; border: 1px solid #fff3e0; }
 li b:not(:first-child) { margin-left: 10px; }
-.weak { fill: #ff4b3a; background: #ff4b3a; }
-.footing { fill: #a7a39b; background: #a7a39b; }
+.footing { fill: #ff4b3a; background: #ff4b3a; }
 .topsoil { fill: #8a5734; background: #8a5734; }
 .clay { fill: #c46a3d; background: #c46a3d; }
 .sand { fill: #e3bc73; background: #e3bc73; }
@@ -43,7 +42,7 @@ li b:not(:first-child) { margin-left: 10px; }
 .hedge { fill: #2f7d4f; }
 .plan { fill: #f1dfc2; stroke: var(--ink); stroke-width: .15; }
 svg .wood, svg .brick, svg .stone, svg .concrete, svg .glass, svg .metal, svg .roof_tile { stroke: var(--ink); stroke-width: .06; }
-svg .footing, svg .weak { stroke: var(--ink); stroke-width: .04; }
+svg .footing { stroke: var(--ink); stroke-width: .04; }
 .wood { fill: #c98b4e; } .brick { fill: #e8775a; } .stone { fill: #9c86c9; } .concrete { fill: #d9d3c6; }
 .glass { fill: #79c3d6; } .metal { fill: #9aa6b2; } .roof_tile { fill: #7a3b5d; }
 .door { fill: #d9432f; } .window { fill: #ffd98a; stroke: #fbefd5; stroke-width: .12; }

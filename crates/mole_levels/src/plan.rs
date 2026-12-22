@@ -9,7 +9,7 @@ use crate::{
 /// Height of soil to clear under a footing before it stops carrying.
 const CLEARANCE: f32 = 0.6;
 
-/// One way to win a house. Not the best possible, but close.
+/// One way to win a house in the rough model of [`Support`]. The game's physics can differ.
 #[derive(Clone, Debug)]
 pub struct Plan {
     /// Footings to undermine, in digging order.

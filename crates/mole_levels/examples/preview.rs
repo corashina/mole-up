@@ -2,9 +2,7 @@
 
 use std::{error::Error, fmt::Write, fs, path::Path};
 
-use mole_levels::{
-    Axis, Campaign, GuardKind, House, Opening, Part, PartKind, UtilityKind, campaign, plan,
-};
+use mole_levels::{Axis, Campaign, GuardKind, House, Opening, Part, UtilityKind, campaign};
 
 const STYLE: &str = include_str!("preview.css");
 
@@ -45,7 +43,7 @@ fn street(campaign: &Campaign, page: &mut String) -> std::fmt::Result {
             .map(|p| p.max[0])
             .fold(f32::NEG_INFINITY, f32::max);
         write!(houses, "<g transform=\"translate({:.1} 0)\">", x - left)?;
-        front(&parts, &[], &mut houses)?;
+        front(&parts, &mut houses)?;
         houses += "</g>";
         x += right - left + 3.0;
     }
@@ -59,9 +57,6 @@ fn street(campaign: &Campaign, page: &mut String) -> std::fmt::Result {
 }
 
 fn level(campaign: &Campaign, index: usize, house: &House, page: &mut String) -> std::fmt::Result {
-    let claws = &campaign.shop.claws[house.claws_needed - 1];
-    let route = plan(house, &campaign.rules, claws.max_hardness, claws.dig_speed)
-        .expect("the tests check this");
     let parts = house.parts(&campaign.rules);
     let guards = if house.guards.is_empty() {
         "Nobody".into()
@@ -86,7 +81,7 @@ fn level(campaign: &Campaign, index: usize, house: &House, page: &mut String) ->
          <dt>Guards</dt><dd>{guards}</dd>\
          <dt>Pays</dt><dd>{} to {} coins</dd>\
          <dt>Claws needed</dt><dd>Level {}</dd>\
-         <dt>Cheap way to win</dt><dd>Undermine {} of {} footings, about {:.0} seconds of pure digging</dd></dl></div>",
+         <dt>Footings</dt><dd>{} pieces to dig under</dd></dl></div>",
         house.id,
         index + 1,
         text(&house.name),
@@ -94,23 +89,16 @@ fn level(campaign: &Campaign, index: usize, house: &House, page: &mut String) ->
         campaign.rules.payout(house, campaign.rules.win_share, None),
         campaign.rules.payout(house, 1.0, None),
         house.claws_needed,
-        route.footings.len(),
         parts.iter().filter(|p| p.on_soil).count(),
-        route.dig_seconds,
     )?;
-    cutaway(house, &parts, &route.footings, page)?;
-    map(house, &parts, &route.footings, page)?;
+    cutaway(house, &parts, page)?;
+    map(house, &parts, page)?;
     *page += "</section>\n";
     Ok(())
 }
 
 /// The house from the front, with the soil cut open below it.
-fn cutaway(
-    house: &House,
-    parts: &[Part],
-    chosen: &[String],
-    page: &mut String,
-) -> std::fmt::Result {
+fn cutaway(house: &House, parts: &[Part], page: &mut String) -> std::fmt::Result {
     let half = parts
         .iter()
         .map(|p| p.max[0].max(-p.min[0]))
@@ -148,7 +136,7 @@ fn cutaway(
             -pocket.min[1] - y
         )?;
     }
-    front(parts, chosen, page)?;
+    front(parts, page)?;
     for utility in &house.utilities {
         let points = utility.path.iter().map(|p| [p[0], -p[1]]);
         line(utility_class(utility.kind), points, page)?;
@@ -159,21 +147,16 @@ fn cutaway(
 }
 
 /// Every part seen from the south, far ones first.
-fn front(parts: &[Part], chosen: &[String], page: &mut String) -> std::fmt::Result {
+fn front(parts: &[Part], page: &mut String) -> std::fmt::Result {
     let mut order: Vec<&Part> = parts.iter().collect();
-    // Footings that matter are drawn last, so the ones in front do not hide them.
-    order.sort_by(|a, b| {
-        let key = |p: &Part| chosen.contains(&p.id);
-        key(a).cmp(&key(b)).then(a.max[2].total_cmp(&b.max[2]))
-    });
+    order.sort_by(|a, b| a.max[2].total_cmp(&b.max[2]));
     for part in order {
         let ([x, y], [w, h]) = (
             [part.min[0], -part.max[1]],
             [part.max[0] - part.min[0], part.max[1] - part.min[1]],
         );
         let class = match part.kind {
-            PartKind::Footing | PartKind::Floor if chosen.contains(&part.id) => "weak",
-            PartKind::Footing => "footing",
+            _ if part.on_soil => "footing",
             _ => part.material.as_str(),
         };
         if part.gable == Some(Axis::X) {
@@ -208,7 +191,7 @@ fn front(parts: &[Part], chosen: &[String], page: &mut String) -> std::fmt::Resu
 }
 
 /// The garden from above, south at the bottom.
-fn map(house: &House, parts: &[Part], chosen: &[String], page: &mut String) -> std::fmt::Result {
+fn map(house: &House, parts: &[Part], page: &mut String) -> std::fmt::Result {
     let [w, d] = house.ground.plot;
     write!(
         page,
@@ -242,12 +225,10 @@ fn map(house: &House, parts: &[Part], chosen: &[String], page: &mut String) -> s
         area("plan", [x - w, z - d, x + w, z + d])?;
     }
     for part in parts.iter().filter(|p| p.on_soil) {
-        let class = if chosen.contains(&part.id) {
-            "weak"
-        } else {
-            "footing"
-        };
-        area(class, [part.min[0], part.min[2], part.max[0], part.max[2]])?;
+        area(
+            "footing",
+            [part.min[0], part.min[2], part.max[0], part.max[2]],
+        )?;
     }
     for utility in &house.utilities {
         line(
@@ -332,8 +313,7 @@ fn shop(campaign: &Campaign, page: &mut String) -> std::fmt::Result {
         )?;
     }
     *page += "</tbody></table></div><div><h2>How to read the drawings</h2><ul>\
-              <li><b class=\"weak\"></b>A footing in the cheap way to win</li>\
-              <li><b class=\"footing\"></b>Another footing</li>\
+              <li><b class=\"footing\"></b>A footing: dig under it to weaken the house</li>\
               <li><b class=\"pipe\"></b>Water pipe: floods the tunnel, softens soil</li>\
               <li><b class=\"cable\"></b>Power cable: blackout</li>\
               <li><b class=\"guard\"></b>Guard: Homeowner, Dog, Gardener, Pest controller</li>\

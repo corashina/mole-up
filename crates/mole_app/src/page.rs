@@ -1,20 +1,20 @@
-#![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
-
 use std::{cell::RefCell, rc::Rc};
 
-use glow::HasContext;
 use js_sys::{Array, Float32Array};
-use mole_audio::{Ear, Scene, Slider, bank};
+use mole_audio::{Ear, Event as Heard, Scene, Slider, bank};
+use mole_audio_events::{SoundLink, ear};
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
+use mole_guards::Mood;
+use mole_ui::hud::AlertStage;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
     Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, MessageEvent,
     WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
 };
 
-use crate::Controls;
 use crate::menus::{Menus, Request, Situation};
+use crate::{Controls, Intent, Level, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -28,16 +28,21 @@ const WARM_UP_MS: f64 = 3000.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
+/// The house being played.
+struct Playing {
+    level: Level,
+    sound: SoundLink,
+}
+
 struct Page {
     window: Window,
     canvas: HtmlCanvasElement,
-    gl: glow::Context,
+    view: View,
     clock: FixedStep,
     resolution: AutoResolution,
     controls: Controls,
     menus: Menus,
-    /// How the house stands that is being played.
-    situation: Option<Situation>,
+    playing: Option<Playing>,
     /// Made after the first frame, so it does not delay it. None as well when there is no sound.
     audio: Option<GameAudio>,
     /// The player has clicked or pressed a key. Browsers allow no sound before that.
@@ -81,15 +86,16 @@ fn start() -> Result<(), JsValue> {
         .ok_or("the page has no #ui element")?
         .dyn_into()?;
 
+    let gl = glow::Context::from_webgl2_context(context);
     let page = Page {
         window: window.clone(),
         canvas: canvas.clone(),
-        gl: glow::Context::from_webgl2_context(context),
+        view: View::new(gl)?,
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
+        playing: None,
         menus: Menus::new(&overlay)?,
-        situation: None,
         audio: None,
         may_play_sound: false,
         last_time_ms: None,
@@ -105,8 +111,30 @@ fn start() -> Result<(), JsValue> {
 pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
+        // Nothing of this without a house, so that a test cannot read an old one by mistake.
+        let level = page.playing.as_ref().map_or_else(String::new, |Playing { level, .. }| {
+            let mole = level.mole_position();
+            let squad = level.guards().squad();
+            let guards: Vec<String> = squad
+                .guards()
+                .map(|guard| format!("[{:.2},{:.2}]", guard.at.x, guard.at.z))
+                .collect();
+            format!(
+                r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{},"hits_left":{},"alertness":{:.3},"guards":[{}]"#,
+                mole.x,
+                mole.y,
+                mole.z,
+                level.sim().damage_share(),
+                level.sim().strain().worst,
+                level.sim().moving_bodies(),
+                level.won(),
+                squad.hits_left(),
+                squad.alertness(),
+                guards.join(","),
+            )
+        });
         format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3}}}"#,
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3},"drawn":{}{level}}}"#,
             page.steps_run,
             intent.forward,
             intent.right,
@@ -119,6 +147,7 @@ pub fn game_state() -> String {
             page.menus.is_paused(),
             page.resolution.scale(),
             page.audio.as_ref().map_or(0.0, GameAudio::ready),
+            page.view.ready(),
         )
     })
     .unwrap_or_default()
@@ -217,14 +246,17 @@ impl Page {
         self.follow_menus();
         self.menus.steer(&mut self.controls);
         if !self.menus.is_paused() {
+            let intent = self.controls.intent();
             for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
                 self.steps_run += 1;
+                self.step(&intent);
             }
         }
         self.fit_canvas();
-        self.draw();
-        if let Some(situation) = &self.situation {
-            self.menus.show(situation, self.controls.intent().yaw);
+        self.draw((elapsed_ms / 1000.0) as f32);
+        if self.playing.is_some() {
+            let situation = self.situation();
+            self.menus.show(&situation, self.controls.intent().yaw);
         }
 
         if first_frame {
@@ -238,17 +270,61 @@ impl Page {
         }
     }
 
-    fn follow_menus(&mut self) {
-        for request in self.menus.take_requests(self.situation.as_ref()) {
-            match request {
-                Request::Start(number) => {
-                    self.situation = Some(Situation::at_start(self.menus.house(number)));
-                    self.controls = Controls::default();
+    fn step(&mut self, intent: &Intent) {
+        let Some(Playing { level, sound }) = &mut self.playing else {
+            return;
+        };
+        let wins = level.step(intent);
+        if let Some(audio) = &mut self.audio {
+            sound.step(level.sim(), audio.director());
+            let guards = level.guards();
+            sound.guards(guards.events(), guards.squad().guards(), audio.director());
+            if wins {
+                audio.director().event(Heard::HouseDown);
+            }
+        }
+    }
+
+    /// What the displays show.
+    fn situation(&self) -> Situation {
+        self.playing
+            .as_ref()
+            .map_or_else(Situation::default, |Playing { level, .. }| {
+                let squad = level.guards().squad();
+                Situation {
+                    mole: level.mole_position().to_array(),
+                    collapsed: level.sim().damage_share(),
+                    strain: level.sim().strain().worst,
+                    hits_left: squad.hits_left() as u8,
+                    alertness: squad.alertness(),
+                    stage: stage(squad.mood()),
                 }
-                Request::Leave => self.situation = None,
+            })
+    }
+
+    fn follow_menus(&mut self) {
+        let situation = self.situation();
+        for request in self.menus.take_requests(&situation) {
+            match request {
+                Request::Start(number) => self.start_house(number),
+                Request::Leave => self.playing = None,
                 Request::Settings => self.set_volumes(),
             }
         }
+    }
+
+    /// Builds a house afresh and looks at it.
+    fn start_house(&mut self, number: usize) {
+        let house = self.menus.house(number);
+        let mut level = Level::new(house, self.menus.rules(), self.steps_run);
+        let [x, z] = house.start;
+        self.controls = Controls::default();
+        self.controls.turn([(-x).atan2(z), 0.0]);
+        report(self.view.load(house, &mut level));
+        self.playing = Some(Playing {
+            sound: SoundLink::new(level.sim()),
+            level,
+        });
     }
 
     fn set_volumes(&mut self) {
@@ -288,23 +364,19 @@ impl Page {
         let Some(audio) = &mut self.audio else {
             return;
         };
-        let yaw = self.controls.intent().yaw;
-        let ear = Ear {
-            right: [yaw.cos(), 0.0, yaw.sin()],
-            ..Ear::default()
+        let (listener, mut scene) = match &self.playing {
+            Some(Playing { level, sound }) => {
+                let yaw = self.controls.intent().yaw;
+                let sim = level.sim();
+                (
+                    ear(sim.mole().eye(), yaw),
+                    sound.scene(sim, level.guards().squad().alertness()),
+                )
+            }
+            None => (Ear::default(), Scene::default()),
         };
-        let scene = match &self.situation {
-            Some(situation) if !self.menus.is_paused() => Scene {
-                alertness: situation.alertness,
-                stress: situation.strain,
-                ..Scene::default()
-            },
-            _ => Scene {
-                menu: true,
-                ..Scene::default()
-            },
-        };
-        audio.update(seconds, &ear, &scene);
+        scene.menu = self.playing.is_none() || self.menus.is_paused();
+        audio.update(seconds, &listener, &scene);
     }
 
     fn fit_canvas(&self) {
@@ -323,21 +395,37 @@ impl Page {
         }
     }
 
-    fn draw(&self) {
-        // A slow pulse of sky blue, so a frozen loop is visible at a glance.
-        let seconds = self.steps_run as f32 / STEPS_PER_SECOND as f32;
-        let glow_amount = 0.05 * seconds.sin();
-        // SAFETY: the context was made for this canvas and is used only on this thread.
-        unsafe {
-            self.gl.viewport(
-                0,
-                0,
-                self.canvas.width() as i32,
-                self.canvas.height() as i32,
-            );
-            self.gl
-                .clear_color(0.45 + glow_amount, 0.75 + glow_amount, 0.95, 1.0);
-            self.gl.clear(glow::COLOR_BUFFER_BIT);
-        }
+    fn draw(&mut self, seconds: f32) {
+        let size = (self.canvas.width(), self.canvas.height());
+        let Some(Playing { level, .. }) = &mut self.playing else {
+            // The title hides the canvas, so draw only as long as that loads shaders and models.
+            if !self.view.ready() {
+                report(self.view.prepare(size));
+            }
+            return;
+        };
+        let intent = self.controls.intent();
+        // A paused world keeps its dust in the air.
+        let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
+        let dig = f32::from(u8::from(intent.dig));
+        let look = [intent.yaw, intent.pitch];
+        let blend = self.clock.blend();
+        report(self.view.frame(level, look, blend, size, seconds, dig));
+    }
+}
+
+fn stage(mood: Mood) -> AlertStage {
+    match mood {
+        Mood::Calm => AlertStage::Calm,
+        Mood::Curious => AlertStage::Curious,
+        Mood::Alert => AlertStage::Alert,
+        Mood::Hunting => AlertStage::Hunting,
+    }
+}
+
+/// The game goes on after a drawing error, because the next frame may work again.
+fn report(drawn: Result<(), String>) {
+    if let Err(error) = drawn {
+        web_sys::console::error_1(&error.into());
     }
 }
