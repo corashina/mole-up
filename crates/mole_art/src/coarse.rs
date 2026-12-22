@@ -23,13 +23,11 @@ pub fn coarse(mesh: &Mesh, cell: f32) -> Mesh {
         .map(|v| {
             let cube = (v.position() / cell).floor().as_ivec3();
             let [r, g, b] = [0, 1, 2].map(|c| v.color[c] >> 6);
-            let i = *found
-                .entry((cube, v.info[1], v.info[0], [r, g, b]))
-                .or_insert_with(|| {
-                    out.vertices.push(*v);
-                    sums.push((Vec3::ZERO, Vec3::ZERO, 0.0));
-                    sums.len() - 1
-                });
+            let i = *found.entry((cube, v.info, [r, g, b])).or_insert_with(|| {
+                out.vertices.push(*v);
+                sums.push((Vec3::ZERO, Vec3::ZERO, 0.0));
+                sums.len() - 1
+            });
             sums[i].0 += v.position();
             sums[i].1 += v.normal_vec();
             sums[i].2 += 1.0;
