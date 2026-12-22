@@ -235,13 +235,23 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
         }
     }
 
+    // Most pieces in a box are too far away to touch a point. A ball around each shows that fast.
+    let balls: Vec<(Vector, f32)> = pieces
+        .iter()
+        .map(|p| {
+            let far = |c: &[f32; 2]| Vector::new(c[0], c[1], p.slab.thickness / 2.0).length();
+            let radius = p.slab.outline.iter().map(far).fold(0.0, f32::max) + REACH;
+            (p.slab.pose.translation, radius * radius)
+        })
+        .collect();
+
     // For each pair: the area each side feels, and the sum of the directions from low to high index.
     let mut contacts: BTreeMap<(usize, usize), ([f32; 2], Vector)> = BTreeMap::new();
     for (i, piece) in pieces.iter().enumerate() {
         feel(&piece.slab, |point, normal, area| {
             let near = boxes.get(&cell(point)).into_iter().flatten().copied();
             let found = near
-                .filter(|&j| j != i)
+                .filter(|&j| j != i && balls[j].0.distance_squared(point) < balls[j].1)
                 .map(|j| (j, pieces[j].slab.distance(point)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let Some((j, _)) = found.filter(|f| f.1 < REACH) else {
