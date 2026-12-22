@@ -1,4 +1,4 @@
-//! House 2, the first with a guard: a small cabin on eight posts, and only the homeowner.
+//! House 2, the first with a guard: a small cabin on twenty posts, and only the homeowner.
 //!
 //! He has to matter without being cruel. A mole that ignores his broom gets hurt, one that slips
 //! under the cabin when he lifts it does not.
@@ -19,6 +19,10 @@ const DEPTH: f32 = -1.25;
 const GAMES: u64 = 20;
 /// Half the cabin's width and depth. Its floor is half a metre above the lawn.
 const HALF: (f32, f32) = (3.6, 2.7);
+
+/// Where the posts stand.
+const COLUMNS: [f32; 5] = [-3.3, -1.8, 0.0, 1.8, 3.3];
+const ROWS: [f32; 4] = [-2.4, -1.2, 1.2, 2.4];
 
 struct Cabin;
 
@@ -45,9 +49,10 @@ fn hits_taken(seed: u64, seconds: f32, dodges: bool) -> u32 {
         hearing: 1.2,
         seed,
     });
-    let around = [(-3.3, -2.4), (-1.1, -2.4), (1.1, -2.4), (3.3, -2.4)];
-    let mut posts: Vec<Vec3> = around.map(|(x, z)| Vec3::new(x, DEPTH, z)).to_vec();
-    posts.extend(around.map(|(x, z)| Vec3::new(-x, DEPTH, -z)));
+    let mut posts = Vec::new();
+    for z in ROWS {
+        posts.extend(COLUMNS.map(|x| Vec3::new(x, DEPTH, z)));
+    }
 
     let mut at = Vec3::new(-10.0, DEPTH, -10.0);
     let mut warning: Option<(Vec3, f32)> = None;

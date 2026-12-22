@@ -87,7 +87,7 @@ impl Action {
         let (windup, active, recover, cooldown, range, radius, depth) = match self {
             Self::Whack => (1.0, 0.1, 1.2, 2.5, 1.6, 0.9, 1.6),
             Self::Pounce => (0.5, 0.1, 1.2, 2.0, 2.5, 0.8, 0.3),
-            Self::DigDown => (0.8, 0.8, 1.5, 5.0, 3.0, 0.8, 1.8),
+            Self::DigDown => (0.8, 0.8, 1.5, 5.0, 3.0, 0.8, 2.0),
             Self::Hose => (1.0, 4.0, 1.0, 9.0, 4.0, 3.0, 4.0),
             Self::SetTrap => (1.5, 0.0, 0.5, 8.0, 1.5, 0.6, 1.5),
             Self::Scan => (0.8, 0.4, 0.4, 7.0, 6.0, 6.0, 3.0),
