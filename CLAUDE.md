@@ -1,0 +1,26 @@
+# Mole Up
+
+A first-person browser game in Rust. The player is a mole who digs under a house until it collapses. Read `README.md` for commands, limits and folder layout.
+
+## Rules for every change
+
+- **Everything in the game is Rust.** JavaScript is only for the small page loader and for tests.
+- **Speed comes first.** The game must run well on a PC without a graphics card of its own. Do not add costly graphics options. The limits are in `tests/web/budgets.json`. Do not raise a limit to make a test pass.
+- **Keep rules apart from the browser.** Game rules go in crates without browser or engine code, so `cargo test` covers them.
+- **The simulation is repeatable.** Use a fixed step (`mole_core::FixedStep`) and a seeded random generator. Never read the clock inside game rules.
+- **Units:** metres, seconds, radians. Y points up and the lawn is at `y = 0`.
+- **The tone is a harmless cartoon.** Residents and guards never get hurt.
+- `prototype/` is throwaway. Learn from it, but do not import it or extend it.
+- The engine is not decided. Code so far draws with WebGL2 through `glow`. Ask before you add an engine.
+
+## Who owns what
+
+Root files, `.github/`, `xtask/` and `tests/web/` belong to the engine and testing roles. Other roles work in their own crates. `Cargo.lock` is shared: on a conflict take either side, then run `cargo check`.
+
+## The skills are general
+
+The skills in `.claude/skills` teach methods, and most of their examples are for Godot or Unity. Use the method and write it in Rust. Do not add those engines, their tools or JavaScript packages. Where a skill and this file disagree, this file wins.
+
+## Before you say it is done
+
+Run the checks under "Test it" in `README.md` that your change can affect, and report what they printed. For a change that players can see or feel, run the page and look at it too.

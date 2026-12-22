@@ -44,6 +44,7 @@ They run without a graphics card, so they do not measure drawing speed. Check th
 | `crates/*` | One crate per part of the game |
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
+| `.claude` | Nine Claude subagents, one per role, and the ready-made skills they load |
 | `prototype` | A throwaway test of digging and collapse, not part of the game |
 
 ## Add a crate
