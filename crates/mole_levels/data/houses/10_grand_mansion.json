@@ -7,7 +7,7 @@
   "ground": { "plot": [60, 48], "layers": [ { "soil": "topsoil", "to": 0.8 }, { "soil": "clay", "to": 2.4 }, { "soil": "gravel", "to": 4 }, { "soil": "rock", "to": 6 } ],
     "pockets": [
       { "soil": "sand", "min": [-18, -2.4, 0], "max": [-7, -0.8, 7] },
-      { "soil": "rock", "min": [-18, -2.4, -6], "max": [-7, -0.8, -1.5] }
+      { "soil": "rock", "min": [-13, -2.4, -6], "max": [-7, -0.8, -1.5] }
     ] },
   "blocks": [
     { "id": "hall", "at": [0, 0], "size": [12.0, 12.0], "storeys": 3, "storey_height": 3.0,
