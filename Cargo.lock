@@ -365,6 +365,7 @@ dependencies = [
  "mole_audio_events",
  "mole_audio_web",
  "mole_core",
+ "mole_feel",
  "mole_gear",
  "mole_guards",
  "mole_levels",

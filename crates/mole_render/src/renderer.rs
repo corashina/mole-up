@@ -107,6 +107,13 @@ pub struct Frame<'a> {
     pub dt: f32,
     /// 0 rests the paws, 1 digs at full strength.
     pub dig: f32,
+    /// Seconds into `Action::Work`, to move the paws in time with the soil. None digs at the
+    /// usual pace.
+    pub scoop: Option<f32>,
+    /// 0 stands still, 1 paddles along.
+    pub walk: f32,
+    /// Seconds into `Action::Walk`.
+    pub stride: f32,
     /// In the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
     /// keeps the last places.
     pub places: &'a [Place],
@@ -127,6 +134,9 @@ impl Default for Frame<'_> {
             pitch: 0.0,
             dt: 0.0,
             dig: 0.0,
+            scoop: None,
+            walk: 0.0,
+            stride: 0.0,
             places: &[],
             people: &[],
             sonar: None,
@@ -633,9 +643,13 @@ impl Renderer {
             let low = Vec3::new(0.0, -0.13, 0.05) * (1.0 - self.dig);
             let place = look.inverse() * Mat4::from_translation(low);
             let rest = paws.pose(Action::Idle, self.clock, place);
-            let work = paws.pose(Action::Work, self.dig_clock, place);
-            let joints: [Mat4; MAX_JOINTS] =
-                std::array::from_fn(|i| rest[i] + (work[i] - rest[i]) * self.dig);
+            let walk = paws.pose(Action::Walk, frame.stride, place);
+            let scoop = frame.scoop.unwrap_or(self.dig_clock);
+            let work = paws.pose(Action::Work, scoop, place);
+            let joints: [Mat4; MAX_JOINTS] = std::array::from_fn(|i| {
+                let calm = rest[i] + (walk[i] - rest[i]) * frame.walk.clamp(0.0, 1.0);
+                calm + (work[i] - calm) * self.dig
+            });
             self.fixed.begin_paws(gl);
             light(&self.solid);
             self.solid.set(gl, "u_view_proj", &hands.to_cols_array());

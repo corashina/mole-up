@@ -81,6 +81,12 @@ impl Dust {
                 at.to_array(),
                 (-look).to_array(),
             )),
+            // Chips that fly off without leaving a hole.
+            Event::TooHard { at, soil } => Some((
+                Burst::Splinters(self.soils[soil].color()),
+                at.to_array(),
+                (-look).to_array(),
+            )),
             Event::Cracked { at, material, .. } => Some((
                 Burst::Splinters(self.splinters[material]),
                 at.to_array(),

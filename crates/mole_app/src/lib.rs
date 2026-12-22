@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `level` | One house: the simulation and everything that acts in it, step by step |
 //! | `guards`, `dust` | Parts of a level |
+//! | `handling` | How moving, digging and watching feel, and the run to an open hole |
 //! | `playing` | A level with its sound, and what the displays show of it |
 //! | `view` | Hands a level to the renderer |
 //! | `controls`, `career` | What the player wants, and what they have won |
@@ -17,6 +18,7 @@ pub mod career;
 mod controls;
 mod dust;
 mod guards;
+mod handling;
 mod level;
 #[cfg(target_arch = "wasm32")]
 mod menus;
@@ -32,6 +34,7 @@ mod view;
 pub use controls::{Controls, Intent};
 pub use dust::Dust;
 pub use guards::Guards;
+pub use handling::Handling;
 pub use level::Level;
 pub use playing::{Playing, Situation};
 pub use view::View;

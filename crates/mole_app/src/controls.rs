@@ -25,6 +25,24 @@ pub struct Intent {
     pub climb: bool,
     /// Run to the nearest open hole, to watch the house fall.
     pub surface: bool,
+    /// Hurry. No key does this, only the run to a hole.
+    pub run: bool,
+}
+
+impl Intent {
+    /// The part that the simulation knows about.
+    #[must_use]
+    pub fn for_sim(&self) -> mole_sim::Intent {
+        mole_sim::Intent {
+            forward: self.forward,
+            right: self.right,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            dig: self.dig,
+            up: self.climb,
+            run: self.run,
+        }
+    }
 }
 
 /// The way the mole looks, and what it was last asked to do.

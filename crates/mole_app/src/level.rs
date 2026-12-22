@@ -32,14 +32,7 @@ impl Level {
 
     /// Moves the level on by one step of the simulation. Returns whether this step won it.
     pub fn step(&mut self, intent: &Intent) -> bool {
-        self.sim.step(&mole_sim::Intent {
-            forward: intent.forward,
-            right: intent.right,
-            yaw: intent.yaw,
-            pitch: intent.pitch,
-            dig: intent.dig,
-            up: intent.climb,
-        });
+        self.sim.step(&intent.for_sim());
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());

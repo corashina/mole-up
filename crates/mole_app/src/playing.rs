@@ -10,7 +10,7 @@ use mole_guards::Mood;
 use mole_levels::{House, Rules};
 use mole_ui::hud::{AlertStage, LIVES};
 
-use crate::{Intent, Level};
+use crate::{Controls, Handling, Level};
 
 /// What the displays show of the house being played.
 #[derive(Clone, Copy, Debug)]
@@ -41,6 +41,7 @@ impl Default for Situation {
 
 pub struct Playing {
     pub level: Level,
+    pub handling: Handling,
     sound: SoundLink,
 }
 
@@ -51,13 +52,16 @@ impl Playing {
         let level = Level::new(house, rules, seed);
         Self {
             sound: SoundLink::new(level.sim()),
+            handling: Handling::new(house, &level),
             level,
         }
     }
 
     /// Moves the house on by one step. `director` hears what happens, if there is sound.
-    pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
-        let wins = self.level.step(intent);
+    pub fn step(&mut self, controls: &mut Controls, director: Option<&mut Director>) {
+        let intent = self.handling.steer(self.level.sim(), controls);
+        let wins = self.level.step(&intent);
+        self.handling.step(&mut self.level, &intent);
         if let Some(director) = director {
             self.sound.step(self.level.sim(), director);
             let guards = self.level.guards();

@@ -1,16 +1,44 @@
 //! Hands the state of a level to the renderer. It knows nothing about the browser.
 
+use mole_feel::{Paws, Sway};
 use mole_levels::{House, PartKind};
 use mole_render::{
     Cloud, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place,
     Renderer, Soil, SoilVertex, Trap,
 };
-use mole_sim::{Pose, SoilMesh};
+use mole_sim::{Pose, SoilMesh, Vector};
 
 use crate::{Level, career};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
+
+/// What a picture needs to know besides the level.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// Size of the picture in pixels.
+    pub size: (u32, u32),
+    /// Yaw and pitch of the player's view.
+    pub look: [f32; 2],
+    /// How far the next step of the simulation is, from 0 to 1. Without it everything would stutter
+    /// on a screen that is faster than the simulation.
+    pub blend: f32,
+    /// Seconds in the world since the last picture.
+    pub seconds: f32,
+    pub sway: Sway,
+    pub paws: Paws,
+}
+
+impl Moment {
+    /// The eye with the small movements of the camera.
+    fn eye(&self, eye: Vector) -> Vector {
+        let (sin, cos) = self.look[0].sin_cos();
+        let (rise, level) = self.look[1].sin_cos();
+        let ahead = Vector::new(sin * level, rise, -cos * level);
+        let right = Vector::new(cos, 0.0, sin);
+        eye + ahead * self.sway.forward + right * self.sway.right + Vector::Y * self.sway.up
+    }
+}
 
 pub struct View {
     renderer: Renderer,
@@ -122,21 +150,12 @@ impl View {
         })
     }
 
-    /// Draws one picture. `blend` is how far the next step of the simulation is, from 0 to 1.
-    /// Without it everything would stutter on a screen that is faster than the simulation. `dig`
-    /// moves the paws, from 0 to 1.
+    /// Draws one picture.
     ///
     /// # Errors
     /// If the graphics driver refuses a shader or is out of memory.
-    pub fn frame(
-        &mut self,
-        level: &mut Level,
-        [yaw, pitch]: [f32; 2],
-        blend: f32,
-        size: (u32, u32),
-        dt: f32,
-        dig: f32,
-    ) -> Result<(), String> {
+    pub fn frame(&mut self, level: &mut Level, moment: &Moment) -> Result<(), String> {
+        let blend = moment.blend;
         self.draw_soil(level, CHUNKS_PER_FRAME)?;
         for (burst, at, direction) in level.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
@@ -157,12 +176,15 @@ impl View {
             )
         }));
         self.renderer.frame(&Frame {
-            size,
-            eye: sim.mole().eye_between(blend).to_array(),
-            yaw,
-            pitch,
-            dt,
-            dig,
+            size: moment.size,
+            eye: moment.eye(sim.mole().eye_between(blend)).to_array(),
+            yaw: moment.look[0] + moment.sway.yaw,
+            pitch: moment.look[1] + moment.sway.pitch,
+            dt: moment.seconds,
+            dig: f32::from(u8::from(moment.paws.digging)),
+            scoop: Some(moment.paws.scoop),
+            walk: moment.paws.walking,
+            stride: moment.paws.stride,
             places: &self.places,
             people: &self.people,
             traps: &self.traps,
