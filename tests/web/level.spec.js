@@ -1,4 +1,4 @@
-import { checkFrameWork, expect, startHouse, state, test, timeFrames } from "./fixtures.js";
+import { checkFrameWork, expect, startHouse, startTiming, state, steadyFrames, test } from "./fixtures.js";
 
 /** Points that the mole digs to, one after the other: down beside the shed, then under its pads. */
 const ROUTE = [
@@ -13,10 +13,10 @@ const ROUTE = [
 
 test("a mole that digs under the garden shed wins the level", async ({ page }) => {
   test.setTimeout(240_000);
-  await timeFrames(page);
+  await steadyFrames(page);
   await startHouse(page);
   await page.waitForFunction(() => window.gameState().drawn);
-  await page.evaluate(() => (window.frameWork.length = 0));
+  await startTiming(page);
   await page.mouse.move(320, 180);
   await page.mouse.down();
   await page.keyboard.down("KeyW");
