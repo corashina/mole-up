@@ -106,7 +106,7 @@ This is the largest risk. The prototype shows that the method works for one shed
 - A group of parts with no soil under it becomes a falling body. It shatters when it lands.
 - One level of detail is enough. Pieces are 0.55 to 1.6 m wide and get larger with the house. The mansion has about 1,800 pieces. Measured on 22 December.
 - A house that has lost its balance creaks for 1.5 seconds, then tips over.
-- Above 450 moving bodies, fallen parts stop breaking up until some rubble comes to rest.
+- Above 250 moving bodies, fallen parts stop breaking up until some rubble comes to rest.
 - A pinned test must show that the same digging gives the same collapse in the same build.
 
 ### 3.5 Graphics
@@ -122,8 +122,8 @@ This is the largest risk. The prototype shows that the method works for one shed
 | Download, compressed | 3 MB at most | Prototype 0.8 MB |
 | First frame at 25 Mbit/s | 3 s at most | Prototype starts in about 0.5 s from a local file |
 | Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Prototype: 144 FPS on Tomasz's PC (RTX 4070 Ti, 144 Hz screen). Not measured on a weak laptop |
-| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: 4.1 ms average, 9.4 ms for 95%. Farmhouse: 5.1 ms for 95% |
-| Slowest frame of a collapse | 33 ms at most | 30 ms for one step of the mansion, 7.5 ms for the farmhouse |
+| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: 4.2 ms average, 7.1 ms for 95%. Farmhouse: 4.2 ms for 95% |
+| Slowest frame of a collapse | 33 ms at most | 19 ms for one step of the mansion, 7 ms for the shed and the farmhouse |
 
 If a weak laptop can't hold 60 FPS during a large collapse, a short drop to 30 FPS is acceptable. Physics uses one processor core, so the game runs on any simple web host.
 
