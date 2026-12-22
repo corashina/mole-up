@@ -581,7 +581,16 @@ impl Guard {
         }
         let run = self.at.ground_distance(clue.at) / self.kind.profile().run;
         let seconds = (run + WARNING_SECONDS).min(MOST_AHEAD_SECONDS);
-        shared.mole_heading.on_ground() * seconds
+        self.expected_way(seconds, shared)
+    }
+
+    /// Where this guard thinks the mole gets to in this time, seen from where it is now. The
+    /// homeowner is no hunter: they expect it to go straight on, even in a curve.
+    fn expected_way(&self, seconds: f32, shared: &Shared) -> Vec3 {
+        match self.kind {
+            GuardKind::Homeowner => shared.mole_heading.on_ground() * seconds,
+            _ => shared.mole_way(seconds),
+        }
     }
 
     fn choose_action(&self, world: &impl World, shared: &Shared) -> Option<(Action, Vec3)> {
@@ -611,7 +620,7 @@ impl Guard {
             };
             let known = age < FRESH_SECONDS && action != Action::SetTrap;
             let lead = if known { moves.windup + digging } else { 0.0 };
-            target + shared.mole_heading.on_ground() * lead
+            target + self.expected_way(lead, shared)
         };
         // A broom or a leap needs open air. Digging, water and smoke do not.
         // At a wall they strike the lawn just outside it, which the mole feels a little way under.
