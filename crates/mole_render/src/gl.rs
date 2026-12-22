@@ -194,12 +194,20 @@ impl Poses {
         self.rows as usize * POSE_WIDTH as usize * 4
     }
 
-    pub fn write(&self, gl: &glow::Context, texels: &[f32]) {
-        assert_eq!(texels.len(), self.len());
-        // SAFETY: the length was just checked against the texture's size.
+    /// The next model with poses uses these.
+    pub fn bind(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
         unsafe {
             gl.active_texture(glow::TEXTURE2);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+        }
+    }
+
+    pub fn write(&self, gl: &glow::Context, texels: &[f32]) {
+        assert_eq!(texels.len(), self.len());
+        self.bind(gl);
+        // SAFETY: the length was just checked against the texture's size.
+        unsafe {
             gl.tex_sub_image_2d(
                 glow::TEXTURE_2D,
                 0,
