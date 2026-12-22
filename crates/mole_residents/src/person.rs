@@ -45,6 +45,8 @@ const HEAD: f32 = 2.1;
 /// The mole is looked at from the first distance, and run away from at the second.
 const SEES_MOLE: f32 = 8.0;
 const FROM_MOLE: f32 = 3.5;
+/// Metres that people keep from a burning fuse. The blast itself is smaller.
+const FROM_CHARGE: f32 = 7.0;
 /// Seconds before the mole is a surprise again.
 const FORGETS_MOLE: f32 = 8.0;
 /// A fall of this share of the house makes people scream.
@@ -269,7 +271,8 @@ impl Person {
     /// Inside: loses nerves with every creak, and runs when they are gone.
     fn listen(&mut self, now: &Moment, events: &mut Vec<Event>) -> Doing {
         let around = now.around;
-        let alarmed = around.strain >= CREAKS || around.cracked || now.screams > 0;
+        let ticking = !around.charges.is_empty();
+        let alarmed = around.strain >= CREAKS || around.cracked || ticking || now.screams > 0;
         if self.awake.is_none() && (alarmed || around.fell > 0.0) {
             self.awake = Some(0.0);
             events.push(self.event(Happening::WokeUp));
@@ -281,7 +284,7 @@ impl Person {
         let awake = *awake;
         let creaking = ((around.strain - CREAKS) / (BREAKING - CREAKS)).clamp(0.0, 1.0);
         self.nerves -= creaking * creaking * NERVES_PER_SECOND * STEP;
-        if around.cracked {
+        if around.cracked || ticking {
             self.nerves = 0.0;
             self.hurries = true;
         }
@@ -395,16 +398,23 @@ impl Person {
         if !self.near.is_empty() && self.near.iter().any(|r| speed(r) > 0.5) {
             self.disturbed_at = now.time;
         }
+        let from_charges = |at: Vec2| {
+            let charges = now.around.charges.iter();
+            let gaps = charges.map(|c| Vec2::new(c[0], c[2]).distance(at));
+            gaps.fold(f32::INFINITY, f32::min)
+        };
         let safe = |at: Vec2| {
             self.near.iter().all(|r| clearance(r, at) > FROM_RUBBLE)
                 && mole.is_none_or(|m| m.distance(at) > FROM_MOLE)
+                && from_charges(at) > FROM_CHARGE
                 && (now.around.lawn)(at.to_array())
         };
         let goal = self.path.first().copied().unwrap_or(here);
         if safe(here) && safe(goal) {
             let done = self.path.is_empty() && !self.dodging;
-            // The mole will leave again, so wait for that. Rubble and holes stay.
-            let waits = mole.is_some_and(|m| m.distance(self.place) <= FROM_MOLE);
+            // The mole and charges will be gone soon, so wait for that. Rubble and holes stay.
+            let waits = mole.is_some_and(|m| m.distance(self.place) <= FROM_MOLE)
+                || from_charges(self.place) <= FROM_CHARGE;
             let away = here.distance(self.place) > 0.3 && now.time - self.unsafe_at > 2.0;
             if done && away && !waits {
                 let home = now.home;
@@ -437,7 +447,8 @@ impl Person {
             let rubble = rubble.fold(2.5, f32::min);
             let mole = mole.map_or(0.0, |m| m.distance(at).min(FROM_MOLE + 1.5));
             let crowd = others.clone().filter(|o| o.goal.distance(at) < 0.8).count();
-            rubble * 2.0 + mole - at.distance(here) * 0.3 - crowd as f32
+            let charge = from_charges(at).min(FROM_CHARGE + 1.0);
+            rubble * 2.0 + mole + charge * 2.0 - at.distance(here) * 0.3 - crowd as f32
         };
         let best = spots
             .filter(|at| !now.home.is_inside(*at) && now.home.ground.is_clear(here, *at))

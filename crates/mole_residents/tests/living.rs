@@ -109,6 +109,48 @@ fn the_first_crack_sends_everybody_out_at_once() {
 }
 
 #[test]
+fn a_burning_fuse_empties_every_house_in_time() {
+    const FUSE: f32 = 5.0;
+    let c = campaign();
+    for house in &c.houses {
+        for seed in 0..5 {
+            let mut residents = Residents::new(house, &c.rules, seed);
+            let below = [house.blocks[0].at[0], -1.0, house.blocks[0].at[1]];
+            let ticking = Surroundings {
+                charges: &[below],
+                ..Surroundings::default()
+            };
+            pass(&mut residents, FUSE - 1.5, &ticking);
+            for at in places(&residents) {
+                assert!(!is_in_house(house, at), "{}: {at:?}", house.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn they_leave_the_lawn_above_a_burning_fuse() {
+    let mut residents = outside(9, 1);
+    let home = places(&residents);
+    let charge = [home[0][0], -1.0, home[0][2] - 0.5];
+    let ticking = Surroundings {
+        charges: &[charge],
+        ..Surroundings::default()
+    };
+    pass(&mut residents, 4.0, &ticking);
+    for at in places(&residents) {
+        assert!(far(at, [charge[0], charge[2]]) > 6.0, "{at:?}");
+    }
+    pass(&mut residents, 15.0, &creaking(0.0));
+    for (at, home) in places(&residents).into_iter().zip(home) {
+        assert!(
+            far(at, [home[0], home[2]]) < 0.5,
+            "{at:?} should be at {home:?}"
+        );
+    }
+}
+
+#[test]
 fn everybody_leaves_through_a_door_and_never_through_a_wall() {
     let c = campaign();
     for house in &c.houses {
