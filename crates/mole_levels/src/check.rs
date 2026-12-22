@@ -4,6 +4,7 @@ use crate::{
     Campaign, House, Part, Plan, Rules, Support,
     model::{Foundation, GuardKind},
     plan,
+    plan::{CLEARANCE, mid},
 };
 
 /// Everything wrong with the campaign, in plain words. Empty when it is fine.
@@ -34,6 +35,7 @@ pub fn house_problems(campaign: &Campaign, house: &House) -> Vec<String> {
         building(house, &support, &mut say);
         ground(house, &support.parts, &mut say);
         garden(house, &mut say);
+        first_way(campaign, house, &support.parts, &mut say);
         if let Some(route) = claws(campaign, house, &mut say) {
             exposure(house, &support, &route, &mut say);
         }
@@ -243,6 +245,45 @@ fn claws(campaign: &Campaign, house: &House, say: &mut impl FnMut(String)) -> Op
         Some(_) => {}
     }
     found.map(|(_, route)| route)
+}
+
+/// A new player digs straight to the nearest footing, so no soil on that way may stop
+/// the claws that the house asks for.
+fn first_way(campaign: &Campaign, house: &House, parts: &[Part], say: &mut impl FnMut(String)) {
+    let Some(claws) = house
+        .claws_needed
+        .checked_sub(1)
+        .and_then(|level| campaign.shop.claws.get(level))
+    else {
+        return;
+    };
+    let [x, z] = house.start;
+    let away = |part: &&Part| (mid(part, 0) - x).hypot(mid(part, 2) - z);
+    let nearest = parts
+        .iter()
+        .filter(|part| part.on_soil)
+        .min_by(|a, b| away(a).total_cmp(&away(b)));
+    let Some(part) = nearest else {
+        return;
+    };
+    let depth = part.min[1] - CLEARANCE;
+    let steps = (away(&part) / 0.25).ceil() as u32;
+    let blocking = (0..=steps).find_map(|step| {
+        let t = step as f32 / steps as f32;
+        let at = [
+            x + (mid(part, 0) - x) * t,
+            depth,
+            z + (mid(part, 2) - z) * t,
+        ];
+        let soil = house.ground.soil_at(at)?;
+        (campaign.rules.soils[soil].hardness > claws.max_hardness).then_some(soil)
+    });
+    if let Some(soil) = blocking {
+        say(format!(
+            "{soil} blocks the straight way from the start to {}",
+            part.id
+        ));
+    }
 }
 
 /// How far under a house a guard can reach, in metres. Guards stay outdoors, but
