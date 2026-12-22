@@ -3,41 +3,13 @@
 use mole_gear::{GearBalance, Kit, Progress, shop};
 use mole_levels::{Campaign, House, Rules};
 use mole_ui::dom::Ui;
-use mole_ui::hud::{AlertStage, HudView, LIVES};
+use mole_ui::hud::HudView;
 use mole_ui::screens::{Ending, HouseReport};
 use mole_ui::{Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
 
-use crate::Controls;
-use crate::career;
-
-/// What the displays show of the house being played. The simulation and the guards fill it in.
-#[derive(Clone, Copy, Debug)]
-pub struct Situation {
-    pub mole: [f32; 3],
-    /// How much of the house has collapsed, 0 to 1.
-    pub collapsed: f32,
-    /// Load on the most strained joint still holding, where 1 is its limit.
-    pub strain: f32,
-    /// Times the guards can still catch the mole.
-    pub hits_left: u8,
-    pub alertness: f32,
-    pub stage: AlertStage,
-}
-
-impl Default for Situation {
-    fn default() -> Self {
-        Self {
-            mole: [0.0; 3],
-            collapsed: 0.0,
-            strain: 0.0,
-            hits_left: LIVES,
-            alertness: 0.0,
-            stage: AlertStage::Calm,
-        }
-    }
-}
+use crate::{Controls, Situation, career};
 
 /// What the page has to do because of the menus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
