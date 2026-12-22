@@ -89,7 +89,7 @@ fn a_silent_mole_is_never_noticed() {
 fn steady_digging_makes_guards_curious_then_alert_and_silence_calms_them() {
     let mut squad = one(GuardKind::Homeowner);
     let log = play(&mut squad, &OpenGround, 15.0, Some(NoiseKind::Dig), |_| {
-        hidden(3.0, -1.5, 0.0)
+        hidden(3.0, -2.0, 0.0)
     });
     let when = |mood| {
         log.iter()
@@ -100,7 +100,7 @@ fn steady_digging_makes_guards_curious_then_alert_and_silence_calms_them() {
     assert!(when(Mood::Curious) > 1.0, "the player gets time to react");
     assert!(when(Mood::Alert) > when(Mood::Curious) + 1.0);
     play(&mut squad, &OpenGround, 40.0, None, |_| {
-        hidden(3.0, -1.5, 0.0)
+        hidden(3.0, -2.0, 0.0)
     });
     assert_eq!(squad.mood(), Mood::Calm);
 }
@@ -214,6 +214,37 @@ fn a_fast_mole_is_hit_if_it_keeps_going_and_missed_if_it_turns() {
     };
     assert!(hit(false));
     assert!(!hit(true));
+}
+
+#[test]
+fn a_guard_cuts_off_a_fast_mole_instead_of_trailing_it() {
+    // It tunnels flat out in a wide curve, always just ahead of whoever runs after it.
+    let hits_on = |radius: f32| {
+        let nearby = GuardSpawn::new(GuardKind::Homeowner, at(radius - 4.0, 0.0, 0.0));
+        let mut squad = garden(vec![nearby]);
+        let log = play(&mut squad, &OpenGround, 60.0, Some(NoiseKind::Dig), |t| {
+            let angle = t * 2.3 / radius;
+            hidden(angle.cos() * radius, -0.8, angle.sin() * radius)
+        });
+        hits(&log)
+    };
+    for radius in [6.0, 9.0, 12.0] {
+        let hits = hits_on(radius);
+        assert!(hits >= 2, "hit only {hits} times on a {radius} m curve");
+    }
+}
+
+#[test]
+fn the_broom_reaches_the_foundations_but_not_far_below() {
+    let hits_at = |depth: f32| {
+        let mut squad = one(GuardKind::Homeowner);
+        let log = play(&mut squad, &OpenGround, 30.0, Some(NoiseKind::Dig), |_| {
+            hidden(3.0, -depth, 0.0)
+        });
+        hits(&log)
+    };
+    assert!(hits_at(1.3) > 0);
+    assert_eq!(hits_at(1.8), 0);
 }
 
 #[test]
