@@ -159,7 +159,7 @@ mod tests {
             .sim
             .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)
             .expect("the bungalow has a cable");
-        let mut sparks = |level: &mut Level, seconds: usize| {
+        let sparks = |level: &mut Level, seconds: usize| {
             (0..seconds * 60).for_each(|_| _ = level.step(&Intent::default()));
             let clouds = level.dust_mut().take();
             clouds.filter(|cloud| cloud.0 == Burst::Sparks).count()

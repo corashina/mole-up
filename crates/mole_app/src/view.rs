@@ -11,6 +11,8 @@ use crate::{Level, career};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
+/// Strength of the water from a burst pipe. The mole digs in it, so it must see the soil.
+const CLEAR_WATER: f32 = 0.3;
 
 pub struct View {
     renderer: Renderer,
@@ -185,7 +187,7 @@ fn water(flood: &Flood) -> Cloud {
         kind: CloudKind::Water,
         position: flood.at.to_array(),
         radius: flood.radius,
-        strength: flood.left.clamp(0.0, 1.0),
+        strength: flood.left.clamp(0.0, 1.0) * CLEAR_WATER,
     }
 }
 
