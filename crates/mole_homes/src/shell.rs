@@ -352,8 +352,8 @@ impl<'a> Wing<'a> {
                 v(w * 0.66, h * 0.74, 0.08),
                 paint(trim),
             )
-            .slab(v(0.0, h * 0.52, 0.06), v(w * 0.54, h * 0.6, 0.03), pane)
-            .slab(v(0.0, h * 0.52, 0.08), v(0.05, h * 0.6, 0.03), paint(trim));
+            .face(v(0.0, h * 0.52, 0.075), w * 0.54, h * 0.6, pane)
+            .face(v(0.0, h * 0.52, 0.095), 0.05, h * 0.6, paint(trim));
         for x in [-1.0f32, 1.0] {
             let x = x * w * 0.5;
             let q = [
@@ -515,12 +515,7 @@ impl<'a> Wing<'a> {
                 .turned(at(y), &[(r, 0.1), (r, h - 0.12)], sides, wall)
                 .turned(
                     at(y),
-                    &[
-                        (r, h - 0.14),
-                        (r * 1.08, h - 0.08),
-                        (r * 1.08, h + 0.06),
-                        (r, h + 0.12),
-                    ],
+                    &[(r, h - 0.14), (r * 1.09, h - 0.02), (r, h + 0.12)],
                     sides,
                     stone,
                 );
@@ -534,8 +529,8 @@ impl<'a> Wing<'a> {
                 };
                 let window = Shape::new()
                     .slab(v(0.0, h * 0.5, r * 0.97), v(0.62, 1.5, 0.12), stone)
-                    .slab(v(0.0, h * 0.5, r * 0.97 + 0.05), v(0.44, 1.32, 0.06), pane)
-                    .slab(v(0.0, h * 0.5, r * 0.97 + 0.08), v(0.44, 0.05, 0.03), stone);
+                    .face(v(0.0, h * 0.5, r * 0.97 + 0.08), 0.44, 1.32, pane)
+                    .face(v(0.0, h * 0.5, r * 0.97 + 0.095), 0.44, 0.05, stone);
                 s = s.with(&window.0, at(y), middle + turn);
             }
             all.push(fitting(s.done(), hold(y + h * 0.5)));

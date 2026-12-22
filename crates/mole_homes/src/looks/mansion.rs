@@ -104,7 +104,7 @@ pub fn grand_mansion(house: &House) -> Home {
             part = part.turned(
                 hall.at(hall.s + 1.5, y + 0.15, c - 1.2 + 0.6 * x as f32),
                 &[(0.09, 0.0), (0.12, 0.25), (0.05, 0.5), (0.09, 0.76)],
-                6,
+                5,
                 cream,
             );
         }
@@ -162,19 +162,17 @@ pub fn grand_mansion(house: &House) -> Home {
             (p::WALL_LILAC, PLAIN),
         ],
         vec![
-            vec![counter(3.0, p::CLOUD), stove(), stove(), shelf(1.8, true)],
+            vec![counter(3.0, p::CLOUD), stove(), shelf(1.8, true)],
             vec![
                 banquet(5.0),
                 rug(6.4, 2.0, red),
                 clock(),
-                armour(),
                 armour(),
                 chandelier(),
             ],
             vec![
                 armour(),
                 picture(blue),
-                armour(),
                 picture(green),
                 rug(3.6, 2.4, red),
                 chandelier(),
@@ -206,10 +204,10 @@ pub fn grand_mansion(house: &House) -> Home {
                 armour(),
                 rug(4.0, 2.0, p::WALL_LILAC),
             ],
-            vec![four_poster(red), bath(), toilet(), plant(1.2)],
+            vec![bed(1.7, red), bath(), plant(1.2)],
             vec![barrel(), barrel()],
             vec![shelf(1.8, true), crates()],
-            vec![washer(), sacks(p::ROOT)],
+            vec![washer(), barrel()],
         ],
     );
     let papers = [
@@ -228,8 +226,8 @@ pub fn grand_mansion(house: &House) -> Home {
                     plant(1.2),
                     rug(3.2, 2.2, blue),
                 ],
-                vec![table(1.4), picture(green), clock(), rug(3.2, 2.2, red)],
-                vec![bath(), toilet(), washer(), wardrobe(p::CLOUD)],
+                vec![armchair(green), picture(green), rug(3.2, 2.2, red)],
+                vec![bath(), toilet(), wardrobe(p::CLOUD)],
                 vec![
                     bed(1.6, green),
                     wardrobe(p::WALL_BUTTER),
@@ -249,10 +247,15 @@ pub fn grand_mansion(house: &House) -> Home {
     // The fountain and the hedges fill the places that the guards walk around.
     s.put(fountain(2.35), 0.0, 15.5, 0.0);
     for (from, to) in [(-24.0, -10.0), (10.0, 20.0f32)] {
-        let n = ((to - from) / 2.5) as i32;
+        let n = ((to - from) / 3.3) as i32;
         for i in 0..n {
             let x = from + (to - from) * (i as f32 + 0.5) / n as f32;
-            s.put(box_hedge(2.5, 1.7, 1.9, 80 + i as u32), x, -19.0, 0.0);
+            s.put(
+                box_hedge((to - from) / n as f32, 1.7, 1.9, 80 + i as u32),
+                x,
+                -19.0,
+                0.0,
+            );
         }
     }
     for x in [-1.0f32, 1.0] {

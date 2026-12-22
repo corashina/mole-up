@@ -81,8 +81,8 @@ Measured with every guard close by while all footings are dug away at once, in t
 
 | House | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Standing | 36 | 43 | 61 | 70 | 61 | 86 | 74 | 83 | 78 | 113 |
-| Falling | 41 | 50 | 71 | 85 | 75 | 106 | 90 | 105 | 99 | 150 |
+| Standing | 36 | 43 | 61 | 70 | 61 | 86 | 74 | 83 | 78 | 112 |
+| Falling | 41 | 50 | 70 | 85 | 75 | 105 | 90 | 105 | 98 | 146 |
 
 People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
 

@@ -229,7 +229,11 @@ pub fn banquet(w: f32) -> Item {
                     0.85,
                     wood(p::WOOD_DARK),
                 )
-                .brick(v(x, 0.8, z * 0.32), v(0.24, 0.03, 0.24), gold);
+                .panel(
+                    [(-0.12, 0.12), (0.12, 0.12), (0.12, -0.12), (-0.12, -0.12)]
+                        .map(|(a, b)| v(x + a, 0.815, z * 0.32 + b)),
+                    gold,
+                );
         }
     }
     s = s.stick(v(0.0, 0.8, 0.0), v(0.0, 1.15, 0.0), 0.07, 0.7, gold);
@@ -513,8 +517,8 @@ pub fn piano() -> Item {
         .slab(v(0.0, 0.75, 0.38), v(1.38, 0.03, 0.24), shiny(p::EYE_WHITE))
         .face(v(0.0, 0.98, 0.27), 0.5, 0.32, paint(p::PAPER));
     for i in 0..9 {
-        s = s.slab(
-            v(-0.6 + i as f32 * 0.15, 0.775, 0.33),
+        s = s.brick(
+            v(-0.6 + i as f32 * 0.15, 0.76, 0.33),
             v(0.05, 0.03, 0.13),
             black,
         );
@@ -657,8 +661,8 @@ pub fn crates() -> Item {
         let c = p::WOOD_LIGHT.shade(0.9 + 0.12 * i as f32);
         s = s.on(v(x, y, 0.0), v(k, k, k), wood(c));
         for q in [0.09, k - 0.09] {
-            s = s.slab(
-                v(x, y + q, k * 0.5),
+            s = s.brick(
+                v(x, y + q - 0.045, k * 0.5),
                 v(k + 0.02, 0.09, 0.05),
                 wood(p::WOOD_DARK),
             );
