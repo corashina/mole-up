@@ -4,7 +4,7 @@
   "teaches": "The gardener floods tunnels with a hose and sets traps on the lawn.",
   "payout": 540,
   "ground": { "plot": [42, 38], "layers": [ { "soil": "topsoil", "to": 1.2 }, { "soil": "clay", "to": 4 }, { "soil": "gravel", "to": 6 } ],
-    "pockets": [ { "soil": "gravel", "min": [-13, -1.6, -12], "max": [-9, 0.1, -7] } ] },
+    "pockets": [ { "soil": "gravel", "min": [-7, -1.6, -12], "max": [-3, 0.1, -7] } ] },
   "blocks": [
     { "id": "villa", "at": [-2, 0], "size": [12.0, 9.0], "storeys": 2, "storey_height": 2.8,
       "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.5],

@@ -66,6 +66,11 @@ fn mistakes_in_the_data_are_reported() {
         |h| (h.blocks[0].bays, h.blocks[0].inner_walls) = (4, vec![4.2]),
         "out of every guard's reach",
     );
+    expect(
+        9,
+        |h| h.ground.pockets[1].min[0] = -18.0,
+        "rock blocks the straight way",
+    );
     expect(6, |h| h.claws_needed = 1, "needs claws level 3");
     expect(
         0,
