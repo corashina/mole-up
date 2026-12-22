@@ -1,0 +1,14 @@
+[package]
+name = "mole_sim"
+description = "Diggable soil, house support and collapse, and mole movement, without any browser code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mole_levels = { path = "../mole_levels" }
+rapier3d = { version = "0.36.1", default-features = false, features = ["dim3", "f32", "std"] }
+
+[lints]
+workspace = true
