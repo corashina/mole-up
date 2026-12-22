@@ -85,7 +85,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Dog => (
             "New here: the dog",
             &[Say(
-                "It smells you and digs after you. Go 2 m down, or keep moving.",
+                "It smells you and digs after you. Go deeper than 2 m, or keep moving.",
             )],
         ),
         Lesson::Gardener => (
@@ -233,10 +233,10 @@ mod tests {
     }
 
     #[test]
-    fn two_metres_down_is_out_of_reach_of_broom_and_dog() {
-        for guard in [GuardKind::Homeowner, GuardKind::Dog] {
+    fn the_depths_on_the_cards_are_out_of_reach() {
+        for (guard, safe) in [(GuardKind::Homeowner, 2.0), (GuardKind::Dog, 2.1)] {
             assert!(hits(guard, 0.6) > 0, "{guard:?} never hits a shallow mole");
-            assert_eq!(hits(guard, 2.0), 0, "{guard:?} hits a deep mole");
+            assert_eq!(hits(guard, safe), 0, "{guard:?} hits a deep mole");
         }
     }
 }
