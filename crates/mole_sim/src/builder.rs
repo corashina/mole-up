@@ -85,7 +85,8 @@ mod tests {
         for foot in feet {
             sim.dig_at(foot - Vector::Y * 0.5, &claws);
         }
-        for _ in 0..200 {
+        // The shed takes up to 300 steps to fall. How fast it goes differs between processors.
+        for _ in 0..300 {
             sim.step(&Intent::default());
         }
         (0..sim.pieces().len()).map(|i| sim.piece_pose(i)).collect()
