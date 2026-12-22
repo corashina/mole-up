@@ -8,6 +8,8 @@ use crate::soil::{CELL, CHUNK, Soil};
 const NONE: u32 = u32::MAX;
 /// Cells along a chunk, plus the last cell of the chunk before, so that seams match.
 const SPAN: usize = CHUNK + 1;
+/// Rows of grid points, by z and y. The first is the one before the chunk.
+type Points = [[u32; CHUNK + 2]; CHUNK + 2];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SoilCorner {
@@ -15,8 +17,6 @@ pub struct SoilCorner {
     pub normal: Vector,
     /// Index in [`Soil::kinds`].
     pub kind: u8,
-    /// Open sky above, from 0 in a tunnel to 1 on the lawn. Use it to darken tunnels.
-    pub sky: f32,
 }
 
 /// Surface of one chunk. Keep one and fill it again, to save memory work.
@@ -39,63 +39,57 @@ impl Soil {
         mesh.indices.clear();
         let [across, up, _] = self.chunks();
         let base = [chunk % across, chunk / across % up, chunk / across / up].map(|c| c * CHUNK);
-        let size = self.size();
-        let slot = |[x, y, z]: [usize; 3]| (z * SPAN + y) * SPAN + x;
-        let rows = self.solid_rows(base);
-        // Points of the chunk along each axis that the garden has.
-        let span = [0, 1, 2].map(|i| (size[i] - base[i]).min(SPAN));
-
-        // Most cells are all soil or all air. Comparing whole rows skips those at once.
-        let mut corners = [NONE; SPAN * SPAN * SPAN];
+        // Grid points count from the one before the chunk, which the garden's edge does not have.
         let first = base.map(|b| usize::from(b == 0));
-        let inside = (1u32 << span[0]) - (1 << first[0]);
-        for z in first[2]..span[2] {
-            for y in first[1]..span[1] {
-                let four = [
-                    rows[z][y],
-                    rows[z][y + 1],
-                    rows[z + 1][y],
-                    rows[z + 1][y + 1],
+        let last = [0, 1, 2].map(|i| (self.size()[i] - base[i]).min(CHUNK + 1));
+        let solid = self.solid_points(base, first, last);
+
+        let slot = |[x, y, z]: [usize; 3]| (z * SPAN + y) * SPAN + x;
+        let mut corners = [NONE; SPAN * SPAN * SPAN];
+        let inside = bits(first[0], last[0]);
+        for z in first[2]..last[2] {
+            for y in first[1]..last[1] {
+                let rows = [
+                    solid[z][y],
+                    solid[z][y + 1],
+                    solid[z + 1][y],
+                    solid[z + 1][y + 1],
                 ];
-                let any = four.iter().fold(0, |sum, row| sum | row);
-                let all = four.iter().fold(u32::MAX, |sum, row| sum & row);
-                let mixed = (any | any >> 1) & !(all & all >> 1);
-                for x in bits(mixed & inside) {
-                    let cell = [x, y, z];
-                    if let Some(corner) = self.corner([0, 1, 2].map(|i| base[i] + cell[i] - 1)) {
-                        corners[slot(cell)] = mesh.corners.len() as u32;
-                        mesh.corners.push(corner);
-                    }
+                let some = rows.iter().fold(0, |all, row| all | row | row >> 1);
+                let every = rows.iter().fold(u32::MAX, |all, row| all & row & row >> 1);
+                for x in ones(some & !every & inside) {
+                    let cell = [base[0] + x - 1, base[1] + y - 1, base[2] + z - 1];
+                    corners[slot([x, y, z])] = mesh.corners.len() as u32;
+                    mesh.corners.push(self.corner(cell));
                 }
             }
         }
 
-        let inside = (1u32 << span[0].min(CHUNK)) - 1;
-        let has_next = (1u32 << (span[0] - 1)) - 1;
-        for z in 0..span[2].min(CHUNK) {
-            for y in 0..span[1].min(CHUNK) {
-                // The bit of a point is one higher than its place in the chunk.
-                let here = rows[z + 1][y + 1] >> 1;
+        // Which points of a row lie in the chunk, and which of those have a next one along x.
+        let (here, next) = (bits(1, last[0].min(CHUNK) + 1), bits(1, last[0]));
+        for z in 1..=last[2].min(CHUNK) {
+            for y in 1..=last[1].min(CHUNK) {
+                let row = solid[z][y];
+                // The surface crosses the grid edges between solid points and open ones.
                 let crossed = [
-                    (here ^ here >> 1) & has_next,
-                    if y + 1 < span[1] {
-                        here ^ rows[z + 1][y + 2] >> 1
+                    (row ^ row >> 1) & next,
+                    if y < last[1] {
+                        row ^ solid[z][y + 1]
                     } else {
                         0
-                    },
-                    if z + 1 < span[2] {
-                        here ^ rows[z + 2][y + 1] >> 1
+                    } & here,
+                    if z < last[2] {
+                        row ^ solid[z + 1][y]
                     } else {
                         0
-                    },
+                    } & here,
                 ];
-                for x in bits((crossed[0] | crossed[1] | crossed[2]) & inside) {
-                    let solid = here >> x & 1 == 1;
+                for x in ones(crossed[0] | crossed[1] | crossed[2]) {
                     for axis in (0..3).filter(|axis| crossed[*axis] >> x & 1 == 1) {
-                        // The surface crosses this grid edge. The four cells around it form a square.
+                        // The four cells around the edge form a square.
                         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                         let square = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(a, b)| {
-                            let mut cell = [x, y, z];
+                            let mut cell = [x - 1, y - 1, z - 1];
                             cell[axis] += 1;
                             cell[u] += a;
                             cell[v] += b;
@@ -105,7 +99,7 @@ impl Soil {
                             continue;
                         }
                         let [a, b, c, d] = square;
-                        mesh.indices.extend(if solid {
+                        mesh.indices.extend(if row >> x & 1 == 1 {
                             [a, b, c, a, c, d]
                         } else {
                             [a, c, b, a, d, c]
@@ -116,41 +110,36 @@ impl Soil {
         }
     }
 
-    /// Which points in and around a chunk are soil. Each row along x is one number, with a bit for
-    /// each point. All three axes start one point before the chunk. Outside the garden is air.
-    fn solid_rows(&self, base: [usize; 3]) -> [[u32; SPAN + 1]; SPAN + 1] {
-        let size = self.size();
-        let from = base[0].saturating_sub(1);
-        let to = (base[0] + SPAN).min(size[0]);
-        let shift = from + 1 - base[0];
-        let mut rows = [[0; SPAN + 1]; SPAN + 1];
-        for (z, layer) in (base[2]..).zip(&mut rows) {
-            for (y, row) in (base[1]..).zip(layer) {
-                // Here y and z are one too high, to stay above zero.
-                if (1..=size[1]).contains(&y) && (1..=size[2]).contains(&z) {
-                    let bits = self
-                        .densities([from, y - 1, z - 1], to - from)
-                        .iter()
-                        .rfold(0, |bits, density| bits << 1 | u32::from(*density > 0.0));
-                    *row = bits << shift;
+    /// One bit for each grid point in and next to a chunk, in rows along x: whether it is solid.
+    /// Most points are far from the surface, and whole rows of bits compare at once.
+    fn solid_points(&self, base: [usize; 3], first: [usize; 3], last: [usize; 3]) -> Points {
+        let mut points = Points::default();
+        let length = last[0] + 1 - first[0];
+        for (z, rows) in points
+            .iter_mut()
+            .enumerate()
+            .take(last[2] + 1)
+            .skip(first[2])
+        {
+            for (y, bits) in rows.iter_mut().enumerate().take(last[1] + 1).skip(first[1]) {
+                let start = [first[0], y, z];
+                let row = self.row([0, 1, 2].map(|i| base[i] + start[i] - 1), length);
+                for (x, density) in row.iter().enumerate() {
+                    *bits |= u32::from(*density > 0.0) << (first[0] + x);
                 }
             }
         }
-        rows
+        points
     }
 
-    /// The surface corner in the cell that starts at a grid point, if the surface passes it.
-    fn corner(&self, cell: [usize; 3]) -> Option<SoilCorner> {
+    /// The surface corner in the cell that starts at a grid point. The surface must pass the cell.
+    fn corner(&self, cell: [usize; 3]) -> SoilCorner {
         let offset = |i: usize| [i & 1, i >> 1 & 1, i >> 2 & 1];
         let grid = |i: usize| {
             let o = offset(i);
             [cell[0] + o[0], cell[1] + o[1], cell[2] + o[2]]
         };
         let density: [f32; 8] = std::array::from_fn(|i| self.density_at(grid(i)));
-        let solid = density.iter().filter(|d| **d > 0.0).count();
-        if solid == 0 || solid == 8 {
-            return None;
-        }
         let place = |i: usize| Vector::from(offset(i).map(|o| o as f32));
         let (mut sum, mut crossings) = (Vector::ZERO, 0.0);
         for a in 0..8 {
@@ -167,36 +156,24 @@ impl Soil {
         let deepest = (0..8)
             .max_by(|a, b| density[*a].total_cmp(&density[*b]))
             .unwrap_or(0);
-        Some(SoilCorner {
+        SoilCorner {
             position,
             normal: self.normal(position),
             kind: self.kind_at(grid(deepest)),
-            sky: self.sky(position),
-        })
-    }
-
-    /// Share of five upward probes that reach the open air.
-    fn sky(&self, p: Vector) -> f32 {
-        const PROBES: [(f32, f32); 5] = [
-            (0.0, 0.0),
-            (0.55, 0.0),
-            (-0.55, 0.0),
-            (0.0, 0.55),
-            (0.0, -0.55),
-        ];
-        let open = PROBES.iter().filter(|(x, z)| {
-            let steps = ((0.4 - p.y) / CELL).ceil().max(0.0) as usize;
-            (1..=steps).all(|i| self.sample(p + Vector::new(*x, 0.05 + i as f32 * CELL, *z)) <= 0.1)
-        });
-        open.count() as f32 / PROBES.len() as f32
+        }
     }
 }
 
-/// The places of the ones in a number, lowest first.
-fn bits(mut number: u32) -> impl Iterator<Item = usize> {
+/// Bits from one place up to, but not including, another.
+fn bits(from: usize, to: usize) -> u32 {
+    (1 << to) - (1 << from)
+}
+
+/// Places of the bits that are set, lowest first.
+fn ones(mut bits: u32) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
-        let place = number.trailing_zeros();
-        number &= number.wrapping_sub(1);
+        let place = bits.trailing_zeros();
+        bits &= bits.wrapping_sub(1);
         (place < u32::BITS).then_some(place as usize)
     })
 }
@@ -241,16 +218,12 @@ mod tests {
         let area = area_facing(&meshes, Vector::Y);
         assert!((area - 23.75 * 23.75).abs() < 15.0, "{area}");
         assert_eq!(area_facing(&meshes, -Vector::Y), 0.0);
-        let corners = meshes.iter().flat_map(|m| &m.corners);
-        assert!(
-            corners
-                .clone()
-                .all(|c| c.position.y.abs() < 1e-3 && c.sky == 1.0)
-        );
+        let mut corners = meshes.iter().flat_map(|m| &m.corners);
+        assert!(corners.all(|c| c.position.y.abs() < 1e-3));
     }
 
     #[test]
-    fn a_hidden_cave_has_a_dark_closed_wall() {
+    fn a_hidden_cave_has_a_closed_wall() {
         let mut soil = garden();
         let claws = Claws {
             speed: 20.0,
@@ -274,7 +247,6 @@ mod tests {
             .peekable();
         assert!(cave.peek().is_some());
         for corner in cave {
-            assert_eq!(corner.sky, 0.0);
             assert!(
                 corner.normal.dot(at - corner.position) > 0.0,
                 "the wall faces the cave"
