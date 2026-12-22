@@ -146,6 +146,9 @@ const SCRIPT = [
   [17.6, (w, a) => { w.guards.homeowner.walk = true; a.event("alert", "homeowner", w.guards.homeowner.x, 0, 1); }],
   [19.4, (w, a) => a.event("windup", "homeowner", w.mole.x + .5, 0, .8)], [20.2, (w, a) => a.event("attack", "homeowner", w.mole.x + .5, 0, 1)],
   [22, (w) => { w.guards.dog.walk = false; w.guards.homeowner.walk = false; }],
+  [26, (w, a) => a.event("cry", "huh", .5, 1, 1)], [26.3, (w, a) => a.event("cry", "huh", -1, 1, 1.35)],
+  [28, (w, a) => a.event("cry", "scream", .5, 1, 1)], [28.15, (w, a) => a.event("cry", "scream", -1, 1, 1.35)], [28.7, (w, a) => a.event("door", "", 2, .5, 1)],
+  [30.4, (w, a) => a.event("cry", "phew", 6, .5, 1)], [30.8, (w, a) => a.event("cry", "phew", 6.5, .5, 1.35)], [34, (w, a) => a.event("cry", "gasp", 6, .5, 1)], [34.2, (w, a) => a.event("cry", "gasp", 6.5, .5, 1.35)],
   [29, (w, a) => a.event("loop_on", "fuse", 0, -1, 9)], [31, (w, a) => { a.event("loop_off", "", 0, 0, 9); a.event("explosion", "", 0, -1, 1); }],
   [31.7, (w, a) => { a.event("break", "stone", -1, 0, 4); breakPart(w, 0); }], [32.4, (w, a) => { collapse(w, a, .25); [1, 5, 9].forEach((i) => breakPart(w, i)); }],
   [33.7, (w, a) => { collapse(w, a, 1); HOUSE.forEach((_, i) => breakPart(w, i)); }],
@@ -207,7 +210,7 @@ $("cards").innerHTML = Object.entries(GUARDS).map(([k, d]) => `<div><h3>${d.name
   <button data-g="${k}" data-do="walk" id="${k}-walk" aria-pressed="false">Walk</button><button data-g="${k}" data-do="act" id="${k}-act" aria-pressed="false">${d.does}</button>
   <button data-g="${k}" data-do="curious">Suspects</button><button data-g="${k}" data-do="alert">Raises the alarm</button><button data-g="${k}" data-do="attack">Attacks</button></div></div>`).join("");
 $("pest_controller-act").insertAdjacentHTML("afterend", '<button id="smoke" aria-pressed="false">Pumps smoke</button>');
-const GROUPS = { "Digging and the mole": 0, "The house": "Creak, mild", "Guards": "Homeowner walks", "Equipment": "Sonar", "Menus": "Menu: move" };
+const GROUPS = { "Digging and the mole": 0, "The house": "Creak, mild", "Guards": "Homeowner walks", "People in the house": "Resident: huh?", "Equipment": "Sonar", "Menus": "Menu: move" };
 const starts = Object.values(GROUPS).map((s) => (s ? names.findIndex((n) => n[0] === s) : 0));
 $("groups").innerHTML = Object.keys(GROUPS).map((title, g) => `<h3>${title}</h3><div class="grid">${names.slice(starts[g], starts[g + 1]).map((n, i) => `<button data-s="${starts[g] + i}"><span>${n[0]}</span><svg viewBox="0 0 100 20" preserveAspectRatio="none"><path fill="#ffb45e"/></svg></button>`).join("")}</div>`).join("");
 

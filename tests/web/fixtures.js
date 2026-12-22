@@ -33,9 +33,9 @@ export const test = base.extend({
 export const state = (page) => page.evaluate(() => window.gameState());
 
 /** Writes a save in which these houses are won, the way the game stores it. */
-function saveOf(won) {
+export function saveOf(won, others = {}) {
   const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
-  const text = JSON.stringify({ version: 1, data: { houses } });
+  const text = JSON.stringify({ version: 1, data: { houses, ...others } });
   let sum = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) {
     sum = Math.imul(sum ^ byte, 0x01000193);
@@ -63,13 +63,14 @@ const drawNothing = (page) =>
 
 /**
  * Opens the page and starts a house, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
+ * first one only opens when the ones before it are in `won`. `loadout` holds the levels of equipment,
+ * such as `{ sonar: 2 }`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], draw = false } = {}) {
+export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], loadout = {}, draw = false } = {}) {
   if (!draw) {
     await drawNothing(page);
   }
@@ -78,8 +79,8 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
       Element.prototype.requestPointerLock = () => {};
     });
   }
-  if (won.length > 0) {
-    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won));
+  if (won.length > 0 || Object.keys(loadout).length > 0) {
+    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won, { loadout }));
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
