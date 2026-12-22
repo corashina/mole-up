@@ -137,50 +137,6 @@ pub fn stomp(rng: &mut Rng) -> Vec<f32> {
     b
 }
 
-/// A shovel bites into the ground: blade, then dirt.
-pub fn shovel(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(0.75);
-    let hz = rng.range(840.0, 960.0);
-    let blade = [
-        Mode {
-            hz,
-            decay: 0.22,
-            gain: 0.3,
-        },
-        Mode {
-            hz: hz * 2.71,
-            decay: 0.14,
-            gain: 0.2,
-        },
-        Mode {
-            hz: hz * 4.9,
-            decay: 0.08,
-            gain: 0.12,
-        },
-    ];
-    strike(&mut b, 0.0, &blade, 1.0);
-    puff(
-        &mut b,
-        rng,
-        0.0,
-        Biquad::band_pass(1500.0, 0.5),
-        0.004,
-        0.16,
-        1.2,
-    );
-    thump(&mut b, 0.01, 190.0, 85.0, 0.14, 0.7);
-    puff(
-        &mut b,
-        rng,
-        0.33,
-        Biquad::band_pass(800.0, 0.6),
-        0.05,
-        0.25,
-        0.9,
-    );
-    b
-}
-
 /// Vowels as three resonances of the throat, in hertz.
 const AH: [f32; 3] = [730.0, 1090.0, 2440.0];
 const OO: [f32; 3] = [320.0, 870.0, 2240.0];

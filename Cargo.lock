@@ -395,6 +395,16 @@ name = "mole_audio"
 version = "0.1.0"
 
 [[package]]
+name = "mole_audio_events"
+version = "0.1.0"
+dependencies = [
+ "mole_audio",
+ "mole_guards",
+ "mole_levels",
+ "mole_sim",
+]
+
+[[package]]
 name = "mole_audio_viewer"
 version = "0.1.0"
 dependencies = [
