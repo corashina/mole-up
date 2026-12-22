@@ -122,8 +122,8 @@ This is the largest risk. The prototype shows that the method works for one shed
 | Download, compressed | 3 MB at most | Prototype 0.8 MB |
 | First frame at 25 Mbit/s | 3 s at most | Prototype starts in about 0.5 s from a local file |
 | Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Prototype: 144 FPS on Tomasz's PC (RTX 4070 Ti, 144 Hz screen). Not measured on a weak laptop |
-| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: 4.2 ms average, 7.1 ms for 95%. Farmhouse: 4.2 ms for 95% |
-| Slowest frame of a collapse | 33 ms at most | 19 ms for one step of the mansion, 7 ms for the shed and the farmhouse |
+| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: about 4.8 ms average, 7 to 10 ms for 95%, so on this computer sometimes above the limit of 8 ms. Farmhouse: about 5 ms for 95% |
+| Slowest frame of a collapse | 33 ms at most | about 15 ms for one step of the mansion, 8 ms for the farmhouse and 6 ms for the shed |
 
 If a weak laptop can't hold 60 FPS during a large collapse, a short drop to 30 FPS is acceptable. Physics uses one processor core, so the game runs on any simple web host.
 
