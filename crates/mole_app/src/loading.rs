@@ -1,14 +1,20 @@
 //! Builds a house in small parts, so that the page can draw and answer the player in between. It
 //! knows nothing about the browser.
 
+use mole_gear::Kit;
+use mole_guide::Lessons;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, SimBuilder};
 
 use crate::{Playing, View};
 
 pub struct Loading {
+    /// What the mole carries.
+    kit: Kit,
     /// Decides what happens by chance in the house.
     seed: u64,
+    /// What the player knows already.
+    lessons: Lessons,
     stage: Stage,
 }
 
@@ -32,10 +38,12 @@ pub enum Progress {
 impl Loading {
     /// `old` is the same house from the last attempt, if there is one. That saves some work.
     #[must_use]
-    pub fn new(old: Option<Sim>, seed: u64) -> Self {
+    pub fn new(old: Option<Sim>, kit: Kit, seed: u64, lessons: Lessons) -> Self {
         let builder = old.map_or_else(SimBuilder::default, SimBuilder::again);
         Self {
+            kit,
             seed,
+            lessons,
             stage: Stage::Sign(builder),
         }
     }
@@ -55,7 +63,14 @@ impl Loading {
             Stage::Build(mut builder) => match builder.step(house, rules) {
                 None => (Stage::Build(builder), Progress::More),
                 Some(sim) => {
-                    let playing = Box::new(Playing::new(sim, house, rules, self.seed));
+                    let playing = Box::new(Playing::new(
+                        sim,
+                        house,
+                        rules,
+                        self.kit.clone(),
+                        self.seed,
+                        self.lessons.clone(),
+                    ));
                     view.load(house, &playing.level);
                     (Stage::Show(playing), Progress::More)
                 }

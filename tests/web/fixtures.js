@@ -33,9 +33,9 @@ export const test = base.extend({
 export const state = (page) => page.evaluate(() => window.gameState());
 
 /** Writes a save in which these houses are won, the way the game stores it. */
-function saveOf(won) {
+export function saveOf(won, others = {}) {
   const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
-  const text = JSON.stringify({ version: 1, data: { houses } });
+  const text = JSON.stringify({ version: 1, data: { houses, ...others } });
   let sum = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) {
     sum = Math.imul(sum ^ byte, 0x01000193);
@@ -63,13 +63,14 @@ const drawNothing = (page) =>
 
 /**
  * Opens the page and starts a house, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
+ * first one only opens when the ones before it are in `won`. `loadout` holds the levels of equipment,
+ * such as `{ sonar: 2 }`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], draw = false } = {}) {
+export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], loadout = {}, draw = false } = {}) {
   if (!draw) {
     await drawNothing(page);
   }
@@ -78,8 +79,8 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
       Element.prototype.requestPointerLock = () => {};
     });
   }
-  if (won.length > 0) {
-    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won));
+  if (won.length > 0 || Object.keys(loadout).length > 0) {
+    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won, { loadout }));
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
@@ -133,4 +134,56 @@ export async function checkFrameWork(page, name) {
 function summary(times) {
   times.sort((a, b) => a - b);
   return { p95: times[Math.floor(times.length * 0.95)], slowest: times[times.length - 1] };
+}
+
+/** Points to dig to, one after the other: down beside the shed, then under its pads. */
+const UNDER_SHED = [
+  [-3.5, -1.2, 5.0],
+  [-2.4, -1.0, 1.9],
+  [0.0, -1.0, 1.9],
+  [2.4, -1.0, 1.9],
+  [2.4, -1.0, -1.9],
+  [0.0, -1.0, -1.9],
+  [-2.4, -1.0, -1.9],
+];
+
+/** Digs under the whole garden shed, so that it falls. The shed must have been started. */
+export async function digUnderShed(page) {
+  await page.mouse.move(320, 180);
+  await page.mouse.down();
+  await page.keyboard.down("KeyW");
+
+  // Steers with mouse movement, as a player does.
+  const reached = await page.evaluate(async (route) => {
+    const pixelsPerRadian = 1 / 0.0023;
+    let reached = 0;
+    for (const target of route) {
+      const giveUp = window.gameState().steps + 8 * 60;
+      while (window.gameState().steps < giveUp) {
+        const { mole, yaw, pitch, steps } = window.gameState();
+        const [x, y, z] = target.map((value, axis) => value - mole[axis]);
+        if (Math.hypot(x, y, z) < 0.6) {
+          reached += 1;
+          break;
+        }
+        const turn = Math.atan2(x, -z) - yaw;
+        const shortest = Math.atan2(Math.sin(turn), Math.cos(turn));
+        const tilt = Math.atan2(y, Math.hypot(x, z)) - pitch;
+        window.dispatchEvent(
+          new MouseEvent("mousemove", {
+            movementX: Math.round(shortest * pixelsPerRadian),
+            movementY: Math.round(-tilt * pixelsPerRadian),
+          }),
+        );
+        // The game follows the mouse once in each frame.
+        while (window.gameState().steps === steps) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      }
+    }
+    return reached;
+  }, UNDER_SHED);
+  expect(reached, "the mole reaches every point").toBe(UNDER_SHED.length);
+  await page.mouse.up();
+  await page.keyboard.up("KeyW");
 }

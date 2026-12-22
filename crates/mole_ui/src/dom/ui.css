@@ -273,7 +273,9 @@
 
 /* Footsteps: arcs at their direction, or a shiver when it isn't known */
 /* Above the open map: whoever is coming matters more. */
-.mole-ui .tremor { position: absolute; z-index: 1; left: calc(50% - 4em); top: calc(50% - 1.5em); width: 8em; height: 3em; }
+/* An ellipse round the middle of the screen leaves the view clear and stays out of the corners. */
+.mole-ui .tremor { position: absolute; z-index: 1; left: calc(50% - 4em); top: calc(50% - 1.5em); width: 8em; height: 3em; transform: translate(calc(var(--right) * var(--reach, 41vw)), calc(var(--down) * 33vh)) rotate(var(--turn)); }
+.mole-ui :has(> .map:not([hidden])) > .tremor { --reach: 13vw; }
 .mole-ui .tremor .arcs, .mole-ui .waves { width: 100%; height: 100%; }
 .mole-ui .hud :is(.arcs, .waves) path { fill: none; }
 .mole-ui .hud :is(.arcs, .waves) .edge { stroke-width: 13; }

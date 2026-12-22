@@ -15,10 +15,6 @@ use web_sys::{Element, HtmlElement};
 
 type Drawn = Result<(), JsValue>;
 
-/// How far from the middle of the screen a footstep shows, in vw and vh. Wide
-/// enough to leave the view clear, and an ellipse stays out of the corners.
-const TREMOR_ELLIPSE: (f64, f64) = (41.0, 33.0);
-
 pub(super) struct Hud {
     pub root: HtmlElement,
     palette: Palette,
@@ -349,14 +345,10 @@ impl Tremor {
         let Some(mark) = mark else { return Ok(()) };
         if before.map(|m| m.degrees) != Some(mark.degrees) {
             let angle = f64::from(mark.degrees).to_radians();
-            let (x, y) = TREMOR_ELLIPSE;
-            let place = format!(
-                "translate({:.1}vw, {:.1}vh) rotate({}deg)",
-                angle.sin() * x,
-                -angle.cos() * y,
-                mark.degrees
-            );
-            self.root.style().set_property("transform", &place)?;
+            let style = self.root.style();
+            style.set_property("--right", &format!("{:.3}", angle.sin()))?;
+            style.set_property("--down", &format!("{:.3}", -angle.cos()))?;
+            style.set_property("--turn", &format!("{}deg", mark.degrees))?;
             // Keeps the name upright while the arcs turn.
             let upright = format!("rotate({}deg)", -mark.degrees);
             self.who.style().set_property("transform", &upright)?;

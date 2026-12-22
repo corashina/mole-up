@@ -3,26 +3,34 @@
 //!
 //! Each part has its own file and its own turn in [`Level::step`].
 
+use mole_gear::Kit;
+use mole_gear::kit::UseError;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, Vector};
 
-use crate::{Dust, Guards, Intent};
+use crate::{Dust, Gear, Guards, Intent, Residents};
 
 pub struct Level {
     sim: Sim,
     guards: Guards,
+    residents: Residents,
     dust: Dust,
+    gear: Gear,
     win_share: f32,
     won: bool,
 }
 
 impl Level {
-    /// `seed` decides what the guards do by chance.
+    /// `sim` must be new. `kit` is what the mole carries. `seed` decides what guards and residents do by chance.
     #[must_use]
-    pub fn new(sim: Sim, house: &House, rules: &Rules, seed: u64) -> Self {
+    pub fn new(mut sim: Sim, house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
+        let mut guards = Guards::new(house, &sim, seed);
+        guards.set_paws(kit.paw_noise());
         Self {
-            guards: Guards::new(house, &sim, seed),
+            guards,
+            residents: Residents::new(house, rules, &sim, seed),
             dust: Dust::new(&sim),
+            gear: Gear::new(kit, house, &mut sim, rules.tunnel_radius),
             win_share: rules.win_share,
             won: false,
             sim,
@@ -31,20 +39,33 @@ impl Level {
 
     /// Moves the level on by one step of the simulation. Returns whether this step won it.
     pub fn step(&mut self, intent: &Intent) -> bool {
-        self.sim.step(&mole_sim::Intent {
-            forward: intent.forward,
-            right: intent.right,
-            yaw: intent.yaw,
-            pitch: intent.pitch,
-            dig: intent.dig,
-            up: intent.climb,
-        });
+        self.sim.step(&intent.for_sim());
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
+        self.gear.step(&mut self.sim, &mut self.guards);
+        // Everybody leaves the house while a fuse burns.
+        let fuses: Vec<[f32; 3]> = self.gear.charges().map(|charge| charge.position).collect();
+        self.residents.step(&self.sim, &fuses);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
+    }
+
+    /// Sends out a pulse of the sonar.
+    ///
+    /// # Errors
+    /// If there is no sonar or it is not ready yet.
+    pub fn ping(&mut self) -> Result<(), UseError> {
+        self.gear.ping(&self.sim, &self.guards)
+    }
+
+    /// Leaves a charge where the mole is, and lights the fuse.
+    ///
+    /// # Errors
+    /// If there are no explosives or none are left.
+    pub fn plant_charge(&mut self) -> Result<(), UseError> {
+        self.gear.plant_charge(&self.sim)
     }
 
     /// Soil chunks to draw again, at most `limit` of them.
@@ -66,6 +87,15 @@ impl Level {
     }
 
     #[must_use]
+    pub fn gear(&self) -> &Gear {
+        &self.gear
+    }
+
+    pub fn gear_mut(&mut self) -> &mut Gear {
+        &mut self.gear
+    }
+
+    #[must_use]
     pub fn sim(&self) -> &Sim {
         &self.sim
     }
@@ -73,6 +103,11 @@ impl Level {
     #[must_use]
     pub fn guards(&self) -> &Guards {
         &self.guards
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        &self.residents
     }
 
     #[must_use]
@@ -94,11 +129,18 @@ mod tests {
 
     use super::*;
     use crate::dust::Cloud;
+    use crate::gear::kit_with;
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
         let (house, rules) = (&campaign.houses[0], &campaign.rules);
-        Level::new(Sim::new(house, rules), house, rules, 1)
+        Level::new(
+            Sim::new(house, rules),
+            house,
+            rules,
+            kit_with(house, &[]),
+            1,
+        )
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.
@@ -160,7 +202,8 @@ mod tests {
     fn a_cut_cable_goes_on_sparking_until_the_power_is_back() {
         let campaign = campaign().expect("the levels load");
         let (house, rules) = (&campaign.houses[3], &campaign.rules);
-        let mut level = Level::new(Sim::new(house, rules), house, rules, 1);
+        let kit = kit_with(house, &[]);
+        let mut level = Level::new(Sim::new(house, rules), house, rules, kit, 1);
         let (_, at) = level
             .sim
             .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)

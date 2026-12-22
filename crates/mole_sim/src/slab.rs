@@ -32,6 +32,13 @@ impl Slab {
         self.area() * self.thickness
     }
 
+    /// Distance from `point` to the slab, or 0 inside it. Exact enough near the faces.
+    pub fn distance(&self, point: Vector) -> f32 {
+        self.faces()
+            .distance_below(f32::INFINITY, point)
+            .unwrap_or(f32::INFINITY)
+    }
+
     /// The planes around the slab, for measuring many distances to it.
     pub(crate) fn faces(&self) -> Faces {
         let next = self.outline.iter().cycle().skip(1);
@@ -513,5 +520,6 @@ mod tests {
         assert!((distance(0.5, 1.3, 0.1).unwrap() - 0.3).abs() < 1e-4);
         assert!((distance(0.5, 0.5, 0.5).unwrap() - 0.3).abs() < 1e-4);
         assert_eq!(distance(0.5, 1.5, 0.1), None, "beyond the limit");
+        assert!((pieces[0].distance(Vector::new(0.5, 1.5, 0.1)) - 0.5).abs() < 1e-4);
     }
 }

@@ -23,6 +23,10 @@ const DOG_CLAWS: Claws = Claws {
 const STRIDE: f32 = 0.55;
 /// A fall of a smaller share of the house does not make the guards look up.
 const LOUD_FALL: f32 = 0.03;
+/// In a tunnel only a run to an open hole is faster than this, in metres per second.
+const RUNNING: f32 = 4.0;
+/// Guards hear that run this far away, in metres. It is as loud as digging.
+const RUN_HEARD: f32 = 9.0;
 /// Below this speed a guard stands, in metres per second.
 const STANDING: f32 = 0.3;
 /// Steps for which an answer about the tunnels stays good, because a search takes long.
@@ -41,6 +45,8 @@ pub struct Guards {
     hard: Vec<bool>,
     /// How far digging each soil is heard, where 1 is usual.
     loudness: Vec<f32>,
+    /// How far the noise of the paws carries, where 1 is without quiet paws.
+    paws: f32,
     walked: f32,
     /// How much of the house had come down when the guards last looked where the rubble lies.
     rubble: f32,
@@ -146,11 +152,31 @@ impl Guards {
             seen: Vec::new(),
             hard: kinds.iter().map(|kind| kind.noise > 0.9).collect(),
             loudness: kinds.iter().map(|kind| kind.noise.min(1.5)).collect(),
+            paws: 1.0,
             walked: 0.0,
             rubble: 0.0,
             steps: 0,
             tunnels: Cell::new(None),
         }
+    }
+
+    /// Sets how far the noise of the paws carries, where 1 is without quiet paws.
+    pub fn set_paws(&mut self, paws: f32) {
+        self.paws = paws;
+    }
+
+    /// Tells the guards about a noise of the equipment. They react in the next step.
+    pub fn hear(&mut self, noise: &mole_gear::noise::Noise) {
+        let kind = match noise.kind {
+            mole_gear::NoiseKind::Footstep => NoiseKind::Footstep,
+            mole_gear::NoiseKind::Dig => NoiseKind::Dig,
+            mole_gear::NoiseKind::HardDig => NoiseKind::HardDig,
+            mole_gear::NoiseKind::Sonar => NoiseKind::Sonar,
+            mole_gear::NoiseKind::Explosion => NoiseKind::Explosion,
+        };
+        let at = point(Vector::from_array(noise.position));
+        self.squad
+            .report_noise(Noise::new(kind, at).with_radius(noise.radius_m));
     }
 
     /// Moves the guards on after a step of the simulation. The dog may dig in it.
@@ -207,7 +233,7 @@ impl Guards {
                         NoiseKind::Dig
                     };
                     let noise = Noise::new(kind, point(at));
-                    noise.with_radius(noise.radius * self.loudness[soil])
+                    noise.with_radius(noise.radius * self.loudness[soil] * self.paws)
                 }
                 Event::Fell { at, share } if share >= LOUD_FALL => {
                     Noise::new(NoiseKind::Collapse, point(at))
@@ -224,13 +250,18 @@ impl Guards {
             self.squad.report_noise(noise);
         }
         let mole = sim.mole();
-        if mole.grounded && !mole.burrowed {
-            self.walked += mole.velocity.length() * STEP;
+        let speed = mole.velocity.length();
+        // Crawling is quiet. Running is not, so the guards can meet the mole at its hole.
+        let runs = mole.burrowed && speed > RUNNING;
+        if runs || (mole.grounded && !mole.burrowed) {
+            self.walked += speed * STEP;
         }
         if self.walked >= STRIDE {
             self.walked = 0.0;
+            let noise = Noise::new(NoiseKind::Footstep, point(mole.position));
+            let radius = if runs { RUN_HEARD } else { noise.radius };
             self.squad
-                .report_noise(Noise::new(NoiseKind::Footstep, point(mole.position)));
+                .report_noise(noise.with_radius(radius * self.paws));
         }
     }
 

@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use js_sys::Float32Array;
 use mole_audio::{Command, Director, Ear, Scene, Sound, bank};
 use wasm_bindgen::prelude::*;
@@ -15,6 +17,10 @@ pub struct GameAudio {
     director: Director,
     commands: Vec<Command>,
     unlocked: bool,
+    /// The browser has been asked to start the sound and has not done so yet.
+    asked: Cell<bool>,
+    /// Listens to refusals, or the browser reports each one as an error.
+    refused: Closure<dyn FnMut(JsValue)>,
 }
 
 impl GameAudio {
@@ -34,13 +40,22 @@ impl GameAudio {
             director: Director::new(seed),
             commands: Vec::with_capacity(64),
             unlocked: false,
+            asked: Cell::new(false),
+            refused: Closure::new(|_| {}),
         })
     }
 
     /// Call this from a click or a key press. Browsers refuse to play sound before one.
     pub fn unlock(&mut self) {
         self.unlocked = true;
-        let _ = self.context.resume();
+        self.resume();
+    }
+
+    fn resume(&self) {
+        self.asked.set(true);
+        if let Ok(answer) = self.context.resume() {
+            let _ = answer.catch(&self.refused);
+        }
     }
 
     /// Takes over item number `n`, generated elsewhere with [`mole_audio::bank::render`]. Items may
@@ -108,8 +123,13 @@ impl GameAudio {
         let running = self.context.state() == AudioContextState::Running;
         if hidden && running {
             let _ = self.context.suspend();
-        } else if !hidden && !running && self.unlocked {
-            let _ = self.context.resume();
+        } else if !hidden && !running && self.unlocked && !self.asked.get() {
+            // Once is enough. Without a sound device the answer never comes, and asking in every
+            // frame would pile up requests.
+            self.resume();
+        }
+        if running {
+            self.asked.set(false);
         }
         hidden || !running
     }

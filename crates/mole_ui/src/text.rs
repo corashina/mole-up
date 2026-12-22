@@ -1,6 +1,7 @@
 //! Every word the player can read, so a translation has one place to start.
 
 use crate::controls::{Binding, GameAction};
+use crate::guide::{Height, Side, Way};
 use crate::hud::{AlertStage, Hint, HudValues, Strain, percent};
 use crate::screens::{Ending, HouseReport, Notice, Question};
 use crate::settings::{Slider, Toggle};
@@ -44,6 +45,7 @@ pub mod heading {
     pub const SETTINGS: &str = "Settings";
     pub const SOUND: &str = "Sound";
     pub const COMFORT: &str = "Mouse and comfort";
+    pub const HELP: &str = "Help";
     pub const CONTROLS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
     pub const START_OVER: &str = "Start over";
@@ -216,6 +218,8 @@ pub fn toggle(toggle: Toggle) -> &'static str {
         Toggle::InvertLook => "Mouse up looks down",
         Toggle::ReduceShake => "Less shaking",
         Toggle::ReduceFlashing => "Less flashing",
+        Toggle::Hints => "Hints for new players",
+        Toggle::Captions => "Warning sounds as text",
     }
 }
 
@@ -252,10 +256,13 @@ pub fn next_level(balance: &GearBalance, equipment: Equipment, owned: u8) -> Opt
     match equipment {
         Equipment::Claws => {
             let (new, old) = levels(&balance.claws, now, next)?;
-            let old_speed = old.map_or(1.0, |l| l.dig_speed);
-            let faster = (new.dig_speed / old_speed - 1.0) * 100.0;
+            let faster = (new.pace() / old.map_or(1.0, |l| l.pace()) - 1.0) * 100.0;
             if faster >= 0.5 {
                 line.add(format_args!("Digs {faster:.0}% faster"));
+            }
+            let wider = (new.tunnel_width / old.map_or(1.0, |l| l.tunnel_width) - 1.0) * 100.0;
+            if wider >= 0.5 {
+                line.add(format_args!("Tunnels {wider:.0}% wider"));
             }
             if old.is_none_or(|l| new.max_hardness > l.max_hardness) {
                 line.add(format_args!("Breaks hardness {}", new.max_hardness));
@@ -443,6 +450,28 @@ pub fn lives(left: u8, of: u8) -> String {
     format!("{left} of {of} lives left")
 }
 
+/// Where a sound comes from.
+pub fn side(side: Side) -> &'static str {
+    match side {
+        Side::Ahead => "ahead",
+        Side::Right => "right",
+        Side::Behind => "behind",
+        Side::Left => "left",
+    }
+}
+
+/// The distance under the arrow of a hint.
+pub fn way(way: Way) -> String {
+    let metres = way.metres;
+    match way.height {
+        Height::Below => format!("{metres} m, down"),
+        Height::Level => format!("{metres} m"),
+        Height::Above => format!("{metres} m, up"),
+        Height::StraightUp => format!("{metres} m, straight up"),
+        Height::StraightDown => format!("{metres} m, straight down"),
+    }
+}
+
 /// The line at the bottom of the HUD.
 pub fn hint(hint: Hint) -> String {
     match hint {
@@ -586,10 +615,10 @@ mod tests {
 
     #[test]
     fn claws_compare_with_the_level_you_have() {
-        // 1.75 against 1.35, not against the starting claws.
+        // Against the level before, not against the starting claws.
         assert_eq!(
             next(Equipment::Claws, 2).as_deref(),
-            Some("Digs 30% faster. Breaks hardness 3.")
+            Some("Digs 14% faster. Tunnels 9% wider. Breaks hardness 3.")
         );
     }
 

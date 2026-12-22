@@ -11,7 +11,8 @@ use web_sys::{
 
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
-use crate::{Controls, Intent, Loading, Playing, Progress, Situation, View};
+use crate::view::Moment;
+use crate::{Controls, Loading, Playing, Progress, Situation, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -184,14 +185,19 @@ impl Page {
         if self.loading.is_some() {
             self.load();
         } else if !self.menus.is_paused() {
-            self.run_steps(elapsed_ms / 1000.0);
+            if let Some(playing) = &mut self.playing {
+                self.menus.use_equipment(&mut playing.level);
+            }
+            self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
         self.finish_loading();
-        if self.playing.is_some() {
-            let situation = self.situation();
-            self.menus.show(&situation, self.controls.intent().yaw);
+        if let Some(playing) = &self.playing {
+            let yaw = self.controls.intent().yaw;
+            let kit = playing.level.gear().kit();
+            self.menus.show(&playing.situation(), yaw, kit);
+            self.show_help();
         }
 
         if first_frame {
@@ -210,12 +216,11 @@ impl Page {
     }
 
     fn run_steps(&mut self, seconds: f64) {
-        let intent = self.controls.intent();
         let start = self.now();
         let mut before = start;
         for _ in 0..self.clock.advance(seconds) {
             self.steps_run += 1;
-            self.step(&intent);
+            self.step();
             let now = self.now();
             self.steps_ms = now - start;
             // Leave the rest out if another step like this one would take too long.
@@ -226,16 +231,33 @@ impl Page {
         }
     }
 
-    fn step(&mut self, intent: &Intent) {
+    fn step(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.step(intent, self.speaker.director());
+            playing.step(&mut self.controls, self.speaker.director());
         }
+    }
+
+    /// Speed of the world, where 1 is normal.
+    fn pace(&self) -> f32 {
+        let feel = self.playing.as_ref().map(|p| p.handling.feel());
+        feel.map_or(1.0, |feel| feel.pace())
     }
 
     fn situation(&self) -> Situation {
         self.playing
             .as_ref()
             .map_or_else(Situation::default, |playing| playing.situation())
+    }
+
+    fn show_help(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if let Some(lessons) = playing.guide.take_learnt() {
+            self.menus.learnt(lessons);
+        }
+        let yaw = self.controls.intent().yaw;
+        self.menus.show_guide(&playing.help(yaw));
     }
 
     fn follow_menus(&mut self) {
@@ -247,6 +269,7 @@ impl Page {
                     self.playing = None;
                     self.loading = None;
                     self.menus.show_loading(None);
+                    self.speaker.leave_house();
                 }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
@@ -257,9 +280,12 @@ impl Page {
     fn start_house(&mut self, number: usize) {
         let old = self.playing.take().filter(|_| number == self.house);
         self.house = number;
+        self.speaker.leave_house();
         self.loading = Some(Loading::new(
             old.map(|playing| playing.level.into_sim()),
+            self.menus.kit(self.menus.house(number)),
             self.steps_run,
+            self.menus.lessons(),
         ));
         self.menus.show_loading(Some(number));
     }
@@ -297,6 +323,7 @@ impl Page {
         let drawing = self.loading.as_ref().is_some_and(Loading::only_draws);
         if drawing && self.view.ready() {
             self.loading = None;
+            self.menus.forget_equipment();
             self.menus.show_loading(None);
             if let Some(performance) = self.window.performance() {
                 let _ = performance.mark("mole:house-ready");
@@ -347,13 +374,20 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
-        let dig = f32::from(u8::from(intent.dig));
-        let look = [intent.yaw, intent.pitch];
-        let blend = self.clock.blend();
-        report(
-            self.view
-                .frame(&mut playing.level, look, blend, size, seconds, dig),
-        );
+        let Playing {
+            level, handling, ..
+        } = &mut **playing;
+        let feel = handling.feel_mut();
+        feel.frame(seconds);
+        let moment = Moment {
+            size,
+            look: [intent.yaw, intent.pitch],
+            blend: self.clock.blend(),
+            seconds: seconds * feel.pace(),
+            sway: feel.sway(self.menus.settings().reduce_shake),
+            paws: feel.paws(),
+        };
+        report(self.view.frame(level, &moment));
     }
 }
 

@@ -1,11 +1,12 @@
 //! Hands the state of a level to the renderer. It knows nothing about the browser.
 
+use mole_feel::{Paws, Sway};
 use mole_levels::{House, PartKind, UtilityKind};
 use mole_render::{
-    Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex,
-    Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
+    Charge, Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial,
+    PieceVertex, Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
 };
-use mole_sim::{Flood, Pose, SoilMesh};
+use mole_sim::{Flood, Pose, SoilMesh, Vector};
 
 use crate::{Level, career};
 
@@ -16,6 +17,33 @@ const CHUNKS_PER_LOAD: usize = 32;
 /// Strength of the water from a burst pipe. The mole digs in it, so it must see the soil.
 const CLEAR_WATER: f32 = 0.3;
 
+/// What a picture needs to know besides the level.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// Size of the picture in pixels.
+    pub size: (u32, u32),
+    /// Yaw and pitch of the player's view.
+    pub look: [f32; 2],
+    /// How far the next step of the simulation is, from 0 to 1. Without it everything would stutter
+    /// on a screen that is faster than the simulation.
+    pub blend: f32,
+    /// Seconds in the world since the last picture.
+    pub seconds: f32,
+    pub sway: Sway,
+    pub paws: Paws,
+}
+
+impl Moment {
+    /// The eye with the small movements of the camera.
+    fn eye(&self, eye: Vector) -> Vector {
+        let (sin, cos) = self.look[0].sin_cos();
+        let (rise, level) = self.look[1].sin_cos();
+        let ahead = Vector::new(sin * level, rise, -cos * level);
+        let right = Vector::new(cos, 0.0, sin);
+        eye + ahead * self.sway.forward + right * self.sway.right + Vector::Y * self.sway.up
+    }
+}
+
 pub struct View {
     renderer: Renderer,
     /// Kept between frames, to save memory work.
@@ -24,6 +52,7 @@ pub struct View {
     places: Vec<Place>,
     people: Vec<Person>,
     traps: Vec<Trap>,
+    charges: Vec<Charge>,
     clouds: Vec<Cloud>,
     soils: Vec<Soil>,
     /// The house whose model the renderer has, by its id.
@@ -44,6 +73,7 @@ impl View {
             places: Vec::new(),
             people: Vec::new(),
             traps: Vec::new(),
+            charges: Vec::new(),
             clouds: Vec::new(),
             soils: Vec::new(),
             house: None,
@@ -174,30 +204,25 @@ impl View {
         })
     }
 
-    /// Draws one picture. `blend` is how far the next step of the simulation is, from 0 to 1.
-    /// Without it everything would stutter on a screen that is faster than the simulation. `dig`
-    /// moves the paws, from 0 to 1.
+    /// Draws one picture.
     ///
     /// # Errors
     /// If the graphics driver refuses a shader or is out of memory.
-    pub fn frame(
-        &mut self,
-        level: &mut Level,
-        [yaw, pitch]: [f32; 2],
-        blend: f32,
-        size: (u32, u32),
-        dt: f32,
-        dig: f32,
-    ) -> Result<(), String> {
+    pub fn frame(&mut self, level: &mut Level, moment: &Moment) -> Result<(), String> {
+        let blend = moment.blend;
         self.draw_soil(level, CHUNKS_PER_FRAME)?;
         for (burst, at, direction) in level.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
         }
         let guards = level.guards();
         self.people.clear();
+        // Residents first: their number never changes, but guards can join later.
+        self.people.extend(level.residents().people(blend));
         self.people.extend(guards.people(blend));
         self.traps.clear();
         self.traps.extend(guards.traps());
+        self.charges.clear();
+        self.charges.extend(level.gear().charges());
         self.clouds.clear();
         self.clouds.extend(guards.clouds());
         let sim = level.sim();
@@ -215,18 +240,25 @@ impl View {
                 sim.piece_cracks(piece),
             )
         }));
+        for (piece, pose) in level.residents().open_doors(sim, blend) {
+            self.places[piece] = place(pose, sim.piece_cracks(piece));
+        }
         self.renderer.frame(&Frame {
-            size,
-            eye: sim.mole().eye_between(blend).to_array(),
-            yaw,
-            pitch,
-            dt,
-            dig,
+            size: moment.size,
+            eye: moment.eye(sim.mole().eye_between(blend)).to_array(),
+            yaw: moment.look[0] + moment.sway.yaw,
+            pitch: moment.look[1] + moment.sway.pitch,
+            dt: moment.seconds,
+            dig: f32::from(u8::from(moment.paws.digging)),
+            scoop: Some(moment.paws.scoop),
+            walk: moment.paws.walking,
+            stride: moment.paws.stride,
             places: &self.places,
             people: &self.people,
             traps: &self.traps,
+            charges: &self.charges,
             clouds: &self.clouds,
-            ..Frame::default()
+            sonar: level.gear().pulse(),
         })
     }
 
