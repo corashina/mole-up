@@ -10,12 +10,14 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+mole_audio = { path = "../mole_audio" }
 mole_core = { path = "../mole_core" }
+mole_levels = { path = "../mole_levels" }
+mole_sim = { path = "../mole_sim" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 glow = { workspace = true }
 js-sys = { workspace = true }
-mole_audio = { path = "../mole_audio" }
 mole_audio_web = { path = "../mole_audio_web" }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
@@ -26,6 +28,7 @@ web-sys = { workspace = true, features = [
     "HtmlCanvasElement",
     "HtmlElement",
     "KeyboardEvent",
+    "Location",
     "MessageEvent",
     "MouseEvent",
     "Performance",

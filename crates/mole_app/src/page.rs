@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use glow::HasContext;
 use js_sys::{Array, Float32Array};
-use mole_audio::{Ear, Scene, bank};
+use mole_audio::bank;
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
@@ -13,7 +13,7 @@ use web_sys::{
     WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
 };
 
-use crate::Controls;
+use crate::{Controls, Level};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -30,6 +30,7 @@ struct Page {
     clock: FixedStep,
     resolution: AutoResolution,
     controls: Controls,
+    level: Level,
     /// Made after the first frame, so it does not delay it. None as well when there is no sound.
     audio: Option<GameAudio>,
     /// The player has clicked or pressed a key. Browsers allow no sound before that.
@@ -68,6 +69,9 @@ fn start() -> Result<(), JsValue> {
         .ok_or("This browser has no WebGL2, which the game needs.")?
         .dyn_into()?;
 
+    let campaign = mole_levels::campaign().map_err(|error| error.to_string())?;
+    let house = &campaign.houses[chosen_house(&window)?.min(campaign.houses.len() - 1)];
+
     let page = Page {
         window: window.clone(),
         canvas: canvas.clone(),
@@ -75,6 +79,7 @@ fn start() -> Result<(), JsValue> {
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
+        level: Level::new(house, &campaign.rules),
         audio: None,
         may_play_sound: false,
         last_time_ms: None,
@@ -85,13 +90,23 @@ fn start() -> Result<(), JsValue> {
     start_frames(window)
 }
 
+/// The address can name a house, such as `?house=10`, for tests and until there is a menu.
+fn chosen_house(window: &Window) -> Result<usize, JsValue> {
+    let search = window.location().search()?;
+    let number = search
+        .strip_prefix("?house=")
+        .and_then(|number| number.parse::<usize>().ok());
+    Ok(number.map_or(0, |number| number.saturating_sub(1)))
+}
+
 /// Reads for tests and bug reports. It never changes the game.
 #[wasm_bindgen]
 pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
+        let mole = page.level.mole_position();
         format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{},"sounds":{:.3}}}"#,
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{},"sounds":{:.3},"mole":[{:.3},{:.3},{:.3}],"damage":{:.4},"strain":{:.3},"won":{}}}"#,
             page.steps_run,
             intent.forward,
             intent.right,
@@ -101,6 +116,12 @@ pub fn game_state() -> String {
             intent.surface,
             page.resolution.scale(),
             page.audio.as_ref().map_or(0.0, GameAudio::ready),
+            mole.x,
+            mole.y,
+            mole.z,
+            page.level.sim().damage_share(),
+            page.level.sim().strain().worst,
+            page.level.won(),
         )
     })
     .unwrap_or_default()
@@ -247,7 +268,9 @@ impl Page {
         self.last_time_ms = Some(time_ms);
 
         self.resolution.frame(elapsed_ms / 1000.0);
+        let intent = self.controls.intent();
         for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
+            self.level.step(&intent);
             self.steps_run += 1;
         }
         self.fit_canvas();
@@ -282,20 +305,15 @@ impl Page {
     }
 
     fn play_sound(&mut self, seconds: f32) {
+        let heard = self.level.take_heard();
         let Some(audio) = &mut self.audio else {
             return;
         };
-        let yaw = self.controls.intent().yaw;
-        let ear = Ear {
-            right: [yaw.cos(), 0.0, yaw.sin()],
-            ..Ear::default()
-        };
-        // Until the menus and the house exist, the page is a menu.
-        let scene = Scene {
-            menu: true,
-            ..Scene::default()
-        };
-        audio.update(seconds, &ear, &scene);
+        for event in heard {
+            audio.director().event(event);
+        }
+        let ear = self.level.ear(self.controls.intent().yaw);
+        audio.update(seconds, &ear, &self.level.scene());
     }
 
     fn fit_canvas(&self) {

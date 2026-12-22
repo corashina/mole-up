@@ -357,6 +357,8 @@ dependencies = [
  "mole_audio",
  "mole_audio_web",
  "mole_core",
+ "mole_levels",
+ "mole_sim",
  "wasm-bindgen",
  "web-sys",
 ]
