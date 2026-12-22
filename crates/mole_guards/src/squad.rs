@@ -6,7 +6,8 @@ use crate::hazard::{Cloud, Trap};
 use crate::math::Rng;
 use crate::nav::PathFinder;
 use crate::profile::{
-    ALARM_FADE, ALARM_FROM_DAMAGE, ALARM_PER_HIT, ALARM_SHARE, MAX_HITS, MERCY_SECONDS, SHOUT_RANGE,
+    ALARM_FADE, ALARM_FROM_DAMAGE, ALARM_PER_HIT, ALARM_SHARE, MAX_HITS, MERCY_SECONDS,
+    SHOUT_RANGE, STILL_SPEED,
 };
 use crate::{Mole, NavGrid, Noise, NoiseKind, Vec3, World};
 
@@ -18,6 +19,11 @@ const HEARING_STEPS: u64 = 6;
 const LONGEST_FRAME: f32 = 0.25;
 const EXPLOSION_DAZE_RANGE: f32 = 5.0;
 const EXPLOSION_TRAP_RANGE: f32 = 3.0;
+
+/// Guards judge the mole's heading, and how it turns, from about this many seconds.
+const HEADING_SECONDS: f32 = 0.3;
+/// Radians per second. Anything sharper is a wriggle, not a curve.
+const SHARPEST_TURN: f32 = 4.0;
 
 /// Everything the guards need to know about one house.
 #[derive(Clone, Debug)]
@@ -51,6 +57,8 @@ pub(crate) struct Shared {
     pub mole_speed: f32,
     /// Which way the mole has been heading. Guards only use it with a clue they just got.
     pub mole_heading: Vec3,
+    /// How fast that turns, in radians per second from x to z.
+    pub mole_turn: f32,
     /// Scales how far guards see. Below 1 when the lights are out.
     pub visibility: f32,
     pub scanner_works: bool,
@@ -69,6 +77,36 @@ impl Shared {
             at,
             what,
         });
+    }
+
+    fn follow_mole(&mut self, velocity: Vec3, dt: f32) {
+        let before = self.mole_heading.on_ground();
+        self.mole_heading = self
+            .mole_heading
+            .lerp(velocity, 1.0 - (-dt / HEADING_SECONDS).exp());
+        let after = self.mole_heading.on_ground();
+        let turn = if before.length().min(after.length()) > STILL_SPEED {
+            (before.x * after.z - before.z * after.x).atan2(before.dot(after)) / dt
+        } else {
+            0.0
+        };
+        let blend = 1.0 - (-dt / HEADING_SECONDS).exp();
+        self.mole_turn += (turn.clamp(-SHARPEST_TURN, SHARPEST_TURN) - self.mole_turn) * blend;
+    }
+
+    /// How far and in which direction the mole gets in this time if it keeps going the way it
+    /// goes now, curve included.
+    pub fn mole_way(&self, seconds: f32) -> Vec3 {
+        let heading = self.mole_heading.on_ground();
+        let turn = self.mole_turn;
+        if turn.abs() < 0.05 {
+            return heading * seconds;
+        }
+        // The heading is an average of the last moments, so it lags behind in a curve.
+        let from = heading.z.atan2(heading.x) + turn * HEADING_SECONDS;
+        let to = from + turn * seconds;
+        let radius = heading.length() / turn;
+        Vec3::new(to.sin() - from.sin(), 0.0, from.cos() - to.cos()) * radius
     }
 
     pub fn mole_is_safe(&self) -> bool {
@@ -142,6 +180,7 @@ impl Squad {
             next_cloud: 0.0,
             mole_speed: 0.0,
             mole_heading: Vec3::ZERO,
+            mole_turn: 0.0,
             visibility: 1.0,
             scanner_works: true,
             callouts: Vec::new(),
@@ -229,8 +268,7 @@ impl Squad {
         self.last_mole = Some(mole.at);
         let blend = 1.0 - (-dt / 0.15).exp();
         self.shared.mole_speed += (moved.length() / dt - self.shared.mole_speed) * blend;
-        let blend = 1.0 - (-dt / 0.3).exp();
-        self.shared.mole_heading = self.shared.mole_heading.lerp(moved * (1.0 / dt), blend);
+        self.shared.follow_mole(moved * (1.0 / dt), dt);
 
         self.leftover += dt.min(LONGEST_FRAME);
         while self.leftover >= STEP && self.shared.hits_left > 0 {

@@ -16,6 +16,8 @@ const SENSE_SECONDS: f32 = 3.0 * STEP;
 const KNOWN: f32 = 0.75;
 const SEARCH_SECONDS: f32 = 6.0;
 const LOOK_AROUND_SECONDS: f32 = 1.0;
+/// How close a guard stays to a mole it sees but may not strike yet. Within reach of the broom.
+const WATCH_DISTANCE: f32 = 1.2;
 const PATROL_PAUSE: f32 = 2.0;
 const CALLOUT_PAUSE: f32 = 6.0;
 const GAWK_SECONDS: f32 = 2.5;
@@ -553,8 +555,20 @@ impl Guard {
                 } else {
                     left - STEP
                 };
+                // Never wanders off from a mole in plain sight, even while it is safe after a hit.
+                if let Some(clue) = self.clue.filter(|_| self.sight >= 1.0) {
+                    if self.at.ground_distance(clue.at) > WATCH_DISTANCE {
+                        self.go_to(clue.at, shared);
+                    }
+                    self.face(clue.at);
+                    return Mode::Search { left, spot: None };
+                }
                 if self.look_around > 0.0 {
                     self.look_around -= STEP;
+                    // Not back the way it came, but to where the mole was last.
+                    if let Some(clue) = self.clue {
+                        self.face(clue.at);
+                    }
                     return Mode::Search { left, spot };
                 }
                 let goal = spot.unwrap_or_else(|| {
@@ -581,7 +595,16 @@ impl Guard {
         }
         let run = self.at.ground_distance(clue.at) / self.kind.profile().run;
         let seconds = (run + WARNING_SECONDS).min(MOST_AHEAD_SECONDS);
-        shared.mole_heading.on_ground() * seconds
+        self.expected_way(seconds, shared)
+    }
+
+    /// Where this guard thinks the mole gets to in this time, seen from where it is now. The
+    /// homeowner is no hunter: they expect it to go straight on, even in a curve.
+    fn expected_way(&self, seconds: f32, shared: &Shared) -> Vec3 {
+        match self.kind {
+            GuardKind::Homeowner => shared.mole_heading.on_ground() * seconds,
+            _ => shared.mole_way(seconds),
+        }
     }
 
     fn choose_action(&self, world: &impl World, shared: &Shared) -> Option<(Action, Vec3)> {
@@ -611,7 +634,7 @@ impl Guard {
             };
             let known = age < FRESH_SECONDS && action != Action::SetTrap;
             let lead = if known { moves.windup + digging } else { 0.0 };
-            target + shared.mole_heading.on_ground() * lead
+            target + self.expected_way(lead, shared)
         };
         // A broom or a leap needs open air. Digging, water and smoke do not.
         // At a wall they strike the lawn just outside it, which the mole feels a little way under.
