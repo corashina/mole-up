@@ -9,6 +9,7 @@ use crate::mesh::{Grain, Material, Mesh, Rng, Surface, box_corners};
 use crate::palette::{self, Rgb};
 use glam::{Affine3A, EulerRot, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
+use std::ops::Range;
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
@@ -105,23 +106,42 @@ pub struct Surroundings {
     pub feet: Vec<Vec2>,
 }
 
-/// Like [`garden`] but without the lawn. `half` goes along x and z.
-pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Surroundings {
-    let parts = dressing(&Plot::new(half, house, true));
-    let mut mesh = parts.mesh;
-    let ends = parts.starts.iter().skip(1).map(|(start, _)| *start);
-    let mut from = 0;
-    for (number, to) in ends.chain([mesh.vertices.len()]).enumerate() {
-        for v in &mut mesh.vertices[from..to] {
+impl Surroundings {
+    /// Adds one more thing that stands at `x`, `z` and falls when the soil under
+    /// it goes. Its own foot is at the origin.
+    pub fn place(&mut self, thing: &Mesh, x: f32, z: f32, yaw: f32) {
+        let (number, from) = (self.feet.len(), self.mesh.vertices.len());
+        self.feet.push(Vec2::new(x, z));
+        let turn = Quat::from_rotation_y(yaw);
+        self.mesh.append_at(
+            thing,
+            Affine3A::from_rotation_translation(turn, v(x, 0.0, z)),
+        );
+        self.number(from..self.mesh.vertices.len(), number);
+    }
+
+    fn number(&mut self, vertices: Range<usize>, number: usize) {
+        for v in &mut self.mesh.vertices[vertices] {
             v.info[1] = number as u8;
             v.info[3] = (number >> 8) as u8;
         }
-        from = to;
     }
-    Surroundings {
-        mesh,
-        feet: parts.starts.into_iter().map(|(_, foot)| foot).collect(),
+}
+
+/// Like [`garden`] but without the lawn. `half` goes along x and z.
+pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Surroundings {
+    let parts = dressing(&Plot::new(half, house, true));
+    let mut all = Surroundings {
+        mesh: parts.mesh,
+        feet: Vec::new(),
+    };
+    let mut end = all.mesh.vertices.len();
+    for (number, (start, _)) in parts.starts.iter().enumerate().rev() {
+        all.number(*start..end, number);
+        end = *start;
     }
+    all.feet.extend(parts.starts.iter().map(|(_, foot)| *foot));
+    all
 }
 
 /// A mesh that remembers where one thing ends and the next begins.
@@ -1329,6 +1349,14 @@ mod tests {
             assert!(number == 0 || far < 3.5, "thing {number} reaches {far} m");
         }
         assert!(feet.len() > 200, "{}", feet.len());
+        let mut more = surroundings((30.0, 24.0), (26.0, 14.0));
+        more.place(&gnome(), 20.0, 5.0, 1.0);
+        let last = more.mesh.vertices[m.vertices.len()];
+        let number = usize::from(last.info[1]) | usize::from(last.info[3]) << 8;
+        assert_eq!(
+            (number, more.feet[number]),
+            (feet.len(), Vec2::new(20.0, 5.0))
+        );
         let on = |x: f32, z: f32| {
             m.vertices.iter().any(|v| {
                 let p = v.position();
