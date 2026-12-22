@@ -235,6 +235,29 @@ fn a_guard_cuts_off_a_fast_mole_instead_of_trailing_it() {
 }
 
 #[test]
+fn nobody_loses_a_mole_in_plain_sight() {
+    // It sits still on the lawn. Guards may take their time to find it, but not to finish.
+    for kind in [GuardKind::Homeowner, GuardKind::Dog] {
+        for seed in 0..40 {
+            let patrol = [at(6.0, 0.0, 5.0), at(6.0, 0.0, -5.0), at(-6.0, 0.0, 0.0)];
+            let mut squad = Squad::new(GuardPlan {
+                seed,
+                ..plan(vec![GuardSpawn::new(kind, Vec3::ZERO).patrolling(patrol)])
+            });
+            let log = play(&mut squad, &OpenGround, 120.0, None, |_| surfaced(3.0, 6.0));
+            let times: Vec<f32> = log
+                .iter()
+                .filter(|(_, e)| matches!(e.what, Happening::MoleHit { .. }))
+                .map(|(t, _)| *t)
+                .collect();
+            assert_eq!(times.len(), 3, "{kind:?}, seed {seed}: {times:?}");
+            let took = times[2] - times[0];
+            assert!(took < 12.0, "{kind:?}, seed {seed} took {took} s");
+        }
+    }
+}
+
+#[test]
 fn a_dog_follows_a_curve_but_not_a_sharp_turn() {
     // Circles 3 m wide on each side, at full speed. The careful mole turns back at each warning.
     let hits_on = |dodges: bool| {

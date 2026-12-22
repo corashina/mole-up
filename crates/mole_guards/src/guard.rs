@@ -16,6 +16,8 @@ const SENSE_SECONDS: f32 = 3.0 * STEP;
 const KNOWN: f32 = 0.75;
 const SEARCH_SECONDS: f32 = 6.0;
 const LOOK_AROUND_SECONDS: f32 = 1.0;
+/// How close a guard stays to a mole it sees but may not strike yet. Within reach of the broom.
+const WATCH_DISTANCE: f32 = 1.2;
 const PATROL_PAUSE: f32 = 2.0;
 const CALLOUT_PAUSE: f32 = 6.0;
 const GAWK_SECONDS: f32 = 2.5;
@@ -553,8 +555,20 @@ impl Guard {
                 } else {
                     left - STEP
                 };
+                // Never wanders off from a mole in plain sight, even while it is safe after a hit.
+                if let Some(clue) = self.clue.filter(|_| self.sight >= 1.0) {
+                    if self.at.ground_distance(clue.at) > WATCH_DISTANCE {
+                        self.go_to(clue.at, shared);
+                    }
+                    self.face(clue.at);
+                    return Mode::Search { left, spot: None };
+                }
                 if self.look_around > 0.0 {
                     self.look_around -= STEP;
+                    // Not back the way it came, but to where the mole was last.
+                    if let Some(clue) = self.clue {
+                        self.face(clue.at);
+                    }
                     return Mode::Search { left, spot };
                 }
                 let goal = spot.unwrap_or_else(|| {
