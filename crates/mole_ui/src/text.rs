@@ -256,10 +256,13 @@ pub fn next_level(balance: &GearBalance, equipment: Equipment, owned: u8) -> Opt
     match equipment {
         Equipment::Claws => {
             let (new, old) = levels(&balance.claws, now, next)?;
-            let old_speed = old.map_or(1.0, |l| l.dig_speed);
-            let faster = (new.dig_speed / old_speed - 1.0) * 100.0;
+            let faster = (new.pace() / old.map_or(1.0, |l| l.pace()) - 1.0) * 100.0;
             if faster >= 0.5 {
                 line.add(format_args!("Digs {faster:.0}% faster"));
+            }
+            let wider = (new.tunnel_width / old.map_or(1.0, |l| l.tunnel_width) - 1.0) * 100.0;
+            if wider >= 0.5 {
+                line.add(format_args!("Tunnels {wider:.0}% wider"));
             }
             if old.is_none_or(|l| new.max_hardness > l.max_hardness) {
                 line.add(format_args!("Breaks hardness {}", new.max_hardness));
@@ -607,10 +610,10 @@ mod tests {
 
     #[test]
     fn claws_compare_with_the_level_you_have() {
-        // 1.75 against 1.35, not against the starting claws.
+        // Against the level before, not against the starting claws.
         assert_eq!(
             next(Equipment::Claws, 2).as_deref(),
-            Some("Digs 30% faster. Breaks hardness 3.")
+            Some("Digs 14% faster. Tunnels 9% wider. Breaks hardness 3.")
         );
     }
 

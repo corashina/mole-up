@@ -3,8 +3,12 @@
 
 use std::f32::consts::{PI, TAU};
 
+use mole_app::career::plot;
 use mole_app::{Intent, Playing};
+use mole_gear::equipment::Loadout;
+use mole_gear::{GearBalance, Kit};
 use mole_guide::{Lesson, Lessons};
+use mole_levels::{EQUIPMENT_JSON, House};
 use mole_sim::{MOLE_RADIUS, STEP};
 use mole_ui::guide::{Height, Tip};
 
@@ -25,11 +29,23 @@ struct Played {
     cards: Vec<Lesson>,
 }
 
+/// What the mole carries before it has bought anything.
+fn first_kit(house: &House) -> Kit {
+    let balance = GearBalance::from_json(EQUIPMENT_JSON).expect("the equipment loads");
+    Kit::new(&balance, &Loadout::default(), plot(house))
+}
+
 /// `seed` makes each newcomer start in a slightly different direction and meet guards with other luck.
 fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played {
     let campaign = mole_levels::campaign().expect("the levels load");
     let house = &campaign.houses[number];
-    let mut playing = Playing::new(house, &campaign.rules, seed, lessons.clone());
+    let mut playing = Playing::new(
+        house,
+        &campaign.rules,
+        first_kit(house),
+        seed,
+        lessons.clone(),
+    );
     let [x, z] = house.start;
     let mut intent = Intent {
         yaw: (-x).atan2(z) + ((seed % 4) as f32 - 1.5) * 0.35,

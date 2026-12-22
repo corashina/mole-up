@@ -5,10 +5,12 @@
 //! each frame.
 
 use mole_audio::{Director, Ear, Event as Heard, Scene};
-use mole_audio_events::{SoundLink, ear};
+use mole_audio_events::{SoundLink, ear, residents};
+use mole_gear::Kit;
 use mole_guards::Mood;
 use mole_guide::{Guide, Lessons};
 use mole_levels::{House, Rules};
+use mole_ui::Hint;
 use mole_ui::guide::GuideView;
 use mole_ui::hud::{AlertStage, LIVES};
 
@@ -26,8 +28,7 @@ pub struct Situation {
     pub hits_left: u8,
     pub alertness: f32,
     pub stage: AlertStage,
-    /// A large part comes down soon, and the mole is still below it.
-    pub falling: bool,
+    pub hint: Option<Hint>,
 }
 
 impl Default for Situation {
@@ -39,7 +40,7 @@ impl Default for Situation {
             hits_left: LIVES,
             alertness: 0.0,
             stage: AlertStage::Calm,
-            falling: false,
+            hint: None,
         }
     }
 }
@@ -51,13 +52,15 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// Builds a house afresh. `seed` decides what happens by chance, and `lessons` is what the player
-    /// knows already.
+    /// Builds a house afresh. `kit` is what the mole carries, `seed` decides what happens by chance,
+    /// and `lessons` is what the player knows already.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64, lessons: Lessons) -> Self {
-        let level = Level::new(house, rules, seed);
+    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64, lessons: Lessons) -> Self {
+        let level = Level::new(house, rules, kit, seed);
+        let mut sound = SoundLink::new(level.sim());
+        sound.paws = level.gear().kit().paw_noise();
         Self {
-            sound: SoundLink::new(level.sim()),
+            sound,
             guide: Guide::new(level.sim(), rules.win_share, lessons),
             level,
         }
@@ -73,10 +76,14 @@ impl Playing {
             guards.events(),
             intent.yaw,
         );
+        let sounds = self.level.gear_mut().take_sounds();
         if let Some(director) = director {
+            sounds.for_each(|sound| director.event(sound));
+            let guards = self.level.guards();
             self.sound.step(self.level.sim(), director);
             self.sound
                 .guards(guards.events(), guards.squad().guards(), director);
+            residents(self.level.residents().events(), director);
             if wins {
                 director.event(Heard::HouseDown);
             }
@@ -94,7 +101,11 @@ impl Playing {
             hits_left: squad.hits_left() as u8,
             alertness: squad.alertness(),
             stage: stage(squad.mood()),
-            falling: self.guide.is_falling(),
+            hint: if self.guide.is_falling() {
+                Some(Hint::HouseFalling)
+            } else {
+                self.level.gear().hint()
+            },
         }
     }
 

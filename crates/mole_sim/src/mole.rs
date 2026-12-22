@@ -119,6 +119,11 @@ impl Mole {
         if self.next_scrape > 0.0 {
             return;
         }
+        // Hard soil in the way counts even when softer soil beside it gives way.
+        let blocked = ahead.refused.filter(|_| soil.sample(face) > 0.0);
+        if self.scraped <= 0.0 && blocked.is_none() {
+            return;
+        }
         if self.scraped > 0.0 {
             let kind = &soil.kinds()[ahead.kind];
             let strength = (SOFT / kind.seconds_per_m3 * claws.speed).min(1.0);
@@ -128,13 +133,9 @@ impl Mole {
                 volume: self.scraped,
                 strength,
             });
-        } else if let Some(kind) = ahead.refused {
-            events.push(Event::TooHard {
-                at: face,
-                soil: kind,
-            });
-        } else {
-            return;
+        }
+        if let Some(soil) = blocked {
+            events.push(Event::TooHard { at: face, soil });
         }
         self.scraped = 0.0;
         self.next_scrape = SCRAPE;

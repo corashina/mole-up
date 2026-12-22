@@ -4,8 +4,8 @@
 
 use js_sys::Float32Array;
 use mole_audio::{
-    Activity, Director, Ear, Event, Guard, GuardMood, LoopSound, Material, Scene, Slider, Soil,
-    SonarTarget, Sound, Ui, bank,
+    Activity, Cry, Director, Ear, Event, Guard, GuardMood, LoopSound, Material, Scene, Slider,
+    Soil, SonarTarget, Sound, Ui, bank,
 };
 use mole_audio_web::{GameAudio, Speaker};
 use wasm_bindgen::prelude::*;
@@ -261,6 +261,18 @@ fn guard(name: &str) -> Option<Guard> {
     })
 }
 
+fn cry(name: &str) -> Option<Cry> {
+    Some(match name {
+        "huh" => Cry::Huh,
+        "scream" => Cry::Scream,
+        "gasp" => Cry::Gasp,
+        "eek" => Cry::Eek,
+        "phew" => Cry::Phew,
+        "hup" => Cry::Hup,
+        _ => return None,
+    })
+}
+
 fn activity(name: &str) -> Option<(u32, Activity)> {
     Some(match name {
         "digging" => (0, Activity::Digging),
@@ -339,6 +351,13 @@ fn send(director: &mut Director, name: &str, kind: &str, x: f32, y: f32, amount:
         "dazed" => Some(Event::Dazed { at }),
         "trap" => Some(Event::TrapSprung { at }),
         "hit" => Some(Event::MoleHit),
+        "cry" => cry(kind).map(|cry| Event::Resident {
+            cry,
+            voice: amount,
+            after: 0.0,
+            at,
+        }),
+        "door" => Some(Event::DoorBurst { at }),
         "sonar" => Some(Event::SonarPing),
         "echo" => Some(Event::SonarEcho {
             target: match kind {

@@ -370,6 +370,7 @@ dependencies = [
  "mole_guide",
  "mole_levels",
  "mole_render",
+ "mole_residents",
  "mole_sim",
  "mole_ui",
  "wasm-bindgen",
@@ -408,6 +409,7 @@ dependencies = [
  "mole_audio",
  "mole_guards",
  "mole_levels",
+ "mole_residents",
  "mole_sim",
 ]
 
@@ -478,6 +480,15 @@ dependencies = [
  "glam 0.34.4",
  "glow",
  "mole_art",
+]
+
+[[package]]
+name = "mole_residents"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "mole_levels",
+ "mole_sim",
 ]
 
 [[package]]
