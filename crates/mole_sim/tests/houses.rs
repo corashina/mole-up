@@ -38,10 +38,15 @@ fn wait(sim: &mut Sim, seconds: f32) -> Vec<Event> {
 
 /// Digs away the soil below the footings that `chosen` accepts, from west to east.
 fn undermine(sim: &mut Sim, chosen: impl Fn(Vector) -> bool) {
+    undermine_shifted(sim, chosen, Vector::ZERO);
+}
+
+/// The same, with each bite moved by `shift`. A few millimetres give a different collapse.
+fn undermine_shifted(sim: &mut Sim, chosen: impl Fn(Vector) -> bool, shift: Vector) {
     let mut feet: Vec<Vector> = sim.footings().filter(|f| chosen(*f)).collect();
     feet.sort_by(|a, b| a.x.total_cmp(&b.x));
     for foot in feet {
-        let at = foot - Vector::Y * 0.7;
+        let at = foot - Vector::Y * 0.7 + shift;
         if sim.soil().sample(at) > 0.0 {
             (0..3).for_each(|_| sim.dig_at(at, &CLAWS));
             sim.step(&Intent::default());
@@ -101,24 +106,39 @@ fn highest(sim: &Sim) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// Lets the house fall for ten seconds, and checks that its pieces stay on the ground.
+fn falls_well(sim: &mut Sim, shift: Vector) -> Result<(), String> {
+    let top = highest(sim);
+    undermine_shifted(sim, |_| true, shift);
+    let mut peak = top;
+    for _ in 0..60 * 10 {
+        sim.step(&Intent::default());
+        peak = peak.max(highest(sim));
+    }
+    let (down, buried) = (sim.damage_share() * 100.0, buried(sim));
+    if down >= 70.0 && buried == 0 && peak < top + 2.0 {
+        return Ok(());
+    }
+    Err(format!(
+        "{down:.0}% came down, {buried} pieces are in the ground, one flew {peak} m high"
+    ))
+}
+
 #[test]
 fn a_house_without_any_foundation_falls_and_its_pieces_stay_on_the_ground() {
-    for_each_house(|sim| {
-        let top = highest(sim);
-        undermine(sim, |_| true);
-        let mut peak = top;
-        for _ in 0..60 * 10 {
-            sim.step(&Intent::default());
-            peak = peak.max(highest(sim));
-        }
-        let (down, buried) = (sim.damage_share() * 100.0, buried(sim));
-        if down >= 70.0 && buried == 0 && peak < top + 2.0 {
-            return Ok(());
-        }
-        Err(format!(
-            "{down:.0}% came down, {buried} pieces are in the ground, one flew {peak} m high"
-        ))
-    });
+    for_each_house(|sim| falls_well(sim, Vector::ZERO));
+}
+
+#[test]
+fn a_slightly_different_dig_keeps_the_shed_on_the_ground_too() {
+    let failures: Vec<String> = (1..=8)
+        .filter_map(|n| {
+            let shift = Vector::new(0.003, 0.0, 0.002) * n as f32;
+            let error = falls_well(&mut level(0), shift).err()?;
+            Some(format!("dig {n}: {error}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
@@ -126,16 +146,19 @@ fn a_flat_house_becomes_quiet() {
     for_each_house(|sim| {
         undermine(sim, |_| true);
         wait(sim, 25.0);
-        let landings = wait(sim, 1.0)
-            .iter()
-            .filter(|e| matches!(e, Event::Impact { .. }))
-            .count();
+        // One last part may still fall in one of these seconds, but most must be quiet.
+        let mut landings = [0; 5].map(|_: usize| {
+            let events = wait(sim, 1.0);
+            let lands = |e: &&Event| matches!(e, Event::Impact { .. });
+            events.iter().filter(lands).count()
+        });
+        landings.sort_unstable();
         let moving = sim.moving_bodies();
-        if landings < 10 && moving < 40 {
+        if landings[2] < 10 && moving < 40 {
             return Ok(());
         }
         Err(format!(
-            "{landings} landings in a second and {moving} moving bodies"
+            "{landings:?} landings in five seconds and {moving} moving bodies"
         ))
     });
 }

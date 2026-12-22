@@ -170,7 +170,7 @@ fn find_feet(piece: &mut Piece, bottom: f32) {
         .slab
         .outline
         .iter()
-        .map(|p| p[0].hypot(p[1]))
+        .map(|p| libm::hypotf(p[0], p[1]))
         .fold(0.0, f32::max)
         + piece.slab.thickness;
     let step = 0.125;
@@ -289,7 +289,7 @@ fn feel(slab: &Slab, mut touch: impl FnMut(Vector, Vector, f32)) {
     for (i, a) in slab.outline.iter().enumerate() {
         let b = slab.outline[(i + 1) % slab.outline.len()];
         let edge = [b[0] - a[0], b[1] - a[1]];
-        let length = edge[0].hypot(edge[1]);
+        let length = libm::hypotf(edge[0], edge[1]);
         if length < 0.02 {
             continue;
         }
@@ -307,7 +307,7 @@ fn feel(slab: &Slab, mut touch: impl FnMut(Vector, Vector, f32)) {
     let reach = slab
         .outline
         .iter()
-        .map(|p| p[0].hypot(p[1]))
+        .map(|p| libm::hypotf(p[0], p[1]))
         .fold(0.0, f32::max);
     let n = (reach / PROBE).ceil() as i32;
     for x in -n..=n {

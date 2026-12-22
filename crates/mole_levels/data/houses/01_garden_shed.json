@@ -1,7 +1,7 @@
 {
   "id": "garden_shed",
   "name": "Garden shed",
-  "teaches": "Dig under a corner, hear the creaks, then surface and watch it fall.",
+  "teaches": "Dig along one side until the shed creaks and tips, then surface and watch it fall.",
   "payout": 120,
   "ground": { "plot": [24, 24], "layers": [ { "soil": "topsoil", "to": 1.5 }, { "soil": "clay", "to": 6 } ] },
   "blocks": [

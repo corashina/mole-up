@@ -125,7 +125,36 @@ uniform vec4 u_lamp;
 uniform vec4 u_sonar;
 uniform vec3 u_sonar_color;
 uniform vec4 u_deep;
+// Up to four clouds: middle and radius in each column. Strength is above 0 for smoke and below 0
+// for water.
+uniform mat4 u_clouds;
+uniform vec4 u_cloud_strength;
+uniform vec3 u_smoke;
+uniform vec3 u_water;
+uniform vec3 u_drift;
 out vec4 frag;
+
+// Colour, and how much of it lies between the eye and a point.
+vec3 clouded(vec3 base, vec3 ray, float dist) {
+    for (int i = 0; i < 4; i++) {
+        float strength = u_cloud_strength[i];
+        vec4 c = u_clouds[i];
+        vec3 m = u_eye - c.xyz;
+        float b = dot(m, ray), h = b * b - dot(m, m) + c.w * c.w;
+        if (strength == 0.0 || h <= 0.0) continue;
+        h = sqrt(h);
+        float near = max(-b - h, 0.0), length = min(h - b, dist) - near;
+        if (length <= 0.0) continue;
+        // Wisps, looked up where the ray ends, so that they lie on the walls and move.
+        vec3 p = u_eye + ray * (near + length);
+        float wisp = texture(u_pattern, p.xz * 0.19 + p.y * vec2(0.13, 0.17) + u_drift.xy).r
+                   + texture(u_pattern, p.zx * 0.31 - p.y * vec2(0.23, 0.11) - u_drift.yx).r;
+        float amount = 1.0 - exp(-length * (h / c.w) * abs(strength) * max(wisp - 0.35, 0.1) * 2.2);
+        vec3 color = (strength > 0.0 ? u_smoke : u_water) * (0.55 + 0.45 * wisp);
+        base = mix(base, color, amount * 0.92);
+    }
+    return base;
+}
 
 // Rows of boards, bricks or tiles: x is the groove (1 in the middle), y a
 // random number for each one.
@@ -253,6 +282,8 @@ void main() {
 
     float ring = abs(distance(v_world, u_sonar.xyz) - u_sonar.w);
     base += u_sonar_color * smoothstep(0.45, 0.0, ring);
+
+    if (u_cloud_strength != vec4(0.0)) base = clouded(base, -v, dist);
 
     base = mix(u_fog.rgb, base, exp(-dist * u_fog.w));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
