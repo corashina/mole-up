@@ -14,6 +14,8 @@ mole_core = { path = "../mole_core" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 glow = { workspace = true }
+mole_audio = { path = "../mole_audio" }
+mole_audio_web = { path = "../mole_audio_web" }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
     "Document",

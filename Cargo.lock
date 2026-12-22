@@ -218,6 +218,8 @@ name = "mole_app"
 version = "0.1.0"
 dependencies = [
  "glow",
+ "mole_audio",
+ "mole_audio_web",
  "mole_core",
  "wasm-bindgen",
  "web-sys",

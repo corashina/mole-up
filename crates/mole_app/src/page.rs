@@ -3,6 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use glow::HasContext;
+use mole_audio::{Ear, Scene};
+use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
@@ -14,6 +16,8 @@ use crate::Controls;
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
+/// Time in each frame for making sounds, until all of them are ready.
+const SOUND_MAKING_MS: f64 = 2.0;
 /// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
@@ -27,6 +31,10 @@ struct Page {
     clock: FixedStep,
     resolution: AutoResolution,
     controls: Controls,
+    /// Made after the first frame, so it does not delay it. None as well when there is no sound.
+    audio: Option<GameAudio>,
+    /// The player has clicked or pressed a key. Browsers allow no sound before that.
+    may_play_sound: bool,
     last_time_ms: Option<f64>,
     steps_run: u64,
 }
@@ -65,6 +73,8 @@ fn start() -> Result<(), JsValue> {
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
+        audio: None,
+        may_play_sound: false,
         last_time_ms: None,
         steps_run: 0,
     };
@@ -125,6 +135,7 @@ fn listen_to_player(
         let captured = captured.clone();
         let canvas = canvas.clone();
         move |event: MouseEvent| {
+            with_page(Page::allow_sound);
             if captured() {
                 if event.button() == 0 {
                     with_page(|page| page.controls.mouse_button(true));
@@ -157,11 +168,15 @@ fn listen_to_player(
     listen(window, "blur", |_: Event| {
         with_page(|page| page.controls.release_all());
     })?;
+    listen(document, "visibilitychange", |_: Event| {
+        with_page(|page| page.audio.as_ref().map(GameAudio::pause_when_hidden));
+    })?;
     listen(window, "keydown", |event: KeyboardEvent| {
         // Leave browser shortcuts such as Ctrl+W and Ctrl+S alone.
         if event.ctrl_key() || event.alt_key() || event.meta_key() {
             return;
         }
+        with_page(Page::allow_sound);
         if with_page(|page| page.controls.key_down(&event.code(), event.repeat())) == Some(true) {
             event.prevent_default();
         }
@@ -205,7 +220,45 @@ impl Page {
             if let Some(performance) = self.window.performance() {
                 let _ = performance.mark("mole:first-frame");
             }
+            self.start_audio();
+        } else {
+            self.play_sound((elapsed_ms / 1000.0) as f32);
         }
+    }
+
+    fn start_audio(&mut self) {
+        match GameAudio::new(1) {
+            Ok(audio) => self.audio = Some(audio),
+            Err(error) => web_sys::console::warn_2(&"The game has no sound:".into(), &error),
+        }
+        if self.may_play_sound {
+            self.allow_sound();
+        }
+    }
+
+    fn allow_sound(&mut self) {
+        self.may_play_sound = true;
+        if let Some(audio) = &mut self.audio {
+            audio.unlock();
+        }
+    }
+
+    fn play_sound(&mut self, seconds: f32) {
+        let Some(audio) = &mut self.audio else {
+            return;
+        };
+        audio.load(SOUND_MAKING_MS);
+        let yaw = self.controls.intent().yaw;
+        let ear = Ear {
+            right: [yaw.cos(), 0.0, yaw.sin()],
+            ..Ear::default()
+        };
+        // Until the menus and the house exist, the page is a menu.
+        let scene = Scene {
+            menu: true,
+            ..Scene::default()
+        };
+        audio.update(seconds, &ear, &scene);
     }
 
     fn fit_canvas(&self) {
