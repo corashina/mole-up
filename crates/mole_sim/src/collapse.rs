@@ -7,6 +7,8 @@
 //! Pieces that nothing holds up become rigid bodies, and break further when they land.
 
 mod blast;
+#[cfg(test)]
+mod tests;
 
 use std::sync::Mutex;
 
@@ -68,6 +70,8 @@ const KICK_FADES: f32 = 0.02;
 /// steps. Its speed says little, because jammed pieces tremble at high speed in one place.
 const TREMBLE: f32 = 0.05;
 const STILL_STEPS: u16 = 30;
+/// Anything that stayed there for fewer steps than this is falling, rolling or sliding.
+const MOVING_STEPS: u16 = 6;
 /// Even rubble that went too high may move this fast, so that it comes down again.
 const SLOWEST_LIMIT: f32 = 1.0;
 /// The strain is worked out once in this many steps, in this many levels.
@@ -79,12 +83,16 @@ const STRAIN_FADES: f32 = 1.0;
 const SMALL_PART: f32 = 0.05;
 /// How deep the middle of a fallen piece can be pressed into the soil, in soil cells.
 const SOIL_GIVES: f32 = 0.4;
-/// Hits with this speed set still rubble in motion again, in metres per second.
+/// Hits by moving things with this speed set still rubble in motion again, in metres per second.
 const LOOSEN: f32 = 2.5;
 /// Slower pieces touch down without a sound, in metres per second.
 const LANDING_SPEED: f32 = 0.7;
 /// Each step looks at one in this many bodies to see whether it can turn into ground.
 const FREEZE_TURNS: usize = 8;
+/// And at one in this many bodies to see whether what they lay on is still there.
+const CHECK_TURNS: usize = 40;
+/// Rubble with a smaller gap below it than this does not hang in the air, in metres.
+const GAP: f32 = 0.03;
 /// The mole can push rubble lighter than this, in kilograms.
 const LIGHT: f32 = 60.0;
 /// Rubble this close to fresh digging wakes up, because its floor may be gone.
@@ -128,7 +136,14 @@ struct PieceState {
     group: usize,
 }
 
-struct Hits(Mutex<Vec<(ColliderHandle, f32)>>);
+/// One side of a contact that pushes hard.
+struct Hit {
+    collider: ColliderHandle,
+    other: ColliderHandle,
+    impulse: f32,
+}
+
+struct Hits(Mutex<Vec<Hit>>);
 
 impl EventHandler for Hits {
     fn handle_collision_event(
@@ -149,8 +164,14 @@ impl EventHandler for Hits {
         force: Real,
     ) {
         let mut hits = self.0.lock().expect("one thread");
-        hits.push((pair.collider1, force * dt));
-        hits.push((pair.collider2, force * dt));
+        let sides = (pair.collider1, pair.collider2);
+        for (collider, other) in [sides, (sides.1, sides.0)] {
+            hits.push(Hit {
+                collider,
+                other,
+                impulse: force * dt,
+            });
+        }
     }
 
     fn handle_soft_body_tear_event(&self, _: &SoftBodySet, _: &SoftBodyTearEvent) {}
@@ -668,11 +689,18 @@ impl Collapse {
     /// would keep hundreds awake. Still pieces that lie on the ground therefore turn into
     /// ground themselves, layer by layer, until something disturbs them.
     fn settle_rubble(&mut self) {
-        self.turn = (self.turn + 1) % FREEZE_TURNS;
+        self.turn = (self.turn + 1) % CHECK_TURNS;
         let mut resting = Vec::new();
+        let mut hanging = Vec::new();
         for (handle, body) in self.world.bodies.iter() {
+            if handle != self.base && body.is_fixed() {
+                if index(handle) % CHECK_TURNS == self.turn && self.hangs(handle, body) {
+                    hanging.push(handle);
+                }
+                continue;
+            }
             let still = body.is_dynamic() && self.before[index(handle)].still > STILL_STEPS;
-            let its_turn = index(handle) % FREEZE_TURNS == self.turn;
+            let its_turn = index(handle) % FREEZE_TURNS == self.turn % FREEZE_TURNS;
             if its_turn && still && body.colliders().len() <= CHUNK_PIECES {
                 let on_ground = body.colliders().iter().any(|c| self.lies_on_ground(*c));
                 if on_ground {
@@ -683,6 +711,34 @@ impl Collapse {
         for handle in resting {
             self.world.bodies[handle].set_body_type(RigidBodyType::Fixed, false);
         }
+        for handle in hanging {
+            loosen(&mut self.world.bodies[handle]);
+        }
+    }
+
+    /// Whether there is nothing below resting rubble any more. Bodies at rest have no contacts, so
+    /// this looks at what is around them.
+    fn hangs(&self, handle: RigidBodyHandle, body: &RigidBody) -> bool {
+        let w = &self.world;
+        !body.colliders().iter().any(|&piece| {
+            let piece = &w.colliders[piece];
+            let height = piece.position().translation.y;
+            let holds = |_: ColliderHandle, other: &Collider| {
+                other.user_data == NOT_A_PIECE || other.position().translation.y < height
+            };
+            let others = QueryFilter::default()
+                .exclude_rigid_body(handle)
+                .predicate(&holds);
+            let dispatcher = w.narrow_phase.query_dispatcher();
+            let grown = piece.shape().as_cuboid().map(|c| c.half_extents + GAP);
+            grown.is_some_and(|half| {
+                w.broad_phase
+                    .as_query_pipeline(dispatcher, &w.bodies, &w.colliders, others)
+                    .intersect_shape(*piece.position(), &Cuboid::new(half))
+                    .next()
+                    .is_some()
+            })
+        })
     }
 
     /// Whether a fallen piece rests on soil, or on rubble that is part of the ground by now.
@@ -1005,13 +1061,15 @@ impl Collapse {
     }
 
     /// Breaks bonds outwards from each hard hit.
-    fn land(&mut self, hits: &[(ColliderHandle, f32)], events: &mut Vec<Event>) {
+    fn land(&mut self, hits: &[Hit], events: &mut Vec<Event>) {
+        // Decided before anything breaks, so that the order of the hits does not matter.
+        let moving: Vec<bool> = hits.iter().map(|hit| self.is_moving(hit.other)).collect();
         let mut touched = Vec::new();
         // With too much in the air already, chunks land whole and break later.
         let mut breaks_left = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
-        for &(collider, impulse) in hits {
-            let Some(shape) = self.world.colliders.get(collider) else {
+        for (hit, by_moving) in hits.iter().zip(moving) {
+            let Some(shape) = self.world.colliders.get(hit.collider) else {
                 continue;
             };
             if shape.user_data == NOT_A_PIECE {
@@ -1028,11 +1086,12 @@ impl Collapse {
                 let all = self.world.bodies[self.pieces[start].body].mass();
                 (all, all * 2.0)
             };
-            let push = impulse - resting * GRAVITY * STEP;
+            let push = hit.impulse - resting * GRAVITY * STEP;
             if push <= 0.0 || (self.standing(start) && push < mass) {
                 continue;
             }
-            if !self.standing(start) && push > moving * LOOSEN {
+            // Jammed rubble presses just as hard. It would loosen itself in every step, for ever.
+            if by_moving && !self.standing(start) && push > moving * LOOSEN {
                 loosen(&mut self.world.bodies[self.pieces[start].body]);
             }
             // Rubble that lies under a pile is pressed hard, but it did not land on anything.
@@ -1239,9 +1298,17 @@ impl Collapse {
 
     /// Bodies that are falling, rolling or sliding.
     pub fn moving_bodies(&self) -> usize {
-        let moves = |(handle, body): &(RigidBodyHandle, &RigidBody)| {
-            body.is_dynamic() && !body.is_sleeping() && self.before[index(*handle)].still < 6
-        };
-        self.world.bodies.iter().filter(moves).count()
+        let bodies = self.world.bodies.iter();
+        bodies.filter(|(h, body)| self.moves(*h, body)).count()
+    }
+
+    fn moves(&self, handle: RigidBodyHandle, body: &RigidBody) -> bool {
+        body.is_dynamic() && !body.is_sleeping() && self.before[index(handle)].still < MOVING_STEPS
+    }
+
+    /// Whether a piece is part of a moving body.
+    fn is_moving(&self, piece: ColliderHandle) -> bool {
+        let body = self.world.colliders.get(piece).and_then(|c| c.parent());
+        body.is_some_and(|body| self.moves(body, &self.world.bodies[body]))
     }
 }
