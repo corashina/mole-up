@@ -161,6 +161,10 @@ impl Effects {
             } else {
                 ((1.0 - t) * 5.0).min(1.0)
             };
+            let fade = fade * clear_of_eye(p.kind, p.pos.distance(eye), p.size);
+            if fade < 0.01 {
+                continue;
+            }
             self.sprites.push(Sprite {
                 center: [p.pos.x, p.pos.y, p.pos.z, p.size],
                 color: [p.color[0], p.color[1], p.color[2], (fade * 255.0) as u8],
@@ -233,9 +237,32 @@ impl Effects {
     }
 }
 
+/// How much of a sprite to show, from 0 to 1. Large puffs at the eye would hide the whole picture.
+fn clear_of_eye(kind: u8, distance: f32, size: f32) -> f32 {
+    if kind == 0 {
+        let near = 0.5 + size * 0.5;
+        ((distance - near) / 1.3).clamp(0.0, 1.0)
+    } else {
+        (distance * 4.0 - 0.5).clamp(0.0, 1.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dust_at_the_eye_stays_clear() {
+        let mut fx = Effects::default();
+        fx.burst(Burst::Crash(1.0), Vec3::ZERO, Vec3::Y);
+        fx.update(0.3);
+        let cover = |fx: &mut Effects, eye| -> u32 {
+            let puffs = fx.sprites(eye).iter().filter(|s| s.look[0] == 0.0);
+            puffs.map(|s| u32::from(s.color[3])).sum()
+        };
+        let (inside, outside) = (cover(&mut fx, Vec3::Y * 0.2), cover(&mut fx, Vec3::X * 6.0));
+        assert!(inside * 4 < outside, "{inside} of {outside}");
+    }
 
     #[test]
     fn pool_never_grows_and_empties_itself() {
@@ -244,7 +271,7 @@ mod tests {
             fx.burst(Burst::Crash(1.0), Vec3::ZERO, Vec3::Y);
         }
         fx.update(0.01);
-        assert_eq!(fx.sprites(Vec3::ZERO).len(), MAX_SPRITES);
+        assert_eq!(fx.sprites(Vec3::X * 90.0).len(), MAX_SPRITES);
         for _ in 0..400 {
             fx.update(0.02);
         }

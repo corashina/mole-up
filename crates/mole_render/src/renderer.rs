@@ -8,7 +8,7 @@ use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Turf};
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::{ao, palette};
+use mole_art::{ao, palette, trap};
 
 use crate::cast::Cast;
 use crate::dress::{self, Piece, SoilVertex};
@@ -66,6 +66,33 @@ pub struct Sonar {
     pub radius: f32,
 }
 
+/// A snap trap, lying in the soil or on the lawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trap {
+    pub position: [f32; 3],
+    /// 0 while its jaws are shut, 1 when it can snap.
+    pub armed: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudKind {
+    Smoke,
+    Water,
+}
+
+/// Smoke or water that fills a round part of the tunnels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cloud {
+    pub kind: CloudKind,
+    pub position: [f32; 3],
+    pub radius: f32,
+    /// From 0, gone, to 1, thick. Let it fall at the end of the cloud's life.
+    pub strength: f32,
+}
+
+/// Clouds that show at once. The nearest win.
+const MAX_CLOUDS: usize = 4;
+
 /// Everything that changes from one frame to the next.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
@@ -86,6 +113,9 @@ pub struct Frame<'a> {
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
+    pub traps: &'a [Trap],
+    /// Only the four nearest show.
+    pub clouds: &'a [Cloud],
 }
 
 impl Default for Frame<'_> {
@@ -100,6 +130,8 @@ impl Default for Frame<'_> {
             places: &[],
             people: &[],
             sonar: None,
+            traps: &[],
+            clouds: &[],
         }
     }
 }
@@ -170,6 +202,7 @@ pub struct Renderer {
     models: Vec<Actor>,
     cast: Cast,
     paws: Option<(Character, Model)>,
+    trap: Option<Model>,
     effects: Effects,
     /// Seconds, for the idle movement of the paws.
     clock: f32,
@@ -213,6 +246,7 @@ impl Renderer {
             models: Vec::new(),
             cast: Cast::default(),
             paws: None,
+            trap: None,
             effects: Effects::default(),
             clock: 0.0,
             dig_clock: 0.0,
@@ -332,6 +366,9 @@ impl Renderer {
         }
         for person in frame.people {
             self.invite(person.kind)?;
+        }
+        if self.trap.is_none() && !frame.traps.is_empty() {
+            self.trap = Some(Model::new(&self.gl, &trap::build())?);
         }
         self.cast.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
@@ -494,6 +531,12 @@ impl Renderer {
         };
         let deep = tunnel.sky;
         let (ring, ring_color) = sonar_ring(frame.sonar);
+        let (clouds, strengths) = nearest_clouds(frame.clouds, eye);
+        // Smoke and water shine a little by themselves, or a tunnel would hide them.
+        let cloud_light = 0.95 - 0.3 * under;
+        let [smoke, water] =
+            [palette::SMOKE, palette::PIPE_WATER].map(|c| c.linear().map(|c| c * cloud_light));
+        let drift = [self.clock * 0.021 % 1.0, self.clock * 0.013 % 1.0, 0.0];
 
         let light = |p: &Program| {
             let samplers = [("u_pattern", 0), ("u_shadow", 1), ("u_poses", 2)];
@@ -511,6 +554,11 @@ impl Renderer {
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
             p.set(gl, "u_sonar", &ring);
             p.set(gl, "u_sonar_color", &ring_color);
+            p.set(gl, "u_clouds", &clouds);
+            p.set(gl, "u_cloud_strength", &strengths);
+            p.set(gl, "u_smoke", &smoke);
+            p.set(gl, "u_water", &water);
+            p.set(gl, "u_drift", &drift);
         };
 
         self.fixed
@@ -535,6 +583,15 @@ impl Renderer {
                 if near { &actor.model } else { &actor.coarse },
             )
             .draw(gl);
+        }
+
+        if let Some(model) = &self.trap {
+            let seen = |t: &&Trap| ball_seen(&camera, t.position.into(), 0.6);
+            for t in frame.traps.iter().filter(seen) {
+                let joints = trap::pose(t.armed, Mat4::from_translation(t.position.into()));
+                self.solid.set(gl, "u_joints", floats(&joints));
+                count(&mut self.stats, model).draw(gl);
+            }
         }
 
         self.sky.bind(gl, &[]);
@@ -635,6 +692,27 @@ fn count<'a>(stats: &mut Stats, model: &'a Model) -> &'a Model {
     model
 }
 
+/// Uniforms for the clouds: middle and radius of each, then the strengths, below 0 for water.
+fn nearest_clouds(clouds: &[Cloud], eye: Vec3) -> ([f32; 16], [f32; MAX_CLOUDS]) {
+    let gap = |c: &Cloud| eye.distance(c.position.into()) - c.radius;
+    let mut near: Vec<&Cloud> = clouds.iter().filter(|c| c.strength > 0.0).collect();
+    near.sort_unstable_by(|a, b| gap(a).total_cmp(&gap(b)));
+    let (mut places, mut strengths) = ([0.0; 16], [0.0; MAX_CLOUDS]);
+    for ((c, place), strength) in near
+        .into_iter()
+        .zip(places.chunks_exact_mut(4))
+        .zip(&mut strengths)
+    {
+        place[..3].copy_from_slice(&c.position);
+        place[3] = c.radius.max(0.01);
+        *strength = match c.kind {
+            CloudKind::Smoke => c.strength,
+            CloudKind::Water => -c.strength,
+        };
+    }
+    (places, strengths)
+}
+
 /// Uniforms for the pulse: centre and radius, then colour.
 fn sonar_ring(sonar: Option<Sonar>) -> ([f32; 4], [f32; 3]) {
     let Some(s) = sonar else {
@@ -644,4 +722,30 @@ fn sonar_ring(sonar: Option<Sonar>) -> ([f32; 4], [f32; 3]) {
     let [x, y, z] = s.from;
     let color = palette::SONAR.linear().map(|c| c * strength);
     ([x, y, z, s.radius], color)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_nearest_clouds_show() {
+        let cloud = |x: f32, kind, strength| Cloud {
+            kind,
+            position: [x, 0.0, 0.0],
+            radius: 1.0,
+            strength,
+        };
+        let all = [
+            cloud(9.0, CloudKind::Smoke, 1.0),
+            cloud(2.0, CloudKind::Water, 0.5),
+            cloud(1.0, CloudKind::Smoke, 0.0),
+            cloud(8.0, CloudKind::Smoke, 1.0),
+            cloud(7.0, CloudKind::Smoke, 1.0),
+            cloud(6.0, CloudKind::Smoke, 1.0),
+        ];
+        let (places, strengths) = nearest_clouds(&all, Vec3::ZERO);
+        assert_eq!(strengths, [-0.5, 1.0, 1.0, 1.0]);
+        assert_eq!([places[0], places[4], places[12]], [2.0, 6.0, 8.0]);
+    }
 }

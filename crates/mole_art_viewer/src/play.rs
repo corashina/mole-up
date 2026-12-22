@@ -128,7 +128,7 @@ impl Play {
             dig: f32::from(u8::from(self.dig)),
             places: &places,
             people: &people,
-            sonar: None,
+            ..Frame::default()
         })
     }
 }
