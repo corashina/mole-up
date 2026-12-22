@@ -407,6 +407,7 @@ dependencies = [
  "mole_audio",
  "mole_guards",
  "mole_levels",
+ "mole_residents",
  "mole_sim",
 ]
 

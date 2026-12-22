@@ -4,3 +4,4 @@ pub mod digging;
 pub mod gear;
 pub mod guards;
 pub mod house;
+pub mod residents;

@@ -2,19 +2,21 @@
 //!
 //! `mole_audio` knows nothing about physics and `mole_sim` knows nothing about sound; this crate
 //! is the only place that knows both. Call [`SoundLink::step`] after every simulation step,
-//! [`SoundLink::guards`] after every squad update, and once per frame hand [`ear`] and
+//! [`SoundLink::guards`] after every squad update, [`residents`] after every step of theirs, and once per frame hand [`ear`] and
 //! [`SoundLink::scene`] to `GameAudio::update`.
 //!
 //! What it does not decide: `HouseDown`, sonar, explosives and menu sounds. The game reports those
 //! to the [`Director`] itself, because only the level rules know when they happen.
 
 mod guards;
+mod residents;
 mod rubble;
 
 use mole_audio::{Director, Ear, Event as Heard, Material, Scene, Soil};
 use mole_sim::{Event, STEP, Sim, Vector};
 
 use guards::Busy;
+pub use residents::residents;
 use rubble::{Falling, Hits};
 
 /// The mole makes one crawling sound for this many metres.
