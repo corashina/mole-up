@@ -53,7 +53,7 @@ impl View {
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
             home: mole_homes::home(house),
         });
-        self.soils = level.soils().to_vec();
+        self.soils = level.dust().soils().to_vec();
         self.draw_soil(level, usize::MAX)?;
 
         let sim = level.sim();
@@ -139,7 +139,7 @@ impl View {
         dig: f32,
     ) -> Result<(), String> {
         self.draw_soil(level, CHUNKS_PER_FRAME)?;
-        for (burst, at, direction) in level.take_dust() {
+        for (burst, at, direction) in level.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
         }
         let guards = level.guards();

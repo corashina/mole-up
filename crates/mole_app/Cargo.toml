@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glow = { workspace = true }
 mole_art = { path = "../mole_art" }
+mole_audio = { path = "../mole_audio" }
+mole_audio_events = { path = "../mole_audio_events" }
 mole_core = { path = "../mole_core" }
 mole_gear = { path = "../mole_gear" }
 mole_guards = { path = "../mole_guards" }
@@ -23,8 +25,6 @@ mole_ui = { path = "../mole_ui" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { workspace = true }
-mole_audio = { path = "../mole_audio" }
-mole_audio_events = { path = "../mole_audio_events" }
 mole_audio_web = { path = "../mole_audio_web" }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
