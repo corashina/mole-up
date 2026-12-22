@@ -41,8 +41,8 @@ impl Residents {
         }
     }
 
-    /// Moves everybody on after a step of the simulation.
-    pub fn step(&mut self, sim: &Sim) {
+    /// Moves everybody on after a step of the simulation. `charges` are the explosives that tick.
+    pub fn step(&mut self, sim: &Sim, charges: &[[f32; 3]]) {
         self.steps = self.steps.wrapping_add(1);
         if self.steps.is_multiple_of(LOOK) && sim.moving_bodies() > 0 {
             self.find_rubble(sim);
@@ -62,6 +62,7 @@ impl Residents {
             cracked,
             fell,
             mole: (mole.eye().y > 0.0).then(|| mole.position.to_array()),
+            charges,
             rubble: &self.rubble,
             lawn: &|[x, z]| sim.soil().sample(Vector::new(x, -TURF, z)) > 0.0,
         });
@@ -155,7 +156,7 @@ mod tests {
         let (mut sim, mut residents) = play(2);
         for _ in 0..120 {
             sim.step(&Intent::default());
-            residents.step(&sim);
+            residents.step(&sim, &[]);
         }
         assert!(residents.people(1.0).all(|p| p.action == Pose::Idle));
         assert_eq!(residents.open_doors(&sim, 1.0).count(), 0);
@@ -166,7 +167,7 @@ mod tests {
         }
         for _ in 0..60 * 8 {
             sim.step(&Intent::default());
-            residents.step(&sim);
+            residents.step(&sim, &[]);
         }
         assert!(residents.people.all_out());
         assert!(

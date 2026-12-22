@@ -45,7 +45,7 @@ impl Level {
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
-        self.residents.step(&self.sim);
+        self.residents.step(&self.sim, &[]);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins

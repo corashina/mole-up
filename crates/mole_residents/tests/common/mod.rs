@@ -78,6 +78,7 @@ pub fn play(
                 .any(|e| matches!(e, Event::Cracked { .. })),
             fell,
             mole: None,
+            charges: &[],
             rubble: &rubble,
             lawn: &|[x, z]| soil.sample(Vector::new(x, -0.3, z)) > 0.0,
         };

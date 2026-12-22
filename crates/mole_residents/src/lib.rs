@@ -43,6 +43,8 @@ pub struct Surroundings<'a> {
     pub fell: f32,
     /// Where the mole is while its head is above ground.
     pub mole: Option<[f32; 3]>,
+    /// Where explosives tick. Everybody hears them, runs out at once and keeps away from them.
+    pub charges: &'a [[f32; 3]],
     /// Every part of the house that has left its place, whether it still moves or not.
     pub rubble: &'a [Rubble],
     /// Whether there is still lawn to stand on at this x and z.
@@ -56,6 +58,7 @@ impl Default for Surroundings<'_> {
             cracked: false,
             fell: 0.0,
             mole: None,
+            charges: &[],
             rubble: &[],
             lawn: &|_| true,
         }
