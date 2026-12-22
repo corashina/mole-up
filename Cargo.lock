@@ -199,6 +199,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.34.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b93da4f759d49f7398a60c73c09a2a417115ca8056950037a3a7a8fa236ae73c"
+
+[[package]]
 name = "glamx"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -353,7 +359,30 @@ name = "mole_app"
 version = "0.1.0"
 dependencies = [
  "glow",
+ "js-sys",
+ "mole_audio",
+ "mole_audio_web",
  "mole_core",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "mole_art"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+]
+
+[[package]]
+name = "mole_art_viewer"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "glow",
+ "mole_art",
+ "mole_levels",
+ "mole_render",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -389,6 +418,15 @@ name = "mole_core"
 version = "0.1.0"
 
 [[package]]
+name = "mole_gear"
+version = "0.1.0"
+dependencies = [
+ "mole_levels",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mole_guards"
 version = "0.1.0"
 
@@ -401,11 +439,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "mole_render"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "glow",
+ "mole_art",
+]
+
+[[package]]
 name = "mole_sim"
 version = "0.1.0"
 dependencies = [
  "mole_levels",
  "rapier3d",
+]
+
+[[package]]
+name = "mole_ui"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "mole_gear",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "mole_ui_viewer"
+version = "0.1.0"
+dependencies = [
+ "mole_gear",
+ "mole_ui",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

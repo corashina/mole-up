@@ -155,7 +155,7 @@ fn drawing_between_steps_follows_falling_pieces() {
             assert!(sim.piece_pose_between(i, 1.0).translation.distance(now) < 1e-4);
             if now.distance(*before) > 0.05 {
                 let start = sim.piece_pose_between(i, 0.0).translation;
-                // The sag of a piece fades out after it lets go, which moves it a few millimetres more.
+                // A piece also loses its sag after it lets go, a few millimetres a step.
                 assert!(start.distance(*before) < 0.02, "{start} is not {before}");
                 checked += 1;
             }

@@ -27,9 +27,11 @@ const EXTRA_HEIGHT: f32 = 2.4;
 /// Sag difference at which a bond without damage reaches its strength, in metres.
 const GIVE: f32 = 0.009;
 /// Footings carry this many times their resting load before the soil gives way.
-const BEARING: f32 = 2.5;
+const BEARING: f32 = 5.0;
 /// How far the house sinks into untouched soil, in metres.
 const REST_SAG: f32 = 0.01;
+/// A part of the house that sinks deeper than this is falling, in metres.
+const SINK: f32 = 0.12;
 /// Walls are strong when squeezed and weaker when pulled apart.
 const SQUEEZE: f32 = 5.0;
 const PULL: f32 = 0.8;
@@ -480,7 +482,7 @@ impl Collapse {
                 }
                 if stiffness > 0.0 {
                     let piece = &mut self.pieces[i];
-                    piece.sag += ((force / stiffness).min(0.6) - piece.sag) * 1.5;
+                    piece.sag += ((force / stiffness).min(2.0 * SINK) - piece.sag) * 1.5;
                 }
             }
         }
@@ -493,7 +495,8 @@ impl Collapse {
         let broken = self.wear_bonds();
         let sank = self.sink_footings(soil);
         self.report_cracks(&broken, events);
-        if !broken.is_empty() || sank || self.check_support {
+        let sinks = |p: &PieceState| p.body == self.base && p.sag - p.rest_sag > SINK;
+        if !broken.is_empty() || sank || self.check_support || self.pieces.iter().any(sinks) {
             self.release_loose(events);
         }
         let mut split = Vec::new();
@@ -540,7 +543,11 @@ impl Collapse {
             let most = (2.0 * GRAVITY * fallen + KICK * KICK).sqrt();
             let (velocity, spin) = (body.linvel(), body.angvel());
             if velocity.length() > most {
-                body.set_linvel(velocity.clamp_length_max(most), false);
+                let kept = velocity.clamp_length_max(most);
+                // It has already moved at full speed in this step, so take that back too.
+                let back = body.translation() - (velocity - kept) * STEP;
+                body.set_translation(back, false);
+                body.set_linvel(kept, false);
             }
             // Rapier also counts the trembling of jammed pieces as movement, which never ends.
             let before = &mut self.before[index(handle)];
@@ -728,7 +735,13 @@ impl Collapse {
         for group in self.groups(|i| self.standing(i)) {
             let held: f32 = group.iter().map(|&i| self.pieces[i].footing).sum();
             let mass: f32 = group.iter().map(|&i| self.structure.pieces[i].mass).sum();
-            if held * self.soil_bearing > mass * GRAVITY * 0.5 {
+            let n = group.len() as f32;
+            let mean = group
+                .iter()
+                .map(|&i| self.pieces[i].sag - self.pieces[i].rest_sag)
+                .sum::<f32>()
+                / n;
+            if held * self.soil_bearing > mass * GRAVITY * 0.5 && mean < SINK {
                 if self.balanced(&group, mass) {
                     continue;
                 }
@@ -737,12 +750,6 @@ impl Collapse {
                     continue;
                 }
             }
-            let n = group.len() as f32;
-            let mean = group
-                .iter()
-                .map(|&i| self.pieces[i].sag - self.pieces[i].rest_sag)
-                .sum::<f32>()
-                / n;
             for &i in &group {
                 self.pieces[i].settle = self.pieces[i].sag - self.pieces[i].rest_sag - mean;
                 // A section that hung on has been strained already, so it comes down in chunks.
@@ -801,11 +808,16 @@ impl Collapse {
             .linear_damping(0.05)
             .angular_damping(0.4);
         let handle = self.world.bodies.insert(body);
-        self.before.push(Before {
+        let fresh = Before {
             pose,
             speed: 0.0,
             still: 0,
+        };
+        let before = from.map_or(fresh, |from| Before {
+            still: 0,
+            ..self.before[index(from)]
         });
+        self.before.push(before);
         let (mut centre, mut mass) = (Vector::ZERO, 0.0);
         for &i in group {
             let piece = &self.structure.pieces[i];
