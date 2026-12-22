@@ -41,49 +41,102 @@ impl Soil {
         let base = [chunk % across, chunk / across % up, chunk / across / up].map(|c| c * CHUNK);
         let size = self.size();
         let slot = |[x, y, z]: [usize; 3]| (z * SPAN + y) * SPAN + x;
+        let rows = self.solid_rows(base);
+        // Points of the chunk along each axis that the garden has.
+        let span = [0, 1, 2].map(|i| (size[i] - base[i]).min(SPAN));
+
+        // Most cells are all soil or all air. Comparing whole rows skips those at once.
         let mut corners = [NONE; SPAN * SPAN * SPAN];
-        for local in cells(SPAN) {
-            let above = [0, 1, 2].map(|i| base[i] + local[i]);
-            if (0..3).any(|i| above[i] == 0 || above[i] >= size[i]) {
-                continue;
-            }
-            if let Some(corner) = self.corner(above.map(|c| c - 1)) {
-                corners[slot(local)] = mesh.corners.len() as u32;
-                mesh.corners.push(corner);
+        let first = base.map(|b| usize::from(b == 0));
+        let inside = (1u32 << span[0]) - (1 << first[0]);
+        for z in first[2]..span[2] {
+            for y in first[1]..span[1] {
+                let four = [
+                    rows[z][y],
+                    rows[z][y + 1],
+                    rows[z + 1][y],
+                    rows[z + 1][y + 1],
+                ];
+                let any = four.iter().fold(0, |sum, row| sum | row);
+                let all = four.iter().fold(u32::MAX, |sum, row| sum & row);
+                let mixed = (any | any >> 1) & !(all & all >> 1);
+                for x in bits(mixed & inside) {
+                    let cell = [x, y, z];
+                    if let Some(corner) = self.corner([0, 1, 2].map(|i| base[i] + cell[i] - 1)) {
+                        corners[slot(cell)] = mesh.corners.len() as u32;
+                        mesh.corners.push(corner);
+                    }
+                }
             }
         }
-        for local in cells(CHUNK) {
-            let here = [0, 1, 2].map(|i| base[i] + local[i]);
-            if (0..3).any(|i| here[i] >= size[i]) {
-                continue;
-            }
-            let solid = self.density_at(here) > 0.0;
-            for axis in 0..3 {
-                let mut there = here;
-                there[axis] += 1;
-                if there[axis] >= size[axis] || solid == (self.density_at(there) > 0.0) {
-                    continue;
+
+        let inside = (1u32 << span[0].min(CHUNK)) - 1;
+        let has_next = (1u32 << (span[0] - 1)) - 1;
+        for z in 0..span[2].min(CHUNK) {
+            for y in 0..span[1].min(CHUNK) {
+                // The bit of a point is one higher than its place in the chunk.
+                let here = rows[z + 1][y + 1] >> 1;
+                let crossed = [
+                    (here ^ here >> 1) & has_next,
+                    if y + 1 < span[1] {
+                        here ^ rows[z + 1][y + 2] >> 1
+                    } else {
+                        0
+                    },
+                    if z + 1 < span[2] {
+                        here ^ rows[z + 2][y + 1] >> 1
+                    } else {
+                        0
+                    },
+                ];
+                for x in bits((crossed[0] | crossed[1] | crossed[2]) & inside) {
+                    let solid = here >> x & 1 == 1;
+                    for axis in (0..3).filter(|axis| crossed[*axis] >> x & 1 == 1) {
+                        // The surface crosses this grid edge. The four cells around it form a square.
+                        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                        let square = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(a, b)| {
+                            let mut cell = [x, y, z];
+                            cell[axis] += 1;
+                            cell[u] += a;
+                            cell[v] += b;
+                            corners[slot(cell)]
+                        });
+                        if square.contains(&NONE) {
+                            continue;
+                        }
+                        let [a, b, c, d] = square;
+                        mesh.indices.extend(if solid {
+                            [a, b, c, a, c, d]
+                        } else {
+                            [a, c, b, a, d, c]
+                        });
+                    }
                 }
-                // The surface crosses this grid edge. The four cells around it form a square.
-                let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-                let square = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(a, b)| {
-                    let mut cell = local;
-                    cell[axis] += 1;
-                    cell[u] += a;
-                    cell[v] += b;
-                    corners[slot(cell)]
-                });
-                if square.contains(&NONE) {
-                    continue;
-                }
-                let [a, b, c, d] = square;
-                mesh.indices.extend(if solid {
-                    [a, b, c, a, c, d]
-                } else {
-                    [a, c, b, a, d, c]
-                });
             }
         }
+    }
+
+    /// Which points in and around a chunk are soil. Each row along x is one number, with a bit for
+    /// each point. All three axes start one point before the chunk. Outside the garden is air.
+    fn solid_rows(&self, base: [usize; 3]) -> [[u32; SPAN + 1]; SPAN + 1] {
+        let size = self.size();
+        let from = base[0].saturating_sub(1);
+        let to = (base[0] + SPAN).min(size[0]);
+        let shift = from + 1 - base[0];
+        let mut rows = [[0; SPAN + 1]; SPAN + 1];
+        for (z, layer) in (base[2]..).zip(&mut rows) {
+            for (y, row) in (base[1]..).zip(layer) {
+                // Here y and z are one too high, to stay above zero.
+                if (1..=size[1]).contains(&y) && (1..=size[2]).contains(&z) {
+                    let bits = self
+                        .densities([from, y - 1, z - 1], to - from)
+                        .iter()
+                        .rfold(0, |bits, density| bits << 1 | u32::from(*density > 0.0));
+                    *row = bits << shift;
+                }
+            }
+        }
+        rows
     }
 
     /// The surface corner in the cell that starts at a grid point, if the surface passes it.
@@ -139,8 +192,13 @@ impl Soil {
     }
 }
 
-fn cells(size: usize) -> impl Iterator<Item = [usize; 3]> {
-    (0..size * size * size).map(move |i| [i % size, i / size % size, i / size / size])
+/// The places of the ones in a number, lowest first.
+fn bits(mut number: u32) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let place = number.trailing_zeros();
+        number &= number.wrapping_sub(1);
+        (place < u32::BITS).then_some(place as usize)
+    })
 }
 
 #[cfg(test)]

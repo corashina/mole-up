@@ -160,6 +160,12 @@ impl Soil {
         self.density[self.index(cell)]
     }
 
+    /// The densities of `count` cells in a row along x.
+    pub(crate) fn densities(&self, first: [usize; 3], count: usize) -> &[f32] {
+        let first = self.index(first);
+        &self.density[first..first + count]
+    }
+
     pub(crate) fn kind_at(&self, cell: [usize; 3]) -> u8 {
         self.kind[self.index(cell)]
     }
@@ -202,7 +208,8 @@ impl Soil {
     }
 
     pub(crate) fn solid_cells(&self) -> Vec<IVector> {
-        let mut cells = Vec::new();
+        let solid = self.density.iter().filter(|density| **density > 0.0);
+        let mut cells = Vec::with_capacity(solid.count());
         let mut i = 0;
         for z in 0..self.size[2] as i32 {
             for y in 0..self.size[1] as i32 {

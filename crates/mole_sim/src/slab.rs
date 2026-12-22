@@ -32,19 +32,27 @@ impl Slab {
         self.area() * self.thickness
     }
 
-    /// Distance from `point` to the slab, or 0 inside it. Exact enough near the faces.
-    pub fn distance(&self, point: Vector) -> f32 {
-        let p = self.pose.inverse_transform_point(point);
-        let n = self.outline.len();
-        let mut out = p.z.abs() - self.thickness / 2.0;
-        for i in 0..n {
-            let (a, b) = (self.outline[i], self.outline[(i + 1) % n]);
-            let edge = [b[0] - a[0], b[1] - a[1]];
-            let length = libm::hypotf(edge[0], edge[1]).max(1e-6);
-            // Positive on the right of an anticlockwise edge, which is outside.
-            out = out.max((edge[1] * (p.x - a[0]) - edge[0] * (p.y - a[1])) / length);
+    /// The planes around the slab, for measuring many distances to it.
+    pub(crate) fn faces(&self) -> Faces {
+        let next = self.outline.iter().cycle().skip(1);
+        Faces {
+            pose: self.pose,
+            half: self.thickness / 2.0,
+            sides: self
+                .outline
+                .iter()
+                .zip(next)
+                .map(|(&corner, b)| {
+                    let edge = [b[0] - corner[0], b[1] - corner[1]];
+                    let length = libm::hypotf(edge[0], edge[1]).max(1e-6);
+                    Side {
+                        corner,
+                        edge,
+                        length,
+                    }
+                })
+                .collect(),
         }
-        out.max(0.0)
     }
 
     /// Triangles for drawing, three corners each, anticlockwise from outside. Place them with
@@ -391,6 +399,49 @@ fn area_and_centre(outline: &[[f32; 2]]) -> (f32, [f32; 2]) {
     (twice / 2.0, [x * scale, y * scale])
 }
 
+/// The planes around a [`Slab`].
+pub(crate) struct Faces {
+    pose: Pose,
+    half: f32,
+    sides: Vec<Side>,
+}
+
+struct Side {
+    corner: [f32; 2],
+    edge: [f32; 2],
+    length: f32,
+}
+
+impl Faces {
+    /// Distance from `point` to the slab, or 0 inside it. Exact enough near the faces. None if it
+    /// is `limit` or more, which most points turn out to be after one or two planes.
+    pub fn distance_below(&self, limit: f32, point: Vector) -> Option<f32> {
+        let p = self.pose.inverse_transform_point(point);
+        let mut out = (p.z.abs() - self.half).max(0.0);
+        if out >= limit {
+            return None;
+        }
+        for Side {
+            corner,
+            edge,
+            length,
+        } in &self.sides
+        {
+            // Positive on the right of an anticlockwise edge, which is outside.
+            let side = (edge[1] * (p.x - corner[0]) - edge[0] * (p.y - corner[1])) / length;
+            if side >= limit {
+                return None;
+            }
+            out = out.max(side);
+        }
+        Some(out)
+    }
+
+    pub fn contains(&self, point: Vector) -> bool {
+        self.distance_below(f32::INFINITY, point) == Some(0.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,7 +482,7 @@ mod tests {
         let middle = Vector::new(2.0, 1.3, 0.05);
         let hit: Vec<_> = pieces
             .iter()
-            .filter(|s| s.distance(middle) == 0.0)
+            .filter(|s| s.faces().contains(middle))
             .collect();
         assert!(!hit.is_empty() && hit.iter().all(|s| s.material == "glass"));
     }
@@ -456,8 +507,11 @@ mod tests {
     fn distance_is_zero_inside_and_grows_outside() {
         let pieces = cut(0, &[plain([0.0; 3], [1.0, 1.0, 0.2], None)], 2.0);
         assert_eq!(pieces.len(), 1);
-        assert_eq!(pieces[0].distance(Vector::new(0.5, 0.5, 0.1)), 0.0);
-        assert!((pieces[0].distance(Vector::new(0.5, 1.3, 0.1)) - 0.3).abs() < 1e-4);
-        assert!((pieces[0].distance(Vector::new(0.5, 0.5, 0.5)) - 0.3).abs() < 1e-4);
+        let faces = pieces[0].faces();
+        let distance = |x, y, z| faces.distance_below(0.4, Vector::new(x, y, z));
+        assert_eq!(distance(0.5, 0.5, 0.1), Some(0.0));
+        assert!((distance(0.5, 1.3, 0.1).unwrap() - 0.3).abs() < 1e-4);
+        assert!((distance(0.5, 0.5, 0.5).unwrap() - 0.3).abs() < 1e-4);
+        assert_eq!(distance(0.5, 1.5, 0.1), None, "beyond the limit");
     }
 }
