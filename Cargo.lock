@@ -218,6 +218,7 @@ name = "mole_app"
 version = "0.1.0"
 dependencies = [
  "glow",
+ "js-sys",
  "mole_audio",
  "mole_audio_web",
  "mole_core",

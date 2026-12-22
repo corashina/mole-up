@@ -3,21 +3,20 @@
 use std::{cell::RefCell, rc::Rc};
 
 use glow::HasContext;
-use mole_audio::{Ear, Scene};
+use js_sys::{Array, Float32Array};
+use mole_audio::{Ear, Scene, bank};
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
-    Document, Event, EventTarget, HtmlCanvasElement, KeyboardEvent, MouseEvent,
-    WebGl2RenderingContext, Window,
+    Document, Event, EventTarget, HtmlCanvasElement, KeyboardEvent, MessageEvent, MouseEvent,
+    WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
 };
 
 use crate::Controls;
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
-/// Time in each frame for making sounds, until all of them are ready.
-const SOUND_MAKING_MS: f64 = 2.0;
 /// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
@@ -55,7 +54,10 @@ fn start() -> Result<(), JsValue> {
         web_sys::console::error_1(&panic.to_string().into());
     }));
 
-    let window = web_sys::window().ok_or("no window")?;
+    // The sound worker loads the same file, and a worker has no window.
+    let Some(window) = web_sys::window() else {
+        return Ok(());
+    };
     let document = window.document().ok_or("no document")?;
     let canvas: HtmlCanvasElement = document
         .get_element_by_id("game")
@@ -89,7 +91,7 @@ pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
         format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{}}}"#,
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{},"sounds":{:.3}}}"#,
             page.steps_run,
             intent.forward,
             intent.right,
@@ -98,9 +100,45 @@ pub fn game_state() -> String {
             intent.dig,
             intent.surface,
             page.resolution.scale(),
+            page.audio.as_ref().map_or(0.0, GameAudio::ready),
         )
     })
     .unwrap_or_default()
+}
+
+/// For the sound worker: how many sounds there are to make.
+#[wasm_bindgen]
+pub fn sound_count() -> usize {
+    bank::count()
+}
+
+/// For the sound worker: the samples of one sound.
+#[wasm_bindgen]
+pub fn make_sound(number: usize) -> Vec<f32> {
+    bank::render(number)
+}
+
+/// Makes all sounds in a worker and hands them to the page one by one.
+fn make_sounds() -> Result<(), JsValue> {
+    let options = WorkerOptions::new();
+    options.set_type(WorkerType::Module);
+    let worker = Worker::new_with_options("./sound-worker.js", &options)?;
+    listen(&worker, "message", |event: MessageEvent| {
+        let message: Array = event.data().unchecked_into();
+        let number = message.get(0).as_f64().unwrap_or(f64::MAX) as usize;
+        let samples: Float32Array = message.get(1).unchecked_into();
+        with_page(|page| {
+            // Fails only when memory runs out. The game goes on without that sound.
+            page.audio
+                .as_mut()
+                .map(|audio| audio.store(number, &samples))
+        });
+    })?;
+    listen(&worker, "error", |_: Event| {
+        web_sys::console::warn_1(&"The game could not make its sounds.".into());
+    })?;
+    // The worker reuses the compiled program, so it does not download or compile it again.
+    worker.post_message(&wasm_bindgen::module())
 }
 
 fn start_frames(window: Window) -> Result<(), JsValue> {
@@ -227,7 +265,7 @@ impl Page {
     }
 
     fn start_audio(&mut self) {
-        match GameAudio::new(1) {
+        match GameAudio::new(1).and_then(|audio| make_sounds().map(|()| audio)) {
             Ok(audio) => self.audio = Some(audio),
             Err(error) => web_sys::console::warn_2(&"The game has no sound:".into(), &error),
         }
@@ -247,7 +285,6 @@ impl Page {
         let Some(audio) = &mut self.audio else {
             return;
         };
-        audio.load(SOUND_MAKING_MS);
         let yaw = self.controls.intent().yaw;
         let ear = Ear {
             right: [yaw.cos(), 0.0, yaw.sin()],

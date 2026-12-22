@@ -71,6 +71,29 @@ test("a graphics reset gets a clear message", async ({ page, problems }) => {
   problems.length = 0;
 });
 
+test("all sounds get ready soon after the start", async ({ page }) => {
+  await page.goto("./");
+  await firstFrame(page);
+  await expect.poll(() => page.evaluate(() => window.gameState().sounds)).toBe(1);
+});
+
+test("a browser without sound still runs the game", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.AudioContext = class {
+      constructor() {
+        throw new Error("no sound device");
+      }
+    };
+  });
+  await page.goto("./");
+  await firstFrame(page);
+  await page.locator("#game").click();
+  const steps = () => page.evaluate(() => window.gameState().steps);
+  const before = await steps();
+  await expect.poll(steps).toBeGreaterThan(before);
+  await expect(page.locator("#problem")).toBeHidden();
+});
+
 test("a very sharp screen does not multiply the drawing work", async ({ browser }) => {
   const page = await browser.newPage({
     viewport: { width: 1920, height: 1080 },
