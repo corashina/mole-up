@@ -203,6 +203,7 @@ impl Play {
             sonar: None,
             traps: if self.tricks { &traps } else { &[] },
             clouds: if self.tricks { &clouds } else { &[] },
+            ..Frame::default()
         })
     }
 }
