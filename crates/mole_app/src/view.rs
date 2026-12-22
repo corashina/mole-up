@@ -2,8 +2,8 @@
 
 use mole_levels::{House, PartKind};
 use mole_render::{
-    Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place, Renderer,
-    Soil, SoilVertex,
+    Cloud, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place,
+    Renderer, Soil, SoilVertex, Trap,
 };
 use mole_sim::{Pose, SoilMesh};
 
@@ -19,6 +19,8 @@ pub struct View {
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
     people: Vec<Person>,
+    traps: Vec<Trap>,
+    clouds: Vec<Cloud>,
     soils: Vec<Soil>,
 }
 
@@ -32,6 +34,8 @@ impl View {
             vertices: Vec::new(),
             places: Vec::new(),
             people: Vec::new(),
+            traps: Vec::new(),
+            clouds: Vec::new(),
             soils: Vec::new(),
         })
     }
@@ -137,8 +141,13 @@ impl View {
         for (burst, at, direction) in level.take_dust() {
             self.renderer.burst(burst, at, direction);
         }
+        let guards = level.guards();
         self.people.clear();
-        self.people.extend(level.guards().people(blend));
+        self.people.extend(guards.people(blend));
+        self.traps.clear();
+        self.traps.extend(guards.traps());
+        self.clouds.clear();
+        self.clouds.extend(guards.clouds());
         let sim = level.sim();
         self.places.clear();
         self.places.extend((0..sim.pieces().len()).map(|piece| {
@@ -156,6 +165,8 @@ impl View {
             dig,
             places: &self.places,
             people: &self.people,
+            traps: &self.traps,
+            clouds: &self.clouds,
             ..Frame::default()
         })
     }

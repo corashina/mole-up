@@ -10,7 +10,7 @@ use mole_guards::{
     NoiseKind, Squad, Vec3, World,
 };
 use mole_levels::House;
-use mole_render::Person;
+use mole_render::{Cloud, CloudKind, Person, Trap};
 use mole_sim::{Claws, Event, STEP, Sim, Vector};
 
 /// The dog's paws. They open a hole at once, because the guards already decide how fast it digs.
@@ -293,6 +293,27 @@ impl Guards {
                 position: [at.x, at.y, at.z],
                 yaw: seen.turned_before + turn * blend,
             }
+        })
+    }
+
+    /// The traps to draw.
+    pub fn traps(&self) -> impl Iterator<Item = Trap> + '_ {
+        self.squad.traps().iter().map(|trap| Trap {
+            position: [trap.at.x, trap.at.y, trap.at.z],
+            armed: 1.0 - trap.arming.min(1.0),
+        })
+    }
+
+    /// The water and smoke to draw. They thin out in their last second.
+    pub fn clouds(&self) -> impl Iterator<Item = Cloud> + '_ {
+        self.squad.clouds().iter().map(|cloud| Cloud {
+            kind: match cloud.kind {
+                mole_guards::CloudKind::Water => CloudKind::Water,
+                mole_guards::CloudKind::Smoke => CloudKind::Smoke,
+            },
+            position: [cloud.at.x, cloud.at.y, cloud.at.z],
+            radius: cloud.radius,
+            strength: cloud.remaining.clamp(0.0, 1.0),
         })
     }
 }

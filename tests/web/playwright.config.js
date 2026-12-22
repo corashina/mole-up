@@ -4,6 +4,7 @@ const port = 8123;
 
 export default defineConfig({
   testDir: ".",
+  globalSetup: "./warm-up.js",
   timeout: 15_000,
   // Tests that run side by side would slow each other down and spoil the timings.
   workers: 1,
