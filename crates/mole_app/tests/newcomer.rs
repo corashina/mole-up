@@ -9,7 +9,7 @@ use mole_gear::equipment::Loadout;
 use mole_gear::{GearBalance, Kit};
 use mole_guide::{Lesson, Lessons};
 use mole_levels::{EQUIPMENT_JSON, House};
-use mole_sim::{MOLE_RADIUS, STEP, Sim};
+use mole_sim::{MOLE_RADIUS, STEP, Sim, Utility, UtilityKind};
 use mole_ui::GameAction;
 use mole_ui::guide::{Height, Tip};
 
@@ -75,13 +75,20 @@ fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played 
             card_seconds = 0.0;
             played.cards.extend(card);
         }
+        // A run out of the ground turns the view by itself.
+        let view = controls.intent();
+        intent = Intent {
+            yaw: view.yaw,
+            pitch: view.pitch,
+            ..intent
+        };
         intent = match (card, playing.help(intent.yaw).tip) {
             (Some(card), Some(tip)) if reads => {
                 if card_seconds < REACTION || tip.done {
                     intent
                 } else {
                     let on_lawn = playing.level.mole_position().y > MOLE_RADIUS * 0.8;
-                    obey(card, &tip, intent, on_lawn)
+                    obey(card, &tip, intent, on_lawn, card_seconds)
                 }
             }
             _ => go_on(&playing, intent),
@@ -98,6 +105,7 @@ fn press(controls: &mut Controls, wanted: &Intent) {
         GameAction::Forward => wanted.forward > 0.0,
         GameAction::Dig => wanted.dig,
         GameAction::Up => wanted.climb,
+        GameAction::Surface => wanted.surface,
         _ => false,
     });
 }
@@ -108,7 +116,7 @@ fn turn(from: f32, to: f32) -> f32 {
     from + way.clamp(-HAND * STEP, HAND * STEP)
 }
 
-fn obey(lesson: Lesson, tip: &Tip, intent: Intent, on_lawn: bool) -> Intent {
+fn obey(lesson: Lesson, tip: &Tip, intent: Intent, on_lawn: bool, seconds: f32) -> Intent {
     let still = Intent {
         yaw: intent.yaw,
         pitch: intent.pitch,
@@ -130,7 +138,11 @@ fn obey(lesson: Lesson, tip: &Tip, intent: Intent, on_lawn: bool) -> Intent {
         (Lesson::Strike | Lesson::Hit, _) => dig(-0.5),
         (Lesson::Heard, _) => still,
         (Lesson::Watch, _) if on_lawn => still,
-        (Lesson::Watch, _) => dig(1.2),
+        // They press the key, and again after a while if they are still down there.
+        (Lesson::Watch, _) => Intent {
+            surface: seconds % 4.0 < 1.2,
+            ..still
+        },
         (Lesson::Climb, Some(_)) => Intent {
             climb: true,
             ..dig(0.0)
@@ -206,4 +218,67 @@ fn a_newcomer_who_believes_the_cards_wins_the_first_three_houses() {
 fn a_newcomer_without_cards_gets_lost_at_the_first_house() {
     let shed = play(0, &mut Lessons::default(), 1, false);
     assert!(!shed.won, "won after {:.0} s", shed.seconds);
+}
+
+/// Digs straight at the nearest pipe or cable, and returns every card on the way.
+fn dig_at(number: usize, kind: UtilityKind) -> Vec<Lesson> {
+    let campaign = mole_levels::campaign().expect("the levels load");
+    let house = &campaign.houses[number];
+    let mut lessons = Lessons::default();
+    // They have brought down a house before, and know the guards.
+    for known in [
+        Lesson::Walk,
+        Lesson::Dive,
+        Lesson::Approach,
+        Lesson::Undermine,
+        Lesson::Homeowner,
+        Lesson::Dog,
+    ] {
+        lessons.learn(known);
+    }
+    let mut playing = Playing::new(
+        Sim::new(house, &campaign.rules),
+        house,
+        &campaign.rules,
+        first_kit(house),
+        1,
+        lessons,
+    );
+    let mut controls = Controls::default();
+    let mut cards = Vec::new();
+    for _ in 0..(40.0 / STEP) as usize {
+        let sim = playing.level.sim();
+        let eye = sim.mole().eye();
+        if let Some((_, at)) = sim.nearest_utility(kind, eye) {
+            let to = at - eye;
+            let wanted = Intent {
+                forward: 1.0,
+                dig: true,
+                yaw: to.x.atan2(-to.z),
+                pitch: to.y.atan2(to.x.hypot(to.z)),
+                ..Intent::default()
+            };
+            press(&mut controls, &wanted);
+        } else {
+            press(&mut controls, &Intent::default());
+        }
+        playing.step(&mut controls, None);
+        if cards.last().copied() != playing.guide.lesson() {
+            cards.extend(playing.guide.lesson());
+        }
+    }
+    let broken = |u: &Utility| u.kind == kind && u.broken_at.is_some();
+    assert!(playing.level.sim().utilities().iter().any(broken));
+    cards
+}
+
+#[test]
+fn a_pipe_and_a_cable_are_introduced_before_the_mole_hits_them() {
+    for (house, kind, card) in [
+        (2, UtilityKind::WaterPipe, Lesson::Pipe),
+        (3, UtilityKind::PowerCable, Lesson::Cable),
+    ] {
+        let cards = dig_at(house, kind);
+        assert!(cards.contains(&card), "{cards:?}");
+    }
 }
