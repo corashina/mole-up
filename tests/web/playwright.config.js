@@ -11,8 +11,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://127.0.0.1:${port}/`,
-    // Test machines have no graphics card. A small picture keeps the tests quick there, and the
-    // limits are about the processor's work, which is the same for every size.
+    // Test machines have no graphics card, and a small picture is quick to draw without one.
     viewport: { width: 640, height: 360 },
     screenshot: "only-on-failure",
     launchOptions: {

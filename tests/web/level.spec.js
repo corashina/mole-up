@@ -11,16 +11,13 @@ const ROUTE = [
   [-2.4, -1.0, -1.9],
 ];
 
-// A small picture draws faster on the processor, and the mole gets there sooner.
-test.use({ viewport: { width: 320, height: 180 } });
-
 test("a mole that digs under the garden shed wins the level", async ({ page }) => {
   test.setTimeout(240_000);
   await timeFrames(page);
   await startHouse(page);
   await page.waitForFunction(() => window.gameState().drawn);
   await page.evaluate(() => (window.frameWork.length = 0));
-  await page.mouse.move(160, 90);
+  await page.mouse.move(320, 180);
   await page.mouse.down();
   await page.keyboard.down("KeyW");
 

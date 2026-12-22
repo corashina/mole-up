@@ -44,14 +44,35 @@ function saveOf(won) {
 }
 
 /**
+ * Sends every draw call without anything in it. Test machines have no graphics card, so the
+ * processor would draw the picture. That can take all its cores, and the game then waits for them.
+ */
+const drawNothing = (page) =>
+  page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    // The place of the number of corners or copies in the arguments.
+    const counts = { drawArrays: 2, drawElements: 1, drawArraysInstanced: 3, drawElementsInstanced: 4 };
+    for (const [name, place] of Object.entries(counts)) {
+      const original = gl[name];
+      gl[name] = function (...values) {
+        values[place] = 0;
+        return original.apply(this, values);
+      };
+    }
+  });
+
+/**
  * Opens the page and starts a house, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`.
+ * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [] } = {}) {
+export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], draw = false } = {}) {
+  if (!draw) {
+    await drawNothing(page);
+  }
   if (!holdMouse) {
     await page.addInitScript(() => {
       Element.prototype.requestPointerLock = () => {};
@@ -73,9 +94,8 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
  * Times the game's own work in every frame, in `window.frameWork`. It does not cover the graphics
  * card.
  *
- * The game is told that each frame takes a sixtieth of a second. Drawing on the processor is much
- * slower than that, and the game would run several steps of the simulation in each frame to catch
- * up. The limits are for a PC that keeps up. The game only runs slower than real time.
+ * The game is told that each frame takes a sixtieth of a second. On a slower machine it would run
+ * several steps of the simulation in each frame to catch up. The limits are for a PC that keeps up.
  */
 export const timeFrames = (page) =>
   page.addInitScript(() => {

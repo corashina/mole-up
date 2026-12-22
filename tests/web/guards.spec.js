@@ -1,8 +1,5 @@
 import { expect, startHouse, state, test } from "./fixtures.js";
 
-// A small picture draws faster on the processor, so the homeowner gets there sooner.
-test.use({ viewport: { width: 320, height: 180 } });
-
 test("the homeowner catches a mole that stays on the lawn", async ({ page }) => {
   test.setTimeout(180_000);
   await startHouse(page, { house: "Holiday cabin", won: ["garden_shed"] });

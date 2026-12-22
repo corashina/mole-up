@@ -31,7 +31,7 @@ function pixel(page) {
 }
 
 test("the game draws the garden and keeps running", async ({ page }) => {
-  await startHouse(page);
+  await startHouse(page, { draw: true });
   await page.waitForFunction(() => window.gameState().drawn);
   const [red, green, blue, alpha] = await pixel(page);
   expect(alpha, "the canvas was drawn").toBe(255);
@@ -134,8 +134,6 @@ test("the first frame appears quickly on ordinary broadband", async ({ page }) =
 });
 
 test("each frame leaves time to spare", async ({ page }) => {
-  // A small picture draws faster on the processor. The work that this test measures is the same.
-  await page.setViewportSize({ width: 320, height: 180 });
   await timeFrames(page);
   await startHouse(page);
   await page.waitForFunction(() => window.gameState().drawn);
