@@ -11,10 +11,12 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://127.0.0.1:${port}/`,
-    viewport: { width: 1280, height: 720 },
+    // Test machines have no graphics card. A small picture keeps the tests quick there, and the
+    // limits are about the processor's work, which is the same for every size.
+    viewport: { width: 640, height: 360 },
     screenshot: "only-on-failure",
     launchOptions: {
-      // Test machines have no graphics card, so Chromium draws WebGL2 on the processor.
+      // Chromium draws WebGL2 on the processor.
       args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     },
   },

@@ -5,6 +5,7 @@
 
 pub mod career;
 mod controls;
+mod guards;
 mod level;
 #[cfg(target_arch = "wasm32")]
 mod menus;
@@ -13,5 +14,6 @@ mod page;
 mod view;
 
 pub use controls::{Controls, Intent};
+pub use guards::Guards;
 pub use level::Level;
 pub use view::View;

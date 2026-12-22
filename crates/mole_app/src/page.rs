@@ -5,6 +5,8 @@ use mole_audio::{Ear, Event as Heard, Scene, Slider, bank};
 use mole_audio_events::{SoundLink, ear};
 use mole_audio_web::GameAudio;
 use mole_core::{AutoResolution, FixedStep};
+use mole_guards::Mood;
+use mole_ui::hud::AlertStage;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
     Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, MessageEvent,
@@ -112,8 +114,13 @@ pub fn game_state() -> String {
         // Nothing of this without a house, so that a test cannot read an old one by mistake.
         let level = page.playing.as_ref().map_or_else(String::new, |Playing { level, .. }| {
             let mole = level.mole_position();
+            let squad = level.guards().squad();
+            let guards: Vec<String> = squad
+                .guards()
+                .map(|guard| format!("[{:.2},{:.2}]", guard.at.x, guard.at.z))
+                .collect();
             format!(
-                r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{}"#,
+                r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{},"hits_left":{},"alertness":{:.3},"guards":[{}]"#,
                 mole.x,
                 mole.y,
                 mole.z,
@@ -121,6 +128,9 @@ pub fn game_state() -> String {
                 level.sim().strain().worst,
                 level.sim().moving_bodies(),
                 level.won(),
+                squad.hits_left(),
+                squad.alertness(),
+                guards.join(","),
             )
         });
         format!(
@@ -267,21 +277,28 @@ impl Page {
         let wins = level.step(intent);
         if let Some(audio) = &mut self.audio {
             sound.step(level.sim(), audio.director());
+            let guards = level.guards();
+            sound.guards(guards.events(), guards.squad().guards(), audio.director());
             if wins {
                 audio.director().event(Heard::HouseDown);
             }
         }
     }
 
-    /// What the displays show. The guards join here later.
+    /// What the displays show.
     fn situation(&self) -> Situation {
         self.playing
             .as_ref()
-            .map_or_else(Situation::default, |Playing { level, .. }| Situation {
-                mole: level.mole_position().to_array(),
-                collapsed: level.sim().damage_share(),
-                strain: level.sim().strain().worst,
-                ..Situation::default()
+            .map_or_else(Situation::default, |Playing { level, .. }| {
+                let squad = level.guards().squad();
+                Situation {
+                    mole: level.mole_position().to_array(),
+                    collapsed: level.sim().damage_share(),
+                    strain: level.sim().strain().worst,
+                    hits_left: squad.hits_left() as u8,
+                    alertness: squad.alertness(),
+                    stage: stage(squad.mood()),
+                }
             })
     }
 
@@ -299,7 +316,7 @@ impl Page {
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
         let house = self.menus.house(number);
-        let mut level = Level::new(house, self.menus.rules());
+        let mut level = Level::new(house, self.menus.rules(), self.steps_run);
         let [x, z] = house.start;
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);
@@ -351,7 +368,10 @@ impl Page {
             Some(Playing { level, sound }) => {
                 let yaw = self.controls.intent().yaw;
                 let sim = level.sim();
-                (ear(sim.mole().eye(), yaw), sound.scene(sim, 0.0))
+                (
+                    ear(sim.mole().eye(), yaw),
+                    sound.scene(sim, level.guards().squad().alertness()),
+                )
             }
             None => (Ear::default(), Scene::default()),
         };
@@ -391,6 +411,15 @@ impl Page {
         let look = [intent.yaw, intent.pitch];
         let blend = self.clock.blend();
         report(self.view.frame(level, look, blend, size, seconds, dig));
+    }
+}
+
+fn stage(mood: Mood) -> AlertStage {
+    match mood {
+        Mood::Calm => AlertStage::Calm,
+        Mood::Curious => AlertStage::Curious,
+        Mood::Alert => AlertStage::Alert,
+        Mood::Hunting => AlertStage::Hunting,
     }
 }
 

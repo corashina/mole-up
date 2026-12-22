@@ -2,11 +2,12 @@
 //! the level is won. It knows nothing about the browser.
 
 use mole_art::palette::{self, Rgb};
+use mole_guards::{Action, Happening};
 use mole_levels::{House, Rules};
 use mole_render::{Burst, Soil};
 use mole_sim::{Event, Sim, Vector};
 
-use crate::Intent;
+use crate::{Guards, Intent};
 
 /// Landings below this many joules raise no dust, and dust is thickest at the second number.
 const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
@@ -21,6 +22,7 @@ pub type Dust = (Burst, [f32; 3], [f32; 3]);
 
 pub struct Level {
     sim: Sim,
+    guards: Guards,
     win_share: f32,
     won: bool,
     /// What the simulation's numbers for soils and materials look like.
@@ -30,10 +32,12 @@ pub struct Level {
 }
 
 impl Level {
+    /// `seed` decides what the guards do by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules) -> Self {
+    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
         let sim = Sim::new(house, rules);
         Self {
+            guards: Guards::new(house, &sim, seed),
             win_share: rules.win_share,
             won: false,
             soils: sim.soil().kinds().iter().map(|k| soil(&k.name)).collect(),
@@ -54,6 +58,8 @@ impl Level {
             up: intent.climb,
         });
         self.raise_dust(intent);
+        self.guards.step(&mut self.sim);
+        self.raise_dust_of_guards();
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
@@ -72,6 +78,26 @@ impl Level {
             if self.dust.len() < clouds {
                 self.dust.extend(self.dust_of(event, look));
             }
+        }
+    }
+
+    /// Blows and digging paws throw up soil, which also shows the mole where they came down.
+    fn raise_dust_of_guards(&mut self) {
+        for event in self.guards.events() {
+            let at = match event.what {
+                Happening::Acted {
+                    action: Action::Whack | Action::Pounce,
+                    target,
+                } => target.on_ground(),
+                Happening::Burrowed { .. } => event.at,
+                _ => continue,
+            };
+            // Clods, not dust. Dust this close to the eye would hide everything.
+            self.dust.push((
+                Burst::Dig(Soil::Topsoil),
+                [at.x, at.y, at.z],
+                [0.0, 1.0, 0.0],
+            ));
         }
     }
 
@@ -115,6 +141,11 @@ impl Level {
     #[must_use]
     pub fn sim(&self) -> &Sim {
         &self.sim
+    }
+
+    #[must_use]
+    pub fn guards(&self) -> &Guards {
+        &self.guards
     }
 
     #[must_use]
@@ -162,7 +193,7 @@ mod tests {
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
-        Level::new(&campaign.houses[0], &campaign.rules)
+        Level::new(&campaign.houses[0], &campaign.rules, 1)
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.

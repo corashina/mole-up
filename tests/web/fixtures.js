@@ -32,22 +32,37 @@ export const test = base.extend({
 /** What the game says about itself. */
 export const state = (page) => page.evaluate(() => window.gameState());
 
+/** Writes a save in which these houses are won, the way the game stores it. */
+function saveOf(won) {
+  const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
+  const text = JSON.stringify({ version: 1, data: { houses } });
+  let sum = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(text)) {
+    sum = Math.imul(sum ^ byte, 0x01000193);
+  }
+  return `${(sum >>> 0).toString(16).padStart(8, "0")} ${text}`;
+}
+
 /**
- * Opens the page and starts the first house, the way a player with a keyboard would.
+ * Opens the page and starts a house, the way a player with a keyboard would. A house after the
+ * first one only opens when the ones before it are in `won`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startHouse(page, { holdMouse = false } = {}) {
+export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [] } = {}) {
   if (!holdMouse) {
     await page.addInitScript(() => {
       Element.prototype.requestPointerLock = () => {};
     });
   }
+  if (won.length > 0) {
+    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won));
+  }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
-  await page.getByRole("button", { name: "Garden shed" }).press("Enter");
+  await page.getByRole("button", { name: house }).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);

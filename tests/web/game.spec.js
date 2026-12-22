@@ -119,6 +119,7 @@ test("the download stays small", () => {
 });
 
 test("the first frame appears quickly on ordinary broadband", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Network.emulateNetworkConditions", {
     offline: false,
