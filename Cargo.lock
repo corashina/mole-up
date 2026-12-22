@@ -436,6 +436,14 @@ name = "mole_core"
 version = "0.1.0"
 
 [[package]]
+name = "mole_feel"
+version = "0.1.0"
+dependencies = [
+ "mole_levels",
+ "mole_sim",
+]
+
+[[package]]
 name = "mole_gear"
 version = "0.1.0"
 dependencies = [
