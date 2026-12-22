@@ -70,6 +70,8 @@ A change of action takes 0.15 s. The renderer does this by itself.
 
 `Frame::traps` draws the gardener's snap traps; the jaws open as `armed` goes to 1. `Frame::clouds` fills round parts of the tunnels with green smoke or blue water. The soil shader does this, so it adds no draw call and costs nothing without a cloud. At most the four nearest clouds show. [Picture](../../docs/art/trap-and-smoke.jpg).
 
+Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`. [Picture](../../docs/art/garden-hole.jpg).
+
 Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 
 Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
