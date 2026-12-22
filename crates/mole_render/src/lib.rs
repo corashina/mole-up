@@ -28,4 +28,4 @@ pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::soil::Soil;
-pub use renderer::{Frame, Level, Person, Place, Renderer, Sonar, Stats};
+pub use renderer::{Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap};
