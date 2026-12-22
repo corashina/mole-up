@@ -2,7 +2,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { budgets, checkFrameWork, expect, report, startHouse, state, test, timeFrames } from "./fixtures.js";
+import {
+  budgets,
+  checkFrameWork,
+  expect,
+  report,
+  startHouse,
+  startTiming,
+  state,
+  steadyFrames,
+  test,
+} from "./fixtures.js";
 
 const dist = fileURLToPath(new URL("../../dist/mole_app/", import.meta.url));
 
@@ -30,7 +40,16 @@ function pixel(page) {
   );
 }
 
+/** Waits until the game has run this many more steps. */
+async function runs(page, more) {
+  const { steps } = await state(page);
+  await expect.poll(async () => (await state(page)).steps, { timeout: 30_000 }).toBeGreaterThan(steps + more);
+}
+
 test("the game draws the garden and keeps running", async ({ page }) => {
+  // The processor draws this picture. A slow machine needs seconds for each one.
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 320, height: 180 });
   await startHouse(page, { draw: true });
   await page.waitForFunction(() => window.gameState().drawn);
   const [red, green, blue, alpha] = await pixel(page);
@@ -38,7 +57,7 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   expect(blue, "the sky is blue").toBeGreaterThan(green);
   expect(green, "the sky is blue").toBeGreaterThan(red);
 
-  await page.waitForTimeout(3000);
+  await runs(page, 60);
   // A stopped loop would keep showing the sky.
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementY: 400 })));
   await expect
@@ -134,11 +153,10 @@ test("the first frame appears quickly on ordinary broadband", async ({ page }) =
 });
 
 test("each frame leaves time to spare", async ({ page }) => {
-  await timeFrames(page);
+  await steadyFrames(page);
   await startHouse(page);
   await page.waitForFunction(() => window.gameState().drawn);
-  await page.evaluate(() => (window.frameWork.length = 0));
-  // By default Playwright checks once per frame, and its own work would be counted as the game's.
-  await page.waitForFunction(() => window.frameWork.length >= 120, null, { polling: 100 });
+  await startTiming(page);
+  await runs(page, 120);
   await checkFrameWork(page, "frame work");
 });
