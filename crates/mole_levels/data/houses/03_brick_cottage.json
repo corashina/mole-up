@@ -1,0 +1,23 @@
+{
+  "id": "brick_cottage",
+  "name": "Brick cottage",
+  "teaches": "Brick walls give way in the middle, not at the corners. Break the water pipe to soften the clay under the back wall.",
+  "payout": 240,
+  "ground": { "plot": [30, 30], "layers": [ { "soil": "topsoil", "to": 0.6 }, { "soil": "clay", "to": 6 } ] },
+  "blocks": [
+    { "id": "cottage", "at": [0, 0], "size": [9.0, 6.4], "storeys": 1, "storey_height": 2.6,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 4,
+      "foundation": { "kind": "strip", "depth": 0.6 },
+      "roof": { "shape": "gable", "height": 2.6, "material": "roof_tile" },
+      "doors": [ { "side": "south", "bay": 1 } ] }
+  ],
+  "chimneys": [ { "id": "chimney", "at": [4.95, 0], "size": [0.9, 0.9], "height": 6.2, "depth": 0.6, "material": "brick" } ],
+  "utilities": [
+    { "id": "main_pipe", "kind": "water_pipe", "path": [ [-14, -1.4, -5], [-3, -1.4, -5], [-3, -1.4, -2.6], [3, -1.4, -2.6] ] }
+  ],
+  "guards": [
+    { "kind": "homeowner", "spawn": [-2, 5], "patrol": [ [7.5, 5.5], [7.5, -5.5], [-7, -5.5], [-7, 5.5] ] }
+  ],
+  "start": [11, -11],
+  "viewpoints": [ [10, 9], [-11, 8] ]
+}

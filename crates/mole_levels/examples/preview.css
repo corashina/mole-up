@@ -1,0 +1,56 @@
+@import url("https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@400;700&display=swap");
+/* Colours come from the game's art direction. The page keeps one sunny look in both themes. */
+:root { color-scheme: light; --ink: #2a2030; --paper: #fbefd5; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 Nunito, system-ui, sans-serif; overflow-x: clip; }
+h1, h2 { font-family: Chango, Nunito, sans-serif; font-weight: 400; line-height: 1.1; margin: 0; }
+h1 { font-size: clamp(32px, 6vw, 52px); }
+h2 { font-size: 26px; }
+header { background: linear-gradient(#8cc6e8, #ffd9a0 72%); padding-top: 36px; }
+header h1, header > p { margin-inline: max(16px, calc(50vw - 600px)); }
+header > p { font-size: 18px; margin-top: 8px; }
+.scroll { overflow-x: auto; }
+svg { display: block; width: 100%; height: auto; }
+.street { min-width: 1100px; }
+main { max-width: 1232px; margin: auto; padding: 0 16px; }
+section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; align-items: end; padding: 40px 0; border-bottom: 3px solid #e2c9a3; }
+section:last-child { border: 0; }
+.about { align-self: start; }
+.about p { margin: 8px 0 14px; }
+dl { margin: 0; font-size: 15px; }
+dt { font-weight: 700; }
+dd { margin: 0 0 6px; }
+figure { margin: 0; }
+figure svg { background: #bfe0ee; border-radius: 10px; max-height: 460px; }
+figcaption { font-size: 14px; margin-top: 6px; }
+footer { background: #7a3b5d; color: #fff3e0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 40px; padding: 44px max(16px, calc(50vw - 600px)); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: start; padding: 9px 12px 9px 0; border-top: 1px solid #a8708c; vertical-align: top; }
+td:last-child { white-space: nowrap; font-weight: 700; color: #ffcb3d; }
+ul { list-style: none; margin: 14px 0 0; padding: 0; }
+li { padding: 4px 0; }
+b { display: inline-block; width: 18px; height: 18px; border-radius: 4px; margin-right: 8px; vertical-align: -3px; border: 1px solid #fff3e0; }
+li b:not(:first-child) { margin-left: 10px; }
+.weak { fill: #ff4b3a; background: #ff4b3a; }
+.footing { fill: #a7a39b; background: #a7a39b; }
+.topsoil { fill: #8a5734; background: #8a5734; }
+.clay { fill: #c46a3d; background: #c46a3d; }
+.sand { fill: #e3bc73; background: #e3bc73; }
+.gravel { fill: #a08d80; background: #a08d80; }
+.rock { fill: #6e7391; background: #6e7391; }
+.faint { opacity: .55; }
+.grass, .lawn { fill: #6db544; }
+.hedge { fill: #2f7d4f; }
+.plan { fill: #f1dfc2; stroke: var(--ink); stroke-width: .15; }
+svg .wood, svg .brick, svg .stone, svg .concrete, svg .glass, svg .metal, svg .roof_tile { stroke: var(--ink); stroke-width: .06; }
+svg .footing, svg .weak { stroke: var(--ink); stroke-width: .04; }
+.wood { fill: #c98b4e; } .brick { fill: #e8775a; } .stone { fill: #9c86c9; } .concrete { fill: #d9d3c6; }
+.glass { fill: #79c3d6; } .metal { fill: #9aa6b2; } .roof_tile { fill: #7a3b5d; }
+.door { fill: #d9432f; } .window { fill: #ffd98a; stroke: #fbefd5; stroke-width: .12; }
+polyline { fill: none; stroke-width: .28; stroke-linejoin: round; }
+.pipe { stroke: #1f6fe0; background: #1f6fe0; } .cable { stroke: #ffcb3d; background: #ffcb3d; }
+.patrol { stroke: #2a2030; stroke-width: .12; stroke-dasharray: .5 .5; opacity: .6; }
+.guard { fill: #ffb51f; background: #ffb51f; } .mole { fill: #cdb8f0; background: #cdb8f0; }
+svg text { font: 700 1.5px Nunito, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #2a2030; }
+@media (max-width: 900px) { section { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .about { grid-column: 1 / -1; } footer { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { section { grid-template-columns: minmax(0, 1fr); } }
