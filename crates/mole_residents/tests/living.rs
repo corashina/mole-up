@@ -98,6 +98,17 @@ fn a_short_creak_wakes_them_but_they_stay() {
 }
 
 #[test]
+fn the_first_crack_sends_everybody_out_at_once() {
+    let mut residents = live(9, 1);
+    residents.step(&Surroundings {
+        cracked: true,
+        ..Surroundings::default()
+    });
+    let events = pass(&mut residents, 0.2, &creaking(0.0));
+    assert_eq!(count(&events, Happening::Fled), 5);
+}
+
+#[test]
 fn everybody_leaves_through_a_door_and_never_through_a_wall() {
     let c = campaign();
     for house in &c.houses {

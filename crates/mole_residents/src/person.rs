@@ -14,18 +14,22 @@ const CREAKS: f32 = 0.35;
 const QUIET: f32 = 0.2;
 /// From this strain on the house is about to break, and everybody runs as fast as they can.
 const BREAKING: f32 = 0.85;
-/// Nerves lost in a second of the loudest creaking, with each crack, and when others scream.
+/// Nerves lost in a second of the loudest creaking, and when others scream. The first crack takes
+/// all of them, because walls can fall one second later.
 const NERVES_PER_SECOND: f32 = 1.6;
-const NERVES_PER_CRACK: f32 = 0.7;
 const NERVES_PER_SCREAM: f32 = 1.2;
 /// Everybody takes at least this long to understand what they heard.
-const STARTLED: f32 = 0.25;
+const STARTLED: f32 = 0.15;
 /// How much faster people run while the house breaks.
 const RUSH: f32 = 1.5;
+/// Once a part has come loose, people shoot out of the house like in a cartoon, until they are this
+/// many metres from its walls.
+const DASH: f32 = 10.0;
+const FROM_WALLS: f32 = 2.0;
 const STROLL: f32 = 1.3;
 const DODGE: f32 = 5.5;
 /// Metres per second gained in a second, and radians turned.
-const SPEED_UP: f32 = 25.0;
+const SPEED_UP: f32 = 60.0;
 const TURN: f32 = 11.0;
 /// Metres between two people who run through a door one after the other.
 const QUEUE: f32 = 0.75;
@@ -133,6 +137,9 @@ pub struct Person {
     nerves: f32,
     /// Seconds since the first creak, while still inside.
     awake: Option<f32>,
+    /// Heard something break, or saw it fall, before they were out.
+    hurries: bool,
+    dashes: bool,
     /// Their own place outside.
     place: Vec2,
     at: Vec3,
@@ -177,6 +184,8 @@ impl Person {
             state: State::Inside,
             nerves: random.between(0.5, 1.0),
             awake: None,
+            hurries: false,
+            dashes: false,
             place,
             at,
             before: Seen { at, yaw },
@@ -273,14 +282,16 @@ impl Person {
         let creaking = ((around.strain - CREAKS) / (BREAKING - CREAKS)).clamp(0.0, 1.0);
         self.nerves -= creaking * creaking * NERVES_PER_SECOND * STEP;
         if around.cracked {
-            self.nerves -= NERVES_PER_CRACK;
+            self.nerves = 0.0;
+            self.hurries = true;
         }
         self.nerves -= NERVES_PER_SCREAM * now.screams as f32;
         if alarmed {
             self.disturbed_at = now.time;
         }
         // Nobody waits to think when the house already comes down.
-        if around.fell > 0.0 || (self.nerves <= 0.0 && awake >= STARTLED) {
+        self.dashes = around.fell > 0.0;
+        if self.dashes || (self.nerves <= 0.0 && awake >= STARTLED) {
             self.state = State::Fleeing;
             self.path = now.home.ground.path(&now.home.way, self.spot(), self.place);
             self.path.reverse();
@@ -298,12 +309,13 @@ impl Person {
             Look::Tall => 4.6,
             Look::Small => 4.0,
         };
-        let inside = now.home.is_inside(self.spot());
-        let breaking = now.around.strain >= BREAKING || !now.around.rubble.is_empty();
-        let mut speed = if inside && breaking {
-            base * RUSH
-        } else {
-            base
+        let near = now.home.away(self.spot()) < FROM_WALLS;
+        self.hurries |= now.around.cracked || now.around.strain >= BREAKING;
+        self.dashes |= now.around.fell > 0.0;
+        let mut speed = match (near, self.dashes, self.hurries) {
+            (true, true, _) => DASH,
+            (true, false, true) => base * RUSH,
+            _ => base,
         };
         // Whoever is closer to the garden goes first through the door.
         let me = now.everybody[self.id];
