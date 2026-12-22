@@ -1,8 +1,5 @@
-#![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
-
 use std::{cell::RefCell, rc::Rc};
 
-use glow::HasContext;
 use js_sys::{Array, Float32Array};
 use mole_audio::{Ear, Scene, Slider, bank};
 use mole_audio_web::GameAudio;
@@ -13,8 +10,8 @@ use web_sys::{
     WebGl2RenderingContext, Window, Worker, WorkerOptions, WorkerType,
 };
 
-use crate::Controls;
 use crate::menus::{Menus, Request, Situation};
+use crate::{Camera, Controls, Level, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -31,13 +28,13 @@ type FrameCallback = Closure<dyn FnMut(f64)>;
 struct Page {
     window: Window,
     canvas: HtmlCanvasElement,
-    gl: glow::Context,
+    view: View,
     clock: FixedStep,
     resolution: AutoResolution,
     controls: Controls,
     menus: Menus,
-    /// How the house stands that is being played.
-    situation: Option<Situation>,
+    /// The house being played.
+    level: Option<Level>,
     /// Made after the first frame, so it does not delay it. None as well when there is no sound.
     audio: Option<GameAudio>,
     /// The player has clicked or pressed a key. Browsers allow no sound before that.
@@ -81,15 +78,16 @@ fn start() -> Result<(), JsValue> {
         .ok_or("the page has no #ui element")?
         .dyn_into()?;
 
+    let gl = glow::Context::from_webgl2_context(context);
     let page = Page {
         window: window.clone(),
         canvas: canvas.clone(),
-        gl: glow::Context::from_webgl2_context(context),
+        view: View::new(gl)?,
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
         resolution: AutoResolution::default(),
         controls: Controls::default(),
+        level: None,
         menus: Menus::new(&overlay)?,
-        situation: None,
         audio: None,
         may_play_sound: false,
         last_time_ms: None,
@@ -105,8 +103,22 @@ fn start() -> Result<(), JsValue> {
 pub fn game_state() -> String {
     with_page(|page| {
         let intent = page.controls.intent();
+        // Nothing of this without a house, so that a test cannot read an old one by mistake.
+        let level = page.level.as_ref().map_or_else(String::new, |level| {
+            let mole = level.mole_position();
+            format!(
+                r#","mole":[{:.3},{:.3},{:.3}],"collapsed":{:.4},"strain":{:.3},"moving":{},"won":{}"#,
+                mole.x,
+                mole.y,
+                mole.z,
+                level.sim().damage_share(),
+                level.sim().strain().worst,
+                level.sim().moving_bodies(),
+                level.won(),
+            )
+        });
         format!(
-            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3}}}"#,
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"climb":{},"surface":{},"house":{},"paused":{},"scale":{},"sounds":{:.3},"drawn":{}{level}}}"#,
             page.steps_run,
             intent.forward,
             intent.right,
@@ -119,6 +131,7 @@ pub fn game_state() -> String {
             page.menus.is_paused(),
             page.resolution.scale(),
             page.audio.as_ref().map_or(0.0, GameAudio::ready),
+            page.view.ready(),
         )
     })
     .unwrap_or_default()
@@ -217,14 +230,19 @@ impl Page {
         self.follow_menus();
         self.menus.steer(&mut self.controls);
         if !self.menus.is_paused() {
+            let intent = self.controls.intent();
             for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
                 self.steps_run += 1;
+                if let Some(level) = &mut self.level {
+                    level.step(&intent);
+                }
             }
         }
         self.fit_canvas();
-        self.draw();
-        if let Some(situation) = &self.situation {
-            self.menus.show(situation, self.controls.intent().yaw);
+        self.draw((elapsed_ms / 1000.0) as f32);
+        if self.level.is_some() {
+            let situation = self.situation();
+            self.menus.show(&situation, self.controls.intent().yaw);
         }
 
         if first_frame {
@@ -238,17 +256,38 @@ impl Page {
         }
     }
 
+    /// What the displays show. The guards join here later.
+    fn situation(&self) -> Situation {
+        self.level
+            .as_ref()
+            .map_or_else(Situation::default, |level| Situation {
+                mole: level.mole_position().to_array(),
+                collapsed: level.sim().damage_share(),
+                strain: level.sim().strain().worst,
+                ..Situation::default()
+            })
+    }
+
     fn follow_menus(&mut self) {
-        for request in self.menus.take_requests(self.situation.as_ref()) {
+        let situation = self.situation();
+        for request in self.menus.take_requests(&situation) {
             match request {
-                Request::Start(number) => {
-                    self.situation = Some(Situation::at_start(self.menus.house(number)));
-                    self.controls = Controls::default();
-                }
-                Request::Leave => self.situation = None,
+                Request::Start(number) => self.start_house(number),
+                Request::Leave => self.level = None,
                 Request::Settings => self.set_volumes(),
             }
         }
+    }
+
+    /// Builds a house afresh and looks at it.
+    fn start_house(&mut self, number: usize) {
+        let house = self.menus.house(number);
+        let mut level = Level::new(house, self.menus.rules());
+        let [x, z] = house.start;
+        self.controls = Controls::default();
+        self.controls.turn([(-x).atan2(z), 0.0]);
+        report(self.view.load(house, &mut level));
+        self.level = Some(level);
     }
 
     fn set_volumes(&mut self) {
@@ -288,22 +327,15 @@ impl Page {
         let Some(audio) = &mut self.audio else {
             return;
         };
-        let yaw = self.controls.intent().yaw;
-        let ear = Ear {
-            right: [yaw.cos(), 0.0, yaw.sin()],
-            ..Ear::default()
-        };
-        let scene = match &self.situation {
-            Some(situation) if !self.menus.is_paused() => Scene {
-                alertness: situation.alertness,
-                stress: situation.strain,
-                ..Scene::default()
-            },
-            _ => Scene {
-                menu: true,
-                ..Scene::default()
-            },
-        };
+        let (mut ear, mut scene) = (Ear::default(), Scene::default());
+        if let Some(level) = &mut self.level {
+            for event in level.take_heard() {
+                audio.director().event(event);
+            }
+            ear = level.ear(self.controls.intent().yaw);
+            scene = level.scene();
+        }
+        scene.menu = self.level.is_none() || self.menus.is_paused();
         audio.update(seconds, &ear, &scene);
     }
 
@@ -323,21 +355,31 @@ impl Page {
         }
     }
 
-    fn draw(&self) {
-        // A slow pulse of sky blue, so a frozen loop is visible at a glance.
-        let seconds = self.steps_run as f32 / STEPS_PER_SECOND as f32;
-        let glow_amount = 0.05 * seconds.sin();
-        // SAFETY: the context was made for this canvas and is used only on this thread.
-        unsafe {
-            self.gl.viewport(
-                0,
-                0,
-                self.canvas.width() as i32,
-                self.canvas.height() as i32,
-            );
-            self.gl
-                .clear_color(0.45 + glow_amount, 0.75 + glow_amount, 0.95, 1.0);
-            self.gl.clear(glow::COLOR_BUFFER_BIT);
-        }
+    fn draw(&mut self, seconds: f32) {
+        let size = (self.canvas.width(), self.canvas.height());
+        let Some(level) = &mut self.level else {
+            // The title hides the canvas, so draw only as long as that loads shaders and models.
+            if !self.view.ready() {
+                report(self.view.prepare(size));
+            }
+            return;
+        };
+        let intent = self.controls.intent();
+        let camera = Camera {
+            eye: level.eye(self.clock.blend()),
+            yaw: intent.yaw,
+            pitch: intent.pitch,
+        };
+        // A paused world keeps its dust in the air.
+        let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
+        let dig = f32::from(u8::from(intent.dig));
+        report(self.view.frame(level, camera, size, seconds, dig));
+    }
+}
+
+/// The game goes on after a drawing error, because the next frame may work again.
+fn report(drawn: Result<(), String>) {
+    if let Err(error) = drawn {
+        web_sys::console::error_1(&error.into());
     }
 }

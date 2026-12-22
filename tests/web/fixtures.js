@@ -1,6 +1,13 @@
+import { readFileSync } from "node:fs";
 import { expect, test as base } from "@playwright/test";
 
 export { expect };
+
+export const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
+
+export function report(name, value, budget, unit) {
+  console.log(`${name}: ${value.toFixed(1)} ${unit} (budget ${budget} ${unit})`);
+}
 
 /** Every test fails on a page error. A test that causes one on purpose empties the list. */
 export const test = base.extend({
@@ -45,4 +52,38 @@ export async function startHouse(page, { holdMouse = false } = {}) {
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);
   }
+}
+
+/**
+ * Times the game's own work in every frame, in `window.frameWork`. It does not cover the graphics
+ * card.
+ *
+ * The game is told that each frame takes a sixtieth of a second. Drawing on the processor is much
+ * slower than that, and the game would run several steps of the simulation in each frame to catch
+ * up. The limits are for a PC that keeps up. The game only runs slower than real time.
+ */
+export const timeFrames = (page) =>
+  page.addInitScript(() => {
+    window.frameWork = [];
+    const original = window.requestAnimationFrame.bind(window);
+    let now = 0;
+    window.requestAnimationFrame = (callback) =>
+      original(() => {
+        now += 1000 / 60;
+        const start = performance.now();
+        callback(now);
+        window.frameWork.push(performance.now() - start);
+      });
+  });
+
+/** Checks the frames since `timeFrames` against the limits. */
+export async function checkFrameWork(page, name) {
+  const frames = await page.evaluate(() => window.frameWork);
+  frames.sort((a, b) => a - b);
+  const p95 = frames[Math.floor(frames.length * 0.95)];
+  const slowest = frames[frames.length - 1];
+  report(`${name}, 95% of frames under`, p95, budgets.frameWorkP95Ms, "ms");
+  report(`${name}, slowest`, slowest, budgets.frameWorkMaxMs, "ms");
+  expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
+  expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
 }

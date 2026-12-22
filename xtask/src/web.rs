@@ -91,7 +91,8 @@ fn shrink(root: &Path, wasm: &Path) -> Result<()> {
     }
     let status = Command::new("node")
         .arg(script)
-        .args(["-O3", "--strip-debug", "--strip-producers"])
+        // rustc has optimised already. Higher levels take minutes, and the download gets larger.
+        .args(["-O1", "--strip-debug", "--strip-producers"])
         .args(BROWSER_FEATURES)
         .arg(wasm)
         .arg("-o")

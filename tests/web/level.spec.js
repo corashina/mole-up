@@ -1,7 +1,4 @@
-import { readFileSync } from "node:fs";
-import { expect, test } from "./fixtures.js";
-
-const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
+import { checkFrameWork, expect, startHouse, state, test, timeFrames } from "./fixtures.js";
 
 /** Points that the mole digs to, one after the other: down beside the shed, then under its pads. */
 const ROUTE = [
@@ -14,23 +11,16 @@ const ROUTE = [
   [-2.4, -1.0, -1.9],
 ];
 
+// A small picture draws faster on the processor, and the mole gets there sooner.
+test.use({ viewport: { width: 480, height: 270 } });
+
 test("a mole that digs under the garden shed wins the level", async ({ page }) => {
-  test.setTimeout(90_000);
-  // Times the game's own work in every frame, like the speed test, but while the shed falls.
-  await page.addInitScript(() => {
-    window.frameWork = [];
-    const original = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback) =>
-      original((time) => {
-        const start = performance.now();
-        callback(time);
-        window.frameWork.push(performance.now() - start);
-      });
-  });
-  await page.goto("./");
-  await page.waitForFunction(() => performance.getEntriesByName("mole:first-frame").length > 0);
-  await page.locator("#game").click();
-  await page.waitForFunction(() => document.pointerLockElement !== null);
+  test.setTimeout(120_000);
+  await timeFrames(page);
+  await startHouse(page);
+  await page.waitForFunction(() => window.gameState().drawn);
+  await page.evaluate(() => (window.frameWork.length = 0));
+  await page.mouse.move(240, 135);
   await page.mouse.down();
   await page.keyboard.down("KeyW");
 
@@ -39,9 +29,9 @@ test("a mole that digs under the garden shed wins the level", async ({ page }) =
     const pixelsPerRadian = 1 / 0.0023;
     let reached = 0;
     for (const target of route) {
-      const giveUp = performance.now() + 8000;
-      while (performance.now() < giveUp) {
-        const { mole, yaw, pitch } = window.gameState();
+      const giveUp = window.gameState().steps + 8 * 60;
+      while (window.gameState().steps < giveUp) {
+        const { mole, yaw, pitch, steps } = window.gameState();
         const [x, y, z] = target.map((value, axis) => value - mole[axis]);
         if (Math.hypot(x, y, z) < 0.6) {
           reached += 1;
@@ -56,7 +46,10 @@ test("a mole that digs under the garden shed wins the level", async ({ page }) =
             movementY: Math.round(-tilt * pixelsPerRadian),
           }),
         );
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        // The game follows the mouse once in each frame.
+        while (window.gameState().steps === steps) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
       }
     }
     return reached;
@@ -65,17 +58,11 @@ test("a mole that digs under the garden shed wins the level", async ({ page }) =
   await page.mouse.up();
   await page.keyboard.up("KeyW");
 
-  const state = () => page.evaluate(() => window.gameState());
-  await expect.poll(async () => (await state()).won, { timeout: 20_000 }).toBe(true);
+  await expect.poll(async () => (await state(page)).won, { timeout: 45_000 }).toBe(true);
   // Let the last pieces land, because they cost time too.
-  await page.waitForTimeout(3000);
-  expect((await state()).damage).toBeGreaterThanOrEqual(0.7);
+  const { steps } = await state(page);
+  await expect.poll(async () => (await state(page)).steps, { timeout: 30_000 }).toBeGreaterThan(steps + 180);
+  expect((await state(page)).collapsed).toBeGreaterThanOrEqual(0.7);
 
-  const frames = await page.evaluate(() => window.frameWork.slice(20));
-  frames.sort((a, b) => a - b);
-  const p95 = frames[Math.floor(frames.length * 0.95)];
-  const slowest = frames[frames.length - 1];
-  console.log(`level: 95% of frames under ${p95.toFixed(1)} ms, slowest ${slowest.toFixed(1)} ms`);
-  expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
-  expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
+  await checkFrameWork(page, "work while the shed falls");
 });

@@ -1,8 +1,10 @@
-//! One house while it is played. It joins the simulation to the sound, and it decides when the
+//! One house while it is played. It joins the simulation to the sound and the dust, and it decides when the
 //! level is won. It knows nothing about the browser.
 
+use mole_art::palette::{self, Rgb};
 use mole_audio::{Ear, Event as Heard, Material, Scene, Soil};
 use mole_levels::{House, Rules};
+use mole_render::{Burst, Soil as SoilLook};
 use mole_sim::{Event, STEP, Sim, Vector};
 
 use crate::Intent;
@@ -11,17 +13,30 @@ use crate::Intent;
 const BODY_LENGTH: f32 = 0.64;
 /// The sound calls it a collapse for this long after a section let go.
 const COLLAPSE_SECONDS: f32 = 2.5;
+/// Landings below this many joules raise no dust, and dust is thickest at the second number.
+const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
+/// More clouds in one step look no better.
+const CLOUDS_PER_STEP: usize = 4;
+
+/// Sounds or clouds that may wait for the next frame.
+const MOST_WAITING: usize = 256;
+
+/// A cloud of dust or chips: what, where and in which direction.
+pub type Dust = (Burst, [f32; 3], [f32; 3]);
 
 pub struct Level {
     sim: Sim,
     win_share: f32,
     /// What the simulation's numbers for soils and materials sound like.
-    soils: Vec<Soil>,
-    materials: Vec<Material>,
+    soils: Vec<(Soil, SoilLook)>,
+    materials: Vec<(Material, Rgb)>,
     won: bool,
     crawled: f32,
     collapse_left: f32,
     heard: Vec<Heard>,
+    dust: Vec<Dust>,
+    /// Where the eye was one step ago.
+    last_eye: Vector,
 }
 
 impl Level {
@@ -37,11 +52,13 @@ impl Level {
                 .collect(),
             materials: sim.materials().map(material).collect(),
             win_share: rules.win_share,
+            last_eye: sim.mole().eye(),
             sim,
             won: false,
             crawled: 0.0,
             collapse_left: 0.0,
             heard: Vec::new(),
+            dust: Vec::new(),
         }
     }
 
@@ -54,9 +71,14 @@ impl Level {
             yaw: intent.yaw,
             pitch: intent.pitch,
             dig: intent.dig,
-            up: intent.surface,
+            up: intent.climb,
         });
         self.collapse_left -= STEP;
+        self.last_eye = before.eye();
+
+        // Without sound or picture nobody takes these, so do not let them pile up.
+        self.heard.truncate(MOST_WAITING);
+        self.dust.truncate(MOST_WAITING);
 
         let mole = *self.sim.mole();
         if before.burrowed && !mole.burrowed {
@@ -69,11 +91,20 @@ impl Level {
             self.crawled = 0.0;
             self.heard.push(Heard::Crawl { strength: 1.0 });
         }
+        let look = Vector::new(
+            intent.yaw.sin() * intent.pitch.cos(),
+            intent.pitch.sin(),
+            -intent.yaw.cos() * intent.pitch.cos(),
+        );
+        let clouds = self.dust.len() + CLOUDS_PER_STEP;
         for event in self.sim.events() {
             if let Event::Fell { .. } = event {
                 self.collapse_left = COLLAPSE_SECONDS;
             }
             self.heard.push(self.sound_of(event));
+            if self.dust.len() < clouds {
+                self.dust.extend(self.dust_of(event, look));
+            }
         }
         if !self.won && self.sim.damage_share() >= self.win_share {
             self.won = true;
@@ -86,7 +117,7 @@ impl Level {
             Event::Dug {
                 at, soil, strength, ..
             } => Heard::Dig {
-                soil: self.soils[soil],
+                soil: self.soils[soil].0,
                 at: at.to_array(),
                 strength,
             },
@@ -96,7 +127,7 @@ impl Level {
                 material,
                 count,
             } => Heard::Break {
-                material: self.materials[material],
+                material: self.materials[material].0,
                 at: at.to_array(),
                 pieces: count,
             },
@@ -105,7 +136,7 @@ impl Level {
                 material,
                 energy,
             } => Heard::Impact {
-                material: self.materials[material],
+                material: self.materials[material].0,
                 at: at.to_array(),
                 energy,
             },
@@ -114,6 +145,50 @@ impl Level {
                 size: share,
             },
         }
+    }
+
+    fn dust_of(&self, event: &Event, look: Vector) -> Option<Dust> {
+        let up = [0.0, 1.0, 0.0];
+        match *event {
+            // Soil flies back towards the mole.
+            Event::Dug { at, soil, .. } => Some((
+                Burst::Dig(self.soils[soil].1),
+                at.to_array(),
+                (-look).to_array(),
+            )),
+            Event::Cracked { at, material, .. } => Some((
+                Burst::Splinters(self.materials[material].1),
+                at.to_array(),
+                up,
+            )),
+            Event::Impact { at, energy, .. } if energy > DUST_JOULES[0] => {
+                let size = (energy / DUST_JOULES[1]).sqrt().clamp(0.15, 1.0);
+                Some((Burst::Crash(size), at.to_array(), up))
+            }
+            _ => None,
+        }
+    }
+
+    /// Hands over the clouds since the last call.
+    pub fn take_dust(&mut self) -> impl Iterator<Item = Dust> + '_ {
+        self.dust.drain(..)
+    }
+
+    /// Soil chunks to draw again, at most `limit` of them.
+    pub fn take_changed_chunks(&mut self, limit: usize) -> Vec<usize> {
+        self.sim.take_changed_chunks(limit)
+    }
+
+    /// What each soil of the simulation looks like.
+    pub fn soils(&self) -> impl Iterator<Item = SoilLook> + '_ {
+        self.soils.iter().map(|soil| soil.1)
+    }
+
+    /// Where the player looks from. `blend` is how far the next step is, from 0 to 1. Without it
+    /// the view would stutter on a screen that is not as fast as the simulation.
+    #[must_use]
+    pub fn eye(&self, blend: f32) -> [f32; 3] {
+        self.last_eye.lerp(self.sim.mole().eye(), blend).to_array()
     }
 
     /// Hands over what there was to hear since the last call.
@@ -158,27 +233,28 @@ impl Level {
     }
 }
 
-/// Names come from `mole_levels`. A test checks that this knows all of them.
-fn soil(name: &str) -> Soil {
+/// Sound and look. Names come from `mole_levels`. A test checks that this knows all of them.
+fn soil(name: &str) -> (Soil, SoilLook) {
     match name {
-        "clay" => Soil::Clay,
-        "sand" => Soil::Sand,
-        "gravel" => Soil::Gravel,
-        "rock" => Soil::Rock,
-        "mud" => Soil::Mud,
-        _ => Soil::Topsoil,
+        "clay" => (Soil::Clay, SoilLook::Clay),
+        "sand" => (Soil::Sand, SoilLook::Sand),
+        "gravel" => (Soil::Gravel, SoilLook::Gravel),
+        "rock" => (Soil::Rock, SoilLook::Rock),
+        "mud" => (Soil::Mud, SoilLook::Mud),
+        _ => (Soil::Topsoil, SoilLook::Topsoil),
     }
 }
 
-fn material(name: &str) -> Material {
+/// Sound, and colour of the splinters.
+fn material(name: &str) -> (Material, Rgb) {
     match name {
-        "brick" => Material::Brick,
-        "stone" => Material::Stone,
-        "concrete" => Material::Concrete,
-        "glass" => Material::Glass,
-        "metal" => Material::Metal,
-        "roof_tile" => Material::RoofTile,
-        _ => Material::Wood,
+        "brick" => (Material::Brick, palette::BRICK),
+        "stone" => (Material::Stone, palette::PATH_STONE),
+        "concrete" => (Material::Concrete, palette::CONCRETE),
+        "glass" => (Material::Glass, palette::WINDOW_GLASS),
+        "metal" => (Material::Metal, palette::METAL),
+        "roof_tile" => (Material::RoofTile, palette::ROOF_BRICK),
+        _ => (Material::Wood, palette::WOOD_LIGHT),
     }
 }
 
@@ -260,12 +336,13 @@ mod tests {
         let rules = campaign().expect("the levels load").rules;
         let mut soils: Vec<Soil> = Vec::new();
         for name in rules.soils.keys() {
-            assert!(!soils.contains(&soil(name)), "{name} sounds like another");
-            soils.push(soil(name));
+            let new = soil(name).0;
+            assert!(!soils.contains(&new), "{name} sounds like another");
+            soils.push(new);
         }
         let mut materials: Vec<Material> = Vec::new();
         for name in rules.materials.keys() {
-            let new = material(name);
+            let new = material(name).0;
             assert!(!materials.contains(&new), "{name} sounds like another");
             materials.push(new);
         }

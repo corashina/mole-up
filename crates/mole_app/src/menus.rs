@@ -1,7 +1,7 @@
 //! Joins the menus, the displays, the shop and the saves to the game.
 
 use mole_gear::{GearBalance, Kit, Progress, shop};
-use mole_levels::{Campaign, House};
+use mole_levels::{Campaign, House, Rules};
 use mole_ui::dom::Ui;
 use mole_ui::hud::{AlertStage, HudView, LIVES};
 use mole_ui::screens::{Ending, HouseReport};
@@ -26,13 +26,10 @@ pub struct Situation {
     pub stage: AlertStage,
 }
 
-impl Situation {
-    /// An untouched house, with the mole on the lawn.
-    #[must_use]
-    pub fn at_start(house: &House) -> Self {
-        let [x, z] = house.start;
+impl Default for Situation {
+    fn default() -> Self {
         Self {
-            mole: [x, 0.0, z],
+            mole: [0.0; 3],
             collapsed: 0.0,
             strain: 0.0,
             hits_left: LIVES,
@@ -90,6 +87,10 @@ impl Menus {
         &self.campaign.houses[number]
     }
 
+    pub fn rules(&self) -> &Rules {
+        &self.campaign.rules
+    }
+
     pub fn settings(&self) -> Settings {
         self.ui.settings()
     }
@@ -115,7 +116,7 @@ impl Menus {
     }
 
     /// Handles what the player chose since the last frame. `situation` is how the house stands now.
-    pub fn take_requests(&mut self, situation: Option<&Situation>) -> Vec<Request> {
+    pub fn take_requests(&mut self, situation: &Situation) -> Vec<Request> {
         let actions = self.ui.take_actions();
         actions
             .into_iter()
@@ -123,7 +124,7 @@ impl Menus {
             .collect()
     }
 
-    fn react(&mut self, action: UiAction, situation: Option<&Situation>) -> Option<Request> {
+    fn react(&mut self, action: UiAction, situation: &Situation) -> Option<Request> {
         match action {
             UiAction::StartHouse(id) => {
                 let number = self.campaign.houses.iter().position(|h| h.id == id)?;
@@ -134,7 +135,7 @@ impl Menus {
                 Some(self.start(number))
             }
             UiAction::CashIn => {
-                self.finish(Ending::Won, situation?);
+                self.finish(Ending::Won, situation);
                 None
             }
             UiAction::LeaveHouse => {

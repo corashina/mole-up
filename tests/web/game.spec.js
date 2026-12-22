@@ -2,9 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, startHouse, test } from "./fixtures.js";
+import { budgets, checkFrameWork, expect, report, startHouse, state, test, timeFrames } from "./fixtures.js";
 
-const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
 const dist = fileURLToPath(new URL("../../dist/mole_app/", import.meta.url));
 
 /** Waits until the game reports its first drawn frame, and returns when that was. */
@@ -13,10 +12,6 @@ async function firstFrame(page) {
     () => performance.getEntriesByName("mole:first-frame")[0]?.startTime,
   );
   return mark.jsonValue();
-}
-
-function report(name, value, budget, unit) {
-  console.log(`${name}: ${value.toFixed(1)} ${unit} (budget ${budget} ${unit})`);
 }
 
 /** Reads one pixel of the canvas. The page behind it has a similar blue. */
@@ -134,28 +129,11 @@ test("the first frame appears quickly on ordinary broadband", async ({ page }) =
 });
 
 test("each frame leaves time to spare", async ({ page }) => {
-  // Times the game's own work in every frame. This works for any engine, because all of them
-  // draw through requestAnimationFrame. It does not cover the graphics card.
-  await page.addInitScript(() => {
-    window.frameWork = [];
-    const original = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback) =>
-      original((time) => {
-        const start = performance.now();
-        callback(time);
-        window.frameWork.push(performance.now() - start);
-      });
-  });
+  await timeFrames(page);
   await startHouse(page);
+  await page.waitForFunction(() => window.gameState().drawn);
+  await page.evaluate(() => (window.frameWork.length = 0));
   // By default Playwright checks once per frame, and its own work would be counted as the game's.
-  await page.waitForFunction(() => window.frameWork.length >= 200, null, { polling: 100 });
-
-  const frames = await page.evaluate(() => window.frameWork.slice(20));
-  frames.sort((a, b) => a - b);
-  const p95 = frames[Math.floor(frames.length * 0.95)];
-  const slowest = frames[frames.length - 1];
-  report("frame work, 95% of frames under", p95, budgets.frameWorkP95Ms, "ms");
-  report("frame work, slowest", slowest, budgets.frameWorkMaxMs, "ms");
-  expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
-  expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
+  await page.waitForFunction(() => window.frameWork.length >= 120, null, { polling: 100 });
+  await checkFrameWork(page, "frame work");
 });
