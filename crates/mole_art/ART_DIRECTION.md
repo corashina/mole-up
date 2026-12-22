@@ -17,9 +17,34 @@ More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.j
 | Detail | Put it where players look: faces, hands, doors, windows, tools. Leave large walls calm. Detail is modelled or in vertex colours, never in image files. |
 | Colour | Only from `palette.rs`. One leading wall colour per house, cream trim, one red accent. Vary planks and tiles by `shade(0.9..1.1)`. |
 | Value | It must still read in black and white. Guards are the darkest or brightest thing near them. |
-| Light | Low golden sun, violet shade. Tunnels have a warm lamp and cool gloom, never pure black. |
+| Light | One sun per house, coloured shade, never black (see "The ten houses"). Tunnels have a warm lamp and cool gloom, never pure black. |
 | Danger | `HAZARD` orange and `ALERT` red are for guards, traps and alarms only. |
 | Motion | Snappy and elastic: anticipate, overshoot, settle. Nobody is ever hurt, only dizzy, dusty or running in pyjamas. |
+
+## The ten houses
+
+![All ten houses](../../docs/art/houses.jpg)
+
+Each house must be recognisable from its outline and from its main colour alone. `mole_homes::home` describes the look of a level and `mole_render` draws it.
+
+| House | Outline | Colours | Garden | Light |
+|---|---|---|---|---|
+| Garden shed | crooked box, weather cock | teal, rust red | vegetables, scarecrow | fresh morning |
+| Holiday cabin | log ends, deep eaves, stilts | honey, moss green | pines, canoe, campfire | golden afternoon |
+| Brick cottage | big chimney, dormers | brick, plum | well, rose arch, beehives | golden afternoon |
+| Bungalow | long and low, flat garage with a star | mint, coral | flamingos, paddling pool | hot noon |
+| Beach house | high stilts, balcony | sky blue, sea green | sand, palms, boat, sea all around | pink sunset |
+| Garden villa | three dormers, glasshouse | lilac, slate | clipped hedges, pond, hedge snail | spring morning |
+| Town house | tall and narrow, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | dusk |
+| Farmhouse | thatched house beside a barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | autumn gold |
+| Glass villa | flat slabs, wooden slats | white, dark metal | long pool, sculpture, light globes | violet twilight |
+| Grand mansion | four towers, two wings | grey stone, rose, slate | fountain, statues, lamps | moonlight |
+
+- The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
+- Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. [Rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Garden things stay clear of the start, the viewpoints and the walks of the guards. `cargo test -p mole_homes` checks this.
+- A house without a look of its own gets a plain one.
 
 ## Characters
 
@@ -44,13 +69,20 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 |---|---|
 | Triangles on screen | 150,000 |
 | Draw calls | 100 |
-| Small house / big house | 15,000 / 45,000 triangles |
+| Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
 | Character | 4,000 triangles, 16 joints, one draw call |
 | Textures | one 128 x 128 pattern made at start-up, one 1024 shadow map and a kept copy of its still parts |
 | Sprites (dust, dirt, sparks) | 256 |
 | Downloaded art files | none |
 
-The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. While someone digs, it is drawn again at most ten times a second. Such a single frame may pass 150,000 triangles: the mansion then has about 205,000.
+The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. While someone digs, it is drawn again at most ten times a second. Such a single frame may pass 150,000 triangles: the mansion then has about 200,000. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
+
+Measured with every guard close by while all footings are dug away at once, in thousands of triangles:
+
+| House | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Standing | 36 | 43 | 61 | 70 | 61 | 86 | 74 | 83 | 78 | 113 |
+| Falling | 41 | 50 | 71 | 85 | 75 | 106 | 90 | 105 | 99 | 150 |
 
 People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
 

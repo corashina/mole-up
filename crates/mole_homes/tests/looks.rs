@@ -11,16 +11,18 @@ fn all() -> Vec<(House, Home)> {
     looks.map(|h| (h.clone(), mole_homes::home(&h))).collect()
 }
 
+/// Finite, not empty, and every triangle faces the way its normals say.
 fn sound(what: &str, m: &Mesh) {
     assert!(!m.indices.is_empty(), "{what} is empty");
-    assert!(m.indices.iter().all(|&i| (i as usize) < m.vertices.len()));
-    for v in &m.vertices {
-        assert!(v.position().is_finite(), "{what} has a broken corner");
-        let n = v.normal_vec();
-        assert!(
-            (n.length() - 1.0).abs() < 0.06,
-            "{what} has a normal of {n}"
-        );
+    let finite = m.vertices.iter().all(|v| v.position().is_finite());
+    assert!(finite, "{what} has a broken corner");
+    for t in m.indices.chunks(3) {
+        let v = [t[0], t[1], t[2]].map(|i| m.vertices[i as usize]);
+        let [a, b, c] = v.map(|v| v.position());
+        let face = (b - a).cross(c - a);
+        let normal: Vec3 = v.iter().map(|v| v.normal_vec()).sum();
+        let right = face.length() < 1e-4 || face.dot(normal) > 0.0;
+        assert!(right, "{what} has an inverted face at {a}");
     }
 }
 

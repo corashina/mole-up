@@ -186,7 +186,7 @@ pub fn table(w: f32) -> Item {
         .on(v(0.0, 0.7, 0.0), v(w, 0.09, 0.9), wood(p::WOOD_LIGHT))
         .turned(
             v(-w * 0.2, 0.79, 0.05),
-            &[(0.08, 0.0), (0.2, 0.05), (0.0, 0.03)],
+            &[(0.17, 0.0), (0.2, 0.05), (0.0, 0.06)],
             8,
             shiny(p::CLOUD),
         )
@@ -471,7 +471,7 @@ pub fn lamp(shade: Rgb) -> Item {
 pub fn plant(h: f32) -> Item {
     let mut s = Shape::new().turned(
         Vec3::ZERO,
-        &[(0.15, 0.0), (0.23, 0.32), (0.25, 0.34), (0.0, 0.32)],
+        &[(0.15, 0.0), (0.23, 0.3), (0.25, 0.36), (0.0, 0.37)],
         8,
         grit(p::PIPE_COPPER),
     );

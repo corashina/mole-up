@@ -15,6 +15,21 @@ const FLOOR: f32 = 0.2;
 /// Half a roof plate.
 const PLATE: f32 = 0.075;
 
+/// The surfaces of a part that has walls and a roof of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Style {
+    pub wall: Surface,
+    pub roof: Surface,
+    pub trim: Rgb,
+}
+
+impl Style {
+    /// The roof seen from below or at its edge.
+    fn dark(&self) -> Surface {
+        Surface::new(self.roof.color.shade(0.82), self.roof.material)
+    }
+}
+
 /// One block of a house, measured from its middle: `along` the span and `across` the bays.
 pub struct Wing<'a> {
     pub block: &'a Block,
@@ -315,16 +330,8 @@ impl<'a> Wing<'a> {
 
     /// A small window with its own roof. `side` is 1 for the high end of the span, and `share`
     /// says how far up the slope it sits.
-    pub fn dormer(
-        &self,
-        side: f32,
-        across: f32,
-        share: f32,
-        wall: Surface,
-        roof: Surface,
-        trim: Rgb,
-        lit: bool,
-    ) -> Fitting {
+    pub fn dormer(&self, side: f32, across: f32, share: f32, style: &Style, lit: bool) -> Fitting {
+        let Style { wall, roof, trim } = *style;
         let s0 = self.s * (1.0 - share);
         let y0 = self.slope(s0);
         let rise = self.block.roof.height / self.s;
@@ -385,7 +392,7 @@ impl<'a> Wing<'a> {
                 q.map(|p| p - Vec3::Y * 0.1),
                 roof,
                 roof,
-                Surface::new(roof.color.shade(0.8), roof.material),
+                style.dark(),
             );
         }
         let at = self.at(side * s0, y0, across);
@@ -393,6 +400,11 @@ impl<'a> Wing<'a> {
             turned(&s.0, at, self.yaw(side > 0.0)),
             at - Vec3::Y * 0.02 - (self.at(side, 0.0, 0.0) - self.at(0.0, 0.0, 0.0)) * 0.3,
         )
+    }
+
+    /// Height of the ground floor above the lawn.
+    pub fn floor(&self) -> f32 {
+        self.base + FLOOR
     }
 
     /// Middle of a bay, across.
@@ -414,7 +426,8 @@ impl<'a> Wing<'a> {
     }
 
     /// A little roof on brackets over a door.
-    pub fn porch(&self, (side, across): (f32, f32), w: f32, roof: Surface, trim: Rgb) -> Fitting {
+    pub fn porch(&self, (side, across): (f32, f32), w: f32, style: &Style) -> Fitting {
+        let Style { roof, trim, .. } = *style;
         let y = self.base + FLOOR + 2.2;
         let mut s = Shape::new();
         for x in [-w * 0.42, w * 0.42] {
@@ -434,7 +447,7 @@ impl<'a> Wing<'a> {
             q.map(|p| p - Vec3::Y * 0.1),
             roof,
             roof,
-            Surface::new(roof.color.shade(0.8), roof.material),
+            style.dark(),
         );
         let at = self.at(side * self.s, y, across);
         // The wall above the door holds it, not the door.
@@ -470,11 +483,10 @@ impl<'a> Wing<'a> {
         along: f32,
         across: f32,
         r: f32,
-        wall: Surface,
-        roof: Surface,
-        trim: Rgb,
+        style: &Style,
         lit: bool,
     ) -> Vec<Fitting> {
+        let Style { wall, roof, trim } = *style;
         let (i, k) = (along.signum(), across.signum());
         let at = |y: f32| self.at(along, y, across);
         let hold = |y: f32| self.at(along - i * 0.1, y, across - k * 0.1);
@@ -528,7 +540,7 @@ impl<'a> Wing<'a> {
             }
             all.push(fitting(s.done(), hold(y + h * 0.5)));
         }
-        let dark = Surface::new(roof.color.shade(0.85), roof.material);
+        let dark = style.dark();
         let y = self.top;
         let cap = Shape::new()
             .turned(

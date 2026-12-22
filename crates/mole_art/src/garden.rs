@@ -1019,7 +1019,7 @@ pub fn pine(h: f32, seed: u32) -> Mesh {
         let (low, r) = (h * (0.16 + 0.2 * k as f32), h * 0.24 * (1.0 - 0.72 * t));
         let first = m.vertices.len();
         let dark = soft(palette::HEDGE.mix(palette::SKY_TOP, 0.12));
-        let hang = h * 0.05;
+        let hang = h * 0.035;
         m.lathe(
             v(h * 0.02 * (n(k, 0) - 0.5), low, 0.0),
             &[
