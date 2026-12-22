@@ -2,7 +2,7 @@
 
 use mole_gear::equipment::Loadout;
 use mole_gear::kit::{Surroundings, UseError};
-use mole_gear::map::Plot;
+use mole_gear::map::{Plot, WeakPoint};
 use mole_gear::{DigRate, Equipment, GearBalance, GearEvent, Kit, NoiseKind};
 
 const NOWHERE: Surroundings<'static> = Surroundings {
@@ -118,4 +118,42 @@ fn bad_time_steps_are_harmless() {
         kit.update(dt, NOWHERE);
     }
     assert_eq!(kit.explosives().unwrap().planted()[0].fuse_left_s, 3.75);
+}
+
+#[test]
+fn broken_positions_use_nothing_up_and_reach_nobody() {
+    let mut kit = kit(&[
+        (Equipment::Sonar, 1),
+        (Equipment::Explosives, 1),
+        (Equipment::Map, 1),
+    ]);
+    let broken = [f32::NAN, 0.0, 0.0];
+    assert_eq!(kit.ping(broken), Err(UseError::BadPosition));
+    assert_eq!(kit.plant_charge(broken), Err(UseError::BadPosition));
+    kit.make_noise(NoiseKind::Dig, broken, 5.0);
+    kit.make_noise(NoiseKind::Dig, [0.0; 3], f32::INFINITY);
+    kit.dug([0.0, f32::NAN, 0.0], 1.0);
+    kit.dug([0.0; 3], f32::INFINITY);
+    assert_eq!(kit.drain_events().count(), 0);
+    assert_eq!(kit.map().unwrap().revision(), 0);
+    assert_eq!(kit.ping([0.0; 3]), Ok(()));
+    assert_eq!(kit.plant_charge([0.0; 3]), Ok(()));
+}
+
+#[test]
+fn one_broken_frame_does_not_reveal_the_whole_house() {
+    let mut kit = kit(&[(Equipment::Map, 1)]);
+    let weak_points = [WeakPoint {
+        id: 1,
+        position: [900.0, 0.0, 0.0],
+        strain: 0.0,
+    }];
+    let around = |mole| Surroundings {
+        mole,
+        weak_points: &weak_points,
+        ..NOWHERE
+    };
+    kit.update(0.016, around([f32::NAN, 0.0, 0.0]));
+    kit.update(0.016, around([0.0; 3]));
+    assert!(kit.map().unwrap().marks().is_empty());
 }

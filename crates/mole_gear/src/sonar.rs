@@ -2,6 +2,7 @@
 
 use crate::balance::SonarLevel;
 use crate::geometry::{Position, distance};
+use std::collections::HashSet;
 
 /// How fast the wave spreads. Slow enough to watch, faster than any guard.
 pub const WAVE_SPEED_M_S: f32 = 20.0;
@@ -9,7 +10,7 @@ pub const WAVE_SPEED_M_S: f32 = 20.0;
 pub const ECHO_LIFETIME_S: f32 = 6.0;
 
 /// What a ping can find.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EchoKind {
     /// A water or gas pipe.
     Pipe,
@@ -22,10 +23,10 @@ pub enum EchoKind {
 }
 
 /// Something in the world the wave can hit. Split long pipes and walls into
-/// pieces of a metre or so, each with its own id.
+/// pieces of a metre or so.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SonarTarget {
-    /// Unique among all targets.
+    /// Unique among targets of the same kind.
     pub id: u32,
     /// What it is.
     pub kind: EchoKind,
@@ -68,7 +69,8 @@ pub struct Sonar {
     level: SonarLevel,
     cooldown_left_s: f32,
     wave: Option<Wave>,
-    answered: Vec<u32>,
+    wave_age_s: f32,
+    answered: HashSet<(EchoKind, u32)>,
     echoes: Vec<Echo>,
 }
 
@@ -78,7 +80,8 @@ impl Sonar {
             level,
             cooldown_left_s: 0.0,
             wave: None,
-            answered: Vec::new(),
+            wave_age_s: 0.0,
+            answered: HashSet::new(),
             echoes: Vec::new(),
         }
     }
@@ -110,6 +113,7 @@ impl Sonar {
         }
         self.cooldown_left_s = self.level.cooldown_s;
         self.answered.clear();
+        self.wave_age_s = 0.0;
         self.wave = Some(Wave {
             origin,
             radius_m: 0.0,
@@ -132,20 +136,21 @@ impl Sonar {
             }
             // Asking "inside the wave and not answered yet" rather than "crossed
             // by the wave this step" still catches a guard walking into it.
-            if distance(wave.origin, target.position) > wave.radius_m
-                || self.answered.contains(&target.id)
-            {
-                continue;
+            let reached = distance(wave.origin, target.position) <= wave.radius_m;
+            if reached && self.answered.insert((target.kind, target.id)) {
+                self.echoes.push(Echo {
+                    id: target.id,
+                    kind: target.kind,
+                    position: target.position,
+                    age_s: 0.0,
+                });
             }
-            self.answered.push(target.id);
-            self.echoes.retain(|echo| echo.id != target.id);
-            self.echoes.push(Echo {
-                id: target.id,
-                kind: target.kind,
-                position: target.position,
-                age_s: 0.0,
-            });
         }
+        // An echo older than this ping gives way once the same thing answers again.
+        self.wave_age_s += dt;
+        let (age, answered) = (self.wave_age_s, &self.answered);
+        self.echoes
+            .retain(|echo| echo.age_s < age || !answered.contains(&(echo.kind, echo.id)));
         self.wave = (wave.radius_m < self.level.range_m).then_some(wave);
     }
 }
@@ -219,6 +224,37 @@ mod tests {
         sonar.update(0.15, &[target(1, EchoKind::Guard, 3.01)]);
         sonar.update(0.01, &[target(1, EchoKind::Guard, 2.9)]);
         assert_eq!(sonar.echoes().len(), 1);
+    }
+
+    #[test]
+    fn second_ping_refreshes_an_echo_instead_of_doubling_it() {
+        let mut sonar = sonar(3);
+        sonar.ping([0.0; 3]);
+        run(&mut sonar, 5.1, &[target(1, EchoKind::Pipe, 2.0)]);
+        sonar.ping([0.0; 3]);
+        run(&mut sonar, 0.5, &[target(1, EchoKind::Pipe, 2.0)]);
+        assert_eq!(sonar.echoes().len(), 1);
+        assert!(sonar.echoes()[0].age_s < 0.5);
+    }
+
+    #[test]
+    fn guard_and_pipe_may_share_an_id() {
+        let mut sonar = sonar(2);
+        sonar.ping([0.0; 3]);
+        let targets = [
+            target(1, EchoKind::Pipe, 2.0),
+            target(1, EchoKind::Guard, 2.0),
+        ];
+        run(&mut sonar, 0.5, &targets);
+        assert_eq!(sonar.echoes().len(), 2);
+    }
+
+    #[test]
+    fn target_without_a_real_position_is_ignored() {
+        let mut sonar = sonar(1);
+        sonar.ping([0.0; 3]);
+        run(&mut sonar, 1.0, &[target(1, EchoKind::Pipe, f32::NAN)]);
+        assert!(sonar.echoes().is_empty());
     }
 
     #[test]

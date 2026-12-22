@@ -2,6 +2,7 @@
 
 use crate::balance::MapLevel;
 use crate::geometry::{Position, distance};
+use std::collections::HashSet;
 
 /// Side of one map square.
 pub const CELL_M: f32 = 0.5;
@@ -22,7 +23,7 @@ pub struct Plot {
 /// A spot the house depends on, reported by the collapse physics.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WeakPoint {
-    /// Stable for as long as the spot exists.
+    /// Stable for as long as the spot exists, and never used again after.
     pub id: u32,
     /// Where it is.
     pub position: Position,
@@ -50,7 +51,7 @@ pub struct TunnelMap {
     rows: usize,
     /// 0 for undug, otherwise 1 + depth of the shallowest tunnel in steps.
     cells: Vec<u8>,
-    found: Vec<u32>,
+    found: HashSet<u32>,
     marks: Vec<Mark>,
     revision: u32,
 }
@@ -69,7 +70,7 @@ impl TunnelMap {
             columns,
             rows,
             cells: vec![0; columns * rows],
-            found: Vec::new(),
+            found: HashSet::new(),
             marks: Vec::new(),
             revision: 0,
         }
@@ -88,6 +89,15 @@ impl TunnelMap {
     /// Goes up whenever the tunnels change, so a display can redraw only then.
     pub fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// World `[x, z]` of a square's middle. Squares can reach a little past the
+    /// plot, so use this instead of stretching the grid over it.
+    pub fn cell_center(&self, column: usize, row: usize) -> [f32; 2] {
+        [
+            self.plot.min[0] + (column as f32 + 0.5) * CELL_M,
+            self.plot.min[1] + (row as f32 + 0.5) * CELL_M,
+        ]
     }
 
     /// Depth in metres of the shallowest tunnel in a square, if any.
@@ -112,10 +122,9 @@ impl TunnelMap {
         let mut changed = false;
         for row in squares(center[2] - self.plot.min[1], radius_m, self.rows) {
             for column in columns.clone() {
-                let x = self.plot.min[0] + (column as f32 + 0.5) * CELL_M - center[0];
-                let z = self.plot.min[1] + (row as f32 + 0.5) * CELL_M - center[2];
+                let [x, z] = self.cell_center(column, row);
                 // Half a square of slack, so a narrow tunnel leaves no gaps.
-                if x.hypot(z) > radius_m + CELL_M * 0.5 {
+                if (x - center[0]).hypot(z - center[2]) > radius_m + CELL_M * 0.5 {
                     continue;
                 }
                 let cell = &mut self.cells[row * self.columns + column];
@@ -134,19 +143,21 @@ impl TunnelMap {
     pub(crate) fn look(&mut self, mole: Position, weak_points: &[WeakPoint]) {
         self.marks.clear();
         for point in weak_points {
-            if !self.found.contains(&point.id) {
-                if distance(mole, point.position) > self.level.weak_point_range_m {
-                    continue;
-                }
-                self.found.push(point.id);
+            // `<=` is false for NaN, so a broken position finds nothing.
+            if distance(mole, point.position) <= self.level.weak_point_range_m {
+                self.found.insert(point.id);
+            } else if !self.found.contains(&point.id) {
+                continue;
             }
+            let strain = if point.strain.is_nan() {
+                0.0
+            } else {
+                point.strain.clamp(0.0, 1.0)
+            };
             self.marks.push(Mark {
                 id: point.id,
                 position: point.position,
-                strain: self
-                    .level
-                    .shows_strain
-                    .then_some(point.strain.clamp(0.0, 1.0)),
+                strain: self.level.shows_strain.then_some(strain),
             });
         }
     }

@@ -4,6 +4,7 @@
 //! level 1. Level 1 claws are what the mole starts with, so they must be free.
 
 use crate::equipment::{Equipment, Loadout};
+use crate::sonar::WAVE_SPEED_M_S;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -116,6 +117,8 @@ pub enum BalanceError {
     LevelCount(Equipment),
     /// The starting claws must cost nothing.
     StartingClawsNotFree,
+    /// Each level of claws must dig at least as hard soil as the one before.
+    ClawsGetWeaker,
     /// A number is negative, infinite or otherwise out of range.
     OutOfRange {
         /// Which equipment.
@@ -135,6 +138,7 @@ impl fmt::Display for BalanceError {
                 write!(f, "{equipment:?} needs between 1 and 255 levels")
             }
             Self::StartingClawsNotFree => write!(f, "level 1 claws must have a price of 0"),
+            Self::ClawsGetWeaker => write!(f, "claws lose hardness at a higher level"),
             Self::OutOfRange {
                 equipment,
                 level,
@@ -232,9 +236,14 @@ impl GearBalance {
         for (i, l) in self.claws.iter().enumerate() {
             above_zero(Equipment::Claws, i, "dig_speed", l.dig_speed)?;
         }
+        if !self.claws.is_sorted_by_key(|l| l.max_hardness) {
+            return Err(BalanceError::ClawsGetWeaker);
+        }
         for (i, l) in self.sonar.iter().enumerate() {
             above_zero(Equipment::Sonar, i, "range_m", l.range_m)?;
-            above_zero(Equipment::Sonar, i, "cooldown_s", l.cooldown_s)?;
+            // A new ping ends the wave before it, so that one must be done.
+            let done = l.cooldown_s.is_finite() && l.cooldown_s >= l.range_m / WAVE_SPEED_M_S;
+            require(done, Equipment::Sonar, i, "cooldown_s")?;
             zero_or_more(Equipment::Sonar, i, "noise_radius_m", l.noise_radius_m)?;
         }
         for (i, l) in self.map.iter().enumerate() {

@@ -1,7 +1,7 @@
 //! Saving that survives crashes, damaged files and updates.
 //!
-//! Each document is stored as `{"version": n, "data": ...}` under its own key,
-//! with the previous good copy next to it. A save written by a newer version of
+//! Each document is stored under its own key as a checksum, a space and
+//! `{"version": n, "data": ...}`, with the previous good copy next to it. A save written by a newer version of
 //! the game is never loaded and never overwritten.
 
 use serde::{Serialize, de::DeserializeOwned};
@@ -98,36 +98,42 @@ enum Decoded<T> {
 /// Loads a document, falling back to the previous copy if needed.
 pub fn load<T: SaveDocument>(store: &dyn SaveStore) -> Result<Loaded<T>, StoreError> {
     let latest = store.read(T::KEY)?;
-    let backup = store.read(&backup_key::<T>())?;
-    if latest.is_none() && backup.is_none() {
-        return Ok(Loaded::Nothing);
-    }
     match latest.as_deref().map(decode::<T>) {
         Some(Decoded::Good(document)) => return Ok(Loaded::Latest(document)),
         Some(Decoded::Newer) => return Ok(Loaded::Newer),
         Some(Decoded::Bad) | None => {}
     }
+    let backup = store.read(&backup_key::<T>())?;
     Ok(match backup.as_deref().map(decode::<T>) {
         Some(Decoded::Good(document)) => Loaded::Backup(document),
         Some(Decoded::Newer) => Loaded::Newer,
+        None if latest.is_none() => Loaded::Nothing,
         Some(Decoded::Bad) | None => Loaded::Damaged,
     })
 }
 
 /// Saves a document, keeping the last good save as a backup.
 pub fn save<T: SaveDocument>(store: &mut dyn SaveStore, document: &T) -> Result<(), SaveError> {
-    let text = serde_json::to_string(&json!({ "version": T::VERSION, "data": document }))
+    let json = serde_json::to_string(&json!({ "version": T::VERSION, "data": document }))
         .map_err(|e| SaveError::Unwritable(e.to_string()))?;
+    let backup_key = backup_key::<T>();
     let previous = store.read(T::KEY)?;
-    match previous.as_deref().map(decode::<T>) {
-        Some(Decoded::Newer) => return Err(SaveError::Newer),
-        // A damaged save must not push out a good backup.
-        Some(Decoded::Good(_)) => {
-            store.write(&backup_key::<T>(), previous.as_deref().unwrap_or_default())?;
+    match (&previous, previous.as_deref().map(decode::<T>)) {
+        (_, Some(Decoded::Newer)) => return Err(SaveError::Newer),
+        (Some(previous), Some(Decoded::Good(_))) => store.write(&backup_key, previous)?,
+        // A damaged or missing save must not push out the backup.
+        _ => {
+            let backup = store.read(&backup_key)?;
+            if matches!(backup.as_deref().map(decode::<T>), Some(Decoded::Newer)) {
+                return Err(SaveError::Newer);
+            }
+            if let Some(previous) = previous {
+                // Kept in case an update can read it again. Not worth failing over.
+                let _ = store.write(&format!("{}.damaged", T::KEY), &previous);
+            }
         }
-        Some(Decoded::Bad) | None => {}
     }
-    store.write(T::KEY, &text)?;
+    store.write(T::KEY, &format!("{:08x} {json}", checksum(&json)))?;
     Ok(())
 }
 
@@ -135,8 +141,21 @@ fn backup_key<T: SaveDocument>() -> String {
     format!("{}.backup", T::KEY)
 }
 
+/// 32-bit FNV-1a. Catches accidental damage; it is no protection from cheating.
+fn checksum(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
 fn decode<T: SaveDocument>(text: &str) -> Decoded<T> {
-    let Ok(mut file) = serde_json::from_str::<Value>(text) else {
+    let Some((sum, json)) = text.split_once(' ') else {
+        return Decoded::Bad;
+    };
+    if sum != format!("{:08x}", checksum(json)) {
+        return Decoded::Bad;
+    }
+    let Ok(mut file) = serde_json::from_str::<Value>(json) else {
         return Decoded::Bad;
     };
     let Some(version) = file["version"].as_u64() else {
@@ -144,10 +163,6 @@ fn decode<T: SaveDocument>(text: &str) -> Decoded<T> {
     };
     if version > T::VERSION {
         return Decoded::Newer;
-    }
-    // Without this, a missing "data" would quietly load as an empty save.
-    if !file["data"].is_object() {
-        return Decoded::Bad;
     }
     let mut data = file["data"].take();
     for from in version..T::VERSION {

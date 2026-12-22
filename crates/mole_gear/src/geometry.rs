@@ -9,6 +9,12 @@ pub fn distance(a: Position, b: Position) -> f32 {
     (x * x + y * y + z * z).sqrt()
 }
 
+/// Whether a point can be used at all. Physics can produce NaN after a crash
+/// between bodies, and one such value must not spread.
+pub(crate) fn is_real(position: Position) -> bool {
+    position.iter().all(|axis| axis.is_finite())
+}
+
 /// Direction from `from` to `to` seen from above, relative to where the mole
 /// looks. 0 is straight ahead, positive is to the right, within -PI..=PI.
 pub fn bearing(from: Position, heading: f32, to: Position) -> f32 {

@@ -6,7 +6,6 @@
 //!
 //! Units: metres and seconds, `y` up, ground at `y = 0`. A heading is an angle
 //! in radians: 0 looks along `-z`, and it grows as the mole turns right.
-#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod balance;

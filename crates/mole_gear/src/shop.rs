@@ -45,14 +45,16 @@ impl std::error::Error for BuyError {}
 
 /// The shop's offer for one piece of equipment.
 pub fn offer(balance: &GearBalance, progress: &Progress, equipment: Equipment) -> Offer {
-    let owned_level = progress.loadout.level(equipment);
+    let level_count = u8::try_from(balance.level_count(equipment)).unwrap_or(u8::MAX);
+    // An old save can hold a level that no longer exists.
+    let owned_level = progress.loadout.level(equipment).min(level_count);
     let next_price = owned_level
         .checked_add(1)
         .and_then(|next| balance.price(equipment, next));
     Offer {
         equipment,
         owned_level,
-        level_count: u8::try_from(balance.level_count(equipment)).unwrap_or(u8::MAX),
+        level_count,
         next_price,
         affordable: next_price.is_some_and(|price| price <= progress.money),
     }

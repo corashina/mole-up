@@ -3,7 +3,7 @@
 use crate::balance::{ClawsLevel, GearBalance, at_level};
 use crate::equipment::{Equipment, Loadout};
 use crate::explosives::{Blast, Explosives};
-use crate::geometry::Position;
+use crate::geometry::{Position, is_real};
 use crate::map::{Plot, TunnelMap, WeakPoint};
 use crate::noise::{Noise, NoiseKind};
 use crate::sonar::{Sonar, SonarTarget};
@@ -39,6 +39,8 @@ pub enum DigRate {
 pub enum UseError {
     /// The player hasn't bought it.
     NotOwned,
+    /// The position isn't a real one. Nothing was used up.
+    BadPosition,
     /// Ready again after this many seconds.
     CoolingDown(f32),
     /// No charges left for this attempt.
@@ -49,6 +51,7 @@ impl fmt::Display for UseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotOwned => write!(f, "not owned"),
+            Self::BadPosition => write!(f, "the position is not a real one"),
             Self::CoolingDown(seconds) => write!(f, "ready in {seconds:.1} s"),
             Self::NoCharges => write!(f, "no charges left"),
         }
@@ -64,7 +67,8 @@ pub struct Surroundings<'a> {
     pub mole: Position,
     /// Everything sonar could find. Only read while a ping is spreading.
     pub sonar_targets: &'a [SonarTarget],
-    /// Every spot the house still depends on.
+    /// Every spot the house still depends on, near or far. A spot missing from
+    /// this list counts as collapsed and leaves the map.
     pub weak_points: &'a [WeakPoint],
 }
 
@@ -150,12 +154,16 @@ impl Kit {
 
     /// Records a ball of soil the mole just dug out.
     pub fn dug(&mut self, center: Position, radius_m: f32) {
-        if let Some(map) = &mut self.map {
+        if let Some(map) = &mut self.map
+            && is_real(center)
+            && radius_m.is_finite()
+        {
             map.dig(center, radius_m);
         }
     }
 
     /// Reports a noise the mole made. Quiet paws shrink the ones made by paws.
+    /// Pings and charges report their own, so don't add those here.
     pub fn make_noise(&mut self, kind: NoiseKind, position: Position, radius_m: f32) {
         let factor = if kind.is_made_by_paws() {
             self.paw_noise
@@ -168,6 +176,9 @@ impl Kit {
     /// Sends out a sonar ping.
     pub fn ping(&mut self, position: Position) -> Result<(), UseError> {
         let sonar = self.sonar.as_mut().ok_or(UseError::NotOwned)?;
+        if !is_real(position) {
+            return Err(UseError::BadPosition);
+        }
         if !sonar.ping(position) {
             return Err(UseError::CoolingDown(sonar.cooldown_left_s()));
         }
@@ -179,6 +190,9 @@ impl Kit {
     /// Plants a charge and lights the fuse.
     pub fn plant_charge(&mut self, position: Position) -> Result<(), UseError> {
         let explosives = self.explosives.as_mut().ok_or(UseError::NotOwned)?;
+        if !is_real(position) {
+            return Err(UseError::BadPosition);
+        }
         if explosives.plant(position) {
             Ok(())
         } else {
@@ -188,7 +202,10 @@ impl Kit {
 
     /// Lets the vibration sensor feel a guard's footstep.
     pub fn feel_footstep(&mut self, mole: Position, step: Footstep) {
-        if let Some(sensor) = &mut self.vibration_sensor {
+        if let Some(sensor) = &mut self.vibration_sensor
+            && is_real(mole)
+            && is_real(step.position)
+        {
             sensor.feel(mole, step);
         }
     }
@@ -214,11 +231,13 @@ impl Kit {
             let events = &mut self.events;
             explosives.update(dt, |blast| {
                 events.push(GearEvent::Blast(blast));
-                events.push(GearEvent::Noise(Noise {
-                    position: blast.position,
-                    radius_m: noise_radius_m,
-                    kind: NoiseKind::Explosion,
-                }));
+                if noise_radius_m > 0.0 {
+                    events.push(GearEvent::Noise(Noise {
+                        position: blast.position,
+                        radius_m: noise_radius_m,
+                        kind: NoiseKind::Explosion,
+                    }));
+                }
             });
         }
     }
@@ -229,8 +248,7 @@ impl Kit {
     }
 
     fn push_noise(&mut self, kind: NoiseKind, position: Position, radius_m: f32) {
-        // Written this way round so that NaN is dropped too.
-        if radius_m > 0.0 {
+        if is_real(position) && radius_m.is_finite() && radius_m > 0.0 {
             self.events.push(GearEvent::Noise(Noise {
                 position,
                 radius_m,

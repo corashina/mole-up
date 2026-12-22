@@ -11,6 +11,14 @@ use serde_json::{Value, json};
 const KEY: &str = "mole-up.progress";
 const BACKUP: &str = "mole-up.progress.backup";
 
+/// Stores JSON the way an earlier or later version of the game would have.
+fn put(store: &mut MemoryStore, key: &str, json: &str) {
+    let sum = json.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    });
+    store.write(key, &format!("{sum:08x} {json}")).unwrap();
+}
+
 fn progress(money: u32) -> Progress {
     Progress {
         money,
@@ -64,26 +72,58 @@ fn damaged_save_never_replaces_a_good_backup() {
 #[test]
 fn save_without_data_counts_as_damaged() {
     let mut store = MemoryStore::default();
-    store.write(KEY, "{\"version\":1}").unwrap();
+    put(&mut store, KEY, r#"{"version":1}"#);
     assert_eq!(load::<Progress>(&store), Ok(Loaded::Damaged));
 }
 
 #[test]
 fn newer_save_is_neither_loaded_nor_overwritten() {
-    let newer = r#"{"version":99,"data":{"coins":7}}"#;
     let mut store = MemoryStore::default();
-    store.write(KEY, newer).unwrap();
+    put(&mut store, KEY, r#"{"version":99,"data":{"coins":7}}"#);
+    let newer = store.read(KEY).unwrap();
     assert_eq!(load::<Progress>(&store), Ok(Loaded::Newer));
     assert_eq!(save(&mut store, &progress(1)), Err(SaveError::Newer));
-    assert_eq!(store.read(KEY).unwrap().as_deref(), Some(newer));
+    assert_eq!(store.read(KEY).unwrap(), newer);
+}
+
+#[test]
+fn newer_backup_is_not_overwritten_either() {
+    let mut store = MemoryStore::default();
+    put(&mut store, BACKUP, r#"{"version":99,"data":{}}"#);
+    store.write(KEY, "garbage").unwrap();
+    assert_eq!(save(&mut store, &progress(1)), Err(SaveError::Newer));
+}
+
+#[test]
+fn no_flipped_bit_goes_unnoticed() {
+    let mut store = MemoryStore::default();
+    save(&mut store, &progress(77)).unwrap();
+    let good = store.read(KEY).unwrap().unwrap();
+    for bit in 0..good.len() * 8 {
+        let mut bytes = good.clone().into_bytes();
+        bytes[bit / 8] ^= 1 << (bit % 8);
+        // Storage can only hold text, so other flips can't happen.
+        let Ok(text) = String::from_utf8(bytes) else {
+            continue;
+        };
+        store.write(KEY, &text).unwrap();
+        assert_eq!(load::<Progress>(&store), Ok(Loaded::Damaged), "bit {bit}");
+    }
+}
+
+#[test]
+fn unreadable_save_is_set_aside_before_it_is_replaced() {
+    let mut store = MemoryStore::default();
+    store.write(KEY, "garbage").unwrap();
+    save(&mut store, &progress(1)).unwrap();
+    let kept = store.read("mole-up.progress.damaged").unwrap();
+    assert_eq!(kept.as_deref(), Some("garbage"));
 }
 
 #[test]
 fn missing_fields_get_their_starting_values() {
     let mut store = MemoryStore::default();
-    store
-        .write(KEY, r#"{"version":1,"data":{"money":40}}"#)
-        .unwrap();
+    put(&mut store, KEY, r#"{"version":1,"data":{"money":40}}"#);
     assert_eq!(load(&store), Ok(Loaded::Latest(progress(40))));
 }
 
@@ -124,7 +164,7 @@ fn released_saves_still_load() {
     ];
     for text in released {
         let mut store = MemoryStore::default();
-        store.write(KEY, text).unwrap();
+        put(&mut store, KEY, text);
         let Ok(Loaded::Latest(progress)) = load::<Progress>(&store) else {
             panic!("no longer loads: {text}");
         };
@@ -156,9 +196,7 @@ impl SaveDocument for Pet {
 #[test]
 fn old_save_goes_through_every_step() {
     let mut store = MemoryStore::default();
-    store
-        .write("pet", r#"{"version":1,"data":{"name":"Rex"}}"#)
-        .unwrap();
+    put(&mut store, "pet", r#"{"version":1,"data":{"name":"Rex"}}"#);
     let rex = Pet {
         name: "Rex".into(),
         legs: 4,
@@ -170,6 +208,6 @@ fn old_save_goes_through_every_step() {
 #[test]
 fn version_zero_without_a_step_counts_as_damaged() {
     let mut store = MemoryStore::default();
-    store.write("pet", r#"{"version":0,"data":{}}"#).unwrap();
+    put(&mut store, "pet", r#"{"version":0,"data":{}}"#);
     assert_eq!(load::<Pet>(&store), Ok(Loaded::Damaged));
 }

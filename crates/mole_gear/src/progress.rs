@@ -42,13 +42,19 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// Adds the payout and keeps the better of the old and new result.
+    /// Adds the payout and keeps the better of the old and new result. Call it
+    /// once for each attempt.
     pub fn finish_house(&mut self, result: HouseResult<'_>) {
         self.money = self.money.saturating_add(result.payout);
         let record = self.houses.entry(result.house_id.to_owned()).or_default();
         record.completed |= result.completed;
-        // The cast turns NaN into 0. Rounding down never shows a win too early.
-        let percent = (result.collapsed.clamp(0.0, 1.0) * 100.0 + 1e-3) as u8;
+        let collapsed = if result.collapsed.is_finite() {
+            result.collapsed.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        // Rounding down never shows a win too early.
+        let percent = (collapsed * 100.0 + 1e-3) as u8;
         record.best_collapse_percent = record.best_collapse_percent.max(percent);
     }
 
