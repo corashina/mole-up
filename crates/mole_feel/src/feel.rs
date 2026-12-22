@@ -8,6 +8,8 @@ use crate::slow::Slow;
 
 /// A part of the house this large is worth slow motion.
 const BIG_FALL: f32 = 0.2;
+/// Seconds after which such a fall is mostly over.
+const WORTH_SEEING: f32 = 2.5;
 /// Landings with this many joules shake the view as much as a landing can.
 const HEAVY: f32 = 9000.0;
 /// Shaking halves at this distance, in metres.
@@ -30,6 +32,8 @@ pub struct Feel {
     paws: Paws,
     slow: Slow,
     before: Option<Before>,
+    /// Where a large part began to fall, and for how many seconds it is still worth seeing.
+    falling: Option<(Vector, f32)>,
     /// Seconds until the roof can trickle again.
     quiet: f32,
 }
@@ -74,13 +78,13 @@ impl Feel {
                 }
                 Event::Fell { at, share } => {
                     self.camera.shake((0.4 + share).min(0.8) * felt(at));
-                    let ahead = intent.look().dot((at - mole.eye()).normalize_or_zero());
-                    if share >= BIG_FALL && mole.position.y > 0.0 && ahead > 0.4 {
-                        self.slow.begin();
+                    if share >= BIG_FALL {
+                        self.falling = Some((at, WORTH_SEEING));
                     }
                 }
             }
         }
+        self.watch(sim, intent);
         let leaps = mole.leaping && !self.before.is_some_and(|b| b.leaping);
         self.before = Some(Before {
             position: mole.position,
@@ -124,6 +128,21 @@ impl Feel {
         let stopped = before.fall + mole.velocity.y;
         if stopped > 1.5 {
             self.camera.lift(-0.02 * stopped.min(6.0));
+        }
+    }
+
+    /// Slows the world as soon as the player sees a large fall, also when they turn to it late.
+    fn watch(&mut self, sim: &Sim, intent: &Intent) {
+        let Some((at, left)) = self.falling else {
+            return;
+        };
+        let mole = sim.mole();
+        let ahead = intent.look().dot((at - mole.eye()).normalize_or_zero());
+        if mole.position.y > 0.0 && ahead > 0.6 && sim.moving_bodies() > 0 {
+            self.slow.begin();
+            self.falling = None;
+        } else {
+            self.falling = (left > STEP).then_some((at, left - STEP));
         }
     }
 

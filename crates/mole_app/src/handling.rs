@@ -80,7 +80,14 @@ impl Handling {
         self.hits_left = hits_left;
         let up = [0.0, 1.0, 0.0];
         let down = [0.0, -1.0, 0.0];
-        let cloud = match self.feel.step(level.sim(), &intent.for_sim()) {
+        // During a run the mole does not go where the player looks.
+        let [yaw, pitch] = self.view.unwrap_or([intent.yaw, intent.pitch]);
+        let seen = Intent {
+            yaw,
+            pitch,
+            ..*intent
+        };
+        let cloud = match self.feel.step(level.sim(), &seen.for_sim()) {
             Some(Cue::BurstOut(at)) => (Burst::Dig(Soil::Topsoil), at.to_array(), up),
             Some(Cue::Trickle(at)) => (Burst::Trickle, at.to_array(), down),
             None => return,
