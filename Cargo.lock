@@ -394,6 +394,15 @@ name = "mole_core"
 version = "0.1.0"
 
 [[package]]
+name = "mole_gear"
+version = "0.1.0"
+dependencies = [
+ "mole_levels",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mole_guards"
 version = "0.1.0"
 
@@ -411,6 +420,28 @@ version = "0.1.0"
 dependencies = [
  "mole_levels",
  "rapier3d",
+]
+
+[[package]]
+name = "mole_ui"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "mole_gear",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "mole_ui_viewer"
+version = "0.1.0"
+dependencies = [
+ "mole_gear",
+ "mole_ui",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
