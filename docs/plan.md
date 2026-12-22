@@ -120,7 +120,7 @@ This is the largest risk. The prototype shows that the method works for one shed
 |---|---|---|
 | Download, compressed | 3 MB at most | Prototype 0.8 MB |
 | First frame at 25 Mbit/s | 3 s at most | Prototype starts in about 0.5 s from a local file |
-| Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Not measured on a real PC |
+| Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Prototype: 144 FPS on Tomasz's PC (RTX 4070 Ti, 144 Hz screen). Not measured on a weak laptop |
 | Game work in each frame, 95% of frames | 8 ms at most | 1.5 to 4 ms average while the shed falls |
 | Slowest frame of a collapse | 33 ms at most | About 18 ms for one physics step |
 
@@ -142,7 +142,7 @@ All targets are **[C]**. A target that fails stops new features until it passes 
 | 6 | Garden villa | Hose floods tunnels, traps on the lawn | 2 |
 | 7 | Town house | Cellar and gravel. Better claws needed | 3 |
 | 8 | Farmhouse | Scanner and smoke. A blackout stops the scanner | 3 |
-| 9 | Glass villa | Deep pillars in rock. Best claws or explosives | 4 |
+| 9 | Glass villa | Deep pillars in rock. Best claws needed | 4 |
 | 10 | Grand mansion | Everything together | 5 |
 
 The source is the level data in `mole_levels`.
@@ -182,7 +182,7 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 ### Milestone 0: is it fun? (now)
 - [x] Prototype: one shed, digging, collapse
 - [x] Wider and faster digging, from Tomasz's feedback
-- [ ] FPS measured on Tomasz's PC
+- [x] FPS measured on Tomasz's PC: 144, the limit of the screen
 - **Done when:** Tomasz says that bringing down the shed is fun.
 
 ### Milestone 1: the shed in the real game
@@ -268,7 +268,8 @@ The definitions are in `.claude/agents`. Each thread uses the subagent for its r
 ## 9. Known mismatches between threads
 
 Fix these in milestone 1.
-- **Digging speed.** The level data uses 1.5 seconds for each cubic metre of topsoil. The guards are tuned for a mole that works at 0.7 m/s. The prototype now digs about ten times faster than the first and three times faster than the second.
+- **Digging speed.** Solved on 22 December. The level data now uses 0.15 seconds for each cubic metre of topsoil. The guards aim ahead of the mole, so they work from 0.7 to 2.3 m/s.
+- **Level length.** Pure digging takes about 6 seconds for the shed and 36 for the mansion. Guards and exploring must fill the rest of the 2 to 10 minutes. Check this in play tests.
 - **Shadow map.** The art direction allows 1024. The prototype uses 2048.
 - **Piece count.** Large houses would need 5,000 to 13,000 small pieces. Two levels of detail solve this.
 
