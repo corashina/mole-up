@@ -23,6 +23,10 @@ const FALL: f32 = 13.0;
 const LEAP_DEPTH: f32 = 0.6;
 /// The top of that leap. High enough to steer over the rim of a wide hole.
 const LEAP_TOP: f32 = 0.75;
+/// No leap takes longer.
+const LEAP_SECONDS: f32 = 1.2;
+/// Below this height the edge of a hole can still be in the way.
+const LIP: f32 = 0.1;
 /// Looking down more than this, the mole wants to go in and not out.
 const LEAP_PITCH: f32 = -0.2;
 /// Share of the wanted speed gained in each step, with and without something to hold on to.
@@ -49,8 +53,9 @@ pub struct Intent {
     pub dig: bool,
     /// Climb in a tunnel, jump on the lawn.
     pub up: bool,
-    /// Hurry, on the lawn and through open tunnels. Digging does not get faster.
-    pub run: bool,
+    /// Run straight to this point, through air that the caller has checked. Nothing stops it, so
+    /// the mole can't get stuck on the way. The other wishes count again when this is gone.
+    pub through: Option<Vector>,
 }
 
 impl Intent {
@@ -76,6 +81,8 @@ pub struct Mole {
     pub grounded: bool,
     /// In the air on the way out of a hole.
     pub leaping: bool,
+    /// Seconds until a leap that got nowhere is over.
+    leap_left: f32,
     before: Vector,
     /// Way up along the roof that the mole touches.
     roof: Option<Vector>,
@@ -93,6 +100,7 @@ impl Mole {
             burrowed: false,
             grounded: false,
             leaping: false,
+            leap_left: 0.0,
             before: position,
             roof: None,
             dig_speed: DIG_SPEED,
@@ -168,9 +176,14 @@ impl Mole {
     pub(crate) fn walk(&mut self, intent: &Intent, soil: &Soil, house: &mut Collapse) {
         let p = self.position;
         self.before = p;
-        self.leaping &= self.velocity.y > 0.0 || p.y > 0.0;
+        self.leap_left -= STEP;
+        self.leaping &= self.leap_left > 0.0 && (self.velocity.y > 0.0 || p.y > 0.0);
         self.burrowed =
             !self.leaping && p.y < -0.12 && around().any(|way| soil.sample(p + way * REACH) > 0.0);
+        if let Some(to) = intent.through {
+            self.run(to);
+            return;
+        }
         let (sin, cos) = libm::sincosf(intent.yaw);
         let ahead = if self.burrowed {
             intent.look()
@@ -179,12 +192,19 @@ impl Mole {
         };
         let wanted = ahead * intent.forward + Vector::new(cos, 0.0, sin) * intent.right;
         let mut wanted = wanted.clamp_length_max(1.0);
-        if !self.leaping && self.wants_out(intent, wanted) && can_leap(p, soil, house) {
+        if !self.leaping && self.wants_out(intent, wanted) && can_leap(p, wanted, soil, house) {
             self.leaping = true;
+            self.leap_left = LEAP_SECONDS;
             self.burrowed = false;
-            self.velocity.y = libm::sqrtf(2.0 * FALL * (LEAP_TOP - p.y));
+            self.velocity.y = leap_speed(p);
         }
-        if self.leaping {
+        if self.leaping && p.y < LIP {
+            // Many holes are narrower at the top. Pull up through the middle, then go sideways.
+            let way = into_the_open(p, soil).unwrap_or(wanted);
+            self.velocity.x += (way.x * WALK_SPEED - self.velocity.x) * GRIP;
+            self.velocity.z += (way.z * WALK_SPEED - self.velocity.z) * GRIP;
+            self.velocity.y = leap_speed(p);
+        } else if self.leaping {
             // Full control in the air. Without a wish to go anywhere, the nearest rim is best.
             let flat = Vector::new(wanted.x, 0.0, wanted.z);
             let way = if flat.length() > 0.1 {
@@ -194,9 +214,8 @@ impl Mole {
                 let onwards = Vector::new(self.velocity.x, 0.0, self.velocity.z);
                 nearest_rim(p, soil).unwrap_or(onwards.normalize_or_zero())
             };
-            let speed = if intent.run { RUN_SPEED } else { WALK_SPEED };
-            self.velocity.x += (way.x * speed - self.velocity.x) * GRIP;
-            self.velocity.z += (way.z * speed - self.velocity.z) * GRIP;
+            self.velocity.x += (way.x * WALK_SPEED - self.velocity.x) * GRIP;
+            self.velocity.z += (way.z * WALK_SPEED - self.velocity.z) * GRIP;
             self.velocity.y -= FALL * STEP;
         } else if self.burrowed {
             if intent.up {
@@ -210,17 +229,16 @@ impl Mole {
                 // Looking up under an overhang, so go round it.
                 wanted = roof * wanted.length();
             }
-            let speed = match (intent.dig, intent.run) {
-                (true, _) => self.dig_speed,
-                (false, true) => RUN_SPEED,
-                (false, false) => CRAWL_SPEED,
+            let speed = if intent.dig {
+                self.dig_speed
+            } else {
+                CRAWL_SPEED
             };
             self.velocity += (wanted * speed - self.velocity) * GRIP;
         } else {
             let grip = if self.grounded { GRIP } else { AIR_GRIP };
-            let speed = if intent.run { RUN_SPEED } else { WALK_SPEED };
-            self.velocity.x += (wanted.x * speed - self.velocity.x) * grip;
-            self.velocity.z += (wanted.z * speed - self.velocity.z) * grip;
+            self.velocity.x += (wanted.x * WALK_SPEED - self.velocity.x) * grip;
+            self.velocity.z += (wanted.z * WALK_SPEED - self.velocity.z) * grip;
             self.velocity.y -= FALL * STEP;
             if intent.up && self.grounded {
                 self.velocity.y = JUMP;
@@ -251,6 +269,16 @@ impl Mole {
             .clamp(low + Vector::splat(RADIUS), high - Vector::splat(RADIUS));
     }
 
+    fn run(&mut self, to: Vector) {
+        let way = (to - self.position).normalize_or_zero();
+        self.velocity += (way * RUN_SPEED - self.velocity) * GRIP;
+        self.position += self.velocity * STEP;
+        self.roof = None;
+        self.leaping = self.velocity.y > 1.0 && self.position.y > -LEAP_DEPTH;
+        self.leap_left = LEAP_SECONDS;
+        self.grounded = !self.burrowed && !self.leaping;
+    }
+
     /// Whether the player means to leave the hole: with the climb key, or by walking on.
     fn wants_out(&self, intent: &Intent, wanted: Vector) -> bool {
         // A mole that digs on the level or falls into a hole wants to stay down.
@@ -279,12 +307,19 @@ impl Mole {
     }
 }
 
-/// Whether the mole is near the top of a hole with nothing above it.
-fn can_leap(p: Vector, soil: &Soil, house: &Collapse) -> bool {
-    let top = Vector::new(p.x, LEAP_TOP + RADIUS, p.z);
+/// Speed upwards that ends at [`LEAP_TOP`].
+fn leap_speed(p: Vector) -> f32 {
+    libm::sqrtf(2.0 * FALL * (LEAP_TOP - p.y))
+}
+
+/// Whether the mole is near the top of an open hole, with no house over the way out.
+fn can_leap(p: Vector, wanted: Vector, soil: &Soil, house: &Collapse) -> bool {
+    let above = Vector::new(p.x, LEAP_TOP + RADIUS, p.z);
+    // Right beside a wall the way out leads away from under it.
+    let out = above + Vector::new(wanted.x, 0.0, wanted.z).normalize_or_zero();
     (-LEAP_DEPTH..RADIUS * 0.6).contains(&p.y)
-        && soil.clear_between(p, top)
-        && !house.blocks_sight(p, top)
+        && soil.clear_between(p, above)
+        && !house.blocks_sight(p, out)
 }
 
 /// Directions along the ground, all the way round.
@@ -294,6 +329,16 @@ fn around() -> impl Iterator<Item = Vector> {
         let (sin, cos) = libm::sincosf(f32::from(i) * TAU / f32::from(DIRECTIONS));
         Vector::new(sin, 0.0, -cos)
     })
+}
+
+/// Direction to the middle of a hole's opening. None if the body fits through right here.
+fn into_the_open(p: Vector, soil: &Soil) -> Option<Vector> {
+    let push: Vector = [-0.3, -0.1]
+        .into_iter()
+        .flat_map(|y| around().map(move |way| (Vector::new(p.x, y, p.z), way)))
+        .map(|(edge, way)| way * -soil.sample(edge + way * (RADIUS + 0.1)).max(0.0))
+        .fold(Vector::ZERO, |sum, push| sum + push);
+    push.try_normalize()
 }
 
 /// Direction to the closest lawn around an open hole, along the ground. None on the lawn.

@@ -58,7 +58,7 @@ impl Handling {
                 pitch: lead.intent.pitch,
                 dig: lead.intent.dig,
                 climb: lead.intent.up,
-                run: lead.intent.run,
+                through: lead.intent.through,
                 ..intent
             }
         } else {

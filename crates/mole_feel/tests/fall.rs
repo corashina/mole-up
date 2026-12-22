@@ -15,7 +15,7 @@ const DOWN: Intent = Intent {
     pitch: -0.9,
     dig: true,
     up: false,
-    run: false,
+    through: None,
 };
 
 #[test]

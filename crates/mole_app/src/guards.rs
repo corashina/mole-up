@@ -23,6 +23,10 @@ const DOG_CLAWS: Claws = Claws {
 const STRIDE: f32 = 0.55;
 /// A fall of a smaller share of the house does not make the guards look up.
 const LOUD_FALL: f32 = 0.03;
+/// In a tunnel only a run to an open hole is faster than this, in metres per second.
+const RUNNING: f32 = 4.0;
+/// Guards hear that run this far away, in metres. It is as loud as digging.
+const RUN_HEARD: f32 = 9.0;
 /// Below this speed a guard stands, in metres per second.
 const STANDING: f32 = 0.3;
 /// Steps for which an answer about the tunnels stays good, because a search takes long.
@@ -215,13 +219,19 @@ impl Guards {
             self.squad.report_noise(noise);
         }
         let mole = sim.mole();
-        if mole.grounded && !mole.burrowed {
-            self.walked += mole.velocity.length() * STEP;
+        let speed = mole.velocity.length();
+        // Crawling is quiet. Running is not, so the guards can meet the mole at its hole.
+        let runs = mole.burrowed && speed > RUNNING;
+        if runs || (mole.grounded && !mole.burrowed) {
+            self.walked += speed * STEP;
         }
         if self.walked >= STRIDE {
             self.walked = 0.0;
-            self.squad
-                .report_noise(Noise::new(NoiseKind::Footstep, point(mole.position)));
+            let mut noise = Noise::new(NoiseKind::Footstep, point(mole.position));
+            if runs {
+                noise = noise.with_radius(RUN_HEARD);
+            }
+            self.squad.report_noise(noise);
         }
     }
 

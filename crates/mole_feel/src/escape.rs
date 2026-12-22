@@ -13,10 +13,20 @@ const LAWN: f32 = 0.4;
 const MOST_POINTS: usize = 20_000;
 /// A point counts as reached from here.
 const REACHED: f32 = 0.45;
-/// Without any progress for this long, look for another way or dig.
-const STUCK: f32 = 0.7;
+/// After this many other ways, dig.
+const MOST_DETOURS: u8 = 3;
+/// A mole in a hurry needs this much room to every side.
+const ROOM: f32 = 0.2;
+/// The way out keeps this far from the walls, and this deep below them.
+const EAVES: f32 = 0.3;
+const UNDER_FLOOR: f32 = -0.5;
+/// Closer to the house than this, a way counts as longer, because the house may come down on it.
+const BESIDE: f32 = 0.9;
 /// Seconds to look at the house after the climb.
-const ADMIRE: f32 = 0.9;
+const ADMIRE: f32 = 1.0;
+/// From closer than this the mole backs off first, for at most this long.
+const VIEW: f32 = 4.5;
+const BACK_OFF: f32 = 0.7;
 /// How fast the view turns to where the mole goes, and the most it turns, in radians each second.
 const TURN: f32 = 5.0;
 const FASTEST_TURN: f32 = 4.5;
@@ -34,8 +44,7 @@ pub struct Escape {
     turns_view: bool,
     /// Half the size of the house along x and z.
     house: [f32; 2],
-    closest: f32,
-    stuck: f32,
+    detours: u8,
     admired: f32,
 }
 
@@ -72,12 +81,11 @@ impl Escape {
             return None;
         }
         Some(Self {
-            way: way_out(sim),
+            way: way_out(sim, house),
             held: Held::of(player),
             turns_view: true,
             house,
-            closest: f32::INFINITY,
-            stuck: 0.0,
+            detours: 0,
             admired: 0.0,
         })
     }
@@ -99,24 +107,28 @@ impl Escape {
         }
         while self.way.len() > 1 && self.way.last().is_some_and(|p| p.distance(at) < REACHED) {
             self.way.pop();
-            self.closest = f32::INFINITY;
         }
 
-        let intent = match self.way.last().copied() {
+        if let Some(next) = self.way.last()
+            && !sim.line_of_sight(at, *next)
+        {
+            // Rubble has come down in the way.
+            self.detours += 1;
+            self.way = if self.detours > MOST_DETOURS {
+                Vec::new()
+            } else {
+                way_out(sim, self.house)
+            };
+        }
+
+        let intent = match self.way.last() {
             Some(next) => {
-                let gap = next.distance(at);
-                if gap < self.closest - 0.05 {
-                    (self.closest, self.stuck) = (gap, 0.0);
-                } else {
-                    self.stuck += STEP;
+                // Look a little ahead, so that the view does not follow every small bend.
+                let ahead = self.way[self.way.len().saturating_sub(3)];
+                Intent {
+                    through: Some(*next),
+                    ..towards(ahead - at, false)
                 }
-                if self.stuck > STUCK {
-                    (self.closest, self.stuck) = (f32::INFINITY, 0.0);
-                    // Rubble may lie in the way, which the new search goes round.
-                    let again = way_out(sim);
-                    self.way = if again == self.way { Vec::new() } else { again };
-                }
-                towards(next - at, false)
             }
             None => self.dig_out(at),
         };
@@ -137,8 +149,14 @@ impl Escape {
             Vector::new(0.0, 0.0, z.signum())
         };
         let under = gaps[0] > -0.5 && gaps[1] > -0.5;
-        let up = if under { 0.0 } else { 1.0 };
-        towards(way + Vector::Y * up, true)
+        let up = match (under, at.y > -0.9) {
+            // Below the footings and the floor, which claws can't dig.
+            (true, true) => -0.8,
+            (true, false) => 0.0,
+            (false, _) => 1.0,
+        };
+        // Only up to the lawn, or it would dig a trench through the garden.
+        towards(way + Vector::Y * up, at.y < 0.1)
     }
 
     fn admire(&mut self, sim: &Sim, player: &Intent) -> Option<Lead> {
@@ -146,13 +164,22 @@ impl Escape {
         if self.admired > ADMIRE {
             return None;
         }
-        let to_house = Vector::Y - sim.mole().eye();
-        let look = towards(to_house, false);
+        let at = sim.mole().position;
+        let look = towards(Vector::Y - sim.mole().eye(), false);
+        // Back off from the wall, for a better view. Never into another hole.
+        let away = Vector::new(at.x, 0.0, at.z).normalize_or_zero();
+        let gap = (at.x.abs() - self.house[0]).max(at.z.abs() - self.house[1]);
+        let backs_off = gap < VIEW && self.admired < BACK_OFF && is_lawn(sim, at + away);
+        let stand = Intent {
+            yaw: player.yaw,
+            pitch: player.pitch,
+            ..Intent::default()
+        };
         Some(Lead {
-            intent: Intent {
-                yaw: player.yaw,
-                pitch: player.pitch,
-                ..Intent::default()
+            intent: if backs_off {
+                towards(away, false)
+            } else {
+                stand
             },
             turn: self.turn(player, look.yaw, 0.12),
         })
@@ -176,9 +203,6 @@ fn towards(way: Vector, dig: bool) -> Intent {
         yaw: way.x.atan2(-way.z),
         pitch: way.y.atan2(way.x.hypot(way.z)),
         dig,
-        // Over the rim, not only up to it.
-        up: !dig && way.y > 0.1,
-        run: true,
         ..Intent::default()
     }
 }
@@ -186,7 +210,7 @@ fn towards(way: Vector, dig: bool) -> Intent {
 type Point = [i32; 3];
 
 /// Points from the lawn beside the nearest open hole back to the mole. Empty without a way.
-fn way_out(sim: &Sim) -> Vec<Vector> {
+fn way_out(sim: &Sim, house: [f32; 2]) -> Vec<Vector> {
     let place = |p: Point| {
         Vector::new(
             p[0] as f32 * GRID,
@@ -201,14 +225,35 @@ fn way_out(sim: &Sim) -> Vec<Vector> {
         (at.z / GRID).round() as i32,
     ];
     let (low, high) = sim.soil().bounds();
-    let inside = |p: Vector| p.x > low.x && p.x < high.x && p.z > low.z && p.z < high.z;
+    // Under the house stay below the floor and what falls through it.
+    let allowed = |p: Vector| {
+        let under = is_under(p, house);
+        p.x > low.x
+            && p.x < high.x
+            && p.z > low.z
+            && p.z < high.z
+            && p.y < if under { UNDER_FLOOR } else { LAWN + 0.1 }
+    };
 
+    // Looking at a point costs much more than remembering it, and each one has 26 neighbours.
+    let mut known: HashMap<Point, Option<f32>> = HashMap::new();
+    let mut toll = |point: Point| {
+        *known
+            .entry(point)
+            .or_insert_with(|| toll(sim, place(point)))
+    };
     let mut from: HashMap<Point, (u32, Option<Point>)> = HashMap::new();
     let mut open = BinaryHeap::new();
+    // From anywhere near, because the mole itself may be close to a wall or the floor.
     for step in steps().chain([[0; 3]]) {
         let point = [0, 1, 2].map(|i| near[i] + step[i]);
-        if point[1] <= 0 && fits(sim, place(point)) && sim.line_of_sight(at, place(point)) {
-            let cost = cost(sim, at, place(point));
+        if point[1] > 0 {
+            continue;
+        }
+        if let Some(toll) = toll(point)
+            && sim.line_of_sight(at, place(point))
+        {
+            let cost = cost(at, place(point), toll);
             from.insert(point, (cost, None));
             open.push((Reverse(cost), point));
         }
@@ -233,10 +278,13 @@ fn way_out(sim: &Sim) -> Vec<Vector> {
         for step in steps() {
             let next = [0, 1, 2].map(|i| point[i] + step[i]);
             let there = place(next);
-            if next[1] > 0 || !inside(there) || !fits(sim, there) {
+            if !allowed(there) {
                 continue;
             }
-            let cost = so_far + cost(sim, here, there);
+            let Some(toll) = toll(next) else {
+                continue;
+            };
+            let cost = so_far + cost(here, there, toll);
             if from.get(&next).is_some_and(|(old, _)| *old <= cost)
                 || !sim.line_of_sight(here, there)
             {
@@ -256,15 +304,38 @@ fn steps() -> impl Iterator<Item = Point> {
         .filter(|step| *step != [0; 3])
 }
 
-/// Whether there is air for the mole. Its walls push it to the middle if they are a bit closer.
-fn fits(sim: &Sim, p: Vector) -> bool {
-    sim.soil().sample(p) < -0.4
+/// Whether the house is above, or its eaves.
+fn is_under(p: Vector, house: [f32; 2]) -> bool {
+    p.x.abs() < house[0] + EAVES && p.z.abs() < house[1] + EAVES
 }
 
-/// Millimetres, and more close to walls.
-fn cost(sim: &Sim, a: Vector, b: Vector) -> u32 {
-    let wall = 1.0 + sim.soil().sample(b).clamp(-1.0, 0.0);
-    (a.distance(b) * (1.0 + 2.0 * wall) * 1000.0) as u32
+/// How much longer a metre counts here: more close to walls and to the house. None without room.
+fn toll(sim: &Sim, p: Vector) -> Option<f32> {
+    let density = sim.soil().sample(p);
+    if density >= -0.4 || house_within(sim, p, ROOM) {
+        return None;
+    }
+    let wall = 1.0 + density.max(-1.0);
+    let danger = if house_within(sim, p, BESIDE) {
+        1.5
+    } else {
+        0.0
+    };
+    Some(1.0 + 2.0 * wall + danger)
+}
+
+/// Whether a part of the house is this close to a side, above or below.
+fn house_within(sim: &Sim, p: Vector, reach: f32) -> bool {
+    let sides = [Vector::X, Vector::Y, Vector::Z];
+    sides.iter().flat_map(|side| [*side, -*side]).any(|side| {
+        let edge = p + side * reach;
+        !sim.line_of_sight(p, edge) && sim.soil().clear_between(p, edge)
+    })
+}
+
+/// Millimetres with the toll at the far end.
+fn cost(a: Vector, b: Vector, toll: f32) -> u32 {
+    (a.distance(b) * toll * 1000.0) as u32
 }
 
 /// Whether the lawn is whole here and a step to every side, so that the mole can't slide back in.

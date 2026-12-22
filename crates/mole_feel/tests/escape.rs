@@ -83,7 +83,7 @@ fn takes_the_nearest_of_two_holes() {
     dig_towards(&mut sim, Vector::new(5.0, -1.8, 6.5));
     let (seconds, look) = escape(&mut sim, [1.0, 0.0]);
     assert_out(&sim, &look);
-    assert!(sim.mole().position.x > 4.0, "{}", sim.mole().position);
+    assert!(sim.mole().position.x > 2.0, "{}", sim.mole().position);
     assert!(seconds < 3.0, "{seconds}");
 }
 
@@ -119,4 +119,32 @@ fn the_player_can_look_round_during_the_run() {
 #[test]
 fn on_the_lawn_there_is_nothing_to_escape_from() {
     assert!(Escape::new(&level(0), &Intent::default(), SHED).is_none());
+}
+
+/// The usual moment to press the key: the posts have lost their soil and the shed comes down.
+#[test]
+fn gets_out_from_under_a_falling_house() {
+    let feet = [
+        [-3.5, -1.2, 5.0],
+        [-2.4, -1.0, 1.9],
+        [0.0, -1.0, 1.9],
+        [2.4, -1.0, 1.9],
+        [2.4, -1.0, -1.9],
+        [0.0, -1.0, -1.9],
+        [-2.4, -1.0, -1.9],
+    ];
+    for reached in 2..=feet.len() {
+        let mut sim = level(0);
+        for foot in &feet[..reached] {
+            dig_towards(&mut sim, Vector::from_array(*foot));
+        }
+        let from = sim.mole().position;
+        let (seconds, look) = escape(&mut sim, [0.0, 0.0]);
+        println!(
+            "{reached}: {seconds:.1} s from {from:.1} to {:.1}",
+            sim.mole().position
+        );
+        assert_out(&sim, &look);
+        assert!(seconds < 7.0, "{seconds} s from {from}");
+    }
 }

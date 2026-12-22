@@ -25,8 +25,8 @@ pub struct Intent {
     pub climb: bool,
     /// Run to the nearest open hole, to watch the house fall.
     pub surface: bool,
-    /// Hurry. No key does this, only the run to a hole.
-    pub run: bool,
+    /// Run straight to this point. No key does this, only the run to a hole.
+    pub through: Option<mole_sim::Vector>,
 }
 
 impl Intent {
@@ -40,7 +40,7 @@ impl Intent {
             pitch: self.pitch,
             dig: self.dig,
             up: self.climb,
-            run: self.run,
+            through: self.through,
         }
     }
 }
