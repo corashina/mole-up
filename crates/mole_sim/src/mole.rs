@@ -61,6 +61,7 @@ pub struct Mole {
     pub burrowed: bool,
     /// Standing on something.
     pub grounded: bool,
+    before: Vector,
     next_scrape: f32,
     scraped: f32,
 }
@@ -72,6 +73,7 @@ impl Mole {
             velocity: Vector::ZERO,
             burrowed: false,
             grounded: false,
+            before: position,
             next_scrape: 0.0,
             scraped: 0.0,
         }
@@ -81,6 +83,12 @@ impl Mole {
     #[must_use]
     pub fn eye(&self) -> Vector {
         self.position + Vector::Y * EYE_HEIGHT
+    }
+
+    /// Like [`Mole::eye`], but `blend` of the way from the step before to the last one.
+    #[must_use]
+    pub fn eye_between(&self, blend: f32) -> Vector {
+        self.before.lerp(self.position, blend) + Vector::Y * EYE_HEIGHT
     }
 
     pub(crate) fn dig(
@@ -134,6 +142,7 @@ impl Mole {
 
     pub(crate) fn walk(&mut self, intent: &Intent, soil: &Soil, house: &mut Collapse) {
         let p = self.position;
+        self.before = p;
         self.burrowed = p.y < -0.12 && soil.sample(p - soil.normal(p) * 1.2) > -0.6;
         let (sin, cos) = intent.yaw.sin_cos();
         let ahead = if self.burrowed {

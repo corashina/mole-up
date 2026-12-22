@@ -32,6 +32,8 @@ pub struct Piece {
     pub mass: f32,
     /// Half sizes of the box that stands in for it in the physics.
     pub half: Vector,
+    /// Share of its normal strength, below 1 where the house is rotten or badly built.
+    pub soundness: f32,
     /// Points on the underside that rest on soil, and the area each stands for.
     pub feet: Vec<Vector>,
     pub foot_area: f32,
@@ -87,6 +89,8 @@ impl Structure {
         let size = piece_size(&parts);
         let mut pieces = Vec::new();
         for (i, part) in parts.iter().enumerate() {
+            let soft = house.soft_spots.iter().find(|s| s.part == part.id);
+            let soundness = soft.map_or(1.0, |s| s.strength);
             for slab in cut(i, &parts, size) {
                 let material = materials
                     .iter()
@@ -98,6 +102,7 @@ impl Structure {
                     material,
                     kind: part.kind,
                     part: i,
+                    soundness,
                     feet: Vec::new(),
                     foot_area: 0.0,
                     slab,
@@ -374,6 +379,24 @@ mod tests {
                 "{}: {mass} against {expected}",
                 house.id
             );
+        }
+    }
+
+    #[test]
+    fn soft_spots_weaken_their_own_part_only() {
+        let c = campaign().expect("levels load");
+        let house = c
+            .houses
+            .iter()
+            .find(|h| !h.soft_spots.is_empty())
+            .expect("one has some");
+        let parts = house.parts(&c.rules);
+        for piece in Structure::new(house, &c.rules).pieces {
+            let soft = house
+                .soft_spots
+                .iter()
+                .find(|s| s.part == parts[piece.part].id);
+            assert_eq!(piece.soundness, soft.map_or(1.0, |s| s.strength));
         }
     }
 

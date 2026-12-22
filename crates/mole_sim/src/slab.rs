@@ -7,6 +7,8 @@ use crate::random::random;
 
 const ROOF_THICKNESS: f32 = 0.15;
 const PANE_THICKNESS: f32 = 0.04;
+/// Width of the box that stands in for a piece, against a box of the same area.
+const SNUG: f32 = 0.9;
 const DOOR_THICKNESS: f32 = 0.06;
 
 /// A flat plate with a convex outline, lying in the local XY plane of `pose`.
@@ -83,8 +85,9 @@ impl Slab {
         for p in &self.outline {
             half = [half[0].max(p[0].abs()), half[1].max(p[1].abs())];
         }
-        // Shrink the bounding box to the true area so that neighbours do not overlap.
-        let shrink = (self.area() / (4.0 * half[0] * half[1])).sqrt().min(1.0);
+        // Shrink the bounding box to below the true area, so that neighbours hardly overlap.
+        // Boxes that start inside each other push each other away when they come loose.
+        let shrink = (self.area() / (4.0 * half[0] * half[1])).sqrt().min(1.0) * SNUG;
         Vector::new(half[0] * shrink, half[1] * shrink, self.thickness / 2.0)
     }
 }

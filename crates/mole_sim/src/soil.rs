@@ -184,6 +184,12 @@ impl Soil {
         &self.kinds
     }
 
+    /// Lowest and highest corner of all soil, up to the lawn.
+    pub(crate) fn extent(&self) -> (Vector, Vector) {
+        let far = self.point(self.size.map(|n| n - 1));
+        (self.origin, Vector::new(far.x, 0.0, far.z))
+    }
+
     /// The part of the garden the mole may enter: lowest and highest corner.
     #[must_use]
     pub fn bounds(&self) -> (Vector, Vector) {
