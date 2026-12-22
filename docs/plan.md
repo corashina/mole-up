@@ -79,6 +79,7 @@ Change this choice only if the drawing on a real PC is too slow and the cause is
 | `mole_guards` | Homeowner, dog, gardener, pest controller | Guards |
 | `mole_residents` | The people in the house: they wake, run out and watch from the garden | Residents |
 | `mole_art` | Palette, models, characters | Graphics |
+| `mole_homes` | Look of each level: colours, roofs, rooms, garden, light | Graphics |
 | `mole_render` (new) | WebGL2 drawing of soil, houses, characters, dust | Graphics |
 | Equipment and interface crates | Upgrades, shop, map, sonar, menus, saves | Equipment and interface |
 | Audio crates | Generated sounds, warning creaks, music | Audio |

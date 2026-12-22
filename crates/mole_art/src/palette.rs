@@ -50,10 +50,20 @@ colours! {
     WALL_BUTTER = 0xF2C25B;
     WALL_CORAL = 0xE8775A;
     WALL_LILAC = 0x9C86C9;
+    WALL_HONEY = 0xD58F45;
+    WALL_MINT = 0x9AD3B4;
+    WALL_SKY = 0x86C3E4;
+    WALL_WHITE = 0xF3ECDD;
+    WALL_NAVY = 0x40558C;
+    WALL_BARN = 0xB23A35;
+    WALL_ROSE = 0xC9819A;
     /// Trim, window frames, fascia.
     TRIM_CREAM = 0xFBEFD5;
     ROOF_PLUM = 0x7A3B5D;
     ROOF_BRICK = 0xB4482F;
+    ROOF_MOSS = 0x63803F;
+    ROOF_SLATE = 0x505C7E;
+    ROOF_SEA = 0x2E8C93;
     /// Doors are the strongest accent on a facade.
     DOOR_RED = 0xD9432F;
     WINDOW_GLOW = 0xFFD98A;
@@ -71,6 +81,7 @@ colours! {
     HEDGE = 0x2F7D4F;
     BLOSSOM = 0xF27FA5;
     PATH_STONE = 0xCDB994;
+    HAY = 0xE6C15C;
 
     /// Soil types must differ in value as well as hue.
     SOIL_TOPSOIL = 0x8A5734;
