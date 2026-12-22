@@ -112,6 +112,24 @@ test("a browser without sound still runs the game", async ({ page }) => {
   await expect(page.locator("#problem")).toBeHidden();
 });
 
+test("a browser that cannot start the sound is not asked again in every frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.asked = 0;
+    // Firefox behaves like this on a computer without a sound device.
+    AudioContext.prototype.resume = () => {
+      window.asked += 1;
+      return new Promise(() => {});
+    };
+  });
+  await page.goto("./");
+  await firstFrame(page);
+  await page.mouse.click(5, 5);
+  await page.waitForTimeout(1000);
+  const asked = await page.evaluate(() => window.asked);
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThan(5);
+});
+
 test("a very sharp screen does not multiply the drawing work", async ({ browser }) => {
   const page = await browser.newPage({
     viewport: { width: 1920, height: 1080 },
