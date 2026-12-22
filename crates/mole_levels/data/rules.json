@@ -13,12 +13,12 @@
   },
   "materials": {
     "wood":      { "density": 500,  "safety": 2.2, "wall_thickness": 0.1 },
-    "brick":     { "density": 1400, "safety": 1.9, "wall_thickness": 0.2 },
-    "stone":     { "density": 1900, "safety": 1.8, "wall_thickness": 0.3 },
+    "brick":     { "density": 1400, "safety": 2.8, "wall_thickness": 0.2 },
+    "stone":     { "density": 1900, "safety": 2.7, "wall_thickness": 0.3 },
     "concrete":  { "density": 2000, "safety": 2.6, "wall_thickness": 0.2 },
     "glass":     { "density": 700,  "safety": 1.4, "wall_thickness": 0.1 },
     "metal":     { "density": 900,  "safety": 2.8, "wall_thickness": 0.1 },
-    "roof_tile": { "density": 700,  "safety": 1.8, "wall_thickness": 0.1 }
+    "roof_tile": { "density": 700,  "safety": 2.7, "wall_thickness": 0.1 }
   },
   "utilities": {
     "water_pipe":  { "seconds": 25, "flood_radius": 3.0, "guard_sight": 1.0, "scanner_off": false, "distracts": "gardener",  "mole_speed": 0.6 },

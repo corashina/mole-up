@@ -17,7 +17,6 @@ Units are metres and seconds. y is up, the lawn is y = 0, and south (+z) is the 
 - `House::blocked()` lists what guards walk around.
 - `Ground::soil_at(point)` says which soil is there.
 - `Rules::payout(house, share, best)` is the money for a win. Call it on replays too.
-- `Support::weak_points()` ranks footings by how much falls without them, for the map.
 
 ## Changing a level
 
@@ -37,4 +36,9 @@ A house `id` is stored in saved games. Never change one after release.
 
 ## What the checks cannot tell you
 
-`Support` is a rough model: loads run straight down, and falling debris hits nothing. It shows that a level can be won, not how the collapse looks. The game's physics decides that, and only playing shows whether a level is fun. `dig_seconds` leaves out guards, wrong turns and looking around.
+`Support` and `plan` are a quick, rough model: loads run straight down, and nothing holds sideways. They catch a house that cannot stand or cannot be won, and compare how large the houses are. They do not tell which footings bring a house down. The physics in `mole_sim` decides that, and there a house falls when its weight is no longer above the footings that are left:
+
+- A house on separate pads needs more digging than `plan` says.
+- A brick or stone house can fall from fewer footings, because a break spreads. The `safety` of a material in `rules.json` controls how far. Test each change of it in `mole_sim`.
+
+Only playing shows whether a level is fun. `dig_seconds` leaves out guards, wrong turns and looking around.
