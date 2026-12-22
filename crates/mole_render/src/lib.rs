@@ -32,4 +32,6 @@ pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::soil::{Service, Soil};
 pub use pipes::Pipe;
-pub use renderer::{Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap};
+pub use renderer::{
+    Charge, Cloud, CloudKind, Frame, Level, Person, Place, Renderer, Sonar, Stats, Trap,
+};

@@ -6,8 +6,8 @@ use glam::Vec3;
 use mole_art::palette;
 use mole_art::soil::Soil;
 use mole_render::{
-    Action, Burst, Cloud, CloudKind, Frame, Kind, Level, Person, Piece, PieceMaterial, Pipe, Place,
-    Renderer, Stats, Trap,
+    Action, Burst, Charge, Cloud, CloudKind, Frame, Kind, Level, Person, Piece, PieceMaterial,
+    Pipe, Place, Renderer, Stats, Trap,
 };
 use mole_sim::{Claws, Event, STEP, Sim, SoilMesh, Vector};
 
@@ -33,7 +33,7 @@ pub struct Play {
     people: [Person; 2],
     /// What the buttons told the people to do, and since when.
     chosen: Option<(Action, f32)>,
-    /// Shows a trap, smoke and water in the tunnel of level 1.
+    /// Shows a trap, a charge, smoke and water in the tunnel of level 1.
     pub tricks: bool,
 }
 
@@ -200,6 +200,10 @@ impl Play {
             position: [-1.6, -2.55, 3.1],
             armed,
         }];
+        let charges = [Charge {
+            position: [-1.1, -2.3, 3.4],
+            fuse: 1.0 - self.clock % 5.0 / 5.0,
+        }];
         self.renderer.frame(&Frame {
             size,
             eye: eye.to_array(),
@@ -211,6 +215,7 @@ impl Play {
             people: &self.people,
             sonar: None,
             traps: if self.tricks { &traps } else { &[] },
+            charges: if self.tricks { &charges } else { &[] },
             clouds: if self.tricks { &clouds } else { &[] },
         })
     }
