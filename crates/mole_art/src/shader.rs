@@ -323,14 +323,16 @@ in vec3 v_dir;
 uniform vec3 u_sun_dir;
 uniform vec3 u_top;
 uniform vec3 u_horizon;
+uniform vec3 u_sun;
 out vec4 frag;
 void main() {
     vec3 d = normalize(v_dir);
     vec3 c = mix(u_horizon, u_top, smoothstep(-0.12, 0.42, d.y));
     float band = clamp(d.y * 2.6 + 0.25, 0.0, 1.0);
-    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0;
+    // A pale band, as strong as the daylight allows.
+    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0 * min(dot(u_horizon, vec3(0.476)), 1.0);
     float s = max(dot(d, u_sun_dir), 0.0);
-    c += vec3(0.55, 0.32, 0.12) * pow(s, 8.0) * 0.6;
+    c += u_sun * vec3(0.21, 0.165, 0.118) * pow(s, 8.0);
     c = mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.9965, 0.998, s));
     frag = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0);
 }";
@@ -400,6 +402,24 @@ pub struct Mood {
 }
 
 impl Mood {
+    /// Light above ground from colours and strengths. `haze` is the fog and its density per metre.
+    pub fn of(
+        sun_dir: Vec3,
+        sun: (Rgb, f32),
+        sky: (Rgb, f32),
+        ground: (Rgb, f32),
+        haze: (Rgb, f32),
+    ) -> Self {
+        Self {
+            sun_dir: sun_dir.normalize_or(Vec3::Y),
+            sun: scaled(sun.0, sun.1),
+            sky: scaled(sky.0, sky.1),
+            ground: scaled(ground.0, ground.1),
+            fog: fog(haze.0, haze.1),
+            lamp: [0.0, 0.0, 0.0, 1.0],
+        }
+    }
+
     /// Late golden afternoon: warm sun, cool violet shade.
     pub fn garden() -> Self {
         Self {

@@ -367,6 +367,7 @@ dependencies = [
  "mole_core",
  "mole_gear",
  "mole_guards",
+ "mole_homes",
  "mole_levels",
  "mole_render",
  "mole_sim",
@@ -389,6 +390,7 @@ dependencies = [
  "glam 0.34.4",
  "glow",
  "mole_art",
+ "mole_homes",
  "mole_levels",
  "mole_render",
  "mole_sim",
@@ -448,6 +450,15 @@ dependencies = [
 [[package]]
 name = "mole_guards"
 version = "0.1.0"
+
+[[package]]
+name = "mole_homes"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "mole_art",
+ "mole_levels",
+]
 
 [[package]]
 name = "mole_levels"

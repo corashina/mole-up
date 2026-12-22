@@ -27,6 +27,92 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
 /// Half the width of the gap in the front fence.
 const GATE: f32 = 1.5;
 
+/// What encloses the garden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fence {
+    Pickets(Rgb),
+    /// Two rough rails between posts.
+    Rails(Rgb),
+    /// Thin iron bars with points.
+    Iron,
+    /// Posts with a sagging rope.
+    Rope,
+    /// A clipped hedge.
+    Hedge,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trees {
+    Leafy,
+    Autumn,
+    Pines,
+    Palms,
+    /// Clipped cones and balls.
+    Clipped,
+}
+
+/// The country beyond the fence.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Land {
+    pub near: Rgb,
+    pub far: Rgb,
+    /// Height of the hills: 1 is usual, 0 is flat like the sea.
+    pub hills: f32,
+    /// Height of the houses next door: 1 is usual, 0 leaves them out.
+    pub neighbours: f32,
+}
+
+/// The garden's own character.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grounds {
+    /// Dark and light stripes.
+    pub lawn: (Rgb, Rgb),
+    /// Width of a stripe in metres.
+    pub stripe: f32,
+    pub path: Rgb,
+    /// Share of the usual tufts and flowers.
+    pub plants: f32,
+    pub fence: Fence,
+    pub trees: Trees,
+    pub land: Land,
+    /// Washing line, gnome, bird bath and other things that suit an ordinary garden.
+    pub clutter: bool,
+    /// Places that stay free of plants: x min, z min, x max, z max.
+    pub clear: Vec<[f32; 4]>,
+}
+
+impl Default for Grounds {
+    fn default() -> Self {
+        Self {
+            lawn: (
+                palette::GRASS.shade(0.9),
+                palette::GRASS.mix(palette::GRASS_TIP, 0.32),
+            ),
+            stripe: 1.25,
+            path: palette::PATH_STONE,
+            plants: 1.0,
+            fence: Fence::Pickets(palette::TRIM_CREAM),
+            trees: Trees::Leafy,
+            land: Land {
+                near: palette::GRASS.shade(0.86),
+                far: palette::HEDGE,
+                hills: 1.0,
+                neighbours: 1.0,
+            },
+            clutter: true,
+            clear: Vec::new(),
+        }
+    }
+}
+
+impl Grounds {
+    fn clear_at(&self, x: f32, z: f32, by: f32) -> bool {
+        let hit =
+            |[x0, z0, x1, z1]: &[f32; 4]| x > x0 - by && x < x1 + by && z > z0 - by && z < z1 + by;
+        !self.clear.iter().any(hit)
+    }
+}
+
 /// Measurements that the garden pieces share.
 #[derive(Clone, Copy)]
 struct Plot {
@@ -64,12 +150,12 @@ impl Plot {
     }
 
     /// Grass colour, worn and trodden near the path, lusher in patches.
-    fn wear(&self, tone: Rgb, x: f32, z: f32) -> Rgb {
+    fn wear(&self, tone: Rgb, path: Rgb, x: f32, z: f32) -> Rgb {
         let worn = 0.35
             * (1.0 - (x - self.path_x(z)).abs() / 1.3).clamp(0.0, 1.0)
             * ease(self.hd - 0.5, self.hd + 0.5, z);
         let lush = 0.12 * (x * 0.31 + 0.7).sin() * (z * 0.37).cos();
-        tone.shade(1.0 + lush).mix(palette::PATH_STONE, worn)
+        tone.shade(1.0 + lush).mix(path, worn)
     }
 
     /// Middle of the path at depth `z`.
@@ -90,7 +176,7 @@ impl Plot {
 pub fn garden(half: f32, house: (f32, f32)) -> Mesh {
     let p = Plot::new((half, half), house, false);
     let mut m = lawn(&p);
-    m.append(&dressing(&p).mesh);
+    m.append(&dressing(&p, &Grounds::default()).mesh);
     m
 }
 
@@ -129,8 +215,8 @@ impl Surroundings {
 }
 
 /// Like [`garden`] but without the lawn. `half` goes along x and z.
-pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Surroundings {
-    let parts = dressing(&Plot::new(half, house, true));
+pub fn surroundings(half: (f32, f32), house: (f32, f32), grounds: &Grounds) -> Surroundings {
+    let parts = dressing(&Plot::new(half, house, true), grounds);
     let mut all = Surroundings {
         mesh: parts.mesh,
         feet: Vec::new(),
@@ -161,35 +247,55 @@ impl Parts {
 
 /// Colours of the lawn, for soil that the player can dig away.
 #[derive(Clone, Copy)]
-pub struct Turf(Plot);
+pub struct Turf {
+    plot: Plot,
+    lawn: (Rgb, Rgb),
+    stripe: f32,
+    path: Rgb,
+}
 
 impl Turf {
     /// The same sizes as [`surroundings`].
-    pub fn new(half: (f32, f32), house: (f32, f32)) -> Self {
-        Self(Plot::new(half, house, true))
+    pub fn new(half: (f32, f32), house: (f32, f32), grounds: &Grounds) -> Self {
+        Self {
+            plot: Plot::new(half, house, true),
+            lawn: grounds.lawn,
+            stripe: grounds.stripe,
+            path: grounds.path,
+        }
+    }
+
+    /// Metres between the corners of untouched lawn that still show the stripes.
+    pub fn step(&self) -> f32 {
+        if self.stripe < 2.0 { 0.5 } else { 1.0 }
     }
 
     /// Mown stripes, worn along the path.
     pub fn look(&self, x: f32, z: f32) -> Surface {
-        let stripe = ((x + self.0.hx) / 1.25 + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
+        let stripe = ((x + self.plot.hx) / self.stripe + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
         // Blend over half a metre, because the soil's vertices are far apart.
         let t = ((stripe - 1.0).abs() * 2.5 - 0.75).clamp(0.0, 1.0);
-        let light = palette::GRASS.mix(palette::GRASS_TIP, 0.32);
-        soft(self.0.wear(palette::GRASS.shade(0.9).mix(light, t), x, z))
+        soft(
+            self.plot
+                .wear(self.lawn.0.mix(self.lawn.1, t), self.path, x, z),
+        )
     }
 }
 
 /// Everything on and around the lawn, but not the lawn itself.
-fn dressing(p: &Plot) -> Parts {
+fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     let mut rng = Rng::new(77);
     let mut m = Parts {
-        mesh: countryside(p.hx, p.hz),
+        mesh: countryside(p.hx, p.hz, &grounds.land),
         starts: vec![(0, Vec2::INFINITY)],
     };
-    path(&mut m, p, &mut rng);
-    grass(&mut m, p, &mut rng);
-    fence_around(&mut m, p);
+    path(&mut m, p, grounds, &mut rng);
+    grass(&mut m, p, grounds, &mut rng);
+    fence_around(&mut m, p, grounds.fence);
     let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
+        if !grounds.clear_at(x, z, 0.8) {
+            return;
+        }
         m.start(x, z);
         m.mesh.append_at(
             piece,
@@ -200,16 +306,23 @@ fn dressing(p: &Plot) -> Parts {
         );
     };
     let (w, h) = (p.hx - 1.3, p.hz - 1.3);
+    let grow = |h: f32, seed: u32, lollipop: bool| match grounds.trees {
+        Trees::Leafy => tree(h, seed, lollipop),
+        Trees::Autumn => autumn(tree(h, seed, lollipop)),
+        Trees::Pines => pine(h * 1.5, seed),
+        Trees::Palms => palm(h * 1.1, seed),
+        Trees::Clipped => clipped(h * 0.75, lollipop),
+    };
     // Trees and hedges: behind the house and on its left.
-    put(&tree(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
-    put(&tree(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
-    put(&tree(3.9, 3, false), -w + 0.2, h * 0.12, 2.0);
+    put(&grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
+    put(&grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
+    put(&grow(3.9, 3, false), -w + 0.2, h * 0.12, 2.0);
     if w.min(h) > 10.7 {
-        put(&tree(5.4, 4, false), w * 0.38, -h, 3.0);
-        put(&tree(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
-        put(&tree(3.0, 6, true), -w + 0.3, h * 0.72, 0.2);
+        put(&grow(5.4, 4, false), w * 0.38, -h, 3.0);
+        put(&grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
+        put(&grow(3.0, 6, true), -w + 0.3, h * 0.72, 0.2);
     }
-    let bushes = [
+    let bushes: &[(f32, f32, f32)] = &[
         (-0.55, -0.98, 1.3),
         (0.62, -0.97, 1.1),
         (0.1, -1.0, 1.0),
@@ -218,13 +331,21 @@ fn dressing(p: &Plot) -> Parts {
         (1.0, -0.5, 1.0),
         (1.02, 0.25, 0.8),
     ];
-    for (i, (x, z, k)) in bushes.into_iter().enumerate() {
+    let bushes = if matches!(grounds.trees, Trees::Leafy | Trees::Clipped | Trees::Autumn) {
+        bushes
+    } else {
+        &[]
+    };
+    for (i, &(x, z, k)) in bushes.iter().enumerate() {
         put(
             &hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
             x * w,
             z * h,
             if x.abs() > 0.9 { PI * 0.5 } else { 0.0 },
         );
+    }
+    if !grounds.clutter {
+        return m;
     }
     // Things people leave lying about.
     let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.hz - p.hd) * 0.3);
@@ -290,7 +411,11 @@ fn lawn(p: &Plot) -> Mesh {
                     0.2,
                     y(x, z - 0.1) - y(x, z + 0.1),
                 );
-                m.vertex(v(x, y(x, z), z), n, soft(p.wear(tone, x, z)));
+                m.vertex(
+                    v(x, y(x, z), z),
+                    n,
+                    soft(p.wear(tone, palette::PATH_STONE, x, z)),
+                );
             }
         }
         for k in 0..steps as u32 {
@@ -304,7 +429,7 @@ fn lawn(p: &Plot) -> Mesh {
 }
 
 /// Meadow, low hills, neighbours and clouds beyond the fence.
-fn countryside(hx: f32, hz: f32) -> Mesh {
+fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
     let mut m = Mesh::new();
     const SEGS: i32 = 48;
     const RINGS: i32 = 9;
@@ -320,8 +445,8 @@ fn countryside(hx: f32, hz: f32) -> Mesh {
         );
         let hills = 3.4 + 2.2 * (a * 3.0 + 0.6).sin() + 1.3 * (a * 7.0 + 2.0).sin();
         // Drop away at the rim, so the edge of the world hides behind the hills.
-        let y = hills * ease(0.22, 0.78, t) * (1.0 - 1.35 * ease(0.8, 1.0, t))
-            + 0.35 * (x * 0.3).sin() * (z * 0.27).cos() * ease(0.0, 0.3, t);
+        let y = land.hills * hills * ease(0.22, 0.78, t) * (1.0 - 1.35 * ease(0.8, 1.0, t))
+            + 0.35 * land.hills * (x * 0.3).sin() * (z * 0.27).cos() * ease(0.0, 0.3, t);
         v(x, y, z)
     };
     // Angles measured so that the lawn's corners fall on a vertex.
@@ -334,10 +459,10 @@ fn countryside(hx: f32, hz: f32) -> Mesh {
             let n = (ground(a, t + dt) - ground(a, t - dt))
                 .cross(ground(a - da, t) - ground(a + da, t));
             let field = noise(3, (i % SEGS) / 6, r / 3);
-            let c = palette::GRASS
-                .shade(0.86)
-                .mix(palette::HEDGE, 0.18 + 0.4 * ease(0.3, 0.9, t))
-                .mix(palette::GRASS_TIP, 0.35 * field);
+            let c = land
+                .near
+                .mix(land.far, 0.18 + 0.4 * ease(0.3, 0.9, t))
+                .mix(land.near.mix(palette::PAPER, 0.35), 0.35 * field);
             m.vertex(p, n, soft(c));
         }
     }
@@ -349,13 +474,13 @@ fn countryside(hx: f32, hz: f32) -> Mesh {
         }
     }
     // Round copses on the slopes.
-    for i in 0..12 {
+    for i in 0..if land.hills > 0.2 { 12 } else { 0 } {
         let (a, t) = (
             i as f32 * 0.524 + noise(5, i, 0) * 0.25,
             0.42 + 0.3 * noise(5, i, 1),
         );
         let r = 1.2 + 1.3 * noise(5, i, 2);
-        let c = palette::HEDGE.mix(palette::GRASS, 0.5 * noise(5, i, 3));
+        let c = land.far.mix(land.near, 0.5 * noise(5, i, 3));
         m.ball(
             ground(a, t) + Vec3::Y * r * 0.45,
             v(r * 1.25, r, r * 1.1),
@@ -375,12 +500,19 @@ fn countryside(hx: f32, hz: f32) -> Mesh {
         (0.75, palette::WALL_TEAL, 0.95),
     ];
     for (i, (a, c, k)) in homes.into_iter().enumerate() {
+        if land.neighbours == 0.0 {
+            break;
+        }
         let at = ground(a, (30.0 - half).max(9.0) / 32.0);
         let turn =
             Quat::from_rotation_y((-at.x).atan2(-at.z) + 0.5 * (noise(9, i as i32, 0) - 0.5));
         m.append_at(
             &neighbour(c, i as u32),
-            Affine3A::from_scale_rotation_translation(Vec3::splat(k), turn, at - Vec3::Y * 0.3),
+            Affine3A::from_scale_rotation_translation(
+                v(k, k * land.neighbours, k),
+                turn,
+                at - Vec3::Y * 0.3,
+            ),
         );
     }
     for (i, (a, y, d, k)) in [
@@ -504,7 +636,7 @@ pub fn cloud(seed: u32) -> Mesh {
 }
 
 /// Stepping stones, none of them quite in line.
-fn path(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
+fn path(parts: &mut Parts, p: &Plot, grounds: &Grounds, rng: &mut Rng) {
     let mut z = p.hd + 0.45;
     let mut i = 0;
     while z < p.hz + 0.4 {
@@ -515,7 +647,8 @@ fn path(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
         let m = &mut parts.mesh;
         let turn = rng.range(-0.3, 0.3);
         let c = Surface::new(
-            palette::PATH_STONE
+            grounds
+                .path
                 .mix(palette::CONCRETE, rng.unit() * 0.5)
                 .shade(rng.range(0.92, 1.1)),
             Material::Grit,
@@ -552,8 +685,8 @@ fn path(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
 }
 
 /// Tufts, daisies and tulips, thickest along the fence and the house.
-fn grass(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
-    let count = ((p.hx + p.hz) * 6.0) as i32;
+fn grass(parts: &mut Parts, p: &Plot, grounds: &Grounds, rng: &mut Rng) {
+    let count = ((p.hx + p.hz) * 6.0 * grounds.plants) as i32;
     for i in 0..count {
         let (mut x, mut z) = (
             rng.range(-1.0, 1.0) * (p.hx - 0.3),
@@ -577,13 +710,18 @@ fn grass(parts: &mut Parts, p: &Plot, rng: &mut Rng) {
                 )
             }
         }
-        if p.taken(x, z, 0.12) || (p.hw == 0.0 && (z - 2.0).abs() < 1.3) {
+        if !grounds.clear_at(x, z, 0.2)
+            || p.taken(x, z, 0.12)
+            || (p.hw == 0.0 && (z - 2.0).abs() < 1.3)
+        {
             continue;
         }
         parts.start(x, z);
         let m = &mut parts.mesh;
         let at = v(x, p.height(x, z) - 0.02, z);
+        let first = m.vertices.len();
         tuft(m, at, rng.range(0.16, 0.32), rng);
+        m.tint_from(first, |_, c| c.mix(grounds.lawn.1, 0.35));
         if i % 4 == 0 {
             let petals = [
                 palette::CLOUD,
@@ -643,7 +781,7 @@ pub fn tuft(m: &mut Mesh, at: Vec3, h: f32, rng: &mut Rng) {
 }
 
 /// Fence on all four sides, open at the path.
-fn fence_around(parts: &mut Parts, p: &Plot) {
+fn fence_around(parts: &mut Parts, p: &Plot, fence: Fence) {
     let (e, f) = (p.hx - 0.35, p.hz - 0.35);
     let runs = [
         (v(-e, 0.0, f), v(-GATE, 0.0, f)),
@@ -657,38 +795,368 @@ fn fence_around(parts: &mut Parts, p: &Plot) {
         let lengths = ((b - a).length() / 2.4).round().max(1.0);
         for k in 0..lengths as u32 {
             let at = |k: u32| a.lerp(b, k as f32 / lengths);
-            let middle = (at(k) + at(k + 1)) * 0.5;
+            let (from, to) = (at(k), at(k + 1));
+            let middle = (from + to) * 0.5;
             parts.start(middle.x, middle.z);
             let seed = 40 + i as u32 + k * 8;
-            let fence = picket_fence(at(k), at(k + 1), 0.95, palette::TRIM_CREAM, seed);
-            parts.mesh.append(&fence);
+            let length = match fence {
+                Fence::Pickets(color) => picket_fence(from, to, 0.95, color, seed),
+                Fence::Rails(color) => rail_fence(from, to, color, seed),
+                Fence::Iron => iron_fence(from, to),
+                Fence::Rope => rope_fence(from, to, seed),
+                Fence::Hedge => hedge_fence(from, to),
+            };
+            parts.mesh.append(&length);
         }
     }
+    let (post, knob) = match fence {
+        Fence::Pickets(color) | Fence::Rails(color) => (color, palette::DOOR_RED),
+        Fence::Iron | Fence::Hedge => (palette::PATH_STONE, palette::PATH_STONE.shade(1.1)),
+        Fence::Rope => (palette::WOOD_LIGHT, palette::TRIM_CREAM),
+    };
     // Gate posts with round tops.
     for x in [-GATE, GATE] {
-        let mut post = Mesh::new();
-        post.block(
+        let mut gate = Mesh::new();
+        gate.block(
             v(0.0, 0.6, 0.0),
             v(0.22, 1.3, 0.22),
             0.04,
-            Surface::paint(palette::TRIM_CREAM),
+            Surface::paint(post),
         );
-        post.ball(
+        gate.ball(
             v(0.0, 1.34, 0.0),
             Vec3::splat(0.15),
             Quat::IDENTITY,
             5,
-            Surface::paint(palette::DOOR_RED),
+            Surface::paint(knob),
         );
         parts.start(x, f);
         parts.mesh.append_at(
-            &post,
+            &gate,
             Affine3A::from_rotation_translation(
                 Quat::from_rotation_z(-0.06 * x.signum()),
                 v(x, 0.0, f),
             ),
         );
     }
+}
+
+/// A tapered board without its hidden foot (10 triangles).
+fn stake(m: &mut Mesh, a: Vec3, b: Vec3, w: f32, taper: f32, s: Surface) {
+    let (x, _, z) = crate::mesh::frame(b - a);
+    let ring = |at: Vec3, w: f32| [x + z, x - z, -x - z, z - x].map(|d| at + d * (w * 0.5));
+    let (low, top) = (ring(a, w), ring(b, w * taper));
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        m.panel([low[i], low[j], top[j], top[i]], s);
+    }
+    m.panel(top, s);
+}
+
+/// Two rough rails between crooked posts.
+fn rail_fence(a: Vec3, b: Vec3, color: Rgb, seed: u32) -> Mesh {
+    let mut m = Mesh::new();
+    let n = |k: i32| noise(seed, k, 4) - 0.5;
+    let wood = |k: i32| Surface::wood(color.shade(1.0 + 0.2 * n(k)), Grain::X);
+    let up = |y: f32| Vec3::Y * y;
+    stake(
+        &mut m,
+        a - up(0.05),
+        a + up(1.15 + 0.2 * n(0)),
+        0.17,
+        0.85,
+        wood(1),
+    );
+    for (k, y) in [(2, 0.42), (4, 0.85)] {
+        let (p, q) = (a + up(y + 0.12 * n(k)), b + up(y + 0.12 * n(k + 1)));
+        stake(&mut m, p, q, 0.1, 0.8, wood(k));
+    }
+    m
+}
+
+/// Railings with points, on a low stone kerb.
+fn iron_fence(a: Vec3, b: Vec3) -> Mesh {
+    let mut m = Mesh::new();
+    let iron = Surface::paint(palette::CABLE_BLACK.mix(palette::METAL_DARK, 0.35));
+    let out = (b - a).cross(Vec3::Y).normalize_or(Vec3::Z);
+    let kerb = Surface::new(palette::PATH_STONE, Material::Grit);
+    let up = |y: f32| Vec3::Y * y;
+    let side = |z: f32| [a - up(0.1), b - up(0.1), b + up(0.22), a + up(0.22)].map(|p| p + out * z);
+    slab(&mut m, side(0.12), side(-0.12), kerb, kerb, kerb);
+    let bar = |y: f32, z: f32| {
+        [a + up(y), b + up(y), b + up(y + 0.05), a + up(y + 0.05)].map(|p| p + out * z)
+    };
+    slab(&mut m, bar(1.0, 0.02), bar(1.0, -0.02), iron, iron, iron);
+    for i in 0..6 {
+        let p = a.lerp(b, i as f32 / 6.0);
+        let tall = if i == 0 { 1.5 } else { 1.28 };
+        let w = if i == 0 { 0.1 } else { 0.05 };
+        blade(&mut m, p + up(0.2), p + up(tall), w, iron.color, iron.color);
+    }
+    m
+}
+
+/// A post and a rope that sags to the next one.
+fn rope_fence(a: Vec3, b: Vec3, seed: u32) -> Mesh {
+    let mut m = Mesh::new();
+    let lean = v(noise(seed, 1, 1) - 0.5, 0.0, noise(seed, 2, 1) - 0.5) * 0.12;
+    let wood = Surface::wood(palette::WOOD_LIGHT.mix(palette::PAPER, 0.3), Grain::Y);
+    stake(
+        &mut m,
+        a - Vec3::Y * 0.05,
+        a + lean + Vec3::Y * 0.95,
+        0.16,
+        0.9,
+        wood,
+    );
+    let rope: Vec<(Vec3, f32)> = (0..=4)
+        .map(|i| {
+            let t = i as f32 / 4.0;
+            let sag = 0.82 - 0.9 * t * (1.0 - t);
+            (a.lerp(b, t) + Vec3::Y * sag, 0.03)
+        })
+        .collect();
+    let hemp = Surface::new(palette::ROOT, Material::Soft);
+    rope_tube(&mut m, &rope, hemp);
+    m
+}
+
+/// A length of clipped hedge that joins the next one without a seam.
+fn hedge_fence(a: Vec3, b: Vec3) -> Mesh {
+    const STEPS: u32 = 3;
+    let mut m = Mesh::new();
+    let out = (b - a).cross(Vec3::Y).normalize_or(Vec3::Z);
+    // Bumps depend on the place alone, so neighbours agree on them.
+    let ring = |t: f32| {
+        let at = a.lerp(b, t);
+        let bump = |k: i32| {
+            noise(
+                k as u32,
+                (at.x * 4.0).round() as i32,
+                (at.z * 4.0).round() as i32,
+            ) - 0.5
+        };
+        [
+            (0.36, -0.1),
+            (0.44, 0.45),
+            (0.3, 1.0),
+            (-0.3, 1.0),
+            (-0.44, 0.45),
+            (-0.36, -0.1),
+        ]
+        .iter()
+        .zip(1..)
+        .map(|(&(z, y), k)| at + out * (z + 0.16 * bump(k)) + Vec3::Y * (y + 0.16 * bump(k + 6)))
+        .collect::<Vec<_>>()
+    };
+    let leaf = |y: f32| soft(palette::HEDGE.mix(palette::GRASS, 0.12 + 0.5 * y.clamp(0.0, 1.0)));
+    let normals = [
+        (1.0, 0.0),
+        (1.0, 0.25),
+        (0.6, 0.9),
+        (-0.6, 0.9),
+        (-1.0, 0.25),
+        (-1.0, 0.0),
+    ];
+    for i in 0..=STEPS {
+        for (p, (z, y)) in ring(i as f32 / STEPS as f32).into_iter().zip(normals) {
+            m.vertex(p, (out * z + Vec3::Y * y).normalize(), leaf(p.y));
+        }
+    }
+    for i in 0..STEPS * 6 {
+        if i % 6 != 5 {
+            m.quad(i, i + 6, i + 7, i + 1);
+        }
+    }
+    for (first, way) in [(0, a - b), (STEPS * 6, b - a)] {
+        let q = [0, 1, 2, 3, 4, 5].map(|k| m.vertices[(first + k) as usize].position());
+        let base = m.vertices.len() as u32;
+        for p in q {
+            m.vertex(p, way.normalize_or(Vec3::Y), leaf(p.y));
+        }
+        for [i, j, k, l] in [[0, 1, 4, 5], [1, 2, 3, 4]] {
+            if first == 0 {
+                m.quad(base + i, base + j, base + k, base + l);
+            } else {
+                m.quad(base + l, base + k, base + j, base + i);
+            }
+        }
+    }
+    m
+}
+
+/// Three-sided tube without ends.
+fn rope_tube(m: &mut Mesh, path: &[(Vec3, f32)], s: Surface) {
+    for w in path.windows(2) {
+        let ((a, r), (b, q)) = (w[0], w[1]);
+        let (x, _, z) = crate::mesh::frame(b - a);
+        let d = [0.0f32, 1.0, 2.0].map(|i| {
+            let (sin, cos) = (i * TAU / 3.0).sin_cos();
+            x * cos + z * sin
+        });
+        for i in 0..3 {
+            let j = (i + 1) % 3;
+            m.panel([a + d[j] * r, a + d[i] * r, b + d[i] * q, b + d[j] * q], s);
+        }
+    }
+}
+
+/// Tall pine: ragged skirts of needles, one above the other.
+pub fn pine(h: f32, seed: u32) -> Mesh {
+    let mut m = Mesh::new();
+    let bark = Surface::wood(palette::WOOD_DARK, Grain::Y);
+    stake(
+        &mut m,
+        v(0.0, -0.1, 0.0),
+        v(0.0, h * 0.4, 0.0),
+        h * 0.07,
+        0.7,
+        bark,
+    );
+    let n = |a: i32, b: i32| noise(seed, a, b);
+    for k in 0..4 {
+        let t = k as f32 / 4.0;
+        let (low, r) = (h * (0.16 + 0.2 * k as f32), h * 0.24 * (1.0 - 0.72 * t));
+        let first = m.vertices.len();
+        let dark = soft(palette::HEDGE.mix(palette::SKY_TOP, 0.12));
+        let hang = h * 0.05;
+        m.lathe(
+            v(h * 0.02 * (n(k, 0) - 0.5), low, 0.0),
+            &[
+                (r * 0.25, hang * 1.5),
+                (r, 0.0),
+                (r * 0.5, h * 0.14),
+                (0.0, h * 0.32),
+            ],
+            9,
+            dark,
+        );
+        m.bend_from(first, |p| {
+            // Lift every other point of the hem.
+            let a = p.z.atan2(p.x) * 4.5;
+            let out = p.x.hypot(p.z) / r;
+            p + Vec3::Y * (hang * a.sin() * out * out)
+        });
+        m.tint_from(first, |p, c| {
+            c.mix(palette::GRASS, 0.55 * ease(low, low + h * 0.3, p.y))
+        });
+    }
+    m
+}
+
+/// Leaning palm with drooping leaves and a few nuts.
+pub fn palm(h: f32, seed: u32) -> Mesh {
+    let mut m = Mesh::new();
+    let turn = seed as f32 * 1.9;
+    let lean = v(turn.cos(), 0.0, turn.sin()) * h * 0.24;
+    let trunk = |t: f32| lean * (t * t) + Vec3::Y * (h * t);
+    let path: Vec<(Vec3, f32)> = (0..=6)
+        .map(|i| {
+            let t = i as f32 / 6.0;
+            (
+                trunk(t) - Vec3::Y * 0.1,
+                h * (0.05 - 0.02 * t) * if i % 2 == 0 { 1.1 } else { 0.92 },
+            )
+        })
+        .collect();
+    m.tube(&path, 6, Surface::wood(palette::ROOT.shade(0.85), Grain::X));
+    let top = trunk(1.0);
+    for i in 0..8 {
+        let a = i as f32 * TAU / 8.0 + 0.3 * noise(seed, i, 0);
+        let out = v(a.cos(), 0.0, a.sin());
+        let side = v(-a.sin(), 0.0, a.cos());
+        let reach = h * (0.36 + 0.08 * noise(seed, i, 1));
+        let rib = |t: f32| top + out * (reach * t) + Vec3::Y * (h * (0.14 * t - 0.3 * t * t));
+        let wide = |t: f32| h * 0.085 * (1.0 - (2.0 * t - 0.75).powi(2) * 0.6).max(0.0);
+        for k in 0..3 {
+            let (t, u) = (k as f32 / 3.0, (k + 1) as f32 / 3.0);
+            let (w, x) = (wide(t), if k == 2 { 0.01 } else { wide(u) });
+            let tone = soft(
+                palette::GRASS
+                    .mix(palette::HEDGE, 0.5 - 0.2 * t)
+                    .shade(0.95),
+            );
+            for s in [1.0f32, -1.0] {
+                // A roof-shaped leaf, seen from both sides.
+                let edge = |t: f32, w: f32| rib(t) + side * (s * w) - Vec3::Y * (w * 0.55);
+                let q = [rib(t), rib(u), edge(u, x), edge(t, w)];
+                m.panel(if s > 0.0 { [q[3], q[2], q[1], q[0]] } else { q }, tone);
+                m.panel(if s > 0.0 { q } else { [q[3], q[2], q[1], q[0]] }, tone);
+            }
+        }
+    }
+    for i in 0..3 {
+        let a = i as f32 * 2.1 + turn;
+        m.ball(
+            top + v(a.cos() * h * 0.05, -h * 0.035, a.sin() * h * 0.05),
+            Vec3::splat(h * 0.035),
+            Quat::IDENTITY,
+            4,
+            Surface::wood(palette::WOOD_DARK, Grain::Y),
+        );
+    }
+    m
+}
+
+/// Turns green leaves gold and red.
+fn autumn(mut m: Mesh) -> Mesh {
+    let gold = palette::WALL_BUTTER.mix(palette::PIPE_COPPER, 0.45);
+    for v in &mut m.vertices {
+        if v.info[0] == Material::Soft as u8 && v.color[1] > v.color[0] {
+            let c = Rgb(v.color[0], v.color[1], v.color[2]);
+            let c = palette::ROOF_BRICK.mix(gold, (c.luma() - 0.3) * 2.6);
+            v.color[..3].copy_from_slice(&[c.0, c.1, c.2]);
+        }
+    }
+    m
+}
+
+/// A clipped tree in a tub: stacked balls, or a cone.
+pub fn clipped(h: f32, balls: bool) -> Mesh {
+    let mut m = Mesh::new();
+    let tub = Surface::new(palette::PATH_STONE.shade(1.05), Material::Grit);
+    m.lathe(
+        Vec3::ZERO,
+        &[
+            (0.3, 0.0),
+            (0.42, 0.5),
+            (0.47, 0.5),
+            (0.47, 0.6),
+            (0.0, 0.6),
+        ],
+        8,
+        tub,
+    );
+    let leaves = soft(palette::HEDGE);
+    let first = m.vertices.len();
+    if balls {
+        for (y, r) in [(0.42, 0.2), (0.72, 0.145), (0.93, 0.1)] {
+            m.ball(
+                v(0.0, h * y, 0.0),
+                Vec3::splat(h * r),
+                Quat::IDENTITY,
+                6,
+                leaves,
+            );
+        }
+    } else {
+        m.lathe(
+            v(0.0, 0.62, 0.0),
+            &[
+                (0.0, 0.0),
+                (h * 0.24, 0.05),
+                (h * 0.22, h * 0.12),
+                (0.06, h * 0.9),
+                (0.0, h * 0.95),
+            ],
+            10,
+            leaves,
+        );
+    }
+    m.tint_from(first, |p, c| {
+        c.mix(palette::GRASS, 0.65 * ease(0.3 * h, h, p.y))
+    });
+    m
 }
 
 /// Wonky picket fence from `a` to `b`; pickets vary, lean and sometimes miss.
@@ -1338,8 +1806,38 @@ mod tests {
     }
 
     #[test]
+    fn every_fence_and_tree_is_sound() {
+        let fences = [
+            Fence::Rails(palette::WOOD_LIGHT),
+            Fence::Iron,
+            Fence::Rope,
+            Fence::Hedge,
+            Fence::Pickets(palette::TRIM_CREAM),
+        ];
+        let trees = [
+            Trees::Autumn,
+            Trees::Pines,
+            Trees::Palms,
+            Trees::Clipped,
+            Trees::Leafy,
+        ];
+        for (fence, trees) in fences.into_iter().zip(trees) {
+            let grounds = Grounds {
+                fence,
+                trees,
+                ..Grounds::default()
+            };
+            let m = surroundings((20.0, 18.0), (9.0, 6.0), &grounds).mesh;
+            sound(&format!("{trees:?} and {fence:?}"), &m);
+            let n = m.triangle_count();
+            assert!(n < 32_000, "{trees:?} and {fence:?}: {n}");
+        }
+    }
+
+    #[test]
     fn long_gardens_keep_their_things_inside_the_fence() {
-        let Surroundings { mesh: m, feet } = surroundings((30.0, 24.0), (26.0, 14.0));
+        let Surroundings { mesh: m, feet } =
+            surroundings((30.0, 24.0), (26.0, 14.0), &Grounds::default());
         sound("long garden", &m);
         // Every thing stays close to the place where it stands.
         for v in &m.vertices {
@@ -1349,7 +1847,7 @@ mod tests {
             assert!(number == 0 || far < 3.5, "thing {number} reaches {far} m");
         }
         assert!(feet.len() > 200, "{}", feet.len());
-        let mut more = surroundings((30.0, 24.0), (26.0, 14.0));
+        let mut more = surroundings((30.0, 24.0), (26.0, 14.0), &Grounds::default());
         more.place(&gnome(), 20.0, 5.0, 1.0);
         let last = more.mesh.vertices[m.vertices.len()];
         let number = usize::from(last.info[1]) | usize::from(last.info[3]) << 8;

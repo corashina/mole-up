@@ -48,6 +48,7 @@ impl Play {
         renderer.set_level(Level {
             half: (house.ground.plot[0] * 0.5, house.ground.plot[1] * 0.5),
             house: (block.size[0], block.size[1]),
+            home: mole_homes::home(house),
         });
         let mut sim = Sim::new(house, &campaign.rules);
         let slabs = level::slabs(&sim);

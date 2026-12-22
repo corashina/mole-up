@@ -51,6 +51,7 @@ impl View {
             half: (plot_x / 2.0, plot_z / 2.0),
             // The garden leaves room for a house around the middle.
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
+            home: mole_homes::home(house),
         });
         self.soils = level.soils().to_vec();
         self.draw_soil(level, usize::MAX)?;
