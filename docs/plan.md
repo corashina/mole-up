@@ -1,6 +1,6 @@
 # Mole Up: development plan
 
-Status: draft for Tomasz to approve. Written 22 December 2026.
+Status: approved by Tomasz on 22 December 2026.
 
 Marks used here:
 - **[T]** Tomasz decided it.
