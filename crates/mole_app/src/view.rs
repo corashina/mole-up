@@ -167,7 +167,7 @@ impl View {
             people: &self.people,
             traps: &self.traps,
             clouds: &self.clouds,
-            ..Frame::default()
+            sonar: level.gear().pulse(),
         })
     }
 

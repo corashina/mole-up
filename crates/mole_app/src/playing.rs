@@ -6,8 +6,10 @@
 
 use mole_audio::{Director, Ear, Event as Heard, Scene};
 use mole_audio_events::{SoundLink, ear};
+use mole_gear::Kit;
 use mole_guards::Mood;
 use mole_levels::{House, Rules};
+use mole_ui::Hint;
 use mole_ui::hud::{AlertStage, LIVES};
 
 use crate::{Intent, Level};
@@ -24,6 +26,7 @@ pub struct Situation {
     pub hits_left: u8,
     pub alertness: f32,
     pub stage: AlertStage,
+    pub hint: Option<Hint>,
 }
 
 impl Default for Situation {
@@ -35,6 +38,7 @@ impl Default for Situation {
             hits_left: LIVES,
             alertness: 0.0,
             stage: AlertStage::Calm,
+            hint: None,
         }
     }
 }
@@ -45,20 +49,21 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// Builds a house afresh. `seed` decides what happens by chance.
+    /// Builds a house afresh. `kit` is what the mole carries. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
-        let level = Level::new(house, rules, seed);
-        Self {
-            sound: SoundLink::new(level.sim()),
-            level,
-        }
+    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
+        let level = Level::new(house, rules, kit, seed);
+        let mut sound = SoundLink::new(level.sim());
+        sound.paws = level.gear().kit().paw_noise();
+        Self { level, sound }
     }
 
     /// Moves the house on by one step. `director` hears what happens, if there is sound.
     pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
         let wins = self.level.step(intent);
+        let sounds = self.level.gear_mut().take_sounds();
         if let Some(director) = director {
+            sounds.for_each(|sound| director.event(sound));
             self.sound.step(self.level.sim(), director);
             let guards = self.level.guards();
             self.sound
@@ -80,6 +85,7 @@ impl Playing {
             hits_left: squad.hits_left() as u8,
             alertness: squad.alertness(),
             stage: stage(squad.mood()),
+            hint: self.level.gear().hint(),
         }
     }
 

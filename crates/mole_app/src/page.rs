@@ -152,6 +152,9 @@ impl Page {
         self.follow_menus();
         self.menus.steer(&mut self.controls);
         if !self.menus.is_paused() {
+            if let Some(playing) = &mut self.playing {
+                self.menus.use_equipment(&mut playing.level);
+            }
             let intent = self.controls.intent();
             for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
                 self.steps_run += 1;
@@ -160,9 +163,10 @@ impl Page {
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
-        if self.playing.is_some() {
-            let situation = self.situation();
-            self.menus.show(&situation, self.controls.intent().yaw);
+        if let Some(playing) = &self.playing {
+            let yaw = self.controls.intent().yaw;
+            let kit = playing.level.gear().kit();
+            self.menus.show(&playing.situation(), yaw, kit);
         }
 
         if first_frame {
@@ -202,7 +206,12 @@ impl Page {
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
         let house = self.menus.house(number);
-        let mut playing = Playing::new(house, self.menus.rules(), self.steps_run);
+        let mut playing = Playing::new(
+            house,
+            self.menus.rules(),
+            self.menus.kit(house),
+            self.steps_run,
+        );
         let [x, z] = house.start;
         self.controls = Controls::default();
         self.controls.turn([(-x).atan2(z), 0.0]);

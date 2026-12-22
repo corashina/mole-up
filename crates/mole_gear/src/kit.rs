@@ -98,6 +98,7 @@ impl Kit {
                     price: 0,
                     dig_speed: 1.0,
                     max_hardness: 1,
+                    tunnel_width: 1.0,
                 }),
             claw_hardness: balance.claws.iter().map(|l| l.max_hardness).collect(),
             paw_noise: at_level(&balance.quiet_paws, level(Equipment::QuietPaws))
@@ -119,6 +120,16 @@ impl Kit {
                 .map(Explosives::new),
             events: Vec::new(),
         }
+    }
+
+    /// The claws on the mole's paws.
+    pub fn claws(&self) -> &ClawsLevel {
+        &self.claws
+    }
+
+    /// How far the noise of the paws carries, where 1 is without quiet paws.
+    pub fn paw_noise(&self) -> f32 {
+        self.paw_noise
     }
 
     /// The sonar, if owned.

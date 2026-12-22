@@ -3,27 +3,33 @@
 //!
 //! Each part has its own file and its own turn in [`Level::step`].
 
+use mole_gear::Kit;
+use mole_gear::kit::UseError;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, Vector};
 
-use crate::{Dust, Guards, Intent};
+use crate::{Dust, Gear, Guards, Intent};
 
 pub struct Level {
     sim: Sim,
     guards: Guards,
     dust: Dust,
+    gear: Gear,
     win_share: f32,
     won: bool,
 }
 
 impl Level {
-    /// `seed` decides what the guards do by chance.
+    /// `kit` is what the mole carries. `seed` decides what the guards do by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
-        let sim = Sim::new(house, rules);
+    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
+        let mut sim = Sim::new(house, rules);
+        let mut guards = Guards::new(house, &sim, seed);
+        guards.set_paws(kit.paw_noise());
         Self {
-            guards: Guards::new(house, &sim, seed),
+            guards,
             dust: Dust::new(&sim),
+            gear: Gear::new(kit, house, &mut sim, rules.tunnel_radius),
             win_share: rules.win_share,
             won: false,
             sim,
@@ -43,9 +49,18 @@ impl Level {
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
+        self.gear.step(&self.sim, &mut self.guards);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
+    }
+
+    /// Sends out a pulse of the sonar.
+    ///
+    /// # Errors
+    /// If there is no sonar or it is not ready yet.
+    pub fn ping(&mut self) -> Result<(), UseError> {
+        self.gear.ping(self.sim.mole().position, &self.guards)
     }
 
     /// Soil chunks to draw again, at most `limit` of them.
@@ -59,6 +74,15 @@ impl Level {
 
     pub fn dust_mut(&mut self) -> &mut Dust {
         &mut self.dust
+    }
+
+    #[must_use]
+    pub fn gear(&self) -> &Gear {
+        &self.gear
+    }
+
+    pub fn gear_mut(&mut self) -> &mut Gear {
+        &mut self.gear
     }
 
     #[must_use]
@@ -90,10 +114,12 @@ mod tests {
 
     use super::*;
     use crate::dust::Cloud;
+    use crate::gear::kit_with;
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
-        Level::new(&campaign.houses[0], &campaign.rules, 1)
+        let house = &campaign.houses[0];
+        Level::new(house, &campaign.rules, kit_with(house, &[]), 1)
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.

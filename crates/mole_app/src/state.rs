@@ -56,6 +56,9 @@ fn house_fields(playing: &Playing) -> Vec<Field> {
         .map(|guard| format!("[{:.2},{:.2}]", guard.at.x, guard.at.z))
         .collect();
     let mole = level.mole_position();
+    let kit = level.gear().kit();
+    let echoes = kit.sonar().map_or(0, |sonar| sonar.echoes().len());
+    let weak_points = kit.map().map_or(0, |map| map.marks().len());
     vec![
         (
             "mole",
@@ -68,5 +71,7 @@ fn house_fields(playing: &Playing) -> Vec<Field> {
         ("hits_left", squad.hits_left().to_string()),
         ("alertness", format!("{:.3}", squad.alertness())),
         ("guards", format!("[{}]", guards.join(","))),
+        ("echoes", echoes.to_string()),
+        ("weak_points", weak_points.to_string()),
     ]
 }
