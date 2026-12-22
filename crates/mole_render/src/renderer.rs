@@ -11,6 +11,7 @@ use mole_art::{ao, palette};
 
 use crate::dress::{self, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, floats};
+use crate::ground::Ground;
 
 /// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
@@ -24,8 +25,8 @@ const SONAR_REACH: f32 = 14.0;
 /// Sizes that the garden around the house is built from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Level {
-    /// From the middle of the lawn to its edge. A lawn that is not square takes the longer side.
-    pub half: f32,
+    /// From the middle of the lawn to its edge, along x and z.
+    pub half: (f32, f32),
     /// Footprint of the house: width, depth.
     pub house: (f32, f32),
 }
@@ -36,6 +37,8 @@ pub struct Place {
     pub position: [f32; 3],
     /// x, y, z, w.
     pub rotation: [f32; 4],
+    /// How cracked it looks, from 0 to 1.
+    pub crack: f32,
 }
 
 /// A guard or resident.
@@ -72,7 +75,8 @@ pub struct Frame<'a> {
     pub dt: f32,
     /// 0 rests the paws, 1 digs at full strength.
     pub dig: f32,
-    /// In the order of [`Renderer::set_pieces`]. Leave it empty while nothing has moved.
+    /// In the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
+    /// keeps the last places.
     pub places: &'a [Place],
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
@@ -99,6 +103,13 @@ impl Default for Frame<'_> {
 pub struct Stats {
     pub draws: u32,
     pub triangles: u32,
+}
+
+impl Stats {
+    fn add(&mut self, (draws, triangles): (u32, u32)) {
+        self.draws += draws;
+        self.triangles += triangles;
+    }
 }
 
 /// The programs that the first frame can do without.
@@ -137,7 +148,7 @@ pub struct Renderer {
     /// Built by [`Self::frame`] once the first picture is on the screen.
     garden: Option<Model>,
     garden_due: bool,
-    soil: Vec<Option<Model>>,
+    ground: Ground,
     house: Option<House>,
     cast: Vec<(Character, Model)>,
     paws: Option<(Character, Model)>,
@@ -166,19 +177,19 @@ impl Renderer {
         let sky = Program::start(&gl, shader::SKY_VERTEX, shader::SKY_FRAGMENT)?;
         Ok(Self {
             fixed: Fixed::new(&gl)?,
+            ground: Ground::new(&gl)?,
             solid: solid.finish(&gl)?,
             sky: sky.finish(&gl)?,
             gl,
             later: None,
             stage: Stage::Compile,
             level: Level {
-                half: 12.0,
+                half: (12.0, 12.0),
                 house: (0.0, 0.0),
             },
             turf: None,
             garden: None,
             garden_due: false,
-            soil: Vec::new(),
             house: None,
             cast: Vec::new(),
             paws: None,
@@ -194,8 +205,9 @@ impl Renderer {
 
     /// Starts a level: removes the old soil, house and garden. Call it before the setters below.
     pub fn set_level(&mut self, level: Level) {
-        for model in self.soil.drain(..).flatten().chain(self.garden.take()) {
-            model.free(&self.gl);
+        self.ground.clear();
+        if let Some(garden) = self.garden.take() {
+            garden.free(&self.gl);
         }
         self.remove_house();
         self.level = level;
@@ -215,23 +227,9 @@ impl Renderer {
         vertices: &[SoilVertex],
         indices: &[u32],
     ) -> Result<(), String> {
-        if chunk >= self.soil.len() {
-            self.soil.resize_with(chunk + 1, || None);
-        }
         self.shadows_due = true;
-        let slot = &mut self.soil[chunk];
-        if indices.is_empty() {
-            if let Some(model) = slot.take() {
-                model.free(&self.gl);
-            }
-            return Ok(());
-        }
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
-        match slot {
-            Some(model) => model.replace(&self.gl, &mesh),
-            None => *slot = Some(Model::new(&self.gl, &mesh)?),
-        }
-        Ok(())
+        self.ground.set(&self.gl, chunk, &mesh)
     }
 
     /// Loads the pieces of a house, standing where they rest. Any number draws in one call, up to
@@ -262,6 +260,7 @@ impl Renderer {
             .map(|p| Place {
                 position: p.position,
                 rotation: p.rotation,
+                crack: 0.0,
             })
             .collect();
         house.move_to(&self.gl, &standing);
@@ -296,8 +295,7 @@ impl Renderer {
         if let Some(house) = &mut self.house
             && !frame.places.is_empty()
         {
-            house.move_to(&self.gl, frame.places);
-            self.shadows_due = true;
+            self.shadows_due |= house.move_to(&self.gl, frame.places);
         }
         for person in frame.people {
             self.invite(person.kind)?;
@@ -384,7 +382,8 @@ impl Renderer {
         let gl = &self.gl;
         let sun = Mood::garden().sun_dir;
         // The house and its fall matter most, so the map covers them and not the far hedges.
-        let radius = (self.level.house.0.max(self.level.house.1) * 0.5 + 6.0).min(self.level.half);
+        let radius = (self.level.house.0.max(self.level.house.1) * 0.5 + 6.0)
+            .min(self.level.half.0.max(self.level.half.1));
         let middle = Vec3::Y * 1.0;
         let look = view::look_at_mat4(middle + sun * radius * 2.0, middle, Vec3::Y);
         self.shadow_view =
@@ -396,9 +395,9 @@ impl Renderer {
         later
             .shadow
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
-        let near = |m: &&Model| m.seen(&self.shadow_view);
-        for model in self.soil.iter().flatten().chain(&self.garden).filter(near) {
-            count(&mut self.stats, model).draw(gl);
+        self.stats.add(self.ground.draw(gl, &self.shadow_view));
+        if let Some(garden) = &self.garden {
+            count(&mut self.stats, garden).draw(gl);
         }
         for (joints, model) in posed(&self.cast, people) {
             later.shadow.set(gl, "u_joints", floats(&joints));
@@ -459,9 +458,9 @@ impl Renderer {
         light(&self.solid);
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
-        let seen = |m: &&Model| m.seen(&camera);
-        for model in self.soil.iter().flatten().chain(&self.garden).filter(seen) {
-            count(&mut self.stats, model).draw(gl);
+        self.stats.add(self.ground.draw(gl, &camera));
+        if let Some(garden) = &self.garden {
+            count(&mut self.stats, garden).draw(gl);
         }
         for (joints, model) in posed(&self.cast, frame.people) {
             self.solid.set(gl, "u_joints", floats(&joints));
@@ -520,7 +519,9 @@ impl Renderer {
 }
 
 impl House {
-    fn move_to(&mut self, gl: &glow::Context, places: &[Place]) {
+    /// Returns whether a piece moved. More cracks alone do not count.
+    fn move_to(&mut self, gl: &glow::Context, places: &[Place]) -> bool {
+        let (mut moved, mut changed) = (false, false);
         for ((place, (at, turn)), out) in places
             .iter()
             .zip(&self.rest)
@@ -529,11 +530,17 @@ impl House {
             // The vertices are in the resting place already, so take that back out.
             let rotation = Quat::from_array(place.rotation) * turn.conjugate();
             let shift = Vec3::from(place.position) - rotation * *at;
-            out[..3].copy_from_slice(&shift.to_array());
-            out[3] = 1.0;
-            out[4..].copy_from_slice(&rotation.to_array());
+            let [x, y, z] = shift.to_array();
+            let [i, j, k, w] = rotation.to_array();
+            let new = [x, y, z, place.crack, i, j, k, w];
+            moved |= new[..3] != out[..3] || new[4..] != out[4..];
+            changed |= new != out;
+            out.copy_from_slice(&new);
         }
-        self.poses.write(gl, &self.texels);
+        if changed {
+            self.poses.write(gl, &self.texels);
+        }
+        moved
     }
 }
 

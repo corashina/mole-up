@@ -11,21 +11,26 @@ pub const MAX_JOINTS: usize = 16;
 
 /// Moving parts of a character, or the single place of a fixed model.
 const JOINTS: &str = "uniform mat4 u_joints[16];
-mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }";
+mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
+float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
-/// thousands move in one draw call. A piece at a scale of zero is hidden.
+/// thousands move in one draw call. The fourth number tells how cracked it is.
 const PIECES: &str = "uniform highp sampler2D u_poses;
-mat4 joint() {
+ivec2 texel() {
     int i = int(a_info.y + 0.5) + 256 * int(a_info.w + 0.5);
-    ivec2 at = ivec2(i % 128 * 2, i / 128);
+    return ivec2(i % 128 * 2, i / 128);
+}
+float crack() { return texelFetch(u_poses, texel(), 0).w; }
+mat4 joint() {
+    ivec2 at = texel();
     vec4 p = texelFetch(u_poses, at, 0);
     vec4 q = texelFetch(u_poses, at + ivec2(1, 0), 0);
     vec3 d = q.xyz * 2.0, a = q.xyz * d, b = q.xxy * d.yzz, c = q.www * d;
     return mat4(
-        vec4(1.0 - a.y - a.z, b.x + c.z, b.y - c.y, 0.0) * p.w,
-        vec4(b.x - c.z, 1.0 - a.x - a.z, b.z + c.x, 0.0) * p.w,
-        vec4(b.y + c.y, b.z - c.x, 1.0 - a.x - a.y, 0.0) * p.w,
+        vec4(1.0 - a.y - a.z, b.x + c.z, b.y - c.y, 0.0),
+        vec4(b.x - c.z, 1.0 - a.x - a.z, b.z + c.x, 0.0),
+        vec4(b.y + c.y, b.z - c.x, 1.0 - a.x - a.y, 0.0),
         vec4(p.xyz, 1.0));
 }";
 
@@ -78,6 +83,7 @@ out vec3 v_flat_axis;
 out vec4 v_color;
 out vec3 v_shadow;
 flat out float v_material;
+flat out float v_crack;
 void main() {
     mat4 m = joint();
     vec4 w = m * vec4(a_pos, 1.0);
@@ -89,6 +95,7 @@ void main() {
     v_flat_axis = gx ? a_normal.yxz : gz ? a_normal.xzy : a_normal.xyz;
     v_color = a_color;
     v_material = a_info.x;
+    v_crack = crack();
     vec4 s = u_shadow_proj * w;
     v_shadow = s.xyz * 0.5 + 0.5;
     gl_Position = u_view_proj * w;
@@ -104,6 +111,7 @@ in vec3 v_flat_axis;
 in vec4 v_color;
 in vec3 v_shadow;
 flat in float v_material;
+flat in float v_crack;
 uniform sampler2D u_pattern;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_eye;
@@ -131,6 +139,28 @@ vec2 courses(vec2 p, vec2 size, float groove) {
     // Far away the lines are thinner than a pixel; fade them to an average.
     line = mix(line, 0.15, clamp(w / size.y * 2.0, 0.0, 1.0));
     return vec2(line, fract(sin(dot(vec2(floor(x), row), vec2(12.99, 78.23))) * 43758.5));
+}
+
+vec2 cell_point(vec2 i) {
+    vec2 h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
+    return i + 0.15 + 0.7 * h;
+}
+
+// Distance to the border between the two nearest random points.
+float cell_edge(vec2 p) {
+    vec2 i = floor(p), best = vec2(0.0);
+    float near = 9.0, edge = 9.0;
+    for (int k = 0; k < 9; k++) {
+        vec2 q = cell_point(i + vec2(float(k % 3), float(k / 3)) - 1.0) - p;
+        float d = dot(q, q);
+        if (d < near) { near = d; best = q; }
+    }
+    for (int k = 0; k < 9; k++) {
+        vec2 q = cell_point(i + vec2(float(k % 3), float(k / 3)) - 1.0) - p;
+        vec2 gap = q - best;
+        if (dot(gap, gap) > 1e-4) edge = min(edge, dot(0.5 * (q + best), normalize(gap)));
+    }
+    return edge;
 }
 
 vec4 pattern(float scale) {
@@ -178,6 +208,15 @@ void main() {
             base *= 0.84 + 0.32 * k.y;
             base *= 1.0 + (streak - 0.5) * (brick ? 0.25 : 0.7);
             base = mix(base, brick ? vec3(0.60, 0.50, 0.38) : base * 0.28, k.x);
+        }
+        if (v_crack > 0.02) {
+            // Cracks run between random cells, thin at first, then longer and wider.
+            vec3 a = abs(v_flat_axis);
+            vec2 p = a.y > max(a.x, a.z) ? v_local.xz : a.x > a.z ? v_local.zy : v_local.xy;
+            float width = 0.003 + 0.007 * v_crack;
+            float line = smoothstep(width + fwidth(p.x) + fwidth(p.y), width * 0.5, cell_edge(p * 2.2) / 2.2);
+            float reach = smoothstep(0.88 - 0.31 * v_crack, 0.95 - 0.31 * v_crack, texture(u_pattern, p * 0.33 + 0.6).r * 0.6 + 0.35);
+            base *= 1.0 - 0.88 * line * reach;
         }
         // Soil catches the light unevenly, which shows its shape in a tunnel.
         n = normalize(n + (t.rga - vec3(0.5, 0.5, 0.15)) * 0.7 * grit);
