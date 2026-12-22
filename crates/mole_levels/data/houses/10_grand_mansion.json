@@ -1,0 +1,48 @@
+{
+  "id": "grand_mansion",
+  "name": "Grand mansion",
+  "teaches": "Everything at once: a cellar, two wings, every soil and all four guards.",
+  "payout": 1600,
+  "claws_needed": 3,
+  "ground": { "plot": [60, 48], "layers": [ { "soil": "topsoil", "to": 0.8 }, { "soil": "clay", "to": 2.4 }, { "soil": "gravel", "to": 4 }, { "soil": "rock", "to": 6 } ],
+    "pockets": [
+      { "soil": "sand", "min": [-18, -2.4, 0], "max": [-7, -0.8, 7] },
+      { "soil": "rock", "min": [-18, -2.4, -6], "max": [-7, -0.8, -1.5] }
+    ] },
+  "blocks": [
+    { "id": "hall", "at": [0, 0], "size": [12.0, 12.0], "storeys": 3, "storey_height": 3.0,
+      "walls": "stone", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.0, 8.0],
+      "foundation": { "kind": "cellar", "height": 2.4, "depth": 0.5 },
+      "roof": { "shape": "gable", "height": 3.0, "material": "roof_tile" },
+      "doors": [ { "side": "south", "bay": 1 }, { "side": "south", "bay": 2 } ] },
+    { "id": "west", "at": [-11, 0], "size": [10.0, 9.0], "storeys": 3, "storey_height": 3.0,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.5],
+      "foundation": { "kind": "strip", "depth": 1.0 },
+      "roof": { "shape": "gable", "height": 2.4, "material": "roof_tile" } },
+    { "id": "east", "at": [11, 0], "size": [10.0, 9.0], "storeys": 3, "storey_height": 3.0,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.5],
+      "foundation": { "kind": "strip", "depth": 1.0 },
+      "roof": { "shape": "gable", "height": 2.4, "material": "roof_tile" } }
+  ],
+  "chimneys": [
+    { "id": "west_chimney", "at": [-16.6, 0], "size": [1.2, 1.2], "height": 13.4, "depth": 1.0, "material": "brick" },
+    { "id": "east_chimney", "at": [16.6, 0], "size": [1.2, 1.2], "height": 13.4, "depth": 1.0, "material": "brick" }
+  ],
+  "soft_spots": [ { "part": "hall.sc.wall11", "strength": 0.6 }, { "part": "hall.sc.wall22", "strength": 0.6 } ],
+  "utilities": [
+    { "id": "street_cable", "kind": "power_cable", "path": [ [-29, -1.2, -9], [20, -1.2, -9] ] },
+    { "id": "fountain_pipe", "kind": "water_pipe", "path": [ [0, -1.6, 23], [0, -1.6, 9], [-11, -1.6, 9], [-11, -1.6, 2] ] },
+    { "id": "kitchen_pipe", "kind": "water_pipe", "path": [ [29, -1.8, 8], [11, -1.8, 8], [11, -1.8, 2] ] }
+  ],
+  "guards": [
+    { "kind": "homeowner", "spawn": [0, 8], "patrol": [ [9, 8], [-9, 8] ], "joins_at": 0.2 },
+    { "kind": "dog", "spawn": [-19, 4], "patrol": [ [-19, 8], [-19, -8], [-6, -9], [-19, -8] ] },
+    { "kind": "dog", "spawn": [19, 4], "patrol": [ [19, 8], [19, -8], [6, -9], [19, -8] ] },
+    { "kind": "gardener", "spawn": [14, 13], "patrol": [ [14, 12], [-14, 12] ] },
+    { "kind": "pest_controller", "spawn": [26, -20], "patrol": [ [18, -12], [-18, -12], [-22, 10], [-18, -12] ], "joins_at": 0.15 }
+  ],
+  "obstacles": [ [-3, 13, 3, 18], [-24, -20, -10, -18], [10, -20, 20, -18] ],
+  "hearing": 1.15,
+  "start": [-26, -20],
+  "viewpoints": [ [8, 20], [-22, 15], [24, 14] ]
+}

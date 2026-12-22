@@ -1,0 +1,21 @@
+{
+  "id": "holiday_cabin",
+  "name": "Holiday cabin",
+  "teaches": "The homeowner hears digging and stomps where the noise came from.",
+  "payout": 170,
+  "ground": { "plot": [28, 28], "layers": [ { "soil": "topsoil", "to": 1.0 }, { "soil": "clay", "to": 6 } ] },
+  "blocks": [
+    { "id": "cabin", "at": [0, 0], "size": [7.2, 5.4], "storeys": 1, "storey_height": 2.6,
+      "walls": "wood", "floors": "wood", "span": "z", "bays": 3,
+      "foundation": { "kind": "stilts", "size": 0.6, "depth": 0.5, "height": 0.5 },
+      "roof": { "shape": "gable", "height": 1.8, "material": "wood" },
+      "doors": [ { "side": "south", "bay": 1 } ] }
+  ],
+  "soft_spots": [ { "part": "cabin.post00", "strength": 0.45 } ],
+  "guards": [
+    { "kind": "homeowner", "spawn": [0, 4.5], "patrol": [ [6, 5], [6, -5], [-6, -5], [-6, 5] ] }
+  ],
+  "hearing": 1.2,
+  "start": [-10, -10],
+  "viewpoints": [ [9, 8], [-9, 7] ]
+}
