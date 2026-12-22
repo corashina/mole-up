@@ -11,7 +11,7 @@ use mole_gear::vibration::{Footstep, GuardKind};
 use mole_gear::{DigRate, GearEvent, Kit};
 use mole_guards::{GuardView, Happening};
 use mole_levels::{House, PartKind, UtilityKind};
-use mole_render::Sonar;
+use mole_render::{Charge, Sonar};
 use mole_sim::{Claws, Event, STEP, Sim, Vector};
 use mole_ui::Hint;
 
@@ -249,6 +249,17 @@ impl Gear {
         self.kit.sonar()?.wave().map(|wave| Sonar {
             from: wave.origin,
             radius: wave.radius_m,
+        })
+    }
+
+    /// The planted charges to draw.
+    pub fn charges(&self) -> impl Iterator<Item = Charge> + '_ {
+        self.kit.explosives().into_iter().flat_map(|explosives| {
+            let fuse = explosives.level().fuse_s;
+            explosives.planted().iter().map(move |charge| Charge {
+                position: charge.position,
+                fuse: charge.fuse_left_s / fuse,
+            })
         })
     }
 
@@ -536,6 +547,8 @@ mod tests {
             at: at.to_array(),
         };
         assert_eq!(sounds(&mut level), [lit]);
+        let drawn: Vec<Charge> = level.gear().charges().collect();
+        assert_eq!((drawn.len(), drawn[0].fuse), (1, 1.0));
 
         // Out of reach of the claws, and inside the 1.2 m of the charge.
         let beside = at + Vector::new(0.0, -0.9, 0.0);
@@ -544,6 +557,7 @@ mod tests {
         let calm = level.guards().squad().alertness();
         wait(&mut level, 1.0);
         assert!(level.sim().soil().sample(beside) < 0.0);
+        assert_eq!(level.gear().charges().count(), 0);
         assert!(level.guards().squad().alertness() > calm + 0.1);
         assert_eq!(sounds(&mut level), [Heard::LoopOff { id: 0 }]);
     }

@@ -2,8 +2,8 @@
 
 use mole_levels::{House, PartKind, UtilityKind};
 use mole_render::{
-    Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex,
-    Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
+    Charge, Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial,
+    PieceVertex, Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
 };
 use mole_sim::{Flood, Pose, SoilMesh};
 
@@ -22,6 +22,7 @@ pub struct View {
     places: Vec<Place>,
     people: Vec<Person>,
     traps: Vec<Trap>,
+    charges: Vec<Charge>,
     clouds: Vec<Cloud>,
     soils: Vec<Soil>,
     /// Which pipes and cables are shown broken.
@@ -39,6 +40,7 @@ impl View {
             places: Vec::new(),
             people: Vec::new(),
             traps: Vec::new(),
+            charges: Vec::new(),
             clouds: Vec::new(),
             soils: Vec::new(),
             broken: Vec::new(),
@@ -164,6 +166,8 @@ impl View {
         self.people.extend(guards.people(blend));
         self.traps.clear();
         self.traps.extend(guards.traps());
+        self.charges.clear();
+        self.charges.extend(level.gear().charges());
         self.clouds.clear();
         self.clouds.extend(guards.clouds());
         let sim = level.sim();
@@ -191,6 +195,7 @@ impl View {
             places: &self.places,
             people: &self.people,
             traps: &self.traps,
+            charges: &self.charges,
             clouds: &self.clouds,
             sonar: level.gear().pulse(),
         })
