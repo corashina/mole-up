@@ -391,6 +391,7 @@ dependencies = [
  "mole_art",
  "mole_levels",
  "mole_render",
+ "mole_sim",
  "wasm-bindgen",
  "web-sys",
 ]
