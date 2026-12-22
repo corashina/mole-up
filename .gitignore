@@ -1,0 +1,5 @@
+/target
+/dist
+node_modules/
+/tests/web/test-results/
+/tests/web/playwright-report/

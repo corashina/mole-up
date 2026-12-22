@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+# Every folder in crates/ joins the workspace by itself. Adding a crate needs no edit here.
+members = ["crates/*", "xtask"]
+# A throwaway test with its own manifest, never part of the game.
+exclude = ["prototype"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[workspace.dependencies]
+glow = "0.18"
+js-sys = "0.3.107"
+# Pinned exactly: the build tool and the game must use the same wasm-bindgen version.
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-cli-support = "=0.2.130"
+web-sys = "0.3.107"
+
+[workspace.lints.rust]
+# Graphics calls need unsafe. Such a module opts in with #[expect(unsafe_code, reason = "...")].
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+# Physics is unusably slow without optimisation, so dependencies are optimised in dev builds too.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

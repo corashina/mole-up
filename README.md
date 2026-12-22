@@ -1,0 +1,70 @@
+# Mole Up
+
+A browser game written in Rust. You are a mole, and you dig under a house until it falls down.
+
+## Run it
+
+You need [Rust](https://rustup.rs). It installs the right version for this project by itself.
+
+```sh
+cargo xtask web      # build into dist/mole_app
+cargo xtask serve    # then open http://127.0.0.1:8080
+```
+
+Run `npm ci` in `tests/web` once to get wasm-opt, which makes the download smaller.
+
+## Test it
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --exclude xtask --target wasm32-unknown-unknown -- -D warnings
+cargo test --workspace
+
+cargo xtask web && cd tests/web && npm ci && npx playwright install chromium && npm test
+```
+
+The browser tests check that the game starts without errors and stays within `tests/web/budgets.json`:
+
+| Limit | Value |
+|---|---|
+| Download, compressed | 3,000 KB |
+| First frame at 25 Mbit/s | 3 s |
+| The game's work per frame, 95% of frames | 8 ms |
+| The game's work per frame, slowest | 33 ms |
+
+They run without a graphics card, so they do not measure drawing speed. Check that on a real PC.
+
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `crates/mole_app` | The page: start-up, frame loop and wiring |
+| `crates/mole_core` | Engine-free basics, such as the fixed time step |
+| `crates/*` | One crate per part of the game |
+| `xtask` | The `cargo xtask` commands |
+| `tests/web` | Browser and speed tests |
+| `prototype` | A throwaway test of digging and collapse, not part of the game |
+
+## Add a crate
+
+Create `crates/mole_<name>`. The workspace finds it without any edit to a root file.
+
+```toml
+[package]
+name = "mole_<name>"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+```
+
+- Units are metres, seconds and radians. Y points up and the lawn is at `y = 0`.
+- Keep game rules free of browser and engine code, so they can be tested with `cargo test`.
+- A crate with a page needs `crate-type = ["cdylib"]` and a `web/index.html`. Build it with
+  `cargo xtask web mole_<name>`. CI builds every such page.
+- Unsafe code is refused by default. A module that needs it, for example for WebGL, starts with
+  `#![expect(unsafe_code, reason = "...")]`.
