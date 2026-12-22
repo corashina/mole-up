@@ -197,7 +197,10 @@ impl Page {
         for request in self.menus.take_requests(&situation) {
             match request {
                 Request::Start(number) => self.start_house(number),
-                Request::Leave => self.playing = None,
+                Request::Leave => {
+                    self.playing = None;
+                    self.speaker.leave_house();
+                }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
         }
@@ -205,6 +208,7 @@ impl Page {
 
     /// Builds a house afresh and looks at it.
     fn start_house(&mut self, number: usize) {
+        self.speaker.leave_house();
         let house = self.menus.house(number);
         let mut playing = Playing::new(
             house,

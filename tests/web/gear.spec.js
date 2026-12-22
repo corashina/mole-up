@@ -57,3 +57,13 @@ test("all equipment at once stays within the time for a frame", async ({ page })
   await checkFrameWork(page, "All equipment");
   expect((await state(page)).weak_points).toBeGreaterThan(0);
 });
+
+test("a charge goes off after its fuse and costs one charge", async ({ page }) => {
+  test.setTimeout(60_000);
+  await startHouse(page, { owned: { explosives: 1 } });
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".hint")).toContainText("Bang in");
+  await expect(page.locator(".hint")).toBeHidden({ timeout: 40_000 });
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".hint")).toContainText("Out of charges");
+});

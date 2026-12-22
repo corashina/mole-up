@@ -49,7 +49,7 @@ impl Level {
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
-        self.gear.step(&self.sim, &mut self.guards);
+        self.gear.step(&mut self.sim, &mut self.guards);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
@@ -60,7 +60,15 @@ impl Level {
     /// # Errors
     /// If there is no sonar or it is not ready yet.
     pub fn ping(&mut self) -> Result<(), UseError> {
-        self.gear.ping(self.sim.mole().position, &self.guards)
+        self.gear.ping(&self.sim, &self.guards)
+    }
+
+    /// Leaves a charge where the mole is, and lights the fuse.
+    ///
+    /// # Errors
+    /// If there are no explosives or none are left.
+    pub fn plant_charge(&mut self) -> Result<(), UseError> {
+        self.gear.plant_charge(&self.sim)
     }
 
     /// Soil chunks to draw again, at most `limit` of them.
@@ -180,7 +188,8 @@ mod tests {
     #[test]
     fn a_cut_cable_goes_on_sparking_until_the_power_is_back() {
         let campaign = campaign().expect("the levels load");
-        let mut level = Level::new(&campaign.houses[3], &campaign.rules, 1);
+        let house = &campaign.houses[3];
+        let mut level = Level::new(house, &campaign.rules, kit_with(house, &[]), 1);
         let (_, at) = level
             .sim
             .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)

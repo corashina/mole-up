@@ -900,7 +900,9 @@ impl Director {
         }
     }
 
-    fn stop_everything(&mut self) {
+    /// Ends all lasting sounds, such as a fuse or running water. For when the player leaves the
+    /// house or starts it again, because nobody reports their end then.
+    pub fn stop_everything(&mut self) {
         while let Some(running) = self.loops.pop() {
             if running.sent.is_some() {
                 self.out.push(Command::LoopStop { id: running.id });
@@ -1465,6 +1467,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_fuse_falls_silent_when_the_player_leaves() {
+        let mut game = Game::new();
+        game.director.event(Event::LoopOn {
+            id: 0,
+            sound: LoopSound::Fuse,
+            at: [2.0, -1.0, 0.0],
+        });
+        let started = game.frame();
+        assert!(started.iter().any(|c| matches!(c, Command::Loop { .. })));
+        game.director.stop_everything();
+        let left = game.frame();
+        assert!(left.iter().any(|c| matches!(c, Command::LoopStop { .. })));
+        assert!(!left.iter().any(|c| matches!(c, Command::Loop { .. })));
     }
 
     #[test]

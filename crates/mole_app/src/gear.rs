@@ -1,8 +1,8 @@
 //! Connects what the mole carries to the house: the claws dig in the simulation, the map learns from
-//! it, the sensor feels the guards, and the guards hear the sonar. It knows nothing about the
+//! it, the sensor feels the guards, the guards hear the sonar, and charges go off. It knows nothing about the
 //! browser. The rules of each item are in `mole_gear`.
 
-use mole_audio::{Event as Heard, SonarTarget as Answer};
+use mole_audio::{Event as Heard, LoopSound, SonarTarget as Answer};
 use mole_gear::geometry::{Position, distance};
 use mole_gear::kit::{Surroundings, UseError};
 use mole_gear::map::WeakPoint;
@@ -37,10 +37,15 @@ pub struct Gear {
     /// The pieces of each section of footing, by their numbers in the simulation.
     footings: Vec<Vec<usize>>,
     weak_points: Vec<WeakPoint>,
-    utilities: Vec<SonarTarget>,
+    /// Points of the pipes and cables, each with its number in the simulation.
+    utilities: Vec<(usize, SonarTarget)>,
     /// What the sonar can find in this step.
     targets: Vec<SonarTarget>,
     sounds: Vec<Heard>,
+    /// Charges planted and gone off so far. All fuses are equally long, so the first one planted
+    /// is the first to go off, and these numbers tell their sounds apart.
+    planted: u32,
+    exploded: u32,
     too_hard: Option<Hint>,
     warning_left: f32,
     steps: u32,
@@ -64,6 +69,8 @@ impl Gear {
             utilities: utilities(house),
             targets: Vec::new(),
             sounds: Vec::new(),
+            planted: 0,
+            exploded: 0,
             too_hard: None,
             warning_left: 0.0,
             steps: 0,
@@ -73,12 +80,13 @@ impl Gear {
     }
 
     /// Follows a step of the simulation and of the guards.
-    pub fn step(&mut self, sim: &Sim, guards: &mut Guards) {
+    pub fn step(&mut self, sim: &mut Sim, guards: &mut Guards) {
         self.steps = self.steps.wrapping_add(1);
         self.warning_left -= STEP;
         for event in sim.events() {
             match *event {
                 Event::Dug { at, .. } => self.kit.dug(at.to_array(), self.reach),
+                Event::Exploded { at, radius, .. } => self.kit.dug(at.to_array(), radius),
                 Event::TooHard { soil, .. } => self.warn_about(sim.soil().kinds()[soil].hardness),
                 _ => {}
             }
@@ -100,7 +108,7 @@ impl Gear {
         }
 
         if self.kit.sonar().is_some_and(|sonar| sonar.wave().is_some()) {
-            self.find_targets(guards);
+            self.find_targets(sim, guards);
         }
         self.kit.update(
             STEP,
@@ -111,8 +119,14 @@ impl Gear {
             },
         );
         for event in self.kit.drain_events() {
-            if let GearEvent::Noise(noise) = event {
-                guards.hear(&noise);
+            match event {
+                GearEvent::Noise(noise) => guards.hear(&noise),
+                GearEvent::Blast(blast) => {
+                    let at = Vector::from_array(blast.position);
+                    sim.explode(at, blast.radius_m, blast.power);
+                    self.sounds.push(Heard::LoopOff { id: self.exploded });
+                    self.exploded += 1;
+                }
             }
         }
     }
@@ -121,13 +135,29 @@ impl Gear {
     ///
     /// # Errors
     /// If there is no sonar or it is not ready yet.
-    pub fn ping(&mut self, mole: Vector, guards: &Guards) -> Result<(), UseError> {
-        let mole = mole.to_array();
+    pub fn ping(&mut self, sim: &Sim, guards: &Guards) -> Result<(), UseError> {
+        let mole = sim.mole().position.to_array();
         self.kit.ping(mole)?;
-        self.find_targets(guards);
+        self.find_targets(sim, guards);
         self.sounds.push(Heard::SonarPing);
         let answers: Vec<_> = self.answers(mole).collect();
         self.sounds.extend(answers);
+        Ok(())
+    }
+
+    /// Leaves a charge where the mole is, and lights the fuse.
+    ///
+    /// # Errors
+    /// If there are no explosives or none are left.
+    pub fn plant_charge(&mut self, sim: &Sim) -> Result<(), UseError> {
+        let at = sim.mole().position.to_array();
+        self.kit.plant_charge(at)?;
+        self.sounds.push(Heard::LoopOn {
+            id: self.planted,
+            sound: LoopSound::Fuse,
+            at,
+        });
+        self.planted += 1;
         Ok(())
     }
 
@@ -149,7 +179,7 @@ impl Gear {
             })
     }
 
-    fn find_targets(&mut self, guards: &Guards) {
+    fn find_targets(&mut self, sim: &Sim, guards: &Guards) {
         self.targets.clear();
         self.targets
             .extend(self.weak_points.iter().map(|point| SonarTarget {
@@ -157,7 +187,9 @@ impl Gear {
                 kind: EchoKind::Foundation,
                 position: point.position,
             }));
-        self.targets.extend_from_slice(&self.utilities);
+        let whole = |utility: usize| sim.utilities()[utility].broken_at.is_none();
+        let utilities = self.utilities.iter().filter(|(number, _)| whole(*number));
+        self.targets.extend(utilities.map(|(_, target)| target));
         let guard = |guard: GuardView| SonarTarget {
             id: guard.id as u32,
             kind: EchoKind::Guard,
@@ -258,10 +290,10 @@ fn soil_left(sim: &Sim, number: usize) -> f32 {
     piece.feet.iter().filter(stands).count() as f32 / piece.feet.len() as f32
 }
 
-/// Points along every pipe and cable of the house.
-fn utilities(house: &House) -> Vec<SonarTarget> {
+/// Points along every pipe and cable of the house, each with the number of its pipe or cable.
+fn utilities(house: &House) -> Vec<(usize, SonarTarget)> {
     let mut targets = Vec::new();
-    for utility in &house.utilities {
+    for (number, utility) in house.utilities.iter().enumerate() {
         let kind = match utility.kind {
             UtilityKind::WaterPipe => EchoKind::Pipe,
             UtilityKind::PowerCable => EchoKind::Cable,
@@ -270,11 +302,12 @@ fn utilities(house: &House) -> Vec<SonarTarget> {
             let [from, to] = [ends[0], ends[1]].map(Vector::from_array);
             let parts = ((to - from).length() / SPACING).ceil().max(1.0);
             for part in 0..parts as u32 {
-                targets.push(SonarTarget {
+                let target = SonarTarget {
                     id: targets.len() as u32,
                     kind,
                     position: from.lerp(to, (part as f32 + 0.5) / parts).to_array(),
-                });
+                };
+                targets.push((number, target));
             }
         }
     }
@@ -491,6 +524,53 @@ mod tests {
     }
 
     #[test]
+    fn a_charge_opens_a_hole_and_alarms_the_guards() {
+        let mut level = play(1, &[(Equipment::Explosives, 1), (Equipment::Map, 1)]);
+        dig_towards(&mut level, [0.0, -3.0, -6.0], 3.0);
+        assert_eq!(level.plant_charge(), Ok(()));
+        assert_eq!(level.plant_charge(), Err(UseError::NoCharges));
+        let at = level.mole_position();
+        let lit = Heard::LoopOn {
+            id: 0,
+            sound: LoopSound::Fuse,
+            at: at.to_array(),
+        };
+        assert_eq!(sounds(&mut level), [lit]);
+
+        // Out of reach of the claws, and inside the 1.2 m of the charge.
+        let beside = at + Vector::new(0.0, -0.9, 0.0);
+        wait(&mut level, 4.5);
+        assert!(level.sim().soil().sample(beside) > 0.0);
+        let calm = level.guards().squad().alertness();
+        wait(&mut level, 1.0);
+        assert!(level.sim().soil().sample(beside) < 0.0);
+        assert!(level.guards().squad().alertness() > calm + 0.1);
+        assert_eq!(sounds(&mut level), [Heard::LoopOff { id: 0 }]);
+    }
+
+    #[test]
+    fn the_sonar_does_not_show_a_broken_pipe() {
+        let campaign = campaign().expect("the levels load");
+        let house = &campaign.houses[2];
+        let kit = kit_with(house, &[(Equipment::Sonar, 3)]);
+        let mut sim = Sim::new(house, &campaign.rules);
+        let mut gear = Gear::new(kit, house, &mut sim, 1.0);
+        let guards = Guards::new(house, &sim, 1);
+        let mut pipes = |sim: &Sim| {
+            gear.find_targets(sim, &guards);
+            let targets = gear.targets.iter();
+            targets.filter(|t| t.kind == EchoKind::Pipe).count()
+        };
+        assert!(pipes(&sim) > 10);
+        let (_, at) = sim
+            .nearest_utility(UtilityKind::WaterPipe, Vector::ZERO)
+            .expect("the cottage has a pipe");
+        sim.explode(at, 0.5, 0.0);
+        sim.step(&mole_sim::Intent::default());
+        assert_eq!(pipes(&sim), 0);
+    }
+
+    #[test]
     fn a_long_footing_has_a_few_marks_and_not_one_for_each_piece() {
         let campaign = campaign().expect("the levels load");
         for house in &campaign.houses {
@@ -498,7 +578,7 @@ mod tests {
             let footings = sim
                 .pieces()
                 .iter()
-                .filter(|piece| piece.kind == PartKind::Footing);
+                .filter(|piece| piece.kind == PartKind::Footing && !piece.feet.is_empty());
             let sections = sections(&sim);
             let grouped: usize = sections.iter().map(Vec::len).sum();
             assert_eq!(grouped, footings.count(), "{}", house.id);
@@ -517,7 +597,7 @@ mod tests {
                 .map(|ends| distance(ends[0], ends[1]))
                 .sum();
             assert!(points.len() as f32 >= length / SPACING, "{}", house.id);
-            let ids = (0..).zip(&points).all(|(id, point)| point.id == id);
+            let ids = (0..).zip(&points).all(|(id, (_, point))| point.id == id);
             assert!(ids, "every point has its own number");
         }
     }

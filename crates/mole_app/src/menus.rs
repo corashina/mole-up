@@ -105,6 +105,9 @@ impl Menus {
         if self.ui.take_pressed(GameAction::Sonar) {
             tell(Equipment::Sonar, level.ping());
         }
+        if self.ui.take_pressed(GameAction::Charge) {
+            tell(Equipment::Explosives, level.plant_charge());
+        }
     }
 
     /// Handles what the player chose since the last frame. `situation` is how the house stands now.
