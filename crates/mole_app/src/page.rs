@@ -3,9 +3,14 @@
 use std::{cell::RefCell, rc::Rc};
 
 use glow::HasContext;
-use mole_core::FixedStep;
-use wasm_bindgen::prelude::*;
-use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, Window};
+use mole_core::{AutoResolution, FixedStep};
+use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
+use web_sys::{
+    Document, Event, EventTarget, HtmlCanvasElement, KeyboardEvent, MouseEvent,
+    WebGl2RenderingContext, Window,
+};
+
+use crate::Controls;
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -20,8 +25,19 @@ struct Page {
     canvas: HtmlCanvasElement,
     gl: glow::Context,
     clock: FixedStep,
+    resolution: AutoResolution,
+    controls: Controls,
     last_time_ms: Option<f64>,
     steps_run: u64,
+}
+
+thread_local! {
+    /// The browser calls in from many events, and each one needs the same page.
+    static PAGE: RefCell<Option<Page>> = const { RefCell::new(None) };
+}
+
+fn with_page<R>(work: impl FnOnce(&mut Page) -> R) -> Option<R> {
+    PAGE.with_borrow_mut(|page| page.as_mut().map(work))
 }
 
 #[wasm_bindgen(start)]
@@ -32,9 +48,9 @@ fn start() -> Result<(), JsValue> {
     }));
 
     let window = web_sys::window().ok_or("no window")?;
-    let canvas: HtmlCanvasElement = window
-        .document()
-        .and_then(|document| document.get_element_by_id("game"))
+    let document = window.document().ok_or("no document")?;
+    let canvas: HtmlCanvasElement = document
+        .get_element_by_id("game")
         .ok_or("the page has no #game canvas")?
         .dyn_into()?;
     let context: WebGl2RenderingContext = canvas
@@ -42,28 +58,128 @@ fn start() -> Result<(), JsValue> {
         .ok_or("This browser has no WebGL2, which the game needs.")?
         .dyn_into()?;
 
-    let mut page = Page {
+    let page = Page {
         window: window.clone(),
-        canvas,
+        canvas: canvas.clone(),
         gl: glow::Context::from_webgl2_context(context),
         clock: FixedStep::new(STEPS_PER_SECOND, MAX_STEPS_PER_FRAME),
+        resolution: AutoResolution::default(),
+        controls: Controls::default(),
         last_time_ms: None,
         steps_run: 0,
     };
+    PAGE.set(Some(page));
+    listen_to_player(&window, &document, &canvas)?;
+    start_frames(window)
+}
 
+/// Reads for tests and bug reports. It never changes the game.
+#[wasm_bindgen]
+pub fn game_state() -> String {
+    with_page(|page| {
+        let intent = page.controls.intent();
+        format!(
+            r#"{{"steps":{},"forward":{},"right":{},"yaw":{:.4},"pitch":{:.4},"dig":{},"surface":{},"scale":{}}}"#,
+            page.steps_run,
+            intent.forward,
+            intent.right,
+            intent.yaw,
+            intent.pitch,
+            intent.dig,
+            intent.surface,
+            page.resolution.scale(),
+        )
+    })
+    .unwrap_or_default()
+}
+
+fn start_frames(window: Window) -> Result<(), JsValue> {
     // The callback has to own itself to ask for the next frame, hence the shared cell.
     let callback: Rc<RefCell<Option<FrameCallback>>> = Rc::default();
     let next = Rc::clone(&callback);
+    let first = window.clone();
     *callback.borrow_mut() = Some(Closure::new(move |time_ms| {
-        page.frame(time_ms);
+        with_page(|page| page.frame(time_ms));
         if let Some(callback) = next.borrow().as_ref() {
             // This fails only when the page is being closed.
-            let _ = request_frame(&page.window, callback);
+            let _ = request_frame(&window, callback);
         }
     }));
     if let Some(callback) = callback.borrow().as_ref() {
-        request_frame(&window, callback)?;
+        request_frame(&first, callback)?;
     }
+    Ok(())
+}
+
+fn listen_to_player(
+    window: &Window,
+    document: &Document,
+    canvas: &HtmlCanvasElement,
+) -> Result<(), JsValue> {
+    let captured = {
+        let document = document.clone();
+        move || document.pointer_lock_element().is_some()
+    };
+
+    listen(canvas, "mousedown", {
+        let captured = captured.clone();
+        let canvas = canvas.clone();
+        move |event: MouseEvent| {
+            if captured() {
+                if event.button() == 0 {
+                    with_page(|page| page.controls.mouse_button(true));
+                }
+            } else {
+                // The first click only captures the mouse, so it does not dig by accident.
+                canvas.request_pointer_lock();
+            }
+        }
+    })?;
+    listen(window, "mouseup", |event: MouseEvent| {
+        if event.button() == 0 {
+            with_page(|page| page.controls.mouse_button(false));
+        }
+    })?;
+    listen(window, "mousemove", {
+        let captured = captured.clone();
+        move |event: MouseEvent| {
+            if captured() {
+                let (right, down) = (event.movement_x() as f32, event.movement_y() as f32);
+                with_page(|page| page.controls.mouse_moved(right, down));
+            }
+        }
+    })?;
+    listen(document, "pointerlockchange", move |_: Event| {
+        if !captured() {
+            with_page(|page| page.controls.release_all());
+        }
+    })?;
+    listen(window, "blur", |_: Event| {
+        with_page(|page| page.controls.release_all());
+    })?;
+    listen(window, "keydown", |event: KeyboardEvent| {
+        // Leave browser shortcuts such as Ctrl+W and Ctrl+S alone.
+        if event.ctrl_key() || event.alt_key() || event.meta_key() {
+            return;
+        }
+        if with_page(|page| page.controls.key_down(&event.code(), event.repeat())) == Some(true) {
+            event.prevent_default();
+        }
+    })?;
+    listen(window, "keyup", |event: KeyboardEvent| {
+        with_page(|page| page.controls.key_up(&event.code()));
+    })
+}
+
+/// Listens for as long as the page is open.
+fn listen<E: FromWasmAbi + 'static>(
+    target: &EventTarget,
+    name: &str,
+    react: impl FnMut(E) + 'static,
+) -> Result<(), JsValue> {
+    let callback = Closure::<dyn FnMut(E)>::new(react);
+    target.add_event_listener_with_callback(name, callback.as_ref().unchecked_ref())?;
+    callback.forget();
     Ok(())
 }
 
@@ -77,6 +193,7 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
+        self.resolution.frame(elapsed_ms / 1000.0);
         for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
             self.steps_run += 1;
         }
@@ -97,7 +214,8 @@ impl Page {
         let ratio = self
             .window
             .device_pixel_ratio()
-            .min((MAX_PIXELS / (width * height).max(1.0)).sqrt());
+            .min((MAX_PIXELS / (width * height).max(1.0)).sqrt())
+            * f64::from(self.resolution.scale());
         let (width, height) = ((width * ratio) as u32, (height * ratio) as u32);
         // Setting the size clears the canvas and reallocates it, so do it only on a change.
         if (self.canvas.width(), self.canvas.height()) != (width, height) {

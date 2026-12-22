@@ -2,30 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { expect, test as base } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
 
 const budgets = JSON.parse(readFileSync(new URL("budgets.json", import.meta.url), "utf8"));
 const dist = fileURLToPath(new URL("../../dist/mole_app/", import.meta.url));
-
-/** Every test fails on a page error. A test that causes one on purpose empties the list. */
-const test = base.extend({
-  problems: [
-    async ({ page }, use) => {
-      const problems = [];
-      page.on("pageerror", (error) => problems.push(String(error)));
-      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
-      page.on("console", (message) => {
-        // Chromium reports wrong WebGL calls as warnings.
-        if (message.type() === "error" || /GL_INVALID|WebGL: INVALID/.test(message.text())) {
-          problems.push(message.text());
-        }
-      });
-      await use(problems);
-      expect(problems).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
 
 /** Waits until the game reports its first drawn frame, and returns when that was. */
 async function firstFrame(page) {

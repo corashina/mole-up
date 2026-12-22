@@ -18,7 +18,7 @@
     <canvas id="game"></canvas>
     <p id="problem" role="alert" hidden></p>
     <script type="module">
-      import init from "./mole_app.js";
+      import init, { game_state } from "./mole_app.js";
 
       function show(message) {
         const problem = document.getElementById("problem");
@@ -32,6 +32,7 @@
       document.getElementById("game").addEventListener("webglcontextlost", () => {
         show("Your graphics card was reset. Reload the page to play on.");
       });
+      window.gameState = () => JSON.parse(game_state());
       init().catch((error) => {
         console.error(error);
         show(`The game could not start. ${error?.message ?? error}`);
