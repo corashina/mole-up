@@ -1068,13 +1068,13 @@ impl Collapse {
             if groups.len() < 2 {
                 continue;
             }
-            // The largest part keeps the old body, because moving colliders costs time.
+            // The largest part keeps the old body, because moving colliders costs time. Rapier
+            // finds its new weight in the next step.
             groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
             let pose = *self.world.bodies[body].position();
             for group in &groups[1..] {
                 self.make_body(group, pose, Some(body));
             }
-            self.world.bodies[body].recompute_mass_properties_from_colliders(&self.world.colliders);
             self.world.bodies[body].wake_up(true);
             for &i in &groups[0] {
                 self.pieces[i].group = groups[0].len();
