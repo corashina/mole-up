@@ -73,7 +73,7 @@ import init, { Viewer } from "./mole_art_viewer.js";
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, (b) => show(k, b))]);
     for (const [k, l] of Object.entries(acts)) button($("acts"), l, (b) => {
       v.act(k);
-      if (k === "tricks") v.look(-2, -1.9, 4.6, 0.4, 0.3, 0);
+      if (k === "tricks") v.look(-2, -1.9, 4.6, 0.7, 0.35, 0);
       press($("acts"), b);
     });
     $("acts").append(fall);
