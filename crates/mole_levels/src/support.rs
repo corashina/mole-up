@@ -1,11 +1,11 @@
 //! A quick estimate of what falls when footings are undermined.
 //!
 //! The game's physics decides what really happens. This model exists so a test
-//! can tell, in milliseconds, whether a house can be brought down at all, and so
-//! the map can mark weak points. Loads run straight down through touching boxes.
-//! A box falls when it is overloaded or when its weight is no longer above
-//! what holds it up. Falling debris hitting other parts is ignored, so the
-//! real collapse should usually be larger.
+//! can tell, in milliseconds, whether a house can stand and can be brought down
+//! at all. Loads run straight down through touching boxes. A box falls when it is
+//! overloaded or when its weight is no longer above what holds it up. Sideways
+//! hold and falling debris are ignored, so do not use it to tell the player
+//! which footings are weak.
 
 use crate::{
     model::{House, Rules},
