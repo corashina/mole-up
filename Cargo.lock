@@ -389,6 +389,10 @@ name = "mole_core"
 version = "0.1.0"
 
 [[package]]
+name = "mole_guards"
+version = "0.1.0"
+
+[[package]]
 name = "mole_levels"
 version = "0.1.0"
 dependencies = [
