@@ -1,7 +1,7 @@
 //! Every word the player can read, so a translation has one place to start.
 
 use crate::controls::{Binding, GameAction};
-use crate::hud::{AlertStage, Hint, Strain, percent};
+use crate::hud::{AlertStage, Hint, HudValues, Strain, percent};
 use crate::screens::{Ending, HouseReport, Notice, Question};
 use crate::settings::{Slider, Toggle};
 use mole_gear::vibration::GuardKind;
@@ -384,9 +384,11 @@ pub fn stage(stage: AlertStage) -> &'static str {
     }
 }
 
-/// Word for how close the house is to breaking.
-pub fn strain(strain: Strain) -> &'static str {
-    match strain {
+/// How the house, or what is left of it, is doing.
+pub fn house_state(values: &HudValues) -> &'static str {
+    match values.strain {
+        _ if values.collapse_percent == 100 => "Nothing left",
+        Strain::Solid if values.collapse_percent > 0 => "The rest holds",
         Strain::Solid => "Standing firm",
         Strain::Creaking => "Creaking",
         Strain::Cracking => "Cracking",
@@ -449,6 +451,7 @@ pub fn hint(hint: Hint) -> String {
         Hint::TargetReached => {
             "That is enough. Press Escape to cash in, or keep digging for more.".to_owned()
         }
+        Hint::NothingLeft => "Nothing left to dig under. Press Escape to cash in.".to_owned(),
         Hint::ChargeTicking { seconds } => format!("Bang in {seconds}. Be elsewhere."),
         Hint::NotOwned(what) => {
             format!("{}: not yours yet. The shop can help.", equipment(what))

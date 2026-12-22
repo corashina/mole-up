@@ -21,3 +21,28 @@ export const test = base.extend({
     { auto: true },
   ],
 });
+
+/** What the game says about itself. */
+export const state = (page) => page.evaluate(() => window.gameState());
+
+/**
+ * Opens the page and starts the first house, the way a player with a keyboard would.
+ *
+ * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
+ * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
+ * works while it is over the page.
+ */
+export async function startHouse(page, { holdMouse = false } = {}) {
+  if (!holdMouse) {
+    await page.addInitScript(() => {
+      Element.prototype.requestPointerLock = () => {};
+    });
+  }
+  await page.goto("./");
+  await page.getByRole("button", { name: "Pick a house" }).press("Enter");
+  await page.getByRole("button", { name: "Garden shed" }).press("Enter");
+  await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
+  if (holdMouse) {
+    await page.waitForFunction(() => document.pointerLockElement !== null);
+  }
+}

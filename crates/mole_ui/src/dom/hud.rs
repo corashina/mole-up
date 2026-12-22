@@ -205,9 +205,11 @@ impl Hud {
         if values.changed(shown, |v| (v.collapse_percent, v.target_percent)) {
             self.show_collapse(&values, shown)?;
         }
-        if values.changed(shown, |v| v.strain) {
+        if values.changed(shown, text::house_state) {
             self.strain
-                .set_text_content(Some(text::strain(values.strain)));
+                .set_text_content(Some(text::house_state(&values)));
+        }
+        if values.changed(shown, |v| v.strain) {
             let cracks = (values.strain as u8).to_string();
             self.house.set_attribute("data-cracks", &cracks)?;
             if shown.is_some_and(|shown| values.strain > shown.strain) {
