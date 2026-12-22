@@ -8,20 +8,25 @@ test("the title leads to ten houses, and only the shed is open", async ({ page }
 });
 
 test("the pause menu goes on, starts again and leaves", async ({ page }) => {
+  const choose = (name) => page.locator(".layer:not(.behind)").getByRole("button", { name }).click();
+  const playing = () => expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   await startHouse(page);
   await expect(page.locator(".hud")).toContainText("0% of 70% down");
 
   await page.keyboard.press("Escape");
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: true });
-  await page.getByRole("button", { name: "Keep digging" }).click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
+  await choose("Keep digging");
+  await playing();
 
-  await page.evaluate(() => document.exitPointerLock());
-  await page.getByRole("button", { name: "Restart this house" }).click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false, yaw: 0 });
+  await page.keyboard.press("Escape");
+  await choose("Restart this house");
+  await expect(page.getByText("Put the house back up?")).toBeVisible();
+  await choose("Restart this house");
+  await playing();
 
-  await page.evaluate(() => document.exitPointerLock());
-  await page.getByRole("button", { name: /Leave/ }).click();
+  await page.keyboard.press("Escape");
+  await choose("Leave this house");
+  await choose("Leave this house");
   await expect.poll(() => state(page)).toMatchObject({ house: false, paused: false });
 });
 

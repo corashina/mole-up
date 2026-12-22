@@ -22,6 +22,10 @@ const MAX_STEPS_PER_FRAME: u32 = 4;
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
 
+/// Right after opening, the page is busy making its sounds. Slow frames then say nothing about
+/// drawing, and changing the resolution costs a slow frame of its own.
+const WARM_UP_MS: f64 = 3000.0;
+
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
 struct Page {
@@ -207,7 +211,9 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
-        self.resolution.frame(elapsed_ms / 1000.0);
+        if time_ms > WARM_UP_MS {
+            self.resolution.frame(elapsed_ms / 1000.0);
+        }
         self.follow_menus();
         self.menus.steer(&mut self.controls);
         if !self.menus.is_paused() {

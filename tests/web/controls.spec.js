@@ -1,9 +1,6 @@
 import { expect, startHouse, state, test } from "./fixtures.js";
 
-/**
- * Moves a captured mouse. Playwright's own mouse cannot do this: a headless browser jumps back
- * after every move, so all movement adds up to nothing.
- */
+/** Moves the mouse by a distance. Playwright's own mouse can only be sent to a place. */
 const look = (page, right, down) =>
   page.evaluate(
     ([movementX, movementY]) =>
@@ -13,9 +10,6 @@ const look = (page, right, down) =>
 
 test("the mouse looks around and digs, and the keys move", async ({ page }) => {
   await startHouse(page);
-  // Right after it captures the mouse, a browser may report a jump that the game ignores.
-  await page.waitForTimeout(100);
-
   const before = await state(page);
   expect(before.dig, "starting a house does not dig").toBe(false);
   await look(page, 100, -50);
@@ -32,7 +26,7 @@ test("the mouse looks around and digs, and the keys move", async ({ page }) => {
 });
 
 test("losing the mouse pauses the game and lets go of every key", async ({ page }) => {
-  await startHouse(page);
+  await startHouse(page, { holdMouse: true });
   await page.keyboard.down("KeyW");
   await expect.poll(() => state(page)).toMatchObject({ forward: 1 });
   await page.evaluate(() => document.exitPointerLock());
