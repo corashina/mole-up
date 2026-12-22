@@ -37,6 +37,12 @@ mat4 joint() {
 /// Texels across the pose texture: two for each of 128 pieces.
 pub const POSE_WIDTH: u32 = 256;
 
+/// `u_glow` for surfaces with `Material::Glow`: how bright their colour is, and how much sky they
+/// mirror.
+pub const GLOW: [f32; 3] = [1.7, 0.0, 0.0];
+/// The same for lamps without power: dark glass.
+pub const NO_GLOW: [f32; 3] = [0.05, 0.35, 0.0];
+
 /// Which kind of model a vertex shader draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placing {
@@ -125,6 +131,7 @@ uniform vec4 u_lamp;
 uniform vec4 u_sonar;
 uniform vec3 u_sonar_color;
 uniform vec4 u_deep;
+uniform vec3 u_glow;
 // Up to four clouds: middle and radius in each column. Strength is above 0 for smoke and below 0
 // for water.
 uniform mat4 u_clouds;
@@ -209,7 +216,7 @@ void main() {
     float open = v_color.a;
 
     if (v_material > 4.5 && v_material < 5.5) {
-        base *= 1.7;
+        base = base * u_glow.x + u_sky * u_glow.y;
     } else {
         float wood = step(0.5, v_material) - step(1.5, v_material);
         float grit = step(1.5, v_material) - step(2.5, v_material);

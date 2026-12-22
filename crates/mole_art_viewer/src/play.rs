@@ -35,6 +35,8 @@ pub struct Play {
     chosen: Option<(Action, f32)>,
     /// Shows a trap, a charge, smoke and water in the tunnel of level 1.
     pub tricks: bool,
+    /// Turns off the lights in the house.
+    pub blackout: bool,
 }
 
 impl Play {
@@ -101,6 +103,7 @@ impl Play {
             people,
             chosen: None,
             tricks: false,
+            blackout: false,
         };
         play.draw_soil(usize::MAX)?;
         Ok(play)
@@ -215,6 +218,7 @@ impl Play {
             places: &places,
             people: &self.people,
             sonar: None,
+            blackout: self.blackout,
             traps: if self.tricks { &traps } else { &[] },
             charges: if self.tricks { &charges } else { &[] },
             clouds: if self.tricks { &clouds } else { &[] },

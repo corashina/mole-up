@@ -108,6 +108,10 @@ Pipes and cables are drawn only where digging uncovers them, so the rest of a ru
 
 `Frame::charges` draws the mole's explosives: round cartoon bombs with a fuse that burns down. The renderer throws the sparks. A bomb swells faster and faster before the bang. [Picture](../../docs/art/charge.jpg).
 
+`Frame::blackout` turns off everything that glows in the house: windows, lanterns and lamps. They blink once and go out. Street lamps in the garden stay lit. [Picture](../../docs/art/blackout.jpg).
+
+People far away are drawn with fewer triangles, and in a crowd already from 7 m. Their heads keep more of them, because faces matter most.
+
 Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 
 Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.

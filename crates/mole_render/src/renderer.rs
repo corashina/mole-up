@@ -3,13 +3,12 @@
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use mole_art::characters::{self, Action, Character, Kind};
-use mole_art::coarse::{FAR_CELL, coarse};
 use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Turf};
 use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::{ao, charge, palette, trap};
+use mole_art::{ao, charge, coarse, palette, trap};
 
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
@@ -142,6 +141,8 @@ pub struct Frame<'a> {
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
+    /// Turns off everything that glows in the house: windows, lanterns and lamps.
+    pub blackout: bool,
     pub traps: &'a [Trap],
     pub charges: &'a [Charge],
     /// Only the four nearest show.
@@ -163,6 +164,7 @@ impl Default for Frame<'_> {
             places: &[],
             people: &[],
             sonar: None,
+            blackout: false,
             traps: &[],
             charges: &[],
             clouds: &[],
@@ -196,8 +198,9 @@ struct Later {
 struct Actor {
     character: Character,
     model: Model,
-    /// For shadows, and from [`DISTANT`] or [`CROWD_DISTANT`] metres on.
+    /// From [`DISTANT`] or [`CROWD_DISTANT`] metres on.
     coarse: Model,
+    shadow: Model,
 }
 
 struct Garden {
@@ -269,6 +272,7 @@ pub struct Renderer {
     paws: Option<(Character, Model)>,
     trap: Option<Model>,
     charge: Option<Model>,
+    lights: Lights,
     /// Seconds until the fuses throw their next spark.
     spark_due: f32,
     effects: Effects,
@@ -318,6 +322,7 @@ impl Renderer {
             paws: None,
             trap: None,
             charge: None,
+            lights: Lights::default(),
             spark_due: 0.0,
             effects: Effects::default(),
             clock: 0.0,
@@ -358,6 +363,7 @@ impl Renderer {
         self.garden_due = Some(garden.mesh);
         self.pipes.set(&[]);
         self.effects = Effects::default();
+        self.lights = Lights::default();
         self.shadows.changed = true;
     }
 
@@ -486,6 +492,7 @@ impl Renderer {
         if self.charge.is_none() && !frame.charges.is_empty() {
             self.charge = Some(Model::new(&self.gl, &charge::build())?);
         }
+        self.lights.follow(!frame.blackout, frame.dt);
         self.spark_due -= frame.dt;
         if self.spark_due <= 0.0 {
             self.spark_due = FUSE_SPARK;
@@ -571,7 +578,7 @@ impl Renderer {
                     let poses = Poses::new(gl, self.props.len())?;
                     let mut garden = Garden {
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
                     };
@@ -592,7 +599,8 @@ impl Renderer {
             let character = characters::build(kind);
             self.models.push(Actor {
                 model: Model::new(&self.gl, &character.mesh)?,
-                coarse: Model::new(&self.gl, &coarse(&character.mesh, FAR_CELL))?,
+                coarse: Model::new(&self.gl, &coarse::far(&character))?,
+                shadow: Model::new(&self.gl, &coarse::coarse(&character.mesh, 0.15))?,
                 character,
             });
         }
@@ -641,7 +649,7 @@ impl Renderer {
             begin(&later.shadow);
             for p in people.iter().filter(|p| p.seen(&self.shadow_view)) {
                 later.shadow.set(gl, "u_joints", floats(&p.joints));
-                count(&mut self.stats, &self.models[p.model].coarse).draw(gl);
+                count(&mut self.stats, &self.models[p.model].shadow).draw(gl);
             }
             self.fixed.end_shadows(gl);
         }
@@ -689,6 +697,7 @@ impl Renderer {
             p.set(gl, "u_lamp_dir", &forward.to_array());
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
+            p.set(gl, "u_glow", &shader::GLOW);
             p.set(gl, "u_sonar", &ring);
             p.set(gl, "u_sonar_color", &ring_color);
             p.set(gl, "u_clouds", &clouds);
@@ -710,8 +719,10 @@ impl Renderer {
                     house.outside
                 };
                 house.poses.bind(gl);
+                later.piece.set(gl, "u_glow", &self.lights.glow());
                 self.stats.add((1, triangles));
                 house.model.draw_first(gl, triangles);
+                later.piece.set(gl, "u_glow", &shader::GLOW);
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
@@ -813,6 +824,40 @@ impl Renderer {
             count(&mut self.stats, model).draw(gl);
         }
         Ok(())
+    }
+}
+
+/// The lamps in the house. They blink once before they go out or come back.
+struct Lights {
+    on: bool,
+    /// Seconds since that changed.
+    since: f32,
+}
+
+impl Default for Lights {
+    fn default() -> Self {
+        Self {
+            on: true,
+            since: f32::INFINITY,
+        }
+    }
+}
+
+impl Lights {
+    fn follow(&mut self, on: bool, dt: f32) {
+        self.since += dt;
+        if self.on != on {
+            (self.on, self.since) = (on, 0.0);
+        }
+    }
+
+    fn glow(&self) -> [f32; 3] {
+        let blink = (0.08..0.22).contains(&self.since);
+        if self.on != blink {
+            shader::GLOW
+        } else {
+            shader::NO_GLOW
+        }
     }
 }
 
@@ -927,5 +972,19 @@ mod tests {
         let (places, strengths) = nearest_clouds(&all, Vec3::ZERO);
         assert_eq!(strengths, [-0.5, 1.0, 1.0, 1.0]);
         assert_eq!([places[0], places[4], places[12]], [2.0, 6.0, 8.0]);
+    }
+    #[test]
+    fn lamps_blink_once_and_go_out() {
+        let mut lights = Lights::default();
+        lights.follow(true, 0.02);
+        assert_eq!(lights.glow(), shader::GLOW);
+        let mut turns = 0;
+        let mut before = lights.glow();
+        for _ in 0..60 {
+            lights.follow(false, 0.02);
+            turns += u32::from(before != lights.glow());
+            before = lights.glow();
+        }
+        assert_eq!((before, turns), (shader::NO_GLOW, 3));
     }
 }

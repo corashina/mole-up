@@ -339,6 +339,7 @@ impl Renderer {
             ("u_lamp_dir", &lamp_dir.to_array()),
             ("u_lamp", &mood.lamp),
             ("u_sonar", &sonar),
+            ("u_glow", &sh::GLOW),
             ("u_sonar_color", &sonar_color),
         ] {
             self.solid.set(&self.gl, name, v);
