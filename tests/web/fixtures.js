@@ -91,34 +91,45 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
 }
 
 /**
- * Times the game's own work in every frame, in `window.frameWork`. It does not cover the graphics
- * card.
- *
- * The game is told that each frame takes a sixtieth of a second. On a slower machine it would run
+ * Tells the game that each frame takes a sixtieth of a second. On a slower machine it would run
  * several steps of the simulation in each frame to catch up. The limits are for a PC that keeps up.
  */
-export const timeFrames = (page) =>
+export const steadyFrames = (page) =>
   page.addInitScript(() => {
-    window.frameWork = [];
     const original = window.requestAnimationFrame.bind(window);
     let now = 0;
     window.requestAnimationFrame = (callback) =>
       original(() => {
         now += 1000 / 60;
-        const start = performance.now();
         callback(now);
-        window.frameWork.push(performance.now() - start);
       });
   });
 
-/** Checks the frames since `timeFrames` against the limits. */
+/** Starts to time the frames. Do not wait once per frame after this, or those waits count too. */
+export const startTiming = (page) =>
+  page.context().browser().startTracing(page, { categories: ["-*", "devtools.timeline"] });
+
+/**
+ * Checks the frames since `startTiming` against the limits.
+ *
+ * It counts the time that the processor worked on the game's frame. The clock would also count the
+ * time in which other programs had the processor, and on GitHub's machines that doubled the result.
+ * It covers neither the graphics card nor waiting for it.
+ */
 export async function checkFrameWork(page, name) {
-  const frames = await page.evaluate(() => window.frameWork);
-  frames.sort((a, b) => a - b);
-  const p95 = frames[Math.floor(frames.length * 0.95)];
-  const slowest = frames[frames.length - 1];
+  const { traceEvents } = JSON.parse(await page.context().browser().stopTracing());
+  const frames = traceEvents.filter((event) => event.name === "FireAnimationFrame" && event.ph === "X");
+  expect(frames.length, "enough frames to judge").toBeGreaterThan(100);
+  const { p95, slowest } = summary(frames.map((frame) => frame.tdur / 1000));
+  const clock = summary(frames.map((frame) => frame.dur / 1000));
   report(`${name}, 95% of frames under`, p95, budgets.frameWorkP95Ms, "ms");
   report(`${name}, slowest`, slowest, budgets.frameWorkMaxMs, "ms");
+  console.log(`${name}, by the clock: ${clock.p95.toFixed(1)} ms, slowest ${clock.slowest.toFixed(1)} ms`);
   expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
   expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
+}
+
+function summary(times) {
+  times.sort((a, b) => a - b);
+  return { p95: times[Math.floor(times.length * 0.95)], slowest: times[times.length - 1] };
 }
