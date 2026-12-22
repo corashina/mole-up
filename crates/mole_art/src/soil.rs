@@ -5,7 +5,7 @@
 
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface, frame};
 use crate::palette::{self, Rgb};
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,27 +242,32 @@ pub fn service(kind: Service, points: &[Vec3], cut: bool) -> Mesh {
         },
     );
     let path: Vec<_> = points.iter().map(|p| (*p, r)).collect();
-    m.tube(&path, 12, s);
+    m.tube(&path, 10, s);
+    // A raised ring from one height to another along the pipe.
+    let mut ring = |at: Vec3, d: Vec3, ends: [f32; 2], wide: f32, color: Rgb| {
+        let start = m.vertices.len();
+        let profile = [
+            (r * 0.9, ends[0]),
+            (r * wide, ends[0]),
+            (r * wide, ends[1]),
+            (r * 0.9, ends[1]),
+        ];
+        m.lathe(Vec3::ZERO, &profile, 10, s.color(color));
+        let turn = Quat::from_rotation_arc(Vec3::Y, d);
+        m.transform_from(start, Affine3A::from_rotation_translation(turn, at));
+    };
     for w in points.windows(2) {
         let d = (w[1] - w[0]).normalize_or(Vec3::X);
         let len = (w[1] - w[0]).length();
         if kind == Service::PowerCable {
             // Red stripes warn that this one bites.
             for i in 1..(len / 0.45) as u32 {
-                let p = w[0] + d * (i as f32 * 0.45);
-                m.tube(
-                    &[(p, r * 1.12), (p + d * 0.08, r * 1.12)],
-                    12,
-                    s.color(palette::CABLE_RED),
-                );
+                let at = w[0] + d * (i as f32 * 0.45);
+                ring(at, d, [0.0, 0.08], 1.25, palette::CABLE_RED);
             }
         } else {
-            for p in [w[0] + d * r, w[1] - d * r] {
-                m.tube(
-                    &[(p - d * 0.05, r * 1.35), (p + d * 0.05, r * 1.35)],
-                    12,
-                    s.color(color.shade(0.78)),
-                );
+            for at in [w[0] + d * r, w[1] - d * r] {
+                ring(at, d, [-0.07, 0.07], 1.35, color.shade(0.78));
             }
         }
     }
