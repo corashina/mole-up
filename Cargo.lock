@@ -218,7 +218,36 @@ name = "mole_app"
 version = "0.1.0"
 dependencies = [
  "glow",
+ "js-sys",
+ "mole_audio",
+ "mole_audio_web",
  "mole_core",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "mole_audio"
+version = "0.1.0"
+
+[[package]]
+name = "mole_audio_viewer"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "mole_audio",
+ "mole_audio_web",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "mole_audio_web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "mole_audio",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -415,6 +444,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio"
+version = "1.55.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
+dependencies = [
+ "pin-project-lite",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -483,6 +521,17 @@ dependencies = [
  "walrus",
  "wasm-bindgen-shared",
  "wasmparser",
+]
+
+[[package]]
+name = "wasm-bindgen-futures"
+version = "0.4.80"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501"
+dependencies = [
+ "js-sys",
+ "tokio",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -11,7 +11,7 @@ A first-person browser game in Rust. The player is a mole who digs under a house
 - **Units:** metres, seconds, radians. Y points up and the lawn is at `y = 0`.
 - **The tone is a harmless cartoon.** Residents and guards never get hurt.
 - The shed prototype on branch `claude/project-thread-74ltxd` is throwaway. Learn from it, but do not copy it in.
-- The engine is not decided. Code so far draws with WebGL2 through `glow`. Ask before you add an engine.
+- **No game engine.** The approved plan uses `rapier3d` for physics and `glow` on WebGL2 for drawing. Read `docs/plan.md` before you start a new part.
 
 ## Who owns what
 
