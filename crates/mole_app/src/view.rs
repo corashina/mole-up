@@ -5,20 +5,12 @@ use mole_render::{
     Frame, Level as Garden, Piece, PieceKind, PieceMaterial, PieceVertex, Place, Renderer, Soil,
     SoilVertex,
 };
-use mole_sim::{Pose, Sim, SoilMesh};
+use mole_sim::{Pose, SoilMesh};
 
 use crate::{Level, career};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
-
-/// Where the picture is taken from.
-#[derive(Clone, Copy, Debug)]
-pub struct Camera {
-    pub eye: [f32; 3],
-    pub yaw: f32,
-    pub pitch: f32,
-}
 
 pub struct View {
     renderer: Renderer,
@@ -27,7 +19,6 @@ pub struct View {
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
     soils: Vec<Soil>,
-    was_moving: bool,
 }
 
 impl View {
@@ -40,7 +31,6 @@ impl View {
             vertices: Vec::new(),
             places: Vec::new(),
             soils: Vec::new(),
-            was_moving: false,
         })
     }
 
@@ -52,12 +42,11 @@ impl View {
         let [plot_x, plot_z] = house.ground.plot;
         let [[west, north], _, [east, south], _] = career::outline(house);
         self.renderer.set_level(Garden {
-            half: plot_x.max(plot_z) / 2.0,
+            half: (plot_x / 2.0, plot_z / 2.0),
             // The garden leaves room for a house around the middle.
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
         });
         self.soils = level.soils().to_vec();
-        self.was_moving = false;
         self.draw_soil(level, usize::MAX)?;
 
         let sim = level.sim();
@@ -84,7 +73,9 @@ impl View {
             .iter()
             .zip(&corners)
             .map(|(piece, vertices)| {
-                let Place { position, rotation } = place(piece.slab.pose);
+                let Place {
+                    position, rotation, ..
+                } = place(piece.slab.pose, 0.0);
                 Piece {
                     vertices,
                     indices: &indices[..vertices.len()],
@@ -125,14 +116,17 @@ impl View {
         })
     }
 
-    /// Draws one picture. `dig` moves the paws, from 0 to 1.
+    /// Draws one picture. `blend` is how far the next step of the simulation is, from 0 to 1.
+    /// Without it everything would stutter on a screen that is faster than the simulation. `dig`
+    /// moves the paws, from 0 to 1.
     ///
     /// # Errors
     /// If the graphics driver refuses a shader or is out of memory.
     pub fn frame(
         &mut self,
         level: &mut Level,
-        camera: Camera,
+        [yaw, pitch]: [f32; 2],
+        blend: f32,
         size: (u32, u32),
         dt: f32,
         dig: f32,
@@ -141,20 +135,19 @@ impl View {
         for (burst, at, direction) in level.take_dust() {
             self.renderer.burst(burst, at, direction);
         }
-        // One more time after the last movement, for the places where the pieces came to rest.
-        let moving = level.sim().moving_bodies() > 0;
+        let sim = level.sim();
         self.places.clear();
-        if moving || self.was_moving {
-            let sim: &Sim = level.sim();
-            self.places
-                .extend((0..sim.pieces().len()).map(|piece| place(sim.piece_pose(piece))));
-        }
-        self.was_moving = moving;
+        self.places.extend((0..sim.pieces().len()).map(|piece| {
+            place(
+                sim.piece_pose_between(piece, blend),
+                sim.piece_cracks(piece),
+            )
+        }));
         self.renderer.frame(&Frame {
             size,
-            eye: camera.eye,
-            yaw: camera.yaw,
-            pitch: camera.pitch,
+            eye: sim.mole().eye_between(blend).to_array(),
+            yaw,
+            pitch,
             dt,
             dig,
             places: &self.places,
@@ -169,10 +162,11 @@ impl View {
     }
 }
 
-fn place(pose: Pose) -> Place {
+fn place(pose: Pose, crack: f32) -> Place {
     Place {
         position: pose.translation.to_array(),
         rotation: pose.rotation.to_array(),
+        crack,
     }
 }
 

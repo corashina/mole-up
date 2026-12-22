@@ -14,4 +14,4 @@ mod view;
 
 pub use controls::{Controls, Intent};
 pub use level::Level;
-pub use view::{Camera, View};
+pub use view::View;

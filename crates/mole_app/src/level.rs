@@ -27,8 +27,6 @@ pub struct Level {
     soils: Vec<Soil>,
     splinters: Vec<Rgb>,
     dust: Vec<Dust>,
-    /// Where the eye was one step ago.
-    last_eye: Vector,
 }
 
 impl Level {
@@ -41,14 +39,12 @@ impl Level {
             soils: sim.soil().kinds().iter().map(|k| soil(&k.name)).collect(),
             splinters: sim.materials().map(splinters).collect(),
             dust: Vec::new(),
-            last_eye: sim.mole().eye(),
             sim,
         }
     }
 
     /// Moves the level on by one step of the simulation. Returns whether this step won it.
     pub fn step(&mut self, intent: &Intent) -> bool {
-        self.last_eye = self.sim.mole().eye();
         self.sim.step(&mole_sim::Intent {
             forward: intent.forward,
             right: intent.right,
@@ -114,13 +110,6 @@ impl Level {
     /// What each soil of the simulation looks like.
     pub fn soils(&self) -> &[Soil] {
         &self.soils
-    }
-
-    /// Where the player looks from. `blend` is how far the next step is, from 0 to 1. Without it
-    /// the view would stutter on a screen that is not as fast as the simulation.
-    #[must_use]
-    pub fn eye(&self, blend: f32) -> [f32; 3] {
-        self.last_eye.lerp(self.sim.mole().eye(), blend).to_array()
     }
 
     #[must_use]
@@ -228,19 +217,6 @@ mod tests {
             .take_dust()
             .any(|cloud| matches!(cloud.0, Burst::Crash(_)));
         assert!(crashed, "a falling house raises dust");
-    }
-
-    #[test]
-    fn the_eye_moves_smoothly_between_steps() {
-        let mut level = shed();
-        for _ in 0..30 {
-            level.step(&Intent {
-                forward: 1.0,
-                ..Intent::default()
-            });
-        }
-        let [start, middle, end] = [0.0, 0.5, 1.0].map(|blend| level.eye(blend)[2]);
-        assert!(start > middle && middle > end, "{start} {middle} {end}");
     }
 
     #[test]

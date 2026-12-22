@@ -12,7 +12,7 @@ use web_sys::{
 };
 
 use crate::menus::{Menus, Request, Situation};
-use crate::{Camera, Controls, Intent, Level, View};
+use crate::{Controls, Intent, Level, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -385,15 +385,12 @@ impl Page {
             return;
         };
         let intent = self.controls.intent();
-        let camera = Camera {
-            eye: level.eye(self.clock.blend()),
-            yaw: intent.yaw,
-            pitch: intent.pitch,
-        };
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
         let dig = f32::from(u8::from(intent.dig));
-        report(self.view.frame(level, camera, size, seconds, dig));
+        let look = [intent.yaw, intent.pitch];
+        let blend = self.clock.blend();
+        report(self.view.frame(level, look, blend, size, seconds, dig));
     }
 }
 
