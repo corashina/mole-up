@@ -6,23 +6,25 @@
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, Vector};
 
-use crate::{Dust, Guards, Intent};
+use crate::{Dust, Guards, Intent, Residents};
 
 pub struct Level {
     sim: Sim,
     guards: Guards,
+    residents: Residents,
     dust: Dust,
     win_share: f32,
     won: bool,
 }
 
 impl Level {
-    /// `seed` decides what the guards do by chance.
+    /// `seed` decides what guards and residents do by chance.
     #[must_use]
     pub fn new(house: &House, rules: &Rules, seed: u64) -> Self {
         let sim = Sim::new(house, rules);
         Self {
             guards: Guards::new(house, &sim, seed),
+            residents: Residents::new(house, rules, &sim, seed),
             dust: Dust::new(&sim),
             win_share: rules.win_share,
             won: false,
@@ -43,6 +45,7 @@ impl Level {
         self.dust.step(&self.sim, intent);
         self.guards.step(&mut self.sim);
         self.dust.guards(self.guards.events());
+        self.residents.step(&self.sim);
         let wins = !self.won && self.sim.damage_share() >= self.win_share;
         self.won |= wins;
         wins
@@ -69,6 +72,11 @@ impl Level {
     #[must_use]
     pub fn guards(&self) -> &Guards {
         &self.guards
+    }
+
+    #[must_use]
+    pub fn residents(&self) -> &Residents {
+        &self.residents
     }
 
     #[must_use]
