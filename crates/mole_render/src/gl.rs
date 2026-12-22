@@ -100,8 +100,6 @@ pub struct Model {
     array: glow::VertexArray,
     buffers: [glow::Buffer; 2],
     count: i32,
-    /// A ball around the mesh: middle and radius.
-    ball: (Vec3, f32),
 }
 
 impl Model {
@@ -113,19 +111,11 @@ impl Model {
             gl.bind_vertex_array(Some(array));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffers[0]));
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(buffers[1]));
-            let step = Vertex::STRIDE as i32;
-            gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, step, 0);
-            gl.vertex_attrib_pointer_f32(1, 4, glow::BYTE, true, step, 12);
-            gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, step, 16);
-            gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, false, step, 20);
-            for i in 0..4 {
-                gl.enable_vertex_attrib_array(i);
-            }
+            describe_vertices(gl);
             let mut model = Self {
                 array,
                 buffers,
                 count: 0,
-                ball: (Vec3::ZERO, 0.0),
             };
             model.replace(gl, mesh);
             Ok(model)
@@ -147,17 +137,10 @@ impl Model {
             gl.bind_vertex_array(None);
         }
         self.count = mesh.indices.len() as i32;
-        let (lo, hi) = mesh.bounds().unwrap_or_default();
-        self.ball = ((lo + hi) * 0.5, (hi - lo).length() * 0.5);
     }
 
     pub fn triangles(&self) -> u32 {
         self.count as u32 / 3
-    }
-
-    /// Whether an unmoved model can show up in a view. Errs on the side of yes.
-    pub fn seen(&self, view_proj: &Mat4) -> bool {
-        ball_seen(view_proj, self.ball.0, self.ball.1)
     }
 
     pub fn draw(&self, gl: &glow::Context) {
@@ -392,7 +375,28 @@ impl Fixed {
     }
 }
 
-fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
+/// Tells the bound vertex array how a [`Vertex`] in the bound buffer is laid out.
+pub fn describe_vertices(gl: &glow::Context) {
+    let step = Vertex::STRIDE as i32;
+    // SAFETY: offsets and types match `Vertex`.
+    unsafe {
+        gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, step, 0);
+        gl.vertex_attrib_pointer_f32(1, 4, glow::BYTE, true, step, 12);
+        gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, step, 16);
+        gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, false, step, 20);
+        for i in 0..4 {
+            gl.enable_vertex_attrib_array(i);
+        }
+    }
+}
+
+/// Middle and radius of a ball around a mesh.
+pub fn ball(mesh: &Mesh) -> (Vec3, f32) {
+    let (lo, hi) = mesh.bounds().unwrap_or_default();
+    ((lo + hi) * 0.5, (hi - lo).length() * 0.5)
+}
+
+pub fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
     let w = view_proj.row(3);
     (0..3).map(|i| view_proj.row(i)).all(|side| {
         [w + side, w - side].iter().all(|plane: &Vec4| {
@@ -402,13 +406,13 @@ fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
 }
 
 /// Plain data that may be read as bytes: no padding and no pointers.
-trait Plain: Copy {}
+pub trait Plain: Copy {}
 impl Plain for Vertex {}
 impl Plain for Sprite {}
 impl Plain for u32 {}
 impl Plain for f32 {}
 
-fn bytes<T: Plain>(v: &[T]) -> &[u8] {
+pub fn bytes<T: Plain>(v: &[T]) -> &[u8] {
     // SAFETY: `Plain` types have no padding, and the length is the size of the slice.
     unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), size_of_val(v)) }
 }

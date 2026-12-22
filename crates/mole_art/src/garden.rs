@@ -29,7 +29,9 @@ const GATE: f32 = 1.5;
 /// Measurements that the garden pieces share.
 #[derive(Clone, Copy)]
 struct Plot {
-    half: f32,
+    /// From the middle to the fence.
+    hx: f32,
+    hz: f32,
     /// Half the house footprint.
     hw: f32,
     hd: f32,
@@ -38,6 +40,16 @@ struct Plot {
 }
 
 impl Plot {
+    fn new(half: (f32, f32), house: (f32, f32), flat: bool) -> Self {
+        Self {
+            hx: half.0,
+            hz: half.1,
+            hw: house.0 * 0.5,
+            hd: house.1 * 0.5,
+            flat,
+        }
+    }
+
     /// Lawn height: 0 around the house, where characters stand and at the edge.
     fn height(&self, x: f32, z: f32) -> f32 {
         if self.flat {
@@ -45,7 +57,7 @@ impl Plot {
         }
         let (rx, front) = ((self.hw + 2.6).max(5.0), (self.hd + 4.6).max(4.0));
         let out = (x.abs() - rx).max(z - front).max(-(self.hd + 1.0) - z);
-        let edge = self.half - x.abs().max(z.abs());
+        let edge = (self.hx - x.abs()).min(self.hz - z.abs());
         let wave = 0.05 + 0.04 * (x * 0.9 + 1.0).sin() + 0.03 * (z * 1.1 + x * 0.4).cos();
         wave * ease(0.0, 1.8, out) * ease(0.0, 1.2, edge)
     }
@@ -61,7 +73,7 @@ impl Plot {
 
     /// Middle of the path at depth `z`.
     fn path_x(&self, z: f32) -> f32 {
-        let t = ((z - self.hd) / (self.half - self.hd)).clamp(0.0, 1.0);
+        let t = ((z - self.hd) / (self.hz - self.hd)).clamp(0.0, 1.0);
         -0.12 * self.hw * (1.0 - t) + 0.45 * (t * PI).sin() * (t * 5.0).cos()
     }
 
@@ -72,29 +84,19 @@ impl Plot {
     }
 }
 
-/// A garden `half` metres from centre to edge, with a clear `house` footprint
-/// (width, depth) in the middle and the path leading to +Z.
+/// A square garden `half` metres from centre to edge, with a clear `house`
+/// footprint (width, depth) in the middle and the path leading to +Z.
 pub fn garden(half: f32, house: (f32, f32)) -> Mesh {
-    let p = Plot {
-        half,
-        hw: house.0 * 0.5,
-        hd: house.1 * 0.5,
-        flat: false,
-    };
+    let p = Plot::new((half, half), house, false);
     let mut m = lawn(&p);
     m.append(&dressing(&p));
     m
 }
 
 /// Like [`garden`] but without the lawn, for a game whose soil draws it. Colour
-/// the top of that soil with [`Turf`].
-pub fn surroundings(half: f32, house: (f32, f32)) -> Mesh {
-    dressing(&Plot {
-        half,
-        hw: house.0 * 0.5,
-        hd: house.1 * 0.5,
-        flat: true,
-    })
+/// the top of that soil with [`Turf`]. `half` goes along x and z.
+pub fn surroundings(half: (f32, f32), house: (f32, f32)) -> Mesh {
+    dressing(&Plot::new(half, house, true))
 }
 
 /// Colours of the lawn, for soil that the player can dig away.
@@ -103,18 +105,13 @@ pub struct Turf(Plot);
 
 impl Turf {
     /// The same sizes as [`surroundings`].
-    pub fn new(half: f32, house: (f32, f32)) -> Self {
-        Self(Plot {
-            half,
-            hw: house.0 * 0.5,
-            hd: house.1 * 0.5,
-            flat: true,
-        })
+    pub fn new(half: (f32, f32), house: (f32, f32)) -> Self {
+        Self(Plot::new(half, house, true))
     }
 
     /// Mown stripes, worn along the path.
     pub fn look(&self, x: f32, z: f32) -> Surface {
-        let stripe = ((x + self.0.half) / 1.25 + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
+        let stripe = ((x + self.0.hx) / 1.25 + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
         // Blend over half a metre, because the soil's vertices are far apart.
         let t = ((stripe - 1.0).abs() * 2.5 - 0.75).clamp(0.0, 1.0);
         let light = palette::GRASS.mix(palette::GRASS_TIP, 0.32);
@@ -124,10 +121,9 @@ impl Turf {
 
 /// Everything on and around the lawn, but not the lawn itself.
 fn dressing(p: &Plot) -> Mesh {
-    let half = p.half;
     let mut rng = Rng::new(77);
     let mut m = Mesh::new();
-    m.append(&countryside(half));
+    m.append(&countryside(p.hx, p.hz));
     m.append(&path(p, &mut rng));
     m.append(&grass(p, &mut rng));
     m.append(&fence_around(p));
@@ -140,15 +136,15 @@ fn dressing(p: &Plot) -> Mesh {
             ),
         );
     };
-    let h = half - 1.3;
+    let (w, h) = (p.hx - 1.3, p.hz - 1.3);
     // Trees and hedges: behind the house and on its left.
-    put(&tree(4.6, 1, false), -h + 0.6, -h + 0.4, 0.4);
-    put(&tree(3.5, 2, true), h - 0.4, -h + 0.2, 1.0);
-    put(&tree(3.9, 3, false), -h + 0.2, h * 0.12, 2.0);
-    if half > 12.0 {
-        put(&tree(5.4, 4, false), h * 0.38, -h, 3.0);
-        put(&tree(3.4, 5, true), -h * 0.32, -h + 0.5, 1.7);
-        put(&tree(3.0, 6, true), -h + 0.3, h * 0.72, 0.2);
+    put(&tree(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
+    put(&tree(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
+    put(&tree(3.9, 3, false), -w + 0.2, h * 0.12, 2.0);
+    if w.min(h) > 10.7 {
+        put(&tree(5.4, 4, false), w * 0.38, -h, 3.0);
+        put(&tree(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
+        put(&tree(3.0, 6, true), -w + 0.3, h * 0.72, 0.2);
     }
     let bushes = [
         (-0.55, -0.98, 1.3),
@@ -162,15 +158,15 @@ fn dressing(p: &Plot) -> Mesh {
     for (i, (x, z, k)) in bushes.into_iter().enumerate() {
         put(
             &hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
-            x * h,
+            x * w,
             z * h,
             if x.abs() > 0.9 { PI * 0.5 } else { 0.0 },
         );
     }
     // Things people leave lying about.
-    let (right, back) = (p.hw + (half - p.hw) * 0.45, -p.hd - (half - p.hd) * 0.3);
+    let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.hz - p.hd) * 0.3);
     put(&washing_line(3.2), right, back + 1.2, 0.5);
-    put(&mailbox(), 2.35, half - 1.0, 0.25);
+    put(&mailbox(), 2.35, p.hz - 1.0, 0.25);
     put(
         &gnome(),
         -p.hw - if p.hw > 0.0 { 1.6 } else { 2.2 },
@@ -179,7 +175,7 @@ fn dressing(p: &Plot) -> Mesh {
     );
     put(
         &bird_bath(),
-        -(p.hw + (half - p.hw) * 0.5),
+        -(p.hw + (p.hx - p.hw) * 0.5),
         -p.hd * 0.4 - 1.6,
         0.0,
     );
@@ -192,7 +188,7 @@ fn dressing(p: &Plot) -> Mesh {
     put(
         &watering_can(),
         -p.hw * 0.62 - 1.3,
-        (p.hd + 0.7).min(half * 0.5) - if p.hw > 0.0 { 0.0 } else { 3.0 },
+        (p.hd + 0.7).min(p.hz * 0.5) - if p.hw > 0.0 { 0.0 } else { 3.0 },
         2.2,
     );
     m
@@ -201,12 +197,12 @@ fn dressing(p: &Plot) -> Mesh {
 /// Mown stripes with wavy edges; each stripe keeps its own colour.
 fn lawn(p: &Plot) -> Mesh {
     let mut m = Mesh::new();
-    let stripes = (p.half * 2.0 / 1.25).round() as i32;
-    let w = p.half * 2.0 / stripes as f32;
-    let steps = (p.half * 2.0 / 0.85).ceil() as i32;
-    let h = p.half * 2.0 / steps as f32;
+    let stripes = (p.hx * 2.0 / 1.25).round() as i32;
+    let w = p.hx * 2.0 / stripes as f32;
+    let steps = (p.hz * 2.0 / 0.85).ceil() as i32;
+    let h = p.hz * 2.0 / steps as f32;
     let edge = |i: i32, z: f32| {
-        let x = -p.half + w * i as f32;
+        let x = -p.hx + w * i as f32;
         if i == 0 || i == stripes {
             x
         } else {
@@ -221,7 +217,7 @@ fn lawn(p: &Plot) -> Mesh {
         };
         let base = m.vertices.len() as u32;
         for k in 0..=steps {
-            let z = -p.half + h * k as f32;
+            let z = -p.hz + h * k as f32;
             for q in 0..3 {
                 let (a, b) = (edge(i, z), edge(i + 1, z));
                 let x = a + (b - a) * q as f32 * 0.5;
@@ -245,16 +241,20 @@ fn lawn(p: &Plot) -> Mesh {
 }
 
 /// Meadow, low hills, neighbours and clouds beyond the fence.
-fn countryside(half: f32) -> Mesh {
+fn countryside(hx: f32, hz: f32) -> Mesh {
     let mut m = Mesh::new();
     const SEGS: i32 = 48;
     const RINGS: i32 = 9;
+    let half = hx.max(hz);
     let far = half + 32.0;
     let ground = |a: f32, t: f32| {
         let (s, c) = a.sin_cos();
-        let square = half / s.abs().max(c.abs());
-        let r = square + (far - square) * t;
-        let (x, z) = (c * r, s * r);
+        // From the fence, whose corners lie at 45 degrees here, to a wide circle.
+        let near = 1.0 / s.abs().max(c.abs());
+        let (x, z) = (
+            c * (hx * near + (far - hx * near) * t),
+            s * (hz * near + (far - hz * near) * t),
+        );
         let hills = 3.4 + 2.2 * (a * 3.0 + 0.6).sin() + 1.3 * (a * 7.0 + 2.0).sin();
         // Drop away at the rim, so the edge of the world hides behind the hills.
         let y = hills * ease(0.22, 0.78, t) * (1.0 - 1.35 * ease(0.8, 1.0, t))
@@ -312,7 +312,7 @@ fn countryside(half: f32) -> Mesh {
         (0.75, palette::WALL_TEAL, 0.95),
     ];
     for (i, (a, c, k)) in homes.into_iter().enumerate() {
-        let at = ground(a, (30.0 - half) / 32.0);
+        let at = ground(a, (30.0 - half).max(9.0) / 32.0);
         let turn =
             Quat::from_rotation_y((-at.x).atan2(-at.z) + 0.5 * (noise(9, i as i32, 0) - 0.5));
         m.append_at(
@@ -331,6 +331,7 @@ fn countryside(half: f32) -> Mesh {
     .enumerate()
     {
         let (s, c) = f32::sin_cos(a);
+        let d = d + (half - 18.0).max(0.0);
         let turn = Quat::from_rotation_y((-c).atan2(-s));
         m.append_at(
             &cloud(i as u32),
@@ -444,7 +445,7 @@ fn path(p: &Plot, rng: &mut Rng) -> Mesh {
     let mut m = Mesh::new();
     let mut z = p.hd + 0.45;
     let mut i = 0;
-    while z < p.half + 0.4 {
+    while z < p.hz + 0.4 {
         let (rx, rz) = (rng.range(0.42, 0.56), rng.range(0.24, 0.31));
         let x = p.path_x(z) + 0.1 * if i % 2 == 0 { 1.0 } else { -1.0 };
         let y = p.height(x, z);
@@ -490,18 +491,18 @@ fn path(p: &Plot, rng: &mut Rng) -> Mesh {
 /// Tufts, daisies and tulips, thickest along the fence and the house.
 fn grass(p: &Plot, rng: &mut Rng) -> Mesh {
     let mut m = Mesh::new();
-    let count = (p.half * 12.0) as i32;
+    let count = ((p.hx + p.hz) * 6.0) as i32;
     for i in 0..count {
         let (mut x, mut z) = (
-            rng.range(-1.0, 1.0) * (p.half - 0.3),
-            rng.range(-1.0, 1.0) * (p.half - 0.3),
+            rng.range(-1.0, 1.0) * (p.hx - 0.3),
+            rng.range(-1.0, 1.0) * (p.hz - 0.3),
         );
         if i % 3 == 0 {
             // Push to the fence line, where the mower cannot reach.
             if rng.unit() < 0.5 {
-                x = x.signum() * (p.half - rng.range(0.2, 0.7))
+                x = x.signum() * (p.hx - rng.range(0.2, 0.7))
             } else {
-                z = -(p.half - rng.range(0.2, 0.7))
+                z = -(p.hz - rng.range(0.2, 0.7))
             }
         } else if i % 3 == 1 && p.hw > 0.0 {
             let side = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
@@ -581,13 +582,13 @@ pub fn tuft(m: &mut Mesh, at: Vec3, h: f32, rng: &mut Rng) {
 /// Fence on all four sides, open at the path.
 fn fence_around(p: &Plot) -> Mesh {
     let mut m = Mesh::new();
-    let f = p.half - 0.35;
+    let (e, f) = (p.hx - 0.35, p.hz - 0.35);
     let runs = [
-        (v(-f, 0.0, f), v(-GATE, 0.0, f)),
-        (v(GATE, 0.0, f), v(f, 0.0, f)),
-        (v(f, 0.0, f), v(f, 0.0, -f)),
-        (v(f, 0.0, -f), v(-f, 0.0, -f)),
-        (v(-f, 0.0, -f), v(-f, 0.0, f)),
+        (v(-e, 0.0, f), v(-GATE, 0.0, f)),
+        (v(GATE, 0.0, f), v(e, 0.0, f)),
+        (v(e, 0.0, f), v(e, 0.0, -f)),
+        (v(e, 0.0, -f), v(-e, 0.0, -f)),
+        (v(-e, 0.0, -f), v(-e, 0.0, f)),
     ];
     for (i, (a, b)) in runs.into_iter().enumerate() {
         m.append(&picket_fence(
@@ -1272,13 +1273,22 @@ mod tests {
     }
 
     #[test]
-    fn ground_is_flat_where_things_stand() {
-        let p = Plot {
-            half: 15.0,
-            hw: 4.0,
-            hd: 3.25,
-            flat: false,
+    fn long_gardens_keep_their_things_inside_the_fence() {
+        let m = surroundings((30.0, 24.0), (26.0, 14.0));
+        sound("long garden", &m);
+        let on = |x: f32, z: f32| {
+            m.vertices.iter().any(|v| {
+                let p = v.position();
+                (p.x - x).abs() < 0.3 && (p.z - z).abs() < 0.3 && p.y > 0.5
+            })
         };
+        assert!(on(29.65, 0.0) && on(10.0, -23.65), "fence");
+        assert!(!on(10.0, -29.65));
+    }
+
+    #[test]
+    fn ground_is_flat_where_things_stand() {
+        let p = Plot::new((15.0, 15.0), (8.0, 6.5), false);
         for (x, z) in [
             (0.0, 0.0),
             (5.0, 4.2),
@@ -1294,13 +1304,7 @@ mod tests {
             assert!((-0.02..=0.13).contains(&h), "{h}");
         }
         assert_eq!(
-            Plot {
-                flat: false,
-                half: 8.0,
-                hw: 0.0,
-                hd: 0.0
-            }
-            .height(4.0, 2.0),
+            Plot::new((8.0, 8.0), (0.0, 0.0), false).height(4.0, 2.0),
             0.0
         );
     }

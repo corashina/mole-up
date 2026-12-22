@@ -21,7 +21,7 @@ impl Play {
         let mut renderer = Renderer::new(gl)?;
         let block = &house.blocks[0];
         renderer.set_level(Level {
-            half: house.ground.plot[0].max(house.ground.plot[1]) * 0.5,
+            half: (house.ground.plot[0] * 0.5, house.ground.plot[1] * 0.5),
             house: (block.size[0], block.size[1]),
         });
         for (i, (vertices, indices)) in level::soil(house).iter().enumerate() {
@@ -88,6 +88,7 @@ impl Play {
                 Place {
                     position: at.to_array(),
                     rotation: turn.to_array(),
+                    crack: (*fall * 0.4).min(1.0),
                 }
             }));
         }
