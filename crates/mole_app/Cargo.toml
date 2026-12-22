@@ -7,22 +7,34 @@ rust-version.workspace = true
 publish.workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 mole_core = { path = "../mole_core" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 glow = { workspace = true }
+js-sys = { workspace = true }
+mole_audio = { path = "../mole_audio" }
+mole_audio_web = { path = "../mole_audio_web" }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
+    "Document",
     "Element",
+    "Event",
+    "EventTarget",
     "HtmlCanvasElement",
     "HtmlElement",
+    "KeyboardEvent",
+    "MessageEvent",
+    "MouseEvent",
     "Performance",
     "PerformanceMark",
     "WebGl2RenderingContext",
     "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
     "console",
 ] }
 
