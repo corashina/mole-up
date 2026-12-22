@@ -210,15 +210,28 @@ pub enum Service {
     PowerCable,
 }
 
+impl Service {
+    /// In metres, without the collars.
+    pub fn radius(self) -> f32 {
+        match self {
+            Self::Water => 0.11,
+            Self::Gas => 0.08,
+            Self::Copper => 0.05,
+            Self::PowerCable => 0.04,
+        }
+    }
+}
+
 /// Pipe or cable through `points`, with collars at the joints. When `cut` is
 /// set the far end is open, bent and jagged.
 pub fn service(kind: Service, points: &[Vec3], cut: bool) -> Mesh {
     let mut m = Mesh::new();
-    let (color, r) = match kind {
-        Service::Water => (palette::PIPE_WATER, 0.11),
-        Service::Gas => (palette::PIPE_GAS, 0.08),
-        Service::Copper => (palette::PIPE_COPPER, 0.05),
-        Service::PowerCable => (palette::CABLE_BLACK, 0.04),
+    let r = kind.radius();
+    let color = match kind {
+        Service::Water => palette::PIPE_WATER,
+        Service::Gas => palette::PIPE_GAS,
+        Service::Copper => palette::PIPE_COPPER,
+        Service::PowerCable => palette::CABLE_BLACK,
     };
     let s = Surface::new(
         color,
@@ -239,7 +252,7 @@ pub fn service(kind: Service, points: &[Vec3], cut: bool) -> Mesh {
                 let p = w[0] + d * (i as f32 * 0.45);
                 m.tube(
                     &[(p, r * 1.12), (p + d * 0.08, r * 1.12)],
-                    10,
+                    12,
                     s.color(palette::CABLE_RED),
                 );
             }
