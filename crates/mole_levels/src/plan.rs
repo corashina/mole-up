@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Height of soil to clear under a footing before it stops carrying.
-const CLEARANCE: f32 = 0.6;
+pub(crate) const CLEARANCE: f32 = 0.6;
 
 /// One way to win a house in the rough model of [`Support`]. The game's physics can differ.
 #[derive(Clone, Debug)]
@@ -36,7 +36,7 @@ fn hardness(house: &House, rules: &Rules, part: &Part) -> Option<u32> {
     Some(hardest)
 }
 
-fn mid(part: &Part, axis: usize) -> f32 {
+pub(crate) fn mid(part: &Part, axis: usize) -> f32 {
     f32::midpoint(part.min[axis], part.max[axis])
 }
 
