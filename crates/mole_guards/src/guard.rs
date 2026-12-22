@@ -25,6 +25,11 @@ const STUN_SECONDS: f32 = 3.5;
 const STUN_PAUSE: f32 = 10.0;
 /// Seconds after which a clue is worth nothing.
 const CLUE_SECONDS: f32 = 20.0;
+/// A clue this young still tells which way the mole is heading.
+const FRESH_SECONDS: f32 = 0.5;
+/// Guards run this much further ahead than they need to, to have time for a warning.
+const WARNING_SECONDS: f32 = 1.0;
+const MOST_AHEAD_SECONDS: f32 = 2.0;
 /// Furthest a wall may push a swing away from where it was meant to land.
 const STRAY: f32 = 1.0;
 /// How far a clue under the house must move before a guard walks round to another wall.
@@ -523,7 +528,7 @@ impl Guard {
                 if moved_on || self.headed_for.is_none() {
                     self.headed_for = Some(clue.at);
                 }
-                let goal = self.headed_for.unwrap_or(clue.at);
+                let goal = self.headed_for.unwrap_or(clue.at) + self.head_start(clue, shared);
                 let there = self.at.ground_distance(goal) < 0.6 || self.go_to(goal, shared);
                 if !there {
                     return Mode::Pursue;
@@ -569,6 +574,16 @@ impl Guard {
         }
     }
 
+    /// How far ahead of a moving mole to run, so the guard cuts it off instead of trailing it.
+    fn head_start(&self, clue: Clue, shared: &Shared) -> Vec3 {
+        if clue.age(shared.time) > FRESH_SECONDS {
+            return Vec3::ZERO;
+        }
+        let run = self.at.ground_distance(clue.at) / self.kind.profile().run;
+        let seconds = (run + WARNING_SECONDS).min(MOST_AHEAD_SECONDS);
+        shared.mole_heading.on_ground() * seconds
+    }
+
     fn choose_action(&self, world: &impl World, shared: &Shared) -> Option<(Action, Vec3)> {
         let now = shared.time;
         let clue = self.clue.filter(|_| self.mood >= Mood::Curious);
@@ -594,7 +609,7 @@ impl Guard {
             } else {
                 0.0
             };
-            let known = age < 0.5 && action != Action::SetTrap;
+            let known = age < FRESH_SECONDS && action != Action::SetTrap;
             let lead = if known { moves.windup + digging } else { 0.0 };
             target + shared.mole_heading.on_ground() * lead
         };
