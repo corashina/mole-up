@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 
 use mole_art::characters::{Action as Pose, Kind};
 use mole_guards::{
-    GuardEvent, GuardKind, GuardPlan, GuardSpawn, GuardView, Happening, Mole, Mood, Noise,
+    Action, GuardEvent, GuardKind, GuardPlan, GuardSpawn, GuardView, Happening, Mole, Mood, Noise,
     NoiseKind, Squad, Vec3, World,
 };
 use mole_levels::House;
@@ -56,6 +56,8 @@ struct Seen {
     turned_before: f32,
     turned: f32,
     kind: Kind,
+    /// How it looks while it acts: the warning first, then the blow.
+    acting: Pose,
     pose: Pose,
     seconds: f32,
 }
@@ -236,7 +238,8 @@ impl Guards {
                     turned_before: turned,
                     turned,
                     kind: look(guard.kind),
-                    pose: pose(&guard, 0.0),
+                    acting: Pose::WindUp,
+                    pose: pose(&guard, Pose::WindUp, 0.0),
                     seconds: 0.0,
                 });
                 continue;
@@ -245,7 +248,18 @@ impl Guards {
             seen.now = guard.at;
             seen.turned_before = seen.turned;
             seen.turned = turned;
-            let pose = pose(&guard, seen.before.distance(seen.now) / STEP);
+            for event in self.events.iter().filter(|e| e.guard == guard.id) {
+                seen.acting = match event.what {
+                    Happening::WindingUp { .. } => Pose::WindUp,
+                    Happening::Acted {
+                        action: Action::Whack | Action::Pounce,
+                        ..
+                    } => Pose::Strike,
+                    Happening::Acted { .. } => Pose::Work,
+                    _ => continue,
+                };
+            }
+            let pose = pose(&guard, seen.acting, seen.before.distance(seen.now) / STEP);
             seen.seconds = if pose == seen.pose {
                 seen.seconds + STEP
             } else {
@@ -292,10 +306,10 @@ fn burrow(sim: &mut Sim, lawn: Vector, depth: f32) {
     }
 }
 
-fn pose(guard: &GuardView, speed: f32) -> Pose {
+fn pose(guard: &GuardView, acting: Pose, speed: f32) -> Pose {
     match guard.acting {
         _ if guard.dazed => Pose::Panic,
-        Some(_) => Pose::Work,
+        Some(_) => acting,
         None if speed > STANDING => Pose::Walk,
         None if guard.mood > Mood::Calm => Pose::Alert,
         None => Pose::Idle,
@@ -355,6 +369,7 @@ mod tests {
     fn the_homeowner_catches_a_mole_that_takes_its_time() {
         let (mut sim, mut guards) = play(1);
         let mut warnings = 0;
+        let mut poses = Vec::new();
         for step in 0..60 * 90 {
             // Slowly round in a circle, a little below the lawn.
             sim.step(&Intent {
@@ -371,12 +386,18 @@ mod tests {
             guards.step(&mut sim);
             let warns = |e: &&GuardEvent| matches!(e.what, Happening::WindingUp { .. });
             warnings += guards.events().iter().filter(warns).count();
+            poses.extend(guards.people(1.0).map(|p| p.action));
             if guards.squad().hits_left() == 0 {
                 break;
             }
         }
         assert!(warnings >= 3, "only {warnings} warnings");
         assert_eq!(guards.squad().hits_left(), 0);
+        poses.dedup();
+        assert!(poses.contains(&Pose::Walk));
+        let blows = poses.windows(2).filter(|p| p[1] == Pose::Strike);
+        assert!(blows.clone().count() >= 3);
+        assert!(blows.into_iter().all(|p| p[0] == Pose::WindUp));
     }
 
     #[test]
