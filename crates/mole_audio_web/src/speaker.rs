@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use js_sys::Float32Array;
+use mole_audio::bank::{self, Item};
 use mole_audio::dsp::SAMPLE_RATE;
 use mole_audio::music::{Instrument, Layer};
 use mole_audio::{Bus, Command, LoopId, Sound, Voice};
@@ -34,15 +36,19 @@ struct Buses {
 pub struct Speaker {
     context: BaseAudioContext,
     buses: Buses,
-    sounds: Vec<Vec<AudioBuffer>>,
-    instruments: Vec<AudioBuffer>,
+    sounds: Vec<Vec<Option<AudioBuffer>>>,
+    instruments: Vec<Option<AudioBuffer>>,
     loops: HashMap<u32, Running>,
-    /// Number of buffers made so far, out of [`Self::total`].
+    /// Loops that should run, but whose sound does not exist yet.
+    waiting: HashMap<u32, (Sound, Voice)>,
     made: usize,
+    /// Every item before this one is stored.
+    next: usize,
 }
 
 impl Speaker {
-    /// Builds the mixing desk. No sound exists until [`Self::make_next`] has made it.
+    /// Builds the mixing desk. No sound exists until [`Self::store`] or [`Self::make_next`]
+    /// has added it.
     ///
     /// # Errors
     /// Fails if the browser refuses to create audio nodes.
@@ -84,24 +90,19 @@ impl Speaker {
                 interface,
                 layers,
             },
-            sounds: Sound::ALL.iter().map(|_| Vec::new()).collect(),
-            instruments: Vec::new(),
+            sounds: Sound::ALL
+                .iter()
+                .map(|s| vec![None; usize::from(s.spec().takes)])
+                .collect(),
+            instruments: vec![None; Instrument::ALL.len()],
             loops: HashMap::new(),
+            waiting: HashMap::new(),
             made: 0,
+            next: 0,
         })
     }
 
-    /// Number of buffers there will be.
-    #[must_use]
-    pub fn total() -> usize {
-        Instrument::ALL.len()
-            + Sound::ALL
-                .iter()
-                .map(|s| usize::from(s.spec().takes))
-                .sum::<usize>()
-    }
-
-    /// Number of buffers made so far.
+    /// Number of buffers stored so far, out of [`bank::count`].
     #[must_use]
     pub fn made(&self) -> usize {
         self.made
@@ -114,55 +115,93 @@ impl Speaker {
             .iter()
             .flatten()
             .chain(&self.instruments)
+            .flatten()
             .map(|b| b.length() as usize * 4)
             .sum()
     }
 
-    /// Generates one more buffer. Returns false once all of them exist.
+    /// Generates one more buffer right here. Returns false once all of them exist.
     ///
-    /// The first version of every sound comes first, so the game has all its sounds early and
-    /// gains variety while it runs.
+    /// One buffer can take many milliseconds. In the game, let a worker call [`bank::render`] and
+    /// hand the result to [`Self::store`].
     ///
     /// # Errors
     /// Fails if the browser is out of memory.
     pub fn make_next(&mut self) -> Result<bool, JsValue> {
-        if self.made >= Self::total() {
+        while bank::item(self.next).is_some_and(|item| self.slot(item).is_some()) {
+            self.next += 1;
+        }
+        if self.next >= bank::count() {
             return Ok(false);
         }
-        let thinnest = Sound::ALL
-            .iter()
-            .filter(|&&s| self.sounds[s as usize].len() < usize::from(s.spec().takes))
-            .min_by_key(|&&s| self.sounds[s as usize].len());
-        let first_round = thinnest.is_some_and(|&s| self.sounds[s as usize].is_empty());
-        if !first_round && let Some(instrument) = Instrument::ALL.get(self.instruments.len()) {
-            let buffer = self.upload(&instrument.render())?;
-            self.instruments.push(buffer);
-        } else if let Some(&sound) = thinnest {
-            let take = self.sounds[sound as usize].len() as u8;
-            let buffer = self.upload(&sound.render(take))?;
-            self.sounds[sound as usize].push(buffer);
-        }
-        self.made += 1;
+        let samples = bank::render(self.next);
+        self.store(self.next, &Float32Array::from(samples.as_slice()))?;
         Ok(true)
     }
 
-    fn upload(&self, samples: &[f32]) -> Result<AudioBuffer, JsValue> {
-        let buffer =
-            self.context
-                .create_buffer(1, samples.len().max(1) as u32, SAMPLE_RATE as f32)?;
-        buffer.copy_to_channel(samples, 0)?;
-        Ok(buffer)
+    /// Stores the samples of item number `n` from [`bank::render`]. The order does not matter, and
+    /// an unknown or repeated number is ignored.
+    ///
+    /// # Errors
+    /// Fails if the browser is out of memory.
+    pub fn store(&mut self, n: usize, samples: &Float32Array) -> Result<(), JsValue> {
+        let Some(item) = bank::item(n) else {
+            return Ok(());
+        };
+        if samples.length() == 0 || self.slot(item).is_some() {
+            return Ok(());
+        }
+        let buffer = self
+            .context
+            .create_buffer(1, samples.length(), SAMPLE_RATE as f32)?;
+        buffer.copy_to_channel_with_f32_array(samples, 0)?;
+        *self.slot(item) = Some(buffer);
+        self.made += 1;
+        if let Item::Sound(sound, _) = item {
+            self.start_waiting(sound)?;
+        }
+        Ok(())
+    }
+
+    fn slot(&mut self, item: Item) -> &mut Option<AudioBuffer> {
+        match item {
+            Item::Sound(sound, take) => &mut self.sounds[sound as usize][usize::from(take)],
+            Item::Instrument(instrument) => &mut self.instruments[instrument as usize],
+        }
+    }
+
+    /// Starts the loops that were asked for before their sound existed.
+    fn start_waiting(&mut self, sound: Sound) -> Result<(), JsValue> {
+        let now = self.context.current_time();
+        let ready: Vec<(u32, Voice)> = self
+            .waiting
+            .iter()
+            .filter(|(_, (wanted, _))| *wanted == sound)
+            .map(|(&id, &(_, voice))| (id, voice))
+            .collect();
+        for (id, voice) in ready {
+            self.waiting.remove(&id);
+            self.start_loop(id, sound, voice, now)?;
+        }
+        Ok(())
     }
 
     /// The generated samples of a sound, if it is ready.
     #[must_use]
     pub fn buffer(&self, sound: Sound, take: usize) -> Option<&AudioBuffer> {
-        self.sounds[sound as usize].get(take)
+        self.sounds[sound as usize].get(take)?.as_ref()
+    }
+
+    /// This version of a sound, or any other one while this one is still being made.
+    fn any_buffer(&self, sound: Sound, take: u8) -> Option<&AudioBuffer> {
+        self.buffer(sound, usize::from(take))
+            .or_else(|| self.sounds[sound as usize].iter().flatten().next())
     }
 
     /// Carries out commands that were decided at time `now` on the audio clock.
     ///
-    /// A sound that is not generated yet is skipped: a missing thud is better than a late one.
+    /// A sound that is not generated yet is skipped: a missing thud is better than a late one. A
+    /// loop starts as soon as its sound is ready.
     pub fn apply(&mut self, commands: &[Command], now: f64) {
         for command in commands {
             // Fails only if the context is closed, and then there is nothing left to hear.
@@ -179,8 +218,7 @@ impl Speaker {
                 voice,
                 start,
             } => {
-                let takes = &self.sounds[sound as usize];
-                let Some(buffer) = takes.get(usize::from(take)).or(takes.first()) else {
+                let Some(buffer) = self.any_buffer(sound, take) else {
                     return Ok(());
                 };
                 let source = self.context.create_buffer_source()?;
@@ -202,7 +240,7 @@ impl Speaker {
                 rate,
                 start,
             } => {
-                let Some(buffer) = self.instruments.get(instrument as usize) else {
+                let Some(buffer) = &self.instruments[instrument as usize] else {
                     return Ok(());
                 };
                 let source = self.context.create_buffer_source()?;
@@ -231,6 +269,7 @@ impl Speaker {
                 }
             }
             Command::LoopStop { id: LoopId(id) } => {
+                self.waiting.remove(&id);
                 if let Some(running) = self.loops.remove(&id) {
                     glide(&running.gain.gain(), 0.0, now, GLIDE)?;
                     // Ten time constants later nothing is left to hear.
@@ -258,7 +297,8 @@ impl Speaker {
     }
 
     fn start_loop(&mut self, id: u32, sound: Sound, voice: Voice, now: f64) -> Result<(), JsValue> {
-        let Some(buffer) = self.sounds[sound as usize].first() else {
+        let Some(buffer) = self.any_buffer(sound, 0) else {
+            self.waiting.insert(id, (sound, voice));
             return Ok(());
         };
         let source = self.context.create_buffer_source()?;
@@ -283,6 +323,7 @@ impl Speaker {
 
     /// Stops every loop at once.
     pub fn silence_loops(&mut self, now: f64) {
+        self.waiting.clear();
         let ids: Vec<u32> = self.loops.keys().copied().collect();
         let stops: Vec<Command> = ids
             .into_iter()

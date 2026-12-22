@@ -233,6 +233,7 @@ version = "0.1.0"
 name = "mole_audio_viewer"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "mole_audio",
  "mole_audio_web",
  "wasm-bindgen",
@@ -244,6 +245,7 @@ dependencies = [
 name = "mole_audio_web"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "mole_audio",
  "wasm-bindgen",
  "web-sys",

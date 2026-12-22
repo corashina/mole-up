@@ -2,9 +2,10 @@
 //! turns clicks on it into the same events that the game will send.
 #![cfg(target_arch = "wasm32")]
 
+use js_sys::Float32Array;
 use mole_audio::{
     Activity, Director, Ear, Event, Guard, GuardMood, LoopSound, Material, Scene, Slider, Soil,
-    SonarTarget, Sound, Ui,
+    SonarTarget, Sound, Ui, bank,
 };
 use mole_audio_web::{GameAudio, Speaker};
 use wasm_bindgen::prelude::*;
@@ -28,6 +29,20 @@ pub fn catalogue() -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+/// Number of buffers to generate.
+#[wasm_bindgen]
+#[must_use]
+pub fn item_count() -> usize {
+    bank::count()
+}
+
+/// Generates one buffer. Works in a worker.
+#[wasm_bindgen]
+#[must_use]
+pub fn render_item(n: usize) -> Vec<f32> {
+    bank::render(n)
 }
 
 fn scene(
@@ -76,6 +91,15 @@ impl Live {
     /// Generates sounds for some milliseconds and returns the share that is ready.
     pub fn load(&mut self, milliseconds: f64) -> f32 {
         self.0.load(milliseconds)
+    }
+
+    /// Takes over a buffer that a worker generated, and returns the share that is ready.
+    ///
+    /// # Errors
+    /// Fails if the browser is out of memory.
+    pub fn store(&mut self, n: usize, samples: &Float32Array) -> Result<f32, JsValue> {
+        self.0.store(n, samples)?;
+        Ok(self.0.ready())
     }
 
     /// Memory used by the sounds, in bytes.

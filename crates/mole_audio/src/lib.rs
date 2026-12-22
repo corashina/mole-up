@@ -15,6 +15,7 @@
 //! assert!(!commands.is_empty());
 //! ```
 
+pub mod bank;
 mod director;
 pub mod dsp;
 pub mod music;

@@ -6,8 +6,11 @@
 //! ```ignore
 //! let mut audio = GameAudio::new(seed)?;      // after the first frame, never before it
 //! audio.unlock();                             // from a click or key press
+//! // in a worker, for n in 0..bank::count(), so that no frame waits for it
+//! let samples = mole_audio::bank::render(n);
+//! // back on the page, for each result
+//! audio.store(n, &samples)?;
 //! // every frame
-//! audio.load(2.0);                            // up to 2 ms of sound generation, until all is ready
 //! audio.director().event(Event::Dig { .. });
 //! audio.update(dt, &ear, &scene);
 //! ```

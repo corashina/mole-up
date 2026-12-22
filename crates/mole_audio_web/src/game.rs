@@ -1,4 +1,5 @@
-use mole_audio::{Command, Director, Ear, Scene, Sound};
+use js_sys::Float32Array;
+use mole_audio::{Command, Director, Ear, Scene, Sound, bank};
 use wasm_bindgen::prelude::*;
 use web_sys::{AudioContext, AudioContextState, Performance, VisibilityState, Window};
 
@@ -42,6 +43,23 @@ impl GameAudio {
         let _ = self.context.resume();
     }
 
+    /// Takes over item number `n`, generated elsewhere with [`mole_audio::bank::render`]. Items may
+    /// come in any order and while the game runs.
+    ///
+    /// # Errors
+    /// Fails if the browser is out of memory.
+    pub fn store(&mut self, n: usize, samples: &Float32Array) -> Result<(), JsValue> {
+        self.speaker.store(n, samples)
+    }
+
+    /// How many of the sounds are ready, 0 to 1.
+    #[must_use]
+    pub fn ready(&self) -> f32 {
+        self.speaker.made() as f32 / bank::count() as f32
+    }
+
+    /// For tools. The game uses [`Self::store`], because one sound can take longer than a frame.
+    ///
     /// Generates sounds for about `milliseconds`, at least one. Returns how much is ready, 0 to 1.
     pub fn load(&mut self, milliseconds: f64) -> f32 {
         let time = |clock: &Option<Performance>| clock.as_ref().map_or(0.0, Performance::now);
@@ -51,7 +69,7 @@ impl GameAudio {
                 break;
             }
         }
-        self.speaker.made() as f32 / Speaker::total() as f32
+        self.ready()
     }
 
     /// Where the game reports what happens, and where the volume is set.
