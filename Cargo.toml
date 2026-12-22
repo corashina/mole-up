@@ -30,6 +30,10 @@ todo = "warn"
 [profile.dev.package."*"]
 opt-level = 2
 
+# So is our own simulation, or its tests would take minutes.
+[profile.dev.package.mole_sim]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "fat"
