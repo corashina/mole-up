@@ -6,7 +6,7 @@ A harmless cartoon in a sunny, slightly wrong suburb. Tomasz asked for a style s
 
 ![The cottage](../../docs/art/cottage.jpg)
 
-More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.jpg), [characters](../../docs/art/characters.jpg), [soils](../../docs/art/soils.jpg), [falling cottage](../../docs/art/collapse.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
+More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.jpg), [characters](../../docs/art/characters.jpg), [soils](../../docs/art/soils.jpg), [falling cottage](../../docs/art/collapse.jpg), level 1 in the [garden](../../docs/art/level-1.jpg), the [tunnel](../../docs/art/level-1-tunnel.jpg) and the [fall](../../docs/art/level-1-fall.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
 
 ## Rules
 
