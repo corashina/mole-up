@@ -25,6 +25,8 @@ const STUN_SECONDS: f32 = 3.5;
 const STUN_PAUSE: f32 = 10.0;
 /// Seconds after which a clue is worth nothing.
 const CLUE_SECONDS: f32 = 20.0;
+/// Furthest a wall may push a swing away from where it was meant to land.
+const STRAY: f32 = 1.0;
 /// How far a clue under the house must move before a guard walks round to another wall.
 const SAME_WALL: f32 = 2.5;
 
@@ -597,9 +599,12 @@ impl Guard {
             target + shared.mole_heading.on_ground() * lead
         };
         // A broom or a leap needs open air. Digging, water and smoke do not.
-        let in_reach = |action: Action| {
-            let spot = aim(action).on_ground() + Vec3::new(0.0, 0.15, 0.0);
-            world.line_of_sight(self.eye(), spot)
+        // At a wall they strike the lawn just outside it, which the mole feels a little way under.
+        let swing = |action: Action| {
+            let spot = self.outside(aim(action), &shared.nav);
+            let near = spot.ground_distance(aim(action)) <= STRAY;
+            let open = spot.on_ground() + Vec3::new(0.0, 0.15, 0.0);
+            (near && world.line_of_sight(self.eye(), open)).then_some(spot)
         };
 
         let choice = match self.kind {
@@ -608,12 +613,14 @@ impl Guard {
                 if trust >= 0.4
                     && age < 1.5
                     && depth <= Action::Whack.moveset().depth
-                    && in_reach(Action::Whack) =>
+                    && swing(Action::Whack).is_some() =>
             {
                 Action::Whack
             }
             GuardKind::Dog
-                if fresh && depth <= Action::Pounce.moveset().depth && in_reach(Action::Pounce) =>
+                if fresh
+                    && depth <= Action::Pounce.moveset().depth
+                    && swing(Action::Pounce).is_some() =>
             {
                 Action::Pounce
             }
@@ -641,7 +648,10 @@ impl Guard {
             }
             _ => return None,
         };
-        let spot = aim(choice);
+        let spot = match choice {
+            Action::Whack | Action::Pounce => swing(choice)?,
+            _ => aim(choice),
+        };
         ready(choice, spot).then_some((choice, spot))
     }
 
@@ -651,6 +661,20 @@ impl Guard {
             && self
                 .headed_for
                 .is_some_and(|h| h.ground_distance(target) <= SAME_WALL)
+    }
+
+    /// The same spot, or the last one before the wall on the way to it.
+    fn outside(&self, spot: Vec3, nav: &NavGrid) -> Vec3 {
+        const TRIES: usize = 16;
+        (0..=TRIES)
+            .map(|i| {
+                spot.lerp(
+                    Vec3::new(self.at.x, spot.y, self.at.z),
+                    i as f32 / TRIES as f32,
+                )
+            })
+            .find(|&p| nav.is_open(p))
+            .unwrap_or(spot)
     }
 
     fn trap_fits(&self, target: Vec3, shared: &Shared) -> bool {
