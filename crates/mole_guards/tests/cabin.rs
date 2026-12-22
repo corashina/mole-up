@@ -39,7 +39,7 @@ fn hits_taken(seed: u64, dodges: bool) -> u32 {
             Vec3::new(HALF.0, 0.0, HALF.1),
         )],
         guards: vec![homeowner],
-        hearing: 1.0,
+        hearing: 1.2,
         seed,
     });
     let around = [(-3.3, -2.4), (-1.1, -2.4), (1.1, -2.4), (3.3, -2.4)];
