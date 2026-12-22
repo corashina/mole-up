@@ -1,6 +1,7 @@
 //! The functions the viewer page calls.
 
 use crate::gl::{Camera, Draw, Model, Renderer};
+use crate::play::Play;
 use crate::scenes::{self, Scene};
 use glam::camera::rh::view;
 use glam::{Mat4, Quat, Vec3};
@@ -13,6 +14,9 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, WebGlContextAttributes}
 
 #[wasm_bindgen]
 pub struct Viewer {
+    context: WebGl2RenderingContext,
+    /// Set while the level is on the screen instead of a scene.
+    play: Option<Play>,
     r: Renderer,
     scene: Scene,
     fixed: Model,
@@ -47,10 +51,12 @@ impl Viewer {
             .ok_or_else(|| JsError::new("This browser has no WebGL2"))?
             .dyn_into::<WebGl2RenderingContext>()
             .map_err(fail)?;
-        let r = Renderer::new(glow::Context::from_webgl2_context(ctx)).map_err(fail)?;
+        let r = Renderer::new(glow::Context::from_webgl2_context(ctx.clone())).map_err(fail)?;
         let scene = scenes::build("cottage");
         let fixed = r.upload(&scene.fixed).map_err(fail)?;
         let mut v = Viewer {
+            context: ctx,
+            play: None,
             r,
             scene,
             fixed,
@@ -71,6 +77,15 @@ impl Viewer {
     }
 
     pub fn show(&mut self, name: &str) -> Result<(), JsError> {
+        if name == "level" {
+            let gl = glow::Context::from_webgl2_context(self.context.clone());
+            self.play = Some(Play::new(gl).map_err(fail)?);
+            self.scene.camera = (Vec3::new(0.0, 1.2, 0.0), 0.5, 0.12, 8.5);
+            self.scene.inside = false;
+            (self.yaw, self.pitch, self.dist) = (0.5, 0.12, 8.5);
+            return Ok(());
+        }
+        self.play = None;
         self.scene = scenes::build(name);
         self.r.free(&self.fixed);
         for m in self.loose.drain(..).chain(self.actors.drain(..)) {
@@ -127,6 +142,9 @@ impl Viewer {
 
     /// Makes every character do one thing: idle, walk, alert, work or panic.
     pub fn act(&mut self, name: &str) {
+        if let Some(play) = &mut self.play {
+            play.dig = name == "work";
+        }
         self.action = match name {
             "idle" => Some(Action::Idle),
             "walk" => Some(Action::Walk),
@@ -139,6 +157,10 @@ impl Viewer {
 
     /// Drops the house apart, or puts it back. A canned fall, not real physics.
     pub fn collapse(&mut self) {
+        if let Some(play) = &mut self.play {
+            play.fall = play.fall.is_none().then_some(0.0);
+            return;
+        }
         self.fall = if self.fall.is_none() {
             Some(self.clock)
         } else {
@@ -148,16 +170,30 @@ impl Viewer {
     }
 
     pub fn can_collapse(&self) -> bool {
-        !self.scene.loose.is_empty()
+        self.play.is_some() || !self.scene.loose.is_empty()
     }
 
     /// Triangles, vertices, draw calls last frame.
     pub fn stats(&self) -> Vec<u32> {
+        if let Some(play) = &self.play {
+            let stats = play.stats();
+            return vec![stats.triangles, 0, stats.draws];
+        }
         vec![self.size.0 as u32, self.size.1 as u32, self.r.draws]
     }
 
     pub fn frame(&mut self, dt: f32, width: i32, height: i32) {
         let dt = dt.min(0.05);
+        if let Some(play) = &mut self.play {
+            let (sy, cy) = self.yaw.sin_cos();
+            let (sp, cp) = self.pitch.sin_cos();
+            let eye = self.scene.camera.0 + Vec3::new(sy * cp, sp, cy * cp) * self.dist;
+            let size = (width as u32, height as u32);
+            if let Err(e) = play.frame(dt, size, eye, -self.yaw, -self.pitch) {
+                web_sys::console::error_1(&e.into());
+            }
+            return;
+        }
         self.clock += dt;
         let t = self.clock;
         let s = &self.scene;

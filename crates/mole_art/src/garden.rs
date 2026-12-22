@@ -33,16 +33,30 @@ struct Plot {
     /// Half the house footprint.
     hw: f32,
     hd: f32,
+    /// No bumps: the lawn is the top of the real, diggable soil.
+    flat: bool,
 }
 
 impl Plot {
     /// Lawn height: 0 around the house, where characters stand and at the edge.
     fn height(&self, x: f32, z: f32) -> f32 {
+        if self.flat {
+            return 0.0;
+        }
         let (rx, front) = ((self.hw + 2.6).max(5.0), (self.hd + 4.6).max(4.0));
         let out = (x.abs() - rx).max(z - front).max(-(self.hd + 1.0) - z);
         let edge = self.half - x.abs().max(z.abs());
         let wave = 0.05 + 0.04 * (x * 0.9 + 1.0).sin() + 0.03 * (z * 1.1 + x * 0.4).cos();
         wave * ease(0.0, 1.8, out) * ease(0.0, 1.2, edge)
+    }
+
+    /// Grass colour, worn and trodden near the path, lusher in patches.
+    fn wear(&self, tone: Rgb, x: f32, z: f32) -> Rgb {
+        let worn = 0.35
+            * (1.0 - (x - self.path_x(z)).abs() / 1.3).clamp(0.0, 1.0)
+            * ease(self.hd - 0.5, self.hd + 0.5, z);
+        let lush = 0.12 * (x * 0.31 + 0.7).sin() * (z * 0.37).cos();
+        tone.shade(1.0 + lush).mix(palette::PATH_STONE, worn)
     }
 
     /// Middle of the path at depth `z`.
@@ -65,13 +79,58 @@ pub fn garden(half: f32, house: (f32, f32)) -> Mesh {
         half,
         hw: house.0 * 0.5,
         hd: house.1 * 0.5,
+        flat: false,
     };
-    let mut rng = Rng::new(77);
     let mut m = lawn(&p);
+    m.append(&dressing(&p));
+    m
+}
+
+/// Like [`garden`] but without the lawn, for a game whose soil draws it. Colour
+/// the top of that soil with [`Turf`].
+pub fn surroundings(half: f32, house: (f32, f32)) -> Mesh {
+    dressing(&Plot {
+        half,
+        hw: house.0 * 0.5,
+        hd: house.1 * 0.5,
+        flat: true,
+    })
+}
+
+/// Colours of the lawn, for soil that the player can dig away.
+#[derive(Clone, Copy)]
+pub struct Turf(Plot);
+
+impl Turf {
+    /// The same sizes as [`surroundings`].
+    pub fn new(half: f32, house: (f32, f32)) -> Self {
+        Self(Plot {
+            half,
+            hw: house.0 * 0.5,
+            hd: house.1 * 0.5,
+            flat: true,
+        })
+    }
+
+    /// Mown stripes, worn along the path.
+    pub fn look(&self, x: f32, z: f32) -> Surface {
+        let stripe = ((x + self.0.half) / 1.25 + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
+        // Blend over half a metre, because the soil's vertices are far apart.
+        let t = ((stripe - 1.0).abs() * 2.5 - 0.75).clamp(0.0, 1.0);
+        let light = palette::GRASS.mix(palette::GRASS_TIP, 0.32);
+        soft(self.0.wear(palette::GRASS.shade(0.9).mix(light, t), x, z))
+    }
+}
+
+/// Everything on and around the lawn, but not the lawn itself.
+fn dressing(p: &Plot) -> Mesh {
+    let half = p.half;
+    let mut rng = Rng::new(77);
+    let mut m = Mesh::new();
     m.append(&countryside(half));
-    m.append(&path(&p, &mut rng));
-    m.append(&grass(&p, &mut rng));
-    m.append(&fence_around(&p));
+    m.append(&path(p, &mut rng));
+    m.append(&grass(p, &mut rng));
+    m.append(&fence_around(p));
     let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
         m.append_at(
             piece,
@@ -172,16 +231,7 @@ fn lawn(p: &Plot) -> Mesh {
                     0.2,
                     y(x, z - 0.1) - y(x, z + 0.1),
                 );
-                // Worn and trodden near the path, lusher in patches.
-                let worn = 0.35
-                    * (1.0 - (x - p.path_x(z)).abs() / 1.3).clamp(0.0, 1.0)
-                    * ease(p.hd - 0.5, p.hd + 0.5, z);
-                let lush = 0.12 * (x * 0.31 + 0.7).sin() * (z * 0.37).cos();
-                m.vertex(
-                    v(x, y(x, z), z),
-                    n,
-                    soft(tone.shade(1.0 + lush).mix(palette::PATH_STONE, worn)),
-                );
+                m.vertex(v(x, y(x, z), z), n, soft(p.wear(tone, x, z)));
             }
         }
         for k in 0..steps as u32 {
@@ -1227,6 +1277,7 @@ mod tests {
             half: 15.0,
             hw: 4.0,
             hd: 3.25,
+            flat: false,
         };
         for (x, z) in [
             (0.0, 0.0),
@@ -1244,6 +1295,7 @@ mod tests {
         }
         assert_eq!(
             Plot {
+                flat: false,
                 half: 8.0,
                 hw: 0.0,
                 hd: 0.0

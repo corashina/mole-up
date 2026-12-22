@@ -243,6 +243,8 @@ dependencies = [
  "glam",
  "glow",
  "mole_art",
+ "mole_levels",
+ "mole_render",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -283,6 +285,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mole_render"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "glow",
+ "mole_art",
 ]
 
 [[package]]

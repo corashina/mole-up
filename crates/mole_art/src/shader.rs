@@ -9,10 +9,60 @@ use glam::Vec3;
 /// Joints a single draw can use. Rigid models use joint 0 only.
 pub const MAX_JOINTS: usize = 16;
 
+/// Moving parts of a character, or the single place of a fixed model.
+const JOINTS: &str = "uniform mat4 u_joints[16];
+mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }";
+
+/// House pieces: a texture holds a position and a quaternion for each, so
+/// thousands move in one draw call. A piece at a scale of zero is hidden.
+const PIECES: &str = "uniform highp sampler2D u_poses;
+mat4 joint() {
+    int i = int(a_info.y + 0.5) + 256 * int(a_info.w + 0.5);
+    ivec2 at = ivec2(i % 128 * 2, i / 128);
+    vec4 p = texelFetch(u_poses, at, 0);
+    vec4 q = texelFetch(u_poses, at + ivec2(1, 0), 0);
+    vec3 d = q.xyz * 2.0, a = q.xyz * d, b = q.xxy * d.yzz, c = q.www * d;
+    return mat4(
+        vec4(1.0 - a.y - a.z, b.x + c.z, b.y - c.y, 0.0) * p.w,
+        vec4(b.x - c.z, 1.0 - a.x - a.z, b.z + c.x, 0.0) * p.w,
+        vec4(b.y + c.y, b.z - c.x, 1.0 - a.x - a.y, 0.0) * p.w,
+        vec4(p.xyz, 1.0));
+}";
+
+/// Texels across the pose texture: two for each of 128 pieces.
+pub const POSE_WIDTH: u32 = 256;
+
+/// Which kind of model a vertex shader draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placing {
+    /// `u_joints`: up to [`MAX_JOINTS`] matrices.
+    Joints,
+    /// `u_poses`: a [`POSE_WIDTH`] wide RGBA32F texture.
+    Pieces,
+}
+
+/// Vertex shader for everything solid.
+pub fn solid_vertex(p: Placing) -> String {
+    with_placing(SOLID_VERTEX, p)
+}
+
+/// Fills the shadow map. Redraw it only when something above ground moves.
+pub fn shadow_vertex(p: Placing) -> String {
+    with_placing(SHADOW_VERTEX, p)
+}
+
+fn with_placing(source: &str, p: Placing) -> String {
+    let code = match p {
+        Placing::Joints => JOINTS,
+        Placing::Pieces => PIECES,
+    };
+    source.replace("//JOINT", code)
+}
+
 /// Side length of the one shadow map, in texels.
 pub const SHADOW_SIZE: u32 = 1024;
 
-pub const SOLID_VERTEX: &str = "#version 300 es
+const SOLID_VERTEX: &str = "#version 300 es
 precision highp float;
 layout(location=0) in vec3 a_pos;
 layout(location=1) in vec4 a_normal;
@@ -20,7 +70,7 @@ layout(location=2) in vec4 a_color;
 layout(location=3) in vec4 a_info;
 uniform mat4 u_view_proj;
 uniform mat4 u_shadow_proj;
-uniform mat4 u_joints[16];
+//JOINT
 out vec3 v_world;
 out vec3 v_local;
 out vec3 v_normal;
@@ -29,7 +79,7 @@ out vec4 v_color;
 out vec3 v_shadow;
 flat out float v_material;
 void main() {
-    mat4 m = u_joints[int(a_info.y + 0.5)];
+    mat4 m = joint();
     vec4 w = m * vec4(a_pos, 1.0);
     v_world = w.xyz;
     v_normal = mat3(m) * a_normal.xyz;
@@ -66,7 +116,22 @@ uniform vec3 u_lamp_dir;
 uniform vec4 u_lamp;
 uniform vec4 u_sonar;
 uniform vec3 u_sonar_color;
+uniform vec4 u_deep;
 out vec4 frag;
+
+// Rows of boards, bricks or tiles: x is the groove (1 in the middle), y a
+// random number for each one.
+vec2 courses(vec2 p, vec2 size, float groove) {
+    float row = floor(p.y / size.y);
+    float x = p.x / size.x + fract(row * 0.37 + 0.13);
+    vec2 cell = vec2(fract(x), fract(p.y / size.y)) * size;
+    vec2 e = min(cell, size - cell);
+    float near = min(e.x, e.y), w = max(fwidth(p.x), fwidth(p.y));
+    float line = 1.0 - smoothstep(groove, groove + w + 0.004, near);
+    // Far away the lines are thinner than a pixel; fade them to an average.
+    line = mix(line, 0.15, clamp(w / size.y * 2.0, 0.0, 1.0));
+    return vec2(line, fract(sin(dot(vec2(floor(x), row), vec2(12.99, 78.23))) * 43758.5));
+}
 
 vec4 pattern(float scale) {
     vec3 w = pow(abs(v_flat_axis), vec3(6.0));
@@ -84,19 +149,36 @@ void main() {
     vec3 v = to_eye / dist;
     float open = v_color.a;
 
-    if (v_material > 4.5) {
+    if (v_material > 4.5 && v_material < 5.5) {
         base *= 1.7;
     } else {
         float wood = step(0.5, v_material) - step(1.5, v_material);
         float grit = step(1.5, v_material) - step(2.5, v_material);
         float soft = step(2.5, v_material) - step(3.5, v_material);
-        float shiny = step(3.5, v_material);
+        float shiny = step(3.5, v_material) - step(5.5, v_material);
         vec4 t = pattern(mix(0.35, 0.7, grit));
         base *= 1.0 + (t.r - 0.5) * (0.22 + 0.35 * soft + 0.35 * grit);
         base *= 1.0 + wood * (t.b - 0.5) * 0.9 + (grit * 0.7 + soft * 0.35) * (t.g - 0.5);
         // Buried pebbles, some lighter and some darker than the soil.
         base *= 1.0 + grit * t.a * (t.r - 0.42) * 1.5;
+        // Fine grain close to the eye, where the pattern would look blurred.
+        if (grit + soft > 0.5 && dist < 3.0) {
+            vec3 a = abs(v_flat_axis);
+            vec2 p = a.y > max(a.x, a.z) ? v_local.xz : a.x > a.z ? v_local.zy : v_local.xy;
+            base *= 1.0 + (texture(u_pattern, p * 3.1).g - 0.5) * 0.7 * smoothstep(3.0, 0.8, dist);
+        }
 
+        if (v_material > 5.5) {
+            vec3 a = abs(v_flat_axis);
+            vec2 p = a.y > 0.85 ? v_local.zx : a.x > a.z ? v_local.zy : v_local.xy;
+            bool brick = v_material > 6.5 && v_material < 7.5, tile = v_material > 7.5;
+            vec2 k = courses(p, brick ? vec2(0.30, 0.11) : tile ? vec2(0.42, 0.26) : vec2(2.3, 0.21),
+                             brick ? 0.010 : 0.007);
+            float streak = texture(u_pattern, vec2(p.y * 1.7 + k.y, p.x * 0.35)).b;
+            base *= 0.84 + 0.32 * k.y;
+            base *= 1.0 + (streak - 0.5) * (brick ? 0.25 : 0.7);
+            base = mix(base, brick ? vec3(0.60, 0.50, 0.38) : base * 0.28, k.x);
+        }
         // Soil catches the light unevenly, which shows its shape in a tunnel.
         n = normalize(n + (t.rga - vec3(0.5, 0.5, 0.15)) * 0.7 * grit);
 
@@ -106,14 +188,16 @@ void main() {
             lit += 0.25 * texture(u_shadow, vec3(v_shadow.xy + o / 1024.0, v_shadow.z - 0.0014));
         }
         vec2 e = abs(v_shadow.xy - 0.5);
-        lit = max(lit, step(0.495, max(e.x, e.y)));
+        // Daylight fades below the lawn, where u_deep takes over.
+        float deep = u_deep.w * smoothstep(-0.1, -1.4, v_world.y);
+        lit = max(lit, step(0.495, max(e.x, e.y)) * (1.0 - deep));
         float d = dot(n, u_sun_dir);
         float key = smoothstep(-0.15, 0.85, d);
         float low = open * open;
         vec3 light = u_sun * key * mix(0.12, 1.0, lit) * mix(0.55, 1.0, open);
         // A thin warm band where light turns to shade keeps colours rich.
         light += u_sun * vec3(0.30, 0.09, 0.05) * smoothstep(0.35, 0.0, abs(d - 0.05)) * lit;
-        light += mix(u_ground, u_sky, n.y * 0.5 + 0.5) * low;
+        light += mix(mix(u_ground, u_sky, n.y * 0.5 + 0.5), u_deep.rgb * (n.y * 0.25 + 0.75), deep) * low;
 
         // Head lamp: a cone from the eye with a soft edge.
         float cone = smoothstep(0.62, 0.93, dot(-v, u_lamp_dir));
@@ -121,7 +205,7 @@ void main() {
         light += u_lamp.rgb * cone * fall * fall * (0.35 + 0.65 * max(dot(n, v), 0.0)) * open;
 
         float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-        vec3 glint = u_sky * rim * (0.25 + 0.75 * shiny) * low;
+        vec3 glint = mix(u_sky, u_deep.rgb, deep) * rim * (0.25 + 0.75 * shiny) * low;
         vec3 h = normalize(u_sun_dir + v);
         glint += shiny * (u_sun * lit * pow(max(dot(n, h), 0.0), 60.0) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
@@ -136,15 +220,14 @@ void main() {
     frag = vec4(sqrt(clamp(base, 0.0, 1.0)), 1.0);
 }";
 
-/// Fills the shadow map. Redraw it only when something above ground moves.
-pub const SHADOW_VERTEX: &str = "#version 300 es
+const SHADOW_VERTEX: &str = "#version 300 es
 precision highp float;
 layout(location=0) in vec3 a_pos;
 layout(location=3) in vec4 a_info;
 uniform mat4 u_shadow_proj;
-uniform mat4 u_joints[16];
+//JOINT
 void main() {
-    gl_Position = u_shadow_proj * u_joints[int(a_info.y + 0.5)] * vec4(a_pos, 1.0);
+    gl_Position = u_shadow_proj * joint() * vec4(a_pos, 1.0);
 }";
 
 pub const SHADOW_FRAGMENT: &str = "#version 300 es

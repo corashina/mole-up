@@ -6,7 +6,7 @@ use glam::{Mat4, Vec3};
 use glow::HasContext;
 use mole_art::effects::{MAX_SPRITES, Sprite};
 use mole_art::mesh::{Mesh, Vertex};
-use mole_art::shader::{self as sh, MAX_JOINTS, Mood};
+use mole_art::shader::{self as sh, MAX_JOINTS, Mood, Placing};
 use mole_art::{palette, texture};
 use std::collections::HashMap;
 
@@ -107,8 +107,12 @@ fn floats(m: &[Mat4]) -> &[f32] {
 
 impl Renderer {
     pub fn new(gl: Gl) -> Result<Self, String> {
-        let solid = Program::new(&gl, sh::SOLID_VERTEX, sh::SOLID_FRAGMENT)?;
-        let shadow = Program::new(&gl, sh::SHADOW_VERTEX, sh::SHADOW_FRAGMENT)?;
+        let solid = Program::new(&gl, &sh::solid_vertex(Placing::Joints), sh::SOLID_FRAGMENT)?;
+        let shadow = Program::new(
+            &gl,
+            &sh::shadow_vertex(Placing::Joints),
+            sh::SHADOW_FRAGMENT,
+        )?;
         let sky = Program::new(&gl, sh::SKY_VERTEX, sh::SKY_FRAGMENT)?;
         let sprite = Program::new(&gl, sh::SPRITE_VERTEX, sh::SPRITE_FRAGMENT)?;
         // SAFETY: plain WebGL calls on a live context.

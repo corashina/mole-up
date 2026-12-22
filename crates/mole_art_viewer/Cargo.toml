@@ -12,11 +12,13 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam = "0.34.4"
 mole_art = { path = "../mole_art" }
+mole_levels = { path = "../mole_levels" }
+mole_render = { path = "../mole_render" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 glow = { workspace = true }
 wasm-bindgen = { workspace = true }
-web-sys = { workspace = true, features = ["HtmlCanvasElement", "WebGl2RenderingContext", "WebGlContextAttributes"] }
+web-sys = { workspace = true, features = ["console", "HtmlCanvasElement", "WebGl2RenderingContext", "WebGlContextAttributes"] }
 
 [lints]
 workspace = true

@@ -24,6 +24,11 @@ pub enum Material {
     Shiny = 4,
     /// Ignores light: lamps, lit windows, sonar.
     Glow = 5,
+    /// Boards, bricks and tiles are drawn by the shader from the resting
+    /// position, so a wall that cracks anywhere still lines up.
+    Boards = 6,
+    Bricks = 7,
+    Tiles = 8,
 }
 
 /// Direction that wood grain runs in.
@@ -46,7 +51,7 @@ pub struct Vertex {
     pub normal: [i8; 4],
     /// sRGB colour; A is ambient occlusion (255 = open).
     pub color: [u8; 4],
-    /// Material, joint index, grain axis, spare.
+    /// Material, joint index, grain axis, high byte of a piece index.
     pub info: [u8; 4],
 }
 
