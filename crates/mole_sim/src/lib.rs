@@ -14,8 +14,10 @@
 
 mod collapse;
 mod event;
+mod hazards;
 mod mole;
 mod random;
+mod sand;
 mod sim;
 mod slab;
 mod soil;
@@ -23,7 +25,9 @@ mod soil_mesh;
 mod structure;
 
 pub use event::{Event, Strain};
+pub use hazards::{Flood, Utility};
 pub use mole::{Intent, Mole, RADIUS as MOLE_RADIUS};
+pub use mole_levels::UtilityKind;
 pub use rapier3d::math::{Pose, Rotation, Vector};
 pub use sim::Sim;
 pub use slab::{Corner, Slab};

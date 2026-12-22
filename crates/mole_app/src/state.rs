@@ -68,6 +68,8 @@ fn house_fields(playing: &Playing) -> Vec<Field> {
         ),
         ("collapsed", format!("{:.4}", sim.damage_share())),
         ("strain", format!("{:.3}", sim.strain().worst)),
+        ("floods", sim.floods().len().to_string()),
+        ("blackout", format!("{:.1}", sim.blackout())),
         ("moving", sim.moving_bodies().to_string()),
         ("won", level.won().to_string()),
         ("hits_left", squad.hits_left().to_string()),

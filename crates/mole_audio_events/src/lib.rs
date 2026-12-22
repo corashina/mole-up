@@ -2,13 +2,14 @@
 //!
 //! `mole_audio` knows nothing about physics and `mole_sim` knows nothing about sound; this crate
 //! is the only place that knows both. Call [`SoundLink::step`] after every simulation step,
-//! [`SoundLink::guards`] after every squad update, [`residents`] after every step of theirs, and once per frame hand [`ear`] and
-//! [`SoundLink::scene`] to `GameAudio::update`.
+//! [`SoundLink::guards`] after every squad update and [`residents()`] after every step of theirs.
+//! Once per frame, hand [`ear`] and [`SoundLink::scene`] to `GameAudio::update`.
 //!
-//! What it does not decide: `HouseDown`, sonar, explosives and menu sounds. The game reports those
+//! What it does not decide: `HouseDown`, sonar, fuses and menu sounds. The game reports those
 //! to the [`Director`] itself, because only the level rules know when they happen.
 
 mod guards;
+mod hazards;
 mod residents;
 mod rubble;
 
@@ -96,6 +97,10 @@ impl SoundLink {
                         });
                     }
                 }
+                Event::CavedIn { .. }
+                | Event::Exploded { .. }
+                | Event::UtilityBroke { .. }
+                | Event::UtilityEnded { .. } => hazards::hear(event, director),
             }
         }
         for hit in self.hits.hardest() {

@@ -72,6 +72,8 @@ A change of action takes 0.15 s. The renderer does this by itself.
 
 Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`. [Picture](../../docs/art/garden-hole.jpg).
 
+Pipes and cables are drawn only where digging uncovers them, so the rest of a run costs nothing. A break leaves a hole of 0.6 m between two jagged ends. The game calls `set_pipes` for each level and `break_pipe` for each break. [Picture](../../docs/art/pipes.jpg).
+
 Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 
 Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
