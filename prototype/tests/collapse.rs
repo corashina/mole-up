@@ -21,7 +21,7 @@ fn trench(s: &mut Sim, a: [f32; 2], b: [f32; 2]) {
         let t = i as f32 / 40.0;
         let p = Vector::new(a[0] + (b[0] - a[0]) * t, -0.95, a[1] + (b[1] - a[1]) * t);
         for _ in 0..3 {
-            s.dig(p, 0.7, 1.0);
+            s.dig(p, 1.0, 1.0);
         }
     }
 }
@@ -79,7 +79,7 @@ fn any_two_undermined_sides_bring_it_down() {
 fn a_mole_can_win_with_normal_controls() {
     let mut s = Sim::new();
     let path = [[0.0, -0.6, 6.2], [0.0, -1.2, 3.5], [-2.5, -1.05, 2.0], [-2.5, -1.05, -2.0], [2.5, -1.05, -2.0], [2.5, -1.05, 2.0], [-2.5, -1.05, 2.0]];
-    let (mut won, mut reached, mut stuck) = (None, 0, 0);
+    let (mut won, mut reached, mut stuck, mut tick_worst) = (None, 0, 0, 0.0f32);
     let ticks = (150.0 / DT) as usize;
     for t in 0..ticks {
         if reached < path.len() {
@@ -91,7 +91,9 @@ fn a_mole_can_win_with_normal_controls() {
             let yaw = to.x.atan2(-to.z);
             let pitch = (to.y / to.length()).asin();
             let was = s.pos;
+            let clock = Instant::now();
             s.step(&Input { forward: 1.0, dig: true, yaw, pitch, ..Default::default() });
+            tick_worst = tick_worst.max(clock.elapsed().as_secs_f32() * 1000.0);
             stuck += ((s.pos - was).length() < 0.002) as i32;
         } else {
             s.step(&Input::default());
@@ -103,7 +105,7 @@ fn a_mole_can_win_with_normal_controls() {
             break;
         }
     }
-    println!("mole reached {reached} of {}, stuck ticks {stuck}, ruined {:.2}, pos {:.1}", path.len(), s.ruined, s.pos);
+    println!("mole reached {reached} of {}, stuck ticks {stuck}, worst step {tick_worst:.1} ms, ruined {:.2}, pos {:.1}", path.len(), s.ruined, s.pos);
     // Dig out from wherever the wreck left it.
     for _ in 0..600 {
         s.step(&Input { forward: 1.0, dig: true, pitch: 1.2, yaw: 0.4, ..Default::default() });

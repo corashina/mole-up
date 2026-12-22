@@ -183,6 +183,7 @@ struct Keys {
     drag: bool,
     started: bool,
     restart: bool,
+    test: bool,
 }
 
 struct Game {
@@ -219,6 +220,10 @@ struct Game {
     replay: bool,
     view: (f32, f32),
     loaded: f32,
+    /// Frame times in ms, then time spent in our own code, while the speed test runs.
+    test: Option<Vec<(f32, f32)>>,
+    /// The shadow map has to be drawn from scratch.
+    fresh: bool,
 }
 
 fn doc() -> web_sys::Document {
@@ -459,7 +464,7 @@ impl Game {
                 gl, canvas, scene, sky, bit, chunks, house, decor, paws: pw, bit_vao, bit_vb, nodes,
                 node_data: vec![0.0; rows * TEX_W * 4], shadow_fb: fb, sim, bits: Vec::new(), sound: None,
                 last: 0.0, debt: 0.0, scale: 1.0, smooth: 16.0, sim_ms: 0.0, below: 0.0, shake: 0.0, swing: 0.0,
-                next_creak: 0.0, drip: 0.0, won: 0.0, hud: 0.0, seed: 0, replay: false, view: (0.0, 0.0), loaded: 0.0,
+                next_creak: 0.0, drip: 0.0, won: 0.0, hud: 0.0, seed: 0, replay: false, view: (0.0, 0.0), loaded: 0.0, test: None, fresh: true,
             })
         }
     }
@@ -615,13 +620,53 @@ impl Game {
         } else if self.smooth < 14.0 && self.scale < 1.0 {
             self.scale += 0.002;
         }
-        if keys.restart {
+        if keys.restart || keys.test {
+            self.test = keys.test.then(Vec::new);
+            keys.test = false;
             keys.restart = false;
+            show("bench", self.test.is_some());
             self.sim = Sim::new();
+            self.fresh = true;
             self.bits.clear();
             self.won = 0.0;
             show("win", false);
             (keys.yaw, keys.pitch) = (0.0, 0.0);
+            if self.test.is_some() {
+                keys.started = true;
+                show("menu", false);
+                text("bench", "Speed test running, hands off for 16 seconds");
+                self.sim.pos = Vec3::new(-6.2, 0.5, 7.4);
+                (self.scale, self.smooth) = (1.0, 16.0);
+            }
+        }
+        if let Some(t) = &self.test {
+            // The same dig every time: two sides of the shed, a bit per frame.
+            (keys.yaw, keys.pitch) = (0.72, 0.0);
+            let k = self.sim.time / 4.0;
+            if k < 1.0 {
+                let (a, b) = if k < 0.5 { (-2.6 + k * 10.4, 2.0) } else { (-2.5, 2.0 - (k - 0.5) * 8.0) };
+                self.sim.dig(Vec3::new(a, -0.95, b), 1.0, 0.5);
+            }
+            if self.sim.time > 16.0 || t.iter().map(|x| x.0).sum::<f32>() > 40_000.0 {
+                let mut all: Vec<f32> = t.iter().map(|x| x.0).collect();
+                all.sort_by(f32::total_cmp);
+                let mut own: Vec<f32> = t.iter().map(|x| x.1).collect();
+                own.sort_by(f32::total_cmp);
+                let at = |v: &[f32], q: f32| v[((v.len() - 1) as f32 * q) as usize];
+                let avg = all.iter().sum::<f32>() / all.len() as f32;
+                let gpu = unsafe {
+                    let info = self.gl.supported_extensions().contains("WEBGL_debug_renderer_info");
+                    self.gl.get_parameter_string(if info { 0x9246 } else { glow::RENDERER })
+                };
+                let line = format!(
+                    "Speed test: average {:.0} FPS, slowest 1% {:.0} FPS, worst frame {:.0} ms. Game code: typical {:.1} ms, worst {:.1} ms. {}x{} at {:.0}% resolution. {} loose pieces. {}",
+                    1000.0 / avg, 1000.0 / at(&all, 0.99), at(&all, 1.0), at(&own, 0.5), at(&own, 1.0),
+                    self.canvas.width(), self.canvas.height(), self.scale * 100.0, self.sim.bodies(), gpu
+                );
+                text("bench", &line);
+                web_sys::console::log_1(&line.into());
+                self.test = None;
+            }
         }
         let axis = |a: &str, b: &str, c: &str, d: &str| {
             (keys.held.contains(a) || keys.held.contains(b)) as i32 as f32 - (keys.held.contains(c) || keys.held.contains(d)) as i32 as f32
@@ -656,6 +701,11 @@ impl Game {
             s.muffle.frequency().set_value(12000.0 - 10300.0 * self.below);
         }
         self.draw(keys);
+        if let Some(t) = &mut self.test {
+            if self.sim.time > 0.5 {
+                t.push((ms, (clock.now() - t0) as f32));
+            }
+        }
         self.hud -= ms;
         if self.hud <= 0.0 {
             self.hud = 200.0;
@@ -702,7 +752,7 @@ impl Game {
         unsafe {
             let (mut v, mut tr) = (Vec::new(), Vec::new());
             // Soil is remeshed a few chunks at a time, so digging never stalls a frame.
-            let mut left = if self.sim.time < 0.05 { usize::MAX } else { 6 };
+            let mut left = if self.sim.time < 0.05 { usize::MAX } else { 10 };
             for c in 0..self.chunks.len() {
                 if self.sim.terrain.dirty[c] && left > 0 {
                     left -= 1;
@@ -711,6 +761,9 @@ impl Game {
                     fill(&self.gl, &mut self.chunks[c], &v, &tr);
                 }
             }
+            // A still scene keeps its old shadows, which saves about half the drawing.
+            let moved = self.fresh || left < 10 || left > 10 || self.sim.moving();
+            self.fresh = false;
             let gl = &self.gl;
             let mat = |p, n: &str, m: &Mat4| gl.uniform_matrix_4_f32_slice(gl.get_uniform_location(p, n).as_ref(), false, &m.to_cols_array());
             let vec = |p, n: &str, v: Vec3| gl.uniform_3_f32(gl.get_uniform_location(p, n).as_ref(), v.x, v.y, v.z);
@@ -731,12 +784,14 @@ impl Game {
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.shadow_fb));
             gl.viewport(0, 0, SHADOW, SHADOW);
-            gl.clear(glow::DEPTH_BUFFER_BIT);
             mat(self.scene, "view_proj", &sp);
             mat(self.scene, "sun_proj", &sp);
-            self.chunks.iter().for_each(&draw);
-            draw(&self.house);
-            draw(&self.decor);
+            if moved {
+                gl.clear(glow::DEPTH_BUFFER_BIT);
+                self.chunks.iter().for_each(&draw);
+                draw(&self.house);
+                draw(&self.decor);
+            }
             gl.bind_texture(glow::TEXTURE_2D, depth_tex);
 
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -800,7 +855,7 @@ pub fn start() {
             return;
         }
     };
-    let keys = Keys { held: Default::default(), dig: false, yaw: 0.0, pitch: 0.0, drag: false, started: false, restart: false };
+    let keys = Keys { held: Default::default(), dig: false, yaw: 0.0, pitch: 0.0, drag: false, started: false, restart: false, test: false };
     let canvas = game.canvas.clone();
     GAME.with(|g| *g.borrow_mut() = Some((game, keys)));
     let win = web_sys::window().unwrap();
@@ -858,6 +913,9 @@ pub fn start() {
         with(|_, k| {
             if code == "KeyR" && !e.repeat() && !e.ctrl_key() && !e.meta_key() {
                 k.restart = true;
+            }
+            if code == "KeyB" && !e.repeat() {
+                k.test = true;
             }
             k.held.insert(code);
         });

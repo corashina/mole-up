@@ -497,8 +497,8 @@ impl Sim {
         let look = Self::look(input.yaw, input.pitch);
         let side = Vector::new(input.yaw.cos(), 0.0, input.yaw.sin());
         if input.dig {
-            let c = self.eye() + look * 0.5;
-            let got = self.dig(c, 0.62, 4.5 * DT) + self.dig(self.pos + look * 0.15, 0.45, 4.0 * DT);
+            let c = self.eye() + look * 0.6;
+            let got = self.dig(c, 1.0, 9.0 * DT) + self.dig(self.pos + look * 0.15, 0.75, 7.0 * DT);
             self.dig_clock -= DT;
             if got > 0.0 && self.dig_clock <= 0.0 {
                 self.dig_clock = 0.16;
@@ -506,7 +506,7 @@ impl Sim {
             }
         }
         let lawn = surface(self.pos.x, self.pos.z);
-        self.burrowed = self.pos.y < lawn - 0.12 && self.terrain.sample(self.pos - self.terrain.normal(self.pos) * 0.75) > -0.6;
+        self.burrowed = self.pos.y < lawn - 0.12 && self.terrain.sample(self.pos - self.terrain.normal(self.pos) * 1.2) > -0.6;
         let ahead = if self.burrowed { look } else { Vector::new(input.yaw.sin(), 0.0, -input.yaw.cos()) };
         let mut want = ahead * input.forward + side * input.right;
         if want.length() > 1.0 {
@@ -517,7 +517,7 @@ impl Sim {
                 want.y += 1.0;
             }
             // Claws grip the tunnel wall, so the mole can crawl in any direction.
-            let target = want * if input.dig { 1.15 } else { 2.9 };
+            let target = want * if input.dig { 2.3 } else { 3.4 };
             self.vel += (target - self.vel) * 0.22;
             if want.length() < 0.05 {
                 self.vel.y -= 1.5 * DT;
@@ -638,6 +638,11 @@ impl Sim {
 }
 
 impl Sim {
+    /// Whether any part of the shed is moving or giving way.
+    pub fn moving(&self) -> bool {
+        self.strain > 0.02 && self.intact() > 0 && self.ruined == 0.0 || self.world.bodies.iter().any(|(_, b)| b.is_dynamic() && !b.is_sleeping())
+    }
+
     /// Sizes of the biggest fallen chunks, in pieces.
     pub fn chunks(&self) -> Vec<usize> {
         let mut n: Vec<usize> = self.groups(|i| !self.standing(i)).iter().map(|g| g.len()).collect();

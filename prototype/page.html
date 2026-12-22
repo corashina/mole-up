@@ -26,6 +26,8 @@ dt{font-weight:800}dd{font-weight:500}
 #aim{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;border:2px solid rgba(255,243,220,.8);pointer-events:none}
 #win{position:fixed;left:50%;top:18%;transform:translateX(-50%) rotate(-2deg);display:none;background:#ff8a3c;color:#3a1f1c;padding:12px 28px;border-radius:18px;font-size:26px;box-shadow:0 8px 0 #a8442f;pointer-events:none;text-align:center}
 #win.on{display:block}
+#bench{position:fixed;left:18px;right:18px;bottom:40px;max-width:760px;display:none;background:#fff3dc;color:#3a1f1c;padding:10px 16px;border-radius:12px;font-size:15px;pointer-events:none}
+#bench.on{display:block}
 </style>
 </head>
 <body>
@@ -33,11 +35,12 @@ dt{font-weight:800}dd{font-weight:500}
 <div id="hud">Destroyed <span id="ruin">0%</span><div class="track"><div id="bar"></div></div>Shed is <span id="strain">solid</span></div>
 <div id="aim"></div>
 <div id="win">The shed is down!<br><small>Press R to play again</small></div>
+<div id="bench"></div>
 <div id="fps"></div>
 <div id="menu" class="on"><div class="card">
 <h1>Bring down the shed</h1>
 <p>Dig away the soil under the grey foundation. When it groans, get out of the way.</p>
-<dl><dt>Mouse</dt><dd>look (or drag)</dd><dt>Left button or E</dt><dd>dig</dd><dt>W A S D</dt><dd>move; in a tunnel you crawl where you look</dd><dt>Space</dt><dd>jump, or climb</dd><dt>R</dt><dd>restart</dd></dl>
+<dl><dt>Mouse</dt><dd>look (or drag)</dd><dt>Left button or E</dt><dd>dig</dd><dt>W A S D</dt><dd>move; in a tunnel you crawl where you look</dd><dt>Space</dt><dd>jump, or climb</dd><dt>R</dt><dd>restart</dd><dt>B</dt><dd>speed test (16 seconds)</dd></dl>
 <p class="go" id="status">Loading</p>
 </div></div>
 <script>/*GLUE*/</script>
