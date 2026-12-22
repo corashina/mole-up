@@ -1,0 +1,13 @@
+{
+  "name": "mole-up-web-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pretest": "cargo xtask web",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "binaryen": "132.0.0"
+  }
+}
