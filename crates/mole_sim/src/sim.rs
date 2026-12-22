@@ -2,7 +2,8 @@ use mole_levels::{House, Rules};
 use rapier3d::math::{Pose, Vector};
 
 use crate::{
-    Claws, Event, Intent, Mole, Piece, STEP, Soil, Strain, collapse::Collapse, structure::Structure,
+    Claws, Event, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, collapse::Collapse,
+    structure::Structure,
 };
 
 /// One level while it is played: the garden, the house and the mole.
@@ -15,18 +16,27 @@ pub struct Sim {
 }
 
 impl Sim {
+    /// Builds a whole level at once. A large one takes a third of a second in a browser, so use
+    /// [`SimBuilder`] there.
+    ///
     /// # Panics
     /// If the house names a soil or material that `rules` does not have.
     /// `mole_levels::problems` finds that.
     #[must_use]
     pub fn new(house: &House, rules: &Rules) -> Self {
-        let structure = Structure::new(house, rules);
-        let soil = Soil::new(&house.ground, rules, &structure.hollows);
-        let house_state = Collapse::new(structure, &soil);
+        let mut builder = SimBuilder::default();
+        loop {
+            if let Some(sim) = builder.step(house, rules) {
+                return sim;
+            }
+        }
+    }
+
+    pub(crate) fn from_parts(soil: Soil, collapse: Collapse, house: &House, rules: &Rules) -> Self {
         let start = Vector::new(house.start[0], crate::mole::RADIUS, house.start[1]);
         Self {
             soil,
-            house: house_state,
+            house: collapse,
             mole: Mole::new(start),
             claws: Claws {
                 speed: 1.0,
@@ -35,6 +45,11 @@ impl Sim {
             },
             events: Vec::new(),
         }
+    }
+
+    /// The house in its finished state, whatever happened to it since.
+    pub(crate) fn into_structure(self) -> Structure {
+        self.house.structure
     }
 
     /// Moves everything on by [`STEP`] seconds.

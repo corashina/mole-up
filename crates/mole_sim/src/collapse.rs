@@ -289,8 +289,14 @@ pub struct Collapse {
     turn: usize,
 }
 
-impl Collapse {
-    pub fn new(structure: Structure, soil: &Soil) -> Self {
+/// The world that the house comes to stand in: only the ground so far.
+pub struct Ground {
+    world: PhysicsWorld,
+    soil: ColliderHandle,
+}
+
+impl Ground {
+    pub fn new(soil: &Soil) -> Self {
         let mut world = PhysicsWorld {
             gravity: Vector::new(0.0, -GRAVITY, 0.0),
             ..PhysicsWorld::default()
@@ -309,6 +315,20 @@ impl Collapse {
         for block in surroundings(soil) {
             world.colliders.insert(block);
         }
+        Self {
+            world,
+            soil: ground,
+        }
+    }
+}
+
+impl Collapse {
+    /// The house without its load. Call [`Collapse::settle`] before the first step.
+    pub fn new(structure: Structure, ground: Ground) -> Self {
+        let Ground {
+            mut world,
+            soil: ground,
+        } = ground;
         let base = world.bodies.insert(RigidBodyBuilder::fixed());
         let pieces: Vec<PieceState> = structure
             .pieces
@@ -395,7 +415,7 @@ impl Collapse {
             .filter(|p| p.kind != PartKind::Footing)
             .map(|p| p.mass)
             .sum();
-        let mut collapse = Self {
+        Self {
             structure,
             world,
             soil: ground,
@@ -420,13 +440,16 @@ impl Collapse {
                 still: 0,
             }],
             turn: 0,
-        };
-        collapse.measure_footing(soil);
-        collapse.find_resting_load();
+        }
+    }
+
+    /// Puts the weight of the house on its footings.
+    pub fn settle(&mut self, soil: &Soil) {
+        self.measure_footing(soil);
+        self.find_resting_load();
         warm_up();
         // The first step of a world is slow, so it is taken while the level loads.
-        collapse.world.step();
-        collapse
+        self.world.step();
     }
 
     fn find_resting_load(&mut self) {
