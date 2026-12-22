@@ -1,0 +1,335 @@
+//! What the listening page calls. The page is a picture of a house and the soil below it; this
+//! turns clicks on it into the same events that the game will send.
+#![cfg(target_arch = "wasm32")]
+
+use mole_audio::{
+    Activity, Director, Ear, Event, Guard, GuardMood, LoopSound, Material, Scene, Slider, Soil,
+    SonarTarget, Sound, Ui,
+};
+use mole_audio_web::{GameAudio, Speaker};
+use wasm_bindgen::prelude::*;
+use web_sys::{AudioBuffer, OfflineAudioContext};
+
+/// The names, versions and loudness of all sounds: one `name|takes|looping|decibels` per line.
+#[wasm_bindgen]
+#[must_use]
+pub fn catalogue() -> String {
+    let lines: Vec<String> = Sound::ALL
+        .iter()
+        .map(|s| {
+            let spec = s.spec();
+            format!(
+                "{}|{}|{}|{}",
+                s.label(),
+                spec.takes,
+                spec.looping,
+                spec.loudness
+            )
+        })
+        .collect();
+    lines.join("\n")
+}
+
+fn scene(
+    x: f32,
+    y: f32,
+    alertness: f32,
+    stress: f32,
+    collapsing: bool,
+    menu: bool,
+) -> (Ear, Scene) {
+    (
+        Ear {
+            at: [x, y, 0.0],
+            right: [1.0, 0.0, 0.0],
+        },
+        Scene {
+            alertness,
+            stress,
+            weakest: [0.0, 1.5, 0.0],
+            collapsing,
+            menu,
+        },
+    )
+}
+
+/// The game's sound as players will hear it.
+#[wasm_bindgen]
+pub struct Live(GameAudio);
+
+#[wasm_bindgen]
+impl Live {
+    /// Opens the audio system.
+    ///
+    /// # Errors
+    /// Fails if the browser has no Web Audio.
+    #[wasm_bindgen(constructor)]
+    pub fn new(seed: u32) -> Result<Live, JsValue> {
+        GameAudio::new(seed).map(Self)
+    }
+
+    /// Call from a click.
+    pub fn unlock(&mut self) {
+        self.0.unlock();
+    }
+
+    /// Generates sounds for some milliseconds and returns the share that is ready.
+    pub fn load(&mut self, milliseconds: f64) -> f32 {
+        self.0.load(milliseconds)
+    }
+
+    /// Memory used by the sounds, in bytes.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.0.speaker().bytes()
+    }
+
+    /// Call when the page is hidden or shown again.
+    pub fn visibility(&self) {
+        self.0.pause_when_hidden();
+    }
+
+    /// Advances by one frame.
+    #[expect(clippy::too_many_arguments, reason = "JavaScript passes plain numbers")]
+    pub fn frame(
+        &mut self,
+        dt: f32,
+        x: f32,
+        y: f32,
+        alertness: f32,
+        stress: f32,
+        collapsing: bool,
+        menu: bool,
+    ) {
+        let (ear, scene) = scene(x, y, alertness, stress, collapsing, menu);
+        self.0.update(dt, &ear, &scene);
+    }
+
+    /// Reports an event by name. Returns false for an unknown one.
+    pub fn event(&mut self, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
+        send(self.0.director(), name, kind, x, y, amount)
+    }
+
+    /// Plays one sound from the catalogue as it is.
+    pub fn play(&mut self, index: usize, take: u8) {
+        if let Some(&sound) = Sound::ALL.get(index) {
+            self.0.play_raw(sound, take);
+        }
+    }
+
+    /// The samples of one sound, for drawing it.
+    #[must_use]
+    pub fn samples(&self, index: usize) -> Option<Vec<f32>> {
+        let sound = *Sound::ALL.get(index)?;
+        self.0.speaker().buffer(sound, 0)?.get_channel_data(0).ok()
+    }
+
+    /// Sets a volume from 0 to 1: `master`, `music` or `effects`.
+    pub fn volume(&mut self, slider: &str, position: f32) {
+        let slider = match slider {
+            "music" => Slider::Music,
+            "effects" => Slider::Effects,
+            _ => Slider::Master,
+        };
+        self.0.director().set_volume(slider, position);
+    }
+}
+
+/// The same sound, rendered to a buffer faster than real time, so that it can be measured.
+#[wasm_bindgen]
+pub struct Offline {
+    context: OfflineAudioContext,
+    speaker: Speaker,
+    director: Director,
+    now: f64,
+}
+
+#[wasm_bindgen]
+impl Offline {
+    /// Prepares a recording of `seconds`.
+    ///
+    /// # Errors
+    /// Fails if the browser has no Web Audio.
+    #[wasm_bindgen(constructor)]
+    pub fn new(seed: u32, seconds: f32) -> Result<Offline, JsValue> {
+        let context = OfflineAudioContext::new_with_number_of_channels_and_length_and_sample_rate(
+            2,
+            (seconds * 48_000.0) as u32,
+            48_000.0,
+        )?;
+        let mut speaker = Speaker::new(context.clone().unchecked_into())?;
+        while speaker.make_next()? {}
+        Ok(Self {
+            context,
+            speaker,
+            director: Director::new(seed),
+            now: 0.0,
+        })
+    }
+
+    /// Advances by one frame.
+    #[expect(clippy::too_many_arguments, reason = "JavaScript passes plain numbers")]
+    pub fn frame(
+        &mut self,
+        dt: f32,
+        x: f32,
+        y: f32,
+        alertness: f32,
+        stress: f32,
+        collapsing: bool,
+        menu: bool,
+    ) {
+        let (ear, scene) = scene(x, y, alertness, stress, collapsing, menu);
+        let mut commands = Vec::new();
+        self.director
+            .update(self.now, dt, &ear, &scene, &mut commands);
+        self.speaker.apply(&commands, self.now);
+        self.now += f64::from(dt);
+    }
+
+    /// Reports an event by name. Returns false for an unknown one.
+    pub fn event(&mut self, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
+        send(&mut self.director, name, kind, x, y, amount)
+    }
+
+    /// Renders the recording.
+    ///
+    /// # Errors
+    /// Fails if the browser gives up on the rendering.
+    pub async fn finish(self) -> Result<AudioBuffer, JsValue> {
+        let buffer = wasm_bindgen_futures::JsFuture::from(self.context.start_rendering()?).await?;
+        Ok(buffer.unchecked_into())
+    }
+}
+
+fn soil(name: &str) -> Option<Soil> {
+    Some(match name {
+        "topsoil" => Soil::Topsoil,
+        "clay" => Soil::Clay,
+        "sand" => Soil::Sand,
+        "gravel" => Soil::Gravel,
+        "rock" => Soil::Rock,
+        "mud" => Soil::Mud,
+        _ => return None,
+    })
+}
+
+fn material(name: &str) -> Option<Material> {
+    Some(match name {
+        "wood" => Material::Wood,
+        "brick" => Material::Brick,
+        "stone" => Material::Stone,
+        "concrete" => Material::Concrete,
+        "glass" => Material::Glass,
+        "metal" => Material::Metal,
+        "roof_tile" => Material::RoofTile,
+        _ => return None,
+    })
+}
+
+fn guard(name: &str) -> Option<Guard> {
+    Some(match name {
+        "homeowner" => Guard::Homeowner,
+        "dog" => Guard::Dog,
+        "gardener" => Guard::Gardener,
+        "pest_controller" => Guard::PestController,
+        _ => return None,
+    })
+}
+
+fn activity(name: &str) -> Option<(u32, Activity)> {
+    Some(match name {
+        "digging" => (0, Activity::Digging),
+        "sniffing" => (1, Activity::Sniffing),
+        "hose" => (2, Activity::Hose),
+        "scanner" => (3, Activity::Scanner),
+        "smoke" => (3, Activity::Smoke),
+        _ => return None,
+    })
+}
+
+fn send(director: &mut Director, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
+    let at = [x, y, 0.0];
+    let event = match name {
+        "dig" => soil(kind).map(|soil| Event::Dig {
+            soil,
+            at,
+            strength: amount,
+        }),
+        "blocked" => Some(Event::DigBlocked { at }),
+        "dirt" => Some(Event::DirtFall { at, amount }),
+        "crawl" => Some(Event::Crawl { strength: amount }),
+        "surface" => Some(Event::Surface),
+        "break" => material(kind).map(|material| Event::Break {
+            material,
+            at,
+            pieces: amount as u32,
+        }),
+        "impact" => material(kind).map(|material| Event::Impact {
+            material,
+            at,
+            energy: amount,
+        }),
+        "collapse" => Some(Event::Collapse { at, size: amount }),
+        "pipe" => Some(Event::PipeBurst { at }),
+        "cable" => Some(Event::CableCut { at }),
+        "loop_on" => Some(Event::LoopOn {
+            id: amount as u32,
+            sound: match kind {
+                "water" => LoopSound::Water,
+                "arc" => LoopSound::CableArc,
+                _ => LoopSound::Fuse,
+            },
+            at,
+        }),
+        "loop_off" => Some(Event::LoopOff { id: amount as u32 }),
+        "step" => guard(kind).map(|guard| Event::Footstep {
+            guard,
+            at,
+            strength: amount,
+        }),
+        "curious" => guard(kind).map(|guard| Event::GuardMood {
+            guard,
+            at,
+            mood: GuardMood::Curious,
+        }),
+        "alert" => guard(kind).map(|guard| Event::GuardMood {
+            guard,
+            at,
+            mood: GuardMood::Alert,
+        }),
+        "windup" => guard(kind).map(|guard| Event::WindingUp {
+            guard,
+            at,
+            seconds: amount,
+        }),
+        "attack" => guard(kind).map(|guard| Event::Attack { guard, at }),
+        "activity_on" => activity(kind).map(|(guard_id, activity)| Event::ActivityOn {
+            guard_id,
+            activity,
+            at,
+        }),
+        "activity_off" => {
+            activity(kind).map(|(guard_id, activity)| Event::ActivityOff { guard_id, activity })
+        }
+        "dazed" => Some(Event::Dazed { at }),
+        "trap" => Some(Event::TrapSprung { at }),
+        "hit" => Some(Event::MoleHit),
+        "sonar" => Some(Event::SonarPing),
+        "echo" => Some(Event::SonarEcho {
+            target: match kind {
+                "pipe" => SonarTarget::Pipe,
+                "guard" => SonarTarget::Guard,
+                _ => SonarTarget::Foundation,
+            },
+            at,
+        }),
+        "explosion" => Some(Event::Explosion { at }),
+        "buy" => Some(Event::Ui(Ui::Buy)),
+        "house_down" => Some(Event::HouseDown),
+        "caught" => Some(Event::MoleCaught),
+        "despair" => Some(Event::Despair { at }),
+        _ => None,
+    };
+    event.map(|event| director.event(event)).is_some()
+}
