@@ -15,7 +15,7 @@
   "guards": [
     { "kind": "homeowner", "spawn": [0, 4.5], "patrol": [ [6, 5], [6, -5], [-6, -5], [-6, 5] ] }
   ],
-  "hearing": 0.8,
+  "hearing": 1.2,
   "start": [-10, -10],
   "viewpoints": [ [9, 8], [-9, 7] ]
 }

@@ -1,4 +1,4 @@
-use mole_levels::{Campaign, House, Support, campaign, house_problems, problems};
+use mole_levels::{Campaign, House, Support, campaign, house_problems, plan, problems};
 
 fn load() -> Campaign {
     campaign().expect("the built-in data loads")
@@ -61,6 +61,11 @@ fn mistakes_in_the_data_are_reported() {
         |h| h.soft_spots[0].part = "cabin.nothing".into(),
         "missing part",
     );
+    expect(
+        4,
+        |h| (h.blocks[0].bays, h.blocks[0].inner_walls) = (4, vec![4.2]),
+        "out of every guard's reach",
+    );
     expect(6, |h| h.claws_needed = 1, "needs claws level 3");
     expect(
         0,
@@ -91,6 +96,28 @@ fn no_single_footing_wins_a_house() {
             house.id
         );
         assert!(best > 0.05, "{}: no footing is worth looking for", house.id);
+    }
+}
+
+/// Digging is fast, so a large house lasts longer only if more of it must be undermined.
+#[test]
+fn large_houses_take_more_work() {
+    let campaign = load();
+    let work = |house: &House| {
+        let claws = &campaign.shop.claws[house.claws_needed - 1];
+        plan(house, &campaign.rules, claws.max_hardness, claws.dig_speed)
+            .unwrap()
+            .footings
+            .len()
+    };
+    let small = campaign.houses[..3].iter().map(work).max().unwrap();
+    for house in &campaign.houses[6..] {
+        assert!(
+            work(house) >= small * 2,
+            "{}: {} footings, small houses need up to {small}",
+            house.id,
+            work(house)
+        );
     }
 }
 

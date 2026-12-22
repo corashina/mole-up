@@ -31,7 +31,7 @@ cargo run -p mole_levels --example preview
 
 The report is a table of all levels. The preview redraws `preview.html`, which shows every house and garden; open it in a browser.
 
-The tests fail with a sentence that names the house and the mistake. They catch overlapping boxes, a house that falls before anyone digs, pipes through foundations, guards inside walls, patrols through houses, gaps too narrow for guards, a house that can be won out of the guards' reach, and claws that cost more than a player has earned.
+The tests fail with a sentence that names the house and the mistake. They catch overlapping boxes, a house that falls before anyone digs, pipes through foundations, guards inside walls, patrols through houses, gaps too narrow for guards, a cheapest route that is mostly out of the guards' reach, and claws that cost more than a player has earned.
 
 A house `id` is stored in saved games. Never change one after release.
 

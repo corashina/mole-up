@@ -11,7 +11,7 @@
     ] },
   "blocks": [
     { "id": "house", "at": [-6, 0], "size": [14.4, 8.4], "storeys": 2, "storey_height": 2.8,
-      "walls": "stone", "floors": "wood", "span": "z", "bays": 6, "inner_walls": [4.2],
+      "walls": "stone", "floors": "wood", "span": "z", "bays": 6, "inner_walls": [2.8, 5.6],
       "foundation": { "kind": "strip", "depth": 1.0 },
       "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
       "doors": [ { "side": "south", "bay": 2 } ] },

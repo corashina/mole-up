@@ -8,7 +8,7 @@
     "pockets": [ { "soil": "sand", "min": [-12, -2.0, 6], "max": [12, 0.1, 12] } ] },
   "blocks": [
     { "id": "villa", "at": [-2, 0], "size": [15.0, 9.6], "storeys": 2, "storey_height": 3.0,
-      "walls": "concrete", "floors": "concrete", "span": "z", "bays": 5,
+      "walls": "concrete", "floors": "concrete", "span": "z", "bays": 6, "inner_walls": [3.2, 6.4],
       "foundation": { "kind": "pads", "size": 1.0, "depth": 2.0 },
       "roof": { "shape": "flat", "height": 0.4, "material": "concrete" },
       "doors": [ { "side": "south", "bay": 2 } ] },

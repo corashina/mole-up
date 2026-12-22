@@ -1,7 +1,7 @@
 //! Finds mistakes in level data before a player does.
 
 use crate::{
-    Campaign, House, Part, Rules, Support,
+    Campaign, House, Part, Plan, Rules, Support,
     model::{Foundation, GuardKind},
     plan,
 };
@@ -34,8 +34,9 @@ pub fn house_problems(campaign: &Campaign, house: &House) -> Vec<String> {
         building(house, &support, &mut say);
         ground(house, &support.parts, &mut say);
         garden(house, &mut say);
-        claws(campaign, house, &mut say);
-        core(campaign, house, &support, &mut say);
+        if let Some(route) = claws(campaign, house, &mut say) {
+            exposure(house, &support, &route, &mut say);
+        }
     } else {
         missing.into_iter().for_each(&mut say);
     }
@@ -222,51 +223,69 @@ fn garden(house: &House, say: &mut impl FnMut(String)) {
     }
 }
 
-fn claws(campaign: &Campaign, house: &House, say: &mut impl FnMut(String)) {
-    let mut levels = campaign.shop.claws.iter();
-    match levels.position(|c| plan(house, &campaign.rules, c.max_hardness, c.dig_speed).is_some()) {
+/// Checks which claws the house needs, and returns the cheapest way to win with them.
+fn claws(campaign: &Campaign, house: &House, say: &mut impl FnMut(String)) -> Option<Plan> {
+    let mut levels = campaign.shop.claws.iter().enumerate();
+    let found = levels.find_map(|(i, c)| {
+        Some((
+            i + 1,
+            plan(house, &campaign.rules, c.max_hardness, c.dig_speed)?,
+        ))
+    });
+    match &found {
         None => say("cannot be won with any claws".into()),
-        Some(index) if index + 1 != house.claws_needed => {
+        Some((level, _)) if *level != house.claws_needed => {
             say(format!(
-                "needs claws level {} but says {}",
-                index + 1,
+                "needs claws level {level} but says {}",
                 house.claws_needed
             ));
         }
         Some(_) => {}
     }
+    found.map(|(_, route)| route)
 }
 
-/// Guards stay outdoors. The homeowner reaches about this far under a house and the dog further,
-/// so using the shortest reach makes this check strict.
-const GUARD_REACH: f32 = 1.5;
-
-/// A guarded house must not be winnable from the middle, where few guards can reach.
-fn core(campaign: &Campaign, house: &House, support: &Support, say: &mut impl FnMut(String)) {
-    if house.guards.is_empty() {
-        return;
+/// How far under a house a guard can reach, in metres. Guards stay outdoors, but
+/// water and smoke spread through the tunnels to any place.
+fn reach(kind: GuardKind) -> f32 {
+    match kind {
+        GuardKind::Homeowner => 1.5,
+        GuardKind::Dog => 2.5,
+        GuardKind::Gardener | GuardKind::PestController => f32::INFINITY,
     }
+}
+
+/// The cheapest way to win must lead mostly through places a guard can reach.
+fn exposure(house: &House, support: &Support, route: &Plan, say: &mut impl FnMut(String)) {
+    let Some(reach) = house
+        .guards
+        .iter()
+        .map(|g| reach(g.kind))
+        .max_by(f32::total_cmp)
+    else {
+        return;
+    };
     let blocked = house.blocked();
     let covered = |x: f32, z: f32| blocked.iter().any(|r| within(*r, [x, z], 0.01));
-    let safe: Vec<usize> = support
-        .undermineable()
-        .filter(|i| {
-            let part = &support.parts[*i];
+    let safe = support
+        .parts
+        .iter()
+        .filter(|part| route.footings.contains(&part.id))
+        .filter(|part| {
             let (x, z) = (
                 f32::midpoint(part.min[0], part.max[0]),
                 f32::midpoint(part.min[2], part.max[2]),
             );
-            (0..16).all(|step| {
-                let angle = std::f32::consts::TAU * step as f32 / 16.0;
-                covered(x + angle.cos() * GUARD_REACH, z + angle.sin() * GUARD_REACH)
-            })
-        })
-        .collect();
-    let share = support.share(&support.collapse(&safe));
-    if share >= campaign.rules.win_share {
+            reach.is_finite()
+                && (0..16).all(|step| {
+                    let angle = std::f32::consts::TAU * step as f32 / 16.0;
+                    covered(x + angle.cos() * reach, z + angle.sin() * reach)
+                })
+        });
+    let (safe, all) = (safe.count(), route.footings.len());
+    if safe * 2 > all {
         say(format!(
-            "{:.0}% falls without ever digging within reach of a guard",
-            share * 100.0
+            "{safe} of the {all} footings in the cheapest way to win are out of every guard's reach"
         ));
     }
 }
