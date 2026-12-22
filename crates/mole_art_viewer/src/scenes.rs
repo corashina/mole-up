@@ -71,6 +71,18 @@ pub fn build(name: &str) -> Scene {
     }
 }
 
+/// What to show `since` seconds after somebody chose an action. A blow repeats, each time after a
+/// second of warning.
+pub fn show_off(action: Action, since: f32) -> (Action, f32) {
+    let t = since % 3.0;
+    match action {
+        Action::Strike if t < 1.0 => (Action::WindUp, t),
+        Action::Strike => (Action::Strike, t - 1.0),
+        Action::WindUp => (Action::WindUp, t),
+        other => (other, since),
+    }
+}
+
 fn actor(kind: Kind, action: Action, at: Vec3, yaw: f32) -> Actor {
     Actor {
         character: characters::build(kind),

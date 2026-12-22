@@ -251,7 +251,7 @@ fn pose(action: Action, t: f32, i: usize) -> Pose {
         }
     };
     match action {
-        Action::Idle => {
+        Action::Idle | Action::WindUp | Action::Strike | Action::Point | Action::Dazed => {
             ripple(&mut s, 0.16, 0.05, 2.8, 0.10);
             // An impatient drum of the claws now and then, one hand at a time.
             let drum = key(

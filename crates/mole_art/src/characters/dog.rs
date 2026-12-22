@@ -630,8 +630,114 @@ pub fn turns(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             s.tail = vec3(-1.5, 0.0, 0.25 * wave(t, 0.16, 0.0));
             s.lids = -0.5;
         }
+        Action::WindUp => {
+            crouch(
+                &mut s,
+                key(t.max(0.0), &[(0.0, 0.0), (0.3, 1.0), (1e6, 1.0)]),
+                t,
+            );
+        }
+        Action::Strike => {
+            // Up and forward with the paws together, a heavy landing, then panting.
+            let t = t.max(0.0);
+            crouch(&mut s, key(t, &[(0.0, 1.0), (0.12, 0.0), (1e6, 0.0)]), 0.0);
+            let air = key(t, &[(0.0, 0.0), (0.16, 1.0), (0.34, 0.0), (1e6, 0.0)]);
+            let nose = key(
+                t,
+                &[
+                    (0.0, 0.0),
+                    (0.12, -0.45),
+                    (0.34, 0.32),
+                    (0.5, 0.15),
+                    (0.9, 0.0),
+                    (1e6, 0.0),
+                ],
+            );
+            let squash = key(
+                t,
+                &[
+                    (0.0, 0.0),
+                    (0.14, 0.12),
+                    (0.34, -0.05),
+                    (0.40, -0.14),
+                    (0.65, 0.0),
+                    (1e6, 0.0),
+                ],
+            );
+            let tired = key(t, &[(0.0, 0.0), (0.6, 0.0), (0.9, 1.0), (1e6, 1.0)]);
+            let pant = wave(t, 0.36, 0.0) * tired;
+            s.shift += vec3(0.0, 0.38 * air - 0.05 * tired, 0.10 * air);
+            s.lean.x += nose;
+            s.stretch += squash + 0.015 * pant;
+            s.head += vec3(-0.6 * nose + 0.18 * tired + 0.03 * pant, 0.0, 0.0);
+            s.jaw += 0.45 * air + 0.24 * tired + 0.08 * pant;
+            for e in &mut s.ears {
+                *e = (e.0 + 1.4 * air, e.1 - 0.4 * air);
+            }
+            for (i, f) in s.feet.iter_mut().enumerate() {
+                let front = if i < 2 { 1.0 } else { -1.0 };
+                f.at += vec3(0.0, 0.36 * air, air * (0.10 + 0.17 * front));
+                f.pitch = if i < 2 { -0.7 } else { 0.9 } * air;
+            }
+            s.lids += 0.25 * tired;
+        }
+        Action::Point => {
+            // Barking: every bark throws the front up.
+            let p = phase(t, 0.42);
+            let bark = key(
+                p,
+                &[
+                    (0.0, 0.0),
+                    (0.12, 1.0),
+                    (0.38, 0.25),
+                    (0.6, 0.0),
+                    (1.0, 0.0),
+                ],
+            );
+            s.lean = vec3(-0.06 - 0.10 * bark, 0.0, 0.0);
+            s.shift = vec3(0.0, 0.025 * bark, 0.03);
+            s.stretch = 1.02 + 0.05 * bark;
+            s.head = vec3(-0.05 - 0.28 * bark, 0.0, 0.0);
+            s.head_shift = vec3(0.0, 0.02, 0.03 * bark);
+            s.jaw = 0.05 + 0.55 * bark;
+            s.ears = [(1.3 + 0.5 * bark, 0.1); 2];
+            s.tail = vec3(0.35, 0.0, 0.25 * wave(t, 0.21, 0.0));
+            s.lids = -0.45;
+        }
+        Action::Dazed => {
+            // Sitting down with a head that goes round and round.
+            let (a, b) = (wave(t, 1.3, 0.0), wave(t, 1.3, 0.325));
+            s.lean = vec3(-0.30, 0.0, 0.05 * a);
+            s.shift = vec3(0.02 * a, -0.09, -0.03);
+            s.head = vec3(0.30 + 0.20 * b, 0.15 * a, 0.32 * a);
+            s.jaw = 0.22 + 0.05 * b;
+            s.ears = [(0.15 + 0.2 * b, 0.0), (0.15 - 0.2 * b, 0.0)];
+            s.tail = vec3(-0.6, 0.0, 0.1 * a);
+            s.lids = 0.6 + 0.1 * wave(t, 0.65, 0.0);
+            for i in 0..2 {
+                s.feet[i].at.x = 0.05 * side(i);
+                s.feet[i + 2].at = vec3(0.05 * side(i), 0.0, 0.10);
+                s.feet[i + 2].out = 0.35;
+            }
+        }
     }
     solve(&s)
+}
+
+/// Chest on the lawn, rump up and wiggling. `k` runs from 0 to 1.
+fn crouch(s: &mut Pose, k: f32, t: f32) {
+    let wiggle = k * wave(t, 0.24, 0.0);
+    s.shift = vec3(0.02 * wiggle, -0.09, -0.05) * vec3(1.0, k, k);
+    s.lean = vec3(0.26 * k, 0.07 * wiggle, 0.03 * wiggle);
+    s.head = vec3(-0.30 * k, 0.0, 0.0);
+    s.jaw = 0.10 * k;
+    s.ears = [(-0.10 * k, -0.45 * k); 2];
+    s.tail = vec3(0.45 * k, 0.0, 0.45 * wiggle);
+    s.lids = s.lids * (1.0 - k) - 0.30 * k;
+    for i in 0..2 {
+        s.feet[i].at = vec3(0.03 * side(i), 0.0, 0.13) * k;
+        s.feet[i + 2].at = vec3(0.02 * side(i), 0.0, -0.04) * k;
+    }
 }
 
 fn solve(s: &Pose) -> [Turn; MAX_JOINTS] {

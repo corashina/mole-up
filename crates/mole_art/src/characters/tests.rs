@@ -10,12 +10,16 @@ const KINDS: [Kind; 7] = [
     Kind::ResidentSmall,
     Kind::MolePaws,
 ];
-const ACTIONS: [Action; 5] = [
+const ACTIONS: [Action; 9] = [
     Action::Idle,
     Action::Walk,
     Action::Alert,
     Action::Work,
     Action::Panic,
+    Action::WindUp,
+    Action::Strike,
+    Action::Point,
+    Action::Dazed,
 ];
 
 fn joint_named(c: &Character, name: &str) -> usize {
@@ -147,15 +151,51 @@ fn motion_is_smooth_and_feet_stay_up() {
                 last = Some(now);
             }
             println!("{k:?} {a:?}: fastest {step:.3} m a frame ({culprit}), lowest foot {low:.3}");
-            // 0.2 m a frame is 12 m/s: only the tip of a stabbing shovel gets close.
+            // 0.2 m a frame is 12 m/s: only the tip of a stabbing shovel gets close. A blow
+            // overhead may look faster than the eye.
+            let limit = match a {
+                Action::Strike => 0.85,
+                Action::WindUp => 0.25,
+                _ => 0.20,
+            };
             assert!(
-                step < 0.20,
+                step < limit,
                 "{k:?} {a:?} jumps {step} m in one frame at {culprit}"
             );
             if !feet.is_empty() {
                 assert!(low > -0.05 && low < 0.05, "{k:?} {a:?} feet reach {low}");
             }
         }
+    }
+}
+
+/// A strike starts where its wind-up ends, so nothing jumps between them.
+#[test]
+fn strikes_follow_wind_ups() {
+    for k in [Kind::Homeowner, Kind::Dog] {
+        let c = build(k);
+        let (a, b) = (
+            c.pose(Action::WindUp, 0.96, Mat4::IDENTITY),
+            c.pose(Action::Strike, 0.0, Mat4::IDENTITY),
+        );
+        for v in c.mesh.vertices.iter().step_by(5) {
+            let at = |m: &[Mat4; MAX_JOINTS]| m[v.info[1] as usize].transform_point3(v.position());
+            let d = at(&a).distance(at(&b));
+            assert!(d < 0.12, "{k:?} {} {d}", c.joints[v.info[1] as usize].name);
+        }
+    }
+}
+
+#[test]
+fn blends_start_and_end_on_the_poses() {
+    let c = build(Kind::Gardener);
+    let (from, to) = ((Action::Walk, 0.3), (Action::Dazed, 0.1));
+    for (k, (a, t)) in [(0.0, from), (1.0, to)] {
+        let (m, want) = (
+            c.pose_between(from, to, k, Mat4::IDENTITY),
+            c.pose(a, t, Mat4::IDENTITY),
+        );
+        assert!(m.iter().zip(want).all(|(m, w)| m.abs_diff_eq(w, 1e-4)));
     }
 }
 
