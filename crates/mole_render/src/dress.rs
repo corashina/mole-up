@@ -116,7 +116,8 @@ fn untouched(vertices: &[SoilVertex], indices: &[u32]) -> Option<(Vec2, Vec2)> {
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
 /// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte).
-pub fn pieces(pieces: &[Piece]) -> Mesh {
+/// Also returns the number of triangles before the trim starts: enough for a shadow.
+pub fn pieces(pieces: &[Piece]) -> (Mesh, u32) {
     let mut m = Mesh::new();
     let middle = middle(pieces);
     for (number, piece) in pieces.iter().enumerate() {
@@ -144,12 +145,13 @@ pub fn pieces(pieces: &[Piece]) -> Mesh {
         m.indices.extend(piece.indices.iter().map(|i| i + base));
         set_number(&mut m, base as usize, number);
     }
+    let plain = m.triangle_count() as u32;
     trim::trim(pieces, |number, bit| {
         let base = m.vertices.len();
         m.append(bit);
         set_number(&mut m, base, number);
     });
-    m
+    (m, plain)
 }
 
 fn set_number(m: &mut Mesh, from: usize, number: usize) {
@@ -236,7 +238,7 @@ mod tests {
             material: PieceMaterial::Brick,
             kind: PieceKind::Wall,
         };
-        let m = pieces(&vec![piece; 700]);
+        let (m, _) = pieces(&vec![piece; 700]);
         let last = m.vertices.last().unwrap();
         assert_eq!(
             usize::from(last.info[1]) + 256 * usize::from(last.info[3]),

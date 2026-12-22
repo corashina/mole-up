@@ -9,6 +9,7 @@
 
 pub mod ao;
 pub mod characters;
+pub mod coarse;
 pub mod effects;
 pub mod garden;
 pub mod house;

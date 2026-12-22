@@ -6,7 +6,7 @@ A harmless cartoon in a sunny, slightly wrong suburb. Tomasz asked for a style s
 
 ![The cottage](../../docs/art/cottage.jpg)
 
-More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.jpg), [characters](../../docs/art/characters.jpg), [soils](../../docs/art/soils.jpg), [falling cottage](../../docs/art/collapse.jpg), level 1 in the [garden](../../docs/art/level-1.jpg), the [tunnel](../../docs/art/level-1-tunnel.jpg) and the [fall](../../docs/art/level-1-fall.jpg), and the [mansion](../../docs/art/mansion.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
+More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.jpg), [characters](../../docs/art/characters.jpg), [guards about to strike](../../docs/art/guard-wind-up.jpg), [soils](../../docs/art/soils.jpg), [falling cottage](../../docs/art/collapse.jpg), level 1 in the [garden](../../docs/art/level-1.jpg), the [tunnel](../../docs/art/level-1-tunnel.jpg) and the [fall](../../docs/art/level-1-fall.jpg), and the [mansion](../../docs/art/mansion.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
 
 ## Rules
 
@@ -46,8 +46,24 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Draw calls | 100 |
 | Small house / big house | 15,000 / 45,000 triangles |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | one 128 x 128 pattern made at start-up, one 1024 shadow map |
+| Textures | one 128 x 128 pattern made at start-up, one 1024 shadow map and a kept copy of its still parts |
 | Sprites (dust, dirt, sparks) | 256 |
 | Downloaded art files | none |
 
-Not allowed: post-processing passes, real-time reflections, more than one shadow map, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
+The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. While someone digs, it is drawn again at most ten times a second. Such a single frame may pass 150,000 triangles: the mansion then has about 205,000.
+
+People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
+
+### Guard actions
+
+| Action | Use it for |
+|---|---|
+| `WindUp` | the warning before any guard move; ready after 0.5 s |
+| `Strike` | homeowner's shovel, dog's leap; it hits after 0.16 s |
+| `Work` | digging, hose, trap, scanner and smoke |
+| `Point` | the guard saw the mole and calls out |
+| `Dazed` | after a miss or a falling piece |
+
+A change of action takes 0.15 s. The renderer does this by itself.
+
+Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.

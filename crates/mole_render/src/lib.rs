@@ -16,10 +16,12 @@
 //! looks along `(sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`: a positive yaw turns right
 //! and a positive pitch looks up.
 
+mod cast;
 mod dress;
 mod gl;
 mod ground;
 mod renderer;
+mod shadows;
 mod trim;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};

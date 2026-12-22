@@ -3,17 +3,22 @@
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use mole_art::characters::{self, Action, Character, Kind};
+use mole_art::coarse::{FAR_CELL, coarse};
 use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Turf};
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
 use mole_art::{ao, palette};
 
+use crate::cast::Cast;
 use crate::dress::{self, Piece, SoilVertex};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, floats};
+use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
 use crate::ground::Ground;
+use crate::shadows::Shadows;
 
 /// Height of the picture as an angle.
+/// Metres from which people are drawn with fewer triangles.
+const DISTANT: f32 = 22.0;
 const FIELD_OF_VIEW: f32 = 1.2;
 /// The mole's paws have their own, because a wide view would stretch them.
 const PAWS_VIEW: f32 = 1.2;
@@ -78,6 +83,7 @@ pub struct Frame<'a> {
     /// In the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
     /// keeps the last places.
     pub places: &'a [Place],
+    /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
 }
@@ -120,8 +126,18 @@ struct Later {
     sprite: Program,
 }
 
+/// One kind of person.
+struct Actor {
+    character: Character,
+    model: Model,
+    /// For shadows and from [`DISTANT`] metres on.
+    coarse: Model,
+}
+
 struct House {
     model: Model,
+    /// The triangles that throw the shadow, first in the model.
+    plain: u32,
     poses: Poses,
     /// Resting places, which the model's vertices already contain.
     rest: Vec<(Vec3, Quat)>,
@@ -147,10 +163,12 @@ pub struct Renderer {
     turf: Option<Turf>,
     /// Built by [`Self::frame`] once the first picture is on the screen.
     garden: Option<Model>,
+    garden_shadow: Option<Model>,
     garden_due: bool,
     ground: Ground,
     house: Option<House>,
-    cast: Vec<(Character, Model)>,
+    models: Vec<Actor>,
+    cast: Cast,
     paws: Option<(Character, Model)>,
     effects: Effects,
     /// Seconds, for the idle movement of the paws.
@@ -158,7 +176,7 @@ pub struct Renderer {
     /// Seconds of digging, so that a scoop goes on where it stopped.
     dig_clock: f32,
     dig: f32,
-    shadows_due: bool,
+    shadows: Shadows,
     shadow_view: Mat4,
     stats: Stats,
 }
@@ -189,15 +207,17 @@ impl Renderer {
             },
             turf: None,
             garden: None,
+            garden_shadow: None,
             garden_due: false,
             house: None,
-            cast: Vec::new(),
+            models: Vec::new(),
+            cast: Cast::default(),
             paws: None,
             effects: Effects::default(),
             clock: 0.0,
             dig_clock: 0.0,
             dig: 0.0,
-            shadows_due: true,
+            shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
             stats: Stats::default(),
         })
@@ -206,15 +226,26 @@ impl Renderer {
     /// Starts a level: removes the old soil, house and garden. Call it before the setters below.
     pub fn set_level(&mut self, level: Level) {
         self.ground.clear();
-        if let Some(garden) = self.garden.take() {
-            garden.free(&self.gl);
+        for old in [self.garden.take(), self.garden_shadow.take()]
+            .into_iter()
+            .flatten()
+        {
+            old.free(&self.gl);
         }
         self.remove_house();
         self.level = level;
+        let sun = Mood::garden().sun_dir;
+        // The house and its fall matter most, so the map covers them and not the far hedges.
+        let radius =
+            (level.house.0.max(level.house.1) * 0.5 + 6.0).min(level.half.0.max(level.half.1));
+        let middle = Vec3::Y * 1.0;
+        let look = view::look_at_mat4(middle + sun * radius * 2.0, middle, Vec3::Y);
+        self.shadow_view =
+            opengl::orthographic(-radius, radius, -radius, radius, 0.1, radius * 4.0) * look;
         self.turf = Some(Turf::new(level.half, level.house));
         self.garden_due = true;
         self.effects = Effects::default();
-        self.shadows_due = true;
+        self.shadows.changed = true;
     }
 
     /// Sets or replaces one chunk of soil. No triangles removes it.
@@ -227,7 +258,7 @@ impl Renderer {
         vertices: &[SoilVertex],
         indices: &[u32],
     ) -> Result<(), String> {
-        self.shadows_due = true;
+        self.shadows.changed = true;
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
@@ -239,15 +270,16 @@ impl Renderer {
     /// If the graphics card is out of memory.
     pub fn set_pieces(&mut self, pieces: &[Piece]) -> Result<(), String> {
         self.remove_house();
-        self.shadows_due = true;
+        self.shadows.changed = true;
         if pieces.is_empty() {
             return Ok(());
         }
-        let mut mesh = dress::pieces(pieces);
+        let (mut mesh, plain) = dress::pieces(pieces);
         ao::bake(&mut mesh, 0.25, 1.2, 0.55);
         let poses = Poses::new(&self.gl, pieces.len())?;
         let mut house = House {
             model: Model::new(&self.gl, &mesh)?,
+            plain,
             texels: vec![0.0; poses.len()],
             poses,
             rest: pieces
@@ -295,16 +327,33 @@ impl Renderer {
         if let Some(house) = &mut self.house
             && !frame.places.is_empty()
         {
-            self.shadows_due |= house.move_to(&self.gl, frame.places);
+            self.shadows
+                .house(house.move_to(&self.gl, frame.places), frame.dt);
         }
         for person in frame.people {
             self.invite(person.kind)?;
         }
-        if self.later.is_some() && (self.shadows_due || !frame.people.is_empty()) {
-            self.draw_shadows(frame.people);
-            self.shadows_due = false;
+        self.cast.follow(frame.people, frame.dt);
+        let people: Vec<_> = frame
+            .people
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let model = self
+                    .models
+                    .iter()
+                    .position(|a| a.character.kind == p.kind)?;
+                Some(Posed {
+                    joints: self.cast.pose(i, p, &self.models[model].character),
+                    model,
+                    middle: Vec3::from(p.position) + Vec3::Y,
+                })
+            })
+            .collect();
+        if self.later.is_some() {
+            self.draw_shadows(&people, frame.dt);
         }
-        self.draw_picture(frame);
+        self.draw_picture(frame, &people);
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
     }
@@ -359,8 +408,9 @@ impl Renderer {
                 let mut mesh: Mesh = garden::surroundings(self.level.half, self.level.house);
                 ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                 self.garden = Some(Model::new(gl, &mesh)?);
+                self.garden_shadow = Some(Model::new(gl, &coarse(&mesh, 0.2))?);
                 self.garden_due = false;
-                self.shadows_due = true;
+                self.shadows.changed = true;
                 Stage::Ready
             }
             Stage::Ready => Stage::Ready,
@@ -369,49 +419,63 @@ impl Renderer {
     }
 
     fn invite(&mut self, kind: Kind) -> Result<(), String> {
-        if !self.cast.iter().any(|(c, _)| c.kind == kind) {
+        if !self.models.iter().any(|a| a.character.kind == kind) {
             let character = characters::build(kind);
-            let model = Model::new(&self.gl, &character.mesh)?;
-            self.cast.push((character, model));
+            self.models.push(Actor {
+                model: Model::new(&self.gl, &character.mesh)?,
+                coarse: Model::new(&self.gl, &coarse(&character.mesh, FAR_CELL))?,
+                character,
+            });
         }
         Ok(())
     }
 
-    fn draw_shadows(&mut self, people: &[Person]) {
+    fn draw_shadows(&mut self, people: &[Posed], dt: f32) {
         let Some(later) = &self.later else { return };
+        let (still, moving) = self.shadows.due(!people.is_empty(), dt);
         let gl = &self.gl;
-        let sun = Mood::garden().sun_dir;
-        // The house and its fall matter most, so the map covers them and not the far hedges.
-        let radius = (self.level.house.0.max(self.level.house.1) * 0.5 + 6.0)
-            .min(self.level.half.0.max(self.level.half.1));
-        let middle = Vec3::Y * 1.0;
-        let look = view::look_at_mat4(middle + sun * radius * 2.0, middle, Vec3::Y);
-        self.shadow_view =
-            opengl::orthographic(-radius, radius, -radius, radius, 0.1, radius * 4.0) * look;
         let matrix = self.shadow_view.to_cols_array();
-        self.fixed.begin_shadows(gl);
-        later.shadow.bind(gl, &[]);
-        later.shadow.set(gl, "u_shadow_proj", &matrix);
-        later
-            .shadow
-            .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
-        self.stats.add(self.ground.draw(gl, &self.shadow_view));
-        if let Some(garden) = &self.garden {
-            count(&mut self.stats, garden).draw(gl);
+        let begin = |p: &Program| {
+            p.bind(gl, &[("u_poses", 2)]);
+            p.set(gl, "u_shadow_proj", &matrix);
+        };
+        if still {
+            self.fixed.begin_still_shadows(gl);
+            begin(&later.shadow);
+            later
+                .shadow
+                .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
+            self.stats.add(self.ground.draw(gl, &self.shadow_view));
+            if let Some(garden) = &self.garden_shadow {
+                count(&mut self.stats, garden).draw(gl);
+            }
         }
-        for (joints, model) in posed(&self.cast, people) {
-            later.shadow.set(gl, "u_joints", floats(&joints));
-            count(&mut self.stats, model).draw(gl);
+        // The house is in one map or the other.
+        let house = |stats: &mut Stats| {
+            if let Some(house) = &self.house {
+                begin(&later.piece_shadow);
+                stats.add((1, house.plain));
+                house.model.draw_first(gl, house.plain);
+            }
+        };
+        if still && self.shadows.house_is_still {
+            house(&mut self.stats);
         }
-        if let Some(house) = &self.house {
-            later.piece_shadow.bind(gl, &[("u_poses", 2)]);
-            later.piece_shadow.set(gl, "u_shadow_proj", &matrix);
-            count(&mut self.stats, &house.model).draw(gl);
+        if still || moving {
+            self.fixed.begin_moving_shadows(gl);
+            if !self.shadows.house_is_still {
+                house(&mut self.stats);
+            }
+            begin(&later.shadow);
+            for p in people.iter().filter(|p| p.seen(&self.shadow_view)) {
+                later.shadow.set(gl, "u_joints", floats(&p.joints));
+                count(&mut self.stats, &self.models[p.model].coarse).draw(gl);
+            }
+            self.fixed.end_shadows(gl);
         }
-        self.fixed.end_shadows(gl);
     }
 
-    fn draw_picture(&mut self, frame: &Frame) {
+    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
         let turn = Quat::from_euler(EulerRot::YXZ, -frame.yaw, frame.pitch, 0.0);
@@ -462,9 +526,15 @@ impl Renderer {
         if let Some(garden) = &self.garden {
             count(&mut self.stats, garden).draw(gl);
         }
-        for (joints, model) in posed(&self.cast, frame.people) {
-            self.solid.set(gl, "u_joints", floats(&joints));
-            count(&mut self.stats, model).draw(gl);
+        for p in people.iter().filter(|p| p.seen(&camera)) {
+            let actor = &self.models[p.model];
+            let near = p.middle.distance(eye) < DISTANT;
+            self.solid.set(gl, "u_joints", floats(&p.joints));
+            count(
+                &mut self.stats,
+                if near { &actor.model } else { &actor.coarse },
+            )
+            .draw(gl);
         }
 
         self.sky.bind(gl, &[]);
@@ -518,6 +588,21 @@ impl Renderer {
     }
 }
 
+/// One person in this frame.
+struct Posed {
+    joints: [Mat4; MAX_JOINTS],
+    /// Number in [`Renderer::models`].
+    model: usize,
+    middle: Vec3,
+}
+
+impl Posed {
+    fn seen(&self, view_proj: &Mat4) -> bool {
+        // Wide enough for a raised shovel.
+        ball_seen(view_proj, self.middle, 1.9)
+    }
+}
+
 impl House {
     /// Returns whether a piece moved. More cracks alone do not count.
     fn move_to(&mut self, gl: &glow::Context, places: &[Place]) -> bool {
@@ -548,18 +633,6 @@ fn count<'a>(stats: &mut Stats, model: &'a Model) -> &'a Model {
     stats.draws += 1;
     stats.triangles += model.triangles();
     model
-}
-
-fn posed<'a>(
-    cast: &'a [(Character, Model)],
-    people: &'a [Person],
-) -> impl Iterator<Item = ([Mat4; MAX_JOINTS], &'a Model)> {
-    people.iter().filter_map(|p| {
-        let (character, model) = cast.iter().find(|(c, _)| c.kind == p.kind)?;
-        let place =
-            Mat4::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.position.into());
-        Some((character.pose(p.action, p.seconds, place), model))
-    })
 }
 
 /// Uniforms for the pulse: centre and radius, then colour.

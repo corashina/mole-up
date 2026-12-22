@@ -144,10 +144,15 @@ impl Model {
     }
 
     pub fn draw(&self, gl: &glow::Context) {
-        // SAFETY: `count` is the number of indices in the bound buffer.
+        self.draw_first(gl, self.triangles());
+    }
+
+    pub fn draw_first(&self, gl: &glow::Context, triangles: u32) {
+        let count = self.count.min(triangles as i32 * 3);
+        // SAFETY: the bound buffer holds at least `count` indices.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
-            gl.draw_elements(glow::TRIANGLES, self.count, glow::UNSIGNED_INT, 0);
+            gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_INT, 0);
         }
     }
 
@@ -215,11 +220,49 @@ impl Poses {
     }
 }
 
-/// The surface pattern and the shadow map, with everything else that never changes.
+struct ShadowMap {
+    texture: glow::Texture,
+    target: glow::Framebuffer,
+}
+
+impl ShadowMap {
+    /// Empty, which means full sun. Leaves its texture bound.
+    fn new(gl: &glow::Context) -> Result<Self, String> {
+        // SAFETY: the context is alive.
+        unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.bind_texture(TEXTURE_2D, Some(texture));
+            let n = SHADOW_SIZE as i32;
+            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, n, n);
+            for (key, value) in [
+                (TEXTURE_MIN_FILTER, LINEAR),
+                (TEXTURE_MAG_FILTER, LINEAR),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+                (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE),
+                (TEXTURE_COMPARE_FUNC, LEQUAL),
+            ] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
+            }
+            let target = gl.create_framebuffer()?;
+            gl.bind_framebuffer(FRAMEBUFFER, Some(target));
+            let depth = Some(texture);
+            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, depth, 0);
+            gl.clear(DEPTH_BUFFER_BIT);
+            gl.bind_framebuffer(FRAMEBUFFER, None);
+            Ok(Self { texture, target })
+        }
+    }
+}
+
+/// The surface pattern and the shadow maps, with everything else that never changes.
 pub struct Fixed {
     pub pattern: glow::Texture,
-    pub shadow_map: glow::Texture,
-    pub shadow_target: glow::Framebuffer,
+    /// What the picture reads.
+    shadows: ShadowMap,
+    /// Only what stands still. Copying it is far cheaper than drawing it again.
+    still_shadows: ShadowMap,
     pub empty: glow::VertexArray,
     pub sprites: (glow::VertexArray, glow::Buffer),
 }
@@ -248,28 +291,9 @@ impl Fixed {
             gl.generate_mipmap(TEXTURE_2D);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
-            let shadow_map = gl.create_texture()?;
             gl.active_texture(TEXTURE1);
-            gl.bind_texture(TEXTURE_2D, Some(shadow_map));
-            let n = SHADOW_SIZE as i32;
-            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, n, n);
-            for (key, value) in [
-                (TEXTURE_MIN_FILTER, LINEAR),
-                (TEXTURE_MAG_FILTER, LINEAR),
-                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
-                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
-                (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE),
-                (TEXTURE_COMPARE_FUNC, LEQUAL),
-            ] {
-                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
-            }
-            let shadow_target = gl.create_framebuffer()?;
-            gl.bind_framebuffer(FRAMEBUFFER, Some(shadow_target));
-            let depth = Some(shadow_map);
-            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, depth, 0);
-            // An empty map means full sun until the first shadows are drawn.
-            gl.clear(DEPTH_BUFFER_BIT);
-            gl.bind_framebuffer(FRAMEBUFFER, None);
+            let shadows = ShadowMap::new(gl)?;
+            let still_shadows = ShadowMap::new(gl)?;
 
             let sprites = (gl.create_vertex_array()?, gl.create_buffer()?);
             gl.bind_vertex_array(Some(sprites.0));
@@ -286,26 +310,45 @@ impl Fixed {
             gl.bind_vertex_array(None);
             Ok(Self {
                 pattern,
-                shadow_map,
-                shadow_target,
+                shadows,
+                still_shadows,
                 empty: gl.create_vertex_array()?,
                 sprites,
             })
         }
     }
 
-    /// Clears the shadow map and draws into it until [`Self::end_shadows`].
-    pub fn begin_shadows(&self, gl: &glow::Context) {
+    /// Clears the map of still things and draws into it until [`Self::end_shadows`].
+    pub fn begin_still_shadows(&self, gl: &glow::Context) {
+        self.begin_shadows(gl, &self.still_shadows);
+        // SAFETY: a plain call on a live context.
+        unsafe { gl.clear(glow::DEPTH_BUFFER_BIT) };
+    }
+
+    /// Starts the picture's map from the still things. More can be drawn on top until
+    /// [`Self::end_shadows`].
+    pub fn begin_moving_shadows(&self, gl: &glow::Context) {
+        self.begin_shadows(gl, &self.shadows);
+        let n = SHADOW_SIZE as i32;
+        // SAFETY: both maps have this size and the same format.
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.still_shadows.target));
+            let (bits, filter) = (glow::DEPTH_BUFFER_BIT, glow::NEAREST);
+            gl.blit_framebuffer(0, 0, n, n, 0, 0, n, n, bits, filter);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.shadows.target));
+        }
+    }
+
+    fn begin_shadows(&self, gl: &glow::Context, map: &ShadowMap) {
         // SAFETY: the framebuffer came from this context.
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.shadow_target));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(map.target));
             gl.viewport(0, 0, SHADOW_SIZE as i32, SHADOW_SIZE as i32);
             gl.enable(glow::DEPTH_TEST);
             gl.depth_mask(true);
             gl.disable(glow::BLEND);
             // The lawn has no underside, so both faces must block the sun.
             gl.disable(glow::CULL_FACE);
-            gl.clear(glow::DEPTH_BUFFER_BIT);
             gl.enable(glow::POLYGON_OFFSET_FILL);
             gl.polygon_offset(2.0, 4.0);
         }
@@ -332,7 +375,7 @@ impl Fixed {
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
             gl.active_texture(glow::TEXTURE1);
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.shadow_map));
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.pattern));
         }
