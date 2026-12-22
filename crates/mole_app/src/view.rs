@@ -2,10 +2,10 @@
 
 use mole_levels::{House, PartKind};
 use mole_render::{
-    Cloud, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place,
-    Renderer, Soil, SoilVertex, Trap,
+    Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial, PieceVertex,
+    Place, Renderer, Soil, SoilVertex, Trap,
 };
-use mole_sim::{Pose, SoilMesh};
+use mole_sim::{Flood, Pose, SoilMesh};
 
 use crate::{Level, career};
 
@@ -149,6 +149,7 @@ impl View {
         self.clouds.clear();
         self.clouds.extend(guards.clouds());
         let sim = level.sim();
+        self.clouds.extend(sim.floods().iter().map(water));
         self.places.clear();
         self.places.extend((0..sim.pieces().len()).map(|piece| {
             place(
@@ -175,6 +176,16 @@ impl View {
     #[must_use]
     pub fn ready(&self) -> bool {
         self.renderer.ready()
+    }
+}
+
+/// Water from a burst pipe. It thins out in its last second.
+fn water(flood: &Flood) -> Cloud {
+    Cloud {
+        kind: CloudKind::Water,
+        position: flood.at.to_array(),
+        radius: flood.radius,
+        strength: flood.left.clamp(0.0, 1.0),
     }
 }
 

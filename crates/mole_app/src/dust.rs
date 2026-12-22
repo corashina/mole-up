@@ -3,7 +3,7 @@
 use mole_art::palette::{self, Rgb};
 use mole_guards::{Action, GuardEvent, Happening};
 use mole_render::{Burst, Soil};
-use mole_sim::{Event, Sim, Vector};
+use mole_sim::{Event, Sim, UtilityKind, Vector};
 
 use crate::Intent;
 
@@ -13,6 +13,8 @@ const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
 const CLOUDS_PER_STEP: usize = 4;
 /// Clouds that may wait for the next frame.
 const MOST_WAITING: usize = 256;
+/// Steps between two bursts of water or sparks from a broken pipe or cable.
+const GUSH_STEPS: u32 = 12;
 
 const UP: [f32; 3] = [0.0, 1.0, 0.0];
 
@@ -24,6 +26,7 @@ pub struct Dust {
     /// What the simulation's numbers for soils and materials look like.
     soils: Vec<Soil>,
     splinters: Vec<Rgb>,
+    steps: u32,
 }
 
 impl Dust {
@@ -32,6 +35,7 @@ impl Dust {
             waiting: Vec::new(),
             soils: sim.soil().kinds().iter().map(|k| soil(&k.name)).collect(),
             splinters: sim.materials().map(splinters).collect(),
+            steps: 0,
         }
     }
 
@@ -48,6 +52,17 @@ impl Dust {
         for event in sim.events() {
             if self.waiting.len() < clouds {
                 self.waiting.extend(self.of(event, look));
+            }
+        }
+        self.steps = self.steps.wrapping_add(1);
+        if self.steps.is_multiple_of(GUSH_STEPS) {
+            for utility in sim.utilities().iter().filter(|u| u.left > 0.0) {
+                let burst = match utility.kind {
+                    UtilityKind::WaterPipe => Burst::Splash,
+                    UtilityKind::PowerCable => Burst::Sparks,
+                };
+                let at = utility.broken_at.map(|at| (burst, at.to_array(), UP));
+                self.waiting.extend(at);
             }
         }
     }
@@ -90,7 +105,15 @@ impl Dust {
                 let size = (energy / DUST_JOULES[1]).sqrt().clamp(0.15, 1.0);
                 Some((Burst::Crash(size), at.to_array(), UP))
             }
-            _ => None,
+            Event::Exploded { at, .. } => Some((Burst::Crash(1.0), at.to_array(), UP)),
+            Event::CavedIn { at, soil, .. } => {
+                Some((Burst::Dig(self.soils[soil]), at.to_array(), UP.map(|a| -a)))
+            }
+            Event::Fell { .. }
+            | Event::Impact { .. }
+            | Event::TooHard { .. }
+            | Event::UtilityBroke { .. }
+            | Event::UtilityEnded { .. } => None,
         }
     }
 
