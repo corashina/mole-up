@@ -66,6 +66,13 @@ const TREMBLE: f32 = 0.05;
 const STILL_STEPS: u16 = 30;
 /// Even rubble that went too high may move this fast, so that it comes down again.
 const SLOWEST_LIMIT: f32 = 1.0;
+/// The strain is worked out once in this many steps, in this many levels.
+const STRAIN_TURNS: usize = 6;
+const STRAIN_LEVELS: usize = 32;
+/// Seconds for a full warning to fade once the danger is gone.
+const STRAIN_FADES: f32 = 1.0;
+/// Parts of the house below this share of its mass are no reason for a warning.
+const SMALL_PART: f32 = 0.05;
 /// How deep the middle of a fallen piece can be pressed into the soil, in soil cells.
 const SOIL_GIVES: f32 = 0.4;
 /// Hits with this speed set still rubble in motion again, in metres per second.
@@ -95,6 +102,8 @@ struct BondState {
     rest: f32,
     /// From 0 to 1. At 1 it breaks.
     damage: f32,
+    /// How close it is to breaking, from 0 to 1, by load and by damage together.
+    strain: f32,
     broken: bool,
 }
 
@@ -172,6 +181,15 @@ fn push_out_of_soil(body: &mut RigidBody, colliders: &ColliderSet, soil: &Soil) 
         );
         body.set_linvel(velocity - out * velocity.dot(out).min(0.0), false);
     }
+}
+
+/// Follows a chain of joined pieces to its end, and shortens it for the next time.
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
 }
 
 /// Bodies are never removed, so the index alone names one.
@@ -258,6 +276,7 @@ pub struct Collapse {
     /// Weight that counts as house: everything but the footings.
     counted: f32,
     pub strain: Strain,
+    strain_turn: usize,
     pub damage_share: f32,
     check_support: bool,
     /// Seconds since a part of the house lost its balance.
@@ -338,6 +357,7 @@ impl Collapse {
                     stiffness: strength / GIVE,
                     rest: 0.0,
                     damage: 0.0,
+                    strain: 0.0,
                     broken: false,
                 }
             })
@@ -388,6 +408,7 @@ impl Collapse {
             soil_bearing: weight / area * BEARING,
             counted,
             strain: Strain::default(),
+            strain_turn: 0,
             damage_share: 0.0,
             check_support: true,
             tipping: 0.0,
@@ -521,6 +542,7 @@ impl Collapse {
         self.solve(SWEEPS);
         self.crowded = self.moving_bodies() >= MOST_MOVING;
         let broken = self.wear_bonds();
+        self.measure_strain();
         let sank = self.sink_footings(soil);
         self.report_cracks(&broken, events);
         let sinks = |p: &PieceState| p.body == self.base && p.sag - p.rest_sag > SINK;
@@ -660,7 +682,6 @@ impl Collapse {
     fn wear_bonds(&mut self) -> Vec<usize> {
         let mut chunk_breaks = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
-        let mut worst = Strain::default();
         for (i, (state, bond)) in self.bonds.iter_mut().zip(&self.structure.bonds).enumerate() {
             let (a, b) = (&self.pieces[bond.a], &self.pieces[bond.b]);
             let standing = a.body == self.base;
@@ -680,13 +701,7 @@ impl Collapse {
             };
             let limit = state.strength * (across + along * bond.stacked.abs());
             let stress = force.abs() / limit * if standing { 1.0 } else { CHUNK_WEAKNESS };
-            let strain = stress.min(1.0) * 0.6 + state.damage * 0.4;
-            if standing && strain > worst.worst {
-                worst = Strain {
-                    worst: strain,
-                    at: self.structure.pieces[bond.a].centre(),
-                };
-            }
+            state.strain = stress.min(1.0) * 0.6 + state.damage * 0.4;
             if stress > WEAR_FROM {
                 state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
                 if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
@@ -698,10 +713,66 @@ impl Collapse {
         for &bond in &broken {
             self.break_bond(bond);
         }
-        worst.worst = worst.worst.max(self.tipping / TIPPING);
-        self.strain.worst += (worst.worst - self.strain.worst) * 0.2;
-        self.strain.at = worst.at;
         broken
+    }
+
+    /// Finds how close a large part of the house is to falling. One weak bond means little,
+    /// because its neighbours carry the load. So this joins the pieces to the ground from the
+    /// least strained bond upwards, until all but a small part of the house hangs together.
+    fn measure_strain(&mut self) {
+        self.strain.worst = (self.strain.worst - STEP / STRAIN_FADES).max(0.0);
+        self.strain_turn = (self.strain_turn + 1) % STRAIN_TURNS;
+        if self.strain_turn != 0 {
+            return;
+        }
+        let ground = self.pieces.len();
+        let mut levels: [Vec<(usize, usize)>; STRAIN_LEVELS] = Default::default();
+        let level = |strain: f32| ((strain * STRAIN_LEVELS as f32) as usize).min(STRAIN_LEVELS - 1);
+        for (state, bond) in self.bonds.iter().zip(&self.structure.bonds) {
+            if !state.broken && self.standing(bond.a) {
+                levels[level(state.strain)].push((bond.a, bond.b));
+            }
+        }
+        let mut hanging = 0.0;
+        for (i, p) in self.pieces.iter().enumerate() {
+            if self.standing(i) {
+                hanging += self.structure.pieces[i].mass;
+                if p.footing > 0.0 {
+                    let stress = self.soil_stiffness * p.sag / self.soil_bearing;
+                    levels[level(stress.clamp(0.0, 1.0) * 0.6)].push((i, ground));
+                }
+            }
+        }
+        let small_part = self.structure.pieces.iter().map(|p| p.mass).sum::<f32>() * SMALL_PART;
+        let mut parent: Vec<usize> = (0..=ground).collect();
+        let mut mass: Vec<f32> = self.structure.pieces.iter().map(|p| p.mass).collect();
+        mass.push(0.0);
+        let mut worst = Strain {
+            worst: self.tipping / TIPPING,
+            at: self.strain.at,
+        };
+        for (level, pairs) in levels.iter().enumerate() {
+            for &(a, b) in pairs {
+                if hanging - mass[root(&mut parent, ground)] < small_part {
+                    break;
+                }
+                let (from, to) = (root(&mut parent, a), root(&mut parent, b));
+                if from != to {
+                    parent[from] = to;
+                    mass[to] += mass[from];
+                    let strain = level as f32 / (STRAIN_LEVELS - 1) as f32;
+                    if strain > worst.worst {
+                        worst = Strain {
+                            worst: strain,
+                            at: self.structure.pieces[a].centre(),
+                        };
+                    }
+                }
+            }
+        }
+        if worst.worst > self.strain.worst {
+            self.strain = worst;
+        }
     }
 
     /// Lets footings sink where the soil that is left carries too much.
