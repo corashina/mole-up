@@ -180,6 +180,8 @@ impl Guards {
         self.steps = self.steps.wrapping_add(1);
         self.listen(sim);
         self.squad.set_house_damage(sim.damage_share());
+        self.squad.set_visibility(sim.guard_sight());
+        self.squad.set_scanner_works(!sim.scanner_off());
         if self.rubble != sim.damage_share() && sim.moving_bodies() == 0 {
             self.rubble = sim.damage_share();
             self.walk_around_rubble(sim);
@@ -231,6 +233,13 @@ impl Guards {
                 }
                 Event::Fell { at, share } if share >= LOUD_FALL => {
                     Noise::new(NoiseKind::Collapse, point(at))
+                }
+                Event::UtilityBroke { at, utility, .. } => {
+                    let effect = &sim.utilities()[utility].effect;
+                    let lawn = point(at).on_ground();
+                    self.squad
+                        .send_away(kind(effect.distracts), lawn, effect.seconds);
+                    continue;
                 }
                 _ => continue,
             };
@@ -327,7 +336,7 @@ impl Guards {
         })
     }
 
-    /// The water and smoke to draw. They thin out in their last second.
+    /// The gardener's water and the smoke to draw. They thin out in their last second.
     pub fn clouds(&self) -> impl Iterator<Item = Cloud> + '_ {
         self.squad.clouds().iter().map(|cloud| Cloud {
             kind: match cloud.kind {
@@ -389,7 +398,7 @@ fn vector(at: Vec3) -> Vector {
 #[cfg(test)]
 mod tests {
     use mole_levels::campaign;
-    use mole_sim::Intent;
+    use mole_sim::{Intent, UtilityKind};
 
     use super::*;
 
@@ -473,5 +482,28 @@ mod tests {
         assert!(sim.soil().sample(below) <= 0.0);
         let beside = below + Vector::X * 0.9;
         assert!(nearest_tunnel(&sim, beside).is_some());
+    }
+
+    #[test]
+    fn a_burst_pipe_draws_the_gardener_to_it() {
+        let (mut sim, mut guards) = play(5);
+        let (pipe, at) = sim
+            .nearest_utility(UtilityKind::WaterPipe, Vector::ZERO)
+            .expect("the villa has a pipe");
+        let gardener = |guards: &Guards| {
+            let mut all = guards.squad().guards();
+            all.find(|g| g.kind == GuardKind::Gardener).map(|g| g.at)
+        };
+        sim.explode(at, 0.3, 0.0);
+        let mut nearest = f32::INFINITY;
+        for _ in 0..60 * 20 {
+            sim.step(&Intent::default());
+            guards.step(&mut sim);
+            if let Some(gardener) = gardener(&guards) {
+                nearest = nearest.min(gardener.ground_distance(point(at)));
+            }
+        }
+        assert!(sim.utilities()[pipe].broken_at.is_some());
+        assert!(nearest < 3.0, "the gardener stayed {nearest} m away");
     }
 }
