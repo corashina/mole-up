@@ -373,6 +373,9 @@ impl Renderer {
         self.garden_settled = false;
         self.pipes.set(&[]);
         self.cast = Cast::default();
+        if let Some(house) = &mut self.house {
+            house.open = false;
+        }
         self.effects = Effects::default();
         self.shadows = Shadows::default();
     }

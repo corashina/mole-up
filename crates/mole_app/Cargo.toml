@@ -43,6 +43,8 @@ web-sys = { workspace = true, features = [
     "Performance",
     "PerformanceMark",
     "WebGl2RenderingContext",
+    "WebGlContextAttributes",
+    "WebGlPowerPreference",
     "Window",
     "Worker",
     "WorkerOptions",
