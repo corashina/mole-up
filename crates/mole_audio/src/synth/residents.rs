@@ -2,7 +2,7 @@
 //! everything here is a cartoon fright and nothing hurts.
 
 use crate::dsp::{Biquad, Mode, Rng, mix, puff, silence, strike, thump};
-use crate::synth::guards::{AH, EE, EH, MM, OO, Syllable, mumble, syllable};
+use crate::synth::voice::{AH, EE, EH, MM, OO, Syllable, mumble, syllable};
 
 /// Pitch of a grown-up in hertz. The director plays the same sounds faster for somebody small.
 const PITCH: f32 = 215.0;
