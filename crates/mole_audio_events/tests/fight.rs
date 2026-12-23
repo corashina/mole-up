@@ -205,10 +205,12 @@ fn middle(sim: &Sim, owner: Owner, up: f32) -> Vector {
 }
 
 #[test]
-fn a_quiet_garden_is_silent() {
+fn in_a_quiet_garden_only_the_neighbour_says_hello() {
     let mut fight = Fight::new(0);
+    fight.link.person = mole_audio::Person::Farmer;
     fight.run(5.0);
-    assert!(fight.plays.is_empty(), "{:?}", fight.plays);
+    let heard: Vec<Sound> = fight.plays.iter().map(|p| p.1).collect();
+    assert_eq!(heard, [Sound::OfFarmer]);
     assert_eq!(fight.rumble, 0.0);
 }
 
@@ -318,7 +320,7 @@ fn the_neighbour_is_heard_at_every_mood() {
     for (did, wanted) in [
         (Did::Startled, Sound::NeighbourStartled),
         (Did::Hides, Sound::NeighbourGrumble),
-        (Did::Gloats, Sound::NeighbourLaugh),
+        (Did::Gloats, Sound::OfPensioner),
         (Did::Footstep { strength: 1.0 }, Sound::StepGrass),
     ] {
         let mut fight = Fight::new(0);
@@ -326,6 +328,13 @@ fn the_neighbour_is_heard_at_every_mood() {
         fight.run(0.1);
         assert!(fight.first(wanted).is_some(), "{did:?}");
     }
+    // Every second dance comes with a laugh instead of their own line.
+    let mut fight = Fight::new(0);
+    for _ in 0..2 {
+        fight.did.push(Did::Gloats);
+        fight.run(4.0);
+    }
+    assert!(fight.first(Sound::NeighbourLaugh).is_some());
 }
 
 #[test]
