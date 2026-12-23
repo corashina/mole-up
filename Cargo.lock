@@ -530,6 +530,8 @@ dependencies = [
  "glam 0.33.12",
  "libm",
  "mole_core",
+ "mole_levels",
+ "mole_sim",
 ]
 
 [[package]]

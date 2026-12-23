@@ -82,16 +82,23 @@ pub struct Landing {
 
 /// Follows a flight until it meets something. Without a hit it ends on the lawn.
 pub fn landing(world: &impl World, from: Vec3, velocity: Vec3) -> Landing {
+    landing_of(world, from, velocity, 0.0)
+}
+
+/// The same for something that is `radius` thick, so it can't slip through a small hole.
+pub(crate) fn landing_of(world: &impl World, from: Vec3, velocity: Vec3, radius: f32) -> Landing {
     const STRIDE: f32 = 0.05;
     let place = |t: f32| from + velocity * t - Vec3::Y * GRAVITY * t * t / 2.0;
     let mut here = from;
     let mut seconds = 0.0;
     loop {
         let next = place(seconds + STRIDE);
-        if let Some(at) = world.ray(here, next) {
-            let share = here.distance(at) / here.distance(next).max(1e-6);
-            seconds += STRIDE * share;
-            return Landing { at, seconds };
+        let way = next - here;
+        if let Some(share) = first_touch(world, here, way, radius) {
+            return Landing {
+                at: here + way * share,
+                seconds: seconds + STRIDE * share,
+            };
         }
         seconds += STRIDE;
         here = next;
@@ -102,6 +109,21 @@ pub fn landing(world: &impl World, from: Vec3, velocity: Vec3) -> Landing {
             };
         }
     }
+}
+
+/// How much of a short way is free, felt with a ray through the middle and four at the rim.
+pub(crate) fn first_touch(world: &impl World, from: Vec3, way: Vec3, radius: f32) -> Option<f32> {
+    let side = way.cross(Vec3::Y).normalize_or(Vec3::X) * radius;
+    let up = side.cross(way).normalize_or(Vec3::Z) * radius;
+    let rays = if radius > 0.0 { 5 } else { 1 };
+    [Vec3::ZERO, side, -side, up, -up][..rays]
+        .iter()
+        .filter_map(|aside| {
+            let start = from + *aside;
+            let at = world.ray(start, start + way)?;
+            Some(start.distance(at) / way.length().max(1e-6))
+        })
+        .reduce(f32::min)
 }
 
 /// Velocity of something that starts at `speed` in a direction.

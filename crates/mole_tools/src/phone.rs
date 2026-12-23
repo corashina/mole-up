@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mole_core::{GRAVITY, Owner};
 
-use crate::{Load, STEP, over, tools::World};
+use crate::{Load, STEP, aim::first_touch, over, tools::World};
 
 /// Coins for one plane.
 pub const CALL_PRICE: u32 = 100;
@@ -14,6 +14,8 @@ const HEARD: f32 = 5.0;
 /// Height in metres and speed in metres per second.
 const HEIGHT: f32 = 25.0;
 const SPEED: f32 = 18.0;
+/// Of its load, which does not fall through a small hole, in metres.
+const HALF_WIDTH: f32 = 0.6;
 
 /// A plane that somebody phoned for.
 #[derive(Clone, Copy, Debug)]
@@ -57,8 +59,9 @@ impl Plane {
 
     /// Finds what is below now: a roof can be gone since the call.
     pub(crate) fn look_down(&mut self, world: &impl World) {
-        let lawn = self.at.with_y(0.0);
-        self.at = world.ray(self.hatch(), lawn).unwrap_or(lawn);
+        let (hatch, lawn) = (self.hatch(), self.at.with_y(0.0));
+        let share = first_touch(world, hatch, lawn - hatch, HALF_WIDTH);
+        self.at = hatch.lerp(lawn, share.unwrap_or(1.0));
     }
 
     /// Seconds until the load lands.
