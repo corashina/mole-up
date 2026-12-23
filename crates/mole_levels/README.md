@@ -4,7 +4,7 @@ The houses, the plot that two of them share, prizes and building materials. Ever
 
 | File | Holds |
 |---|---|
-| `data/houses/*.json` | One neighbour's house each. In a fight you get the same house |
+| `data/houses/*.json` | One neighbour's house each. You live in the brick cottage, see `Campaign::pair` |
 | `data/rules.json` | Winning share, prizes, sizes of the gardens, building materials |
 | `src/parts.rs` | Turns a house into boxes: footings, floors, walls, roof |
 | `src/plan.rs` | The same for a house that describes its rooms: walls, doors, stairs, ceilings |

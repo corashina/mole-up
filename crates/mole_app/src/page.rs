@@ -178,10 +178,10 @@ impl Page {
         if self.loading.is_some() {
             self.load();
         } else if !self.menus.is_paused() {
-            if let Some(playing) = &mut self.playing {
-                if self.menus.wants_home() {
-                    playing.go_home();
-                }
+            if let Some(playing) = &mut self.playing
+                && self.menus.wants_home()
+            {
+                playing.go_home();
             }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
@@ -280,8 +280,7 @@ impl Page {
         let Some(loading) = &mut self.loading else {
             return;
         };
-        // Both have the same house, so that the fight is fair.
-        let houses = [self.menus.house(self.house); 2];
+        let houses = self.menus.houses(self.house);
         let clock = self.window.performance();
         let now = || clock.as_ref().map_or(f64::MAX, web_sys::Performance::now);
         let end = now() + LOAD_MS;

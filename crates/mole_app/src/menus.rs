@@ -58,6 +58,11 @@ impl Menus {
         &self.campaign.houses[number]
     }
 
+    /// Yours and then the neighbour's.
+    pub fn houses(&self, number: usize) -> [&House; 2] {
+        self.campaign.pair(number)
+    }
+
     /// Covers the picture while this house is built. `None` shows the picture again.
     pub fn show_loading(&self, number: Option<usize>) {
         self.ui
