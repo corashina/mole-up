@@ -19,6 +19,12 @@ const MUZZLE: f32 = 1.6;
 const TURN: f32 = 1.2;
 /// A person can hold on to a machine from this far away: from the eye to its middle.
 pub const HOLD_REACH: f32 = 2.4;
+/// Whoever holds it lets go when they are farther away than this.
+pub(crate) const LET_GO_REACH: f32 = 2.9;
+/// Whoever holds it stands this far behind it and to its right, so that they see the arm and the
+/// stone leave, and the pot does not hide what they aim at.
+const BEHIND: f32 = 2.1;
+const ASIDE: f32 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CatapultState {
@@ -80,6 +86,13 @@ impl Catapult {
     #[must_use]
     pub fn middle(&self) -> Vec3 {
         self.at + Vec3::Y * 0.8
+    }
+
+    /// The place on the lawn for whoever holds it. It turns with the catapult.
+    #[must_use]
+    pub fn stand(&self) -> Vec3 {
+        let ahead = aim::launch(self.yaw, 0.0, 1.0);
+        self.at - ahead * BEHIND + Vec3::new(-ahead.z, 0.0, ahead.x) * ASIDE
     }
 
     /// Share of the wait that is left, from 1 to 0.

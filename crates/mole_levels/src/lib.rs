@@ -21,9 +21,9 @@ pub use rooms::Room;
 pub use support::{Support, WeakPoint};
 
 const HOUSES: [&str; 10] = [
-    include_str!("../data/houses/03_brick_cottage.json"),
     include_str!("../data/houses/01_garden_shed.json"),
     include_str!("../data/houses/02_holiday_cabin.json"),
+    include_str!("../data/houses/03_brick_cottage.json"),
     include_str!("../data/houses/04_bungalow.json"),
     include_str!("../data/houses/05_beach_house.json"),
     include_str!("../data/houses/06_garden_villa.json"),
@@ -39,6 +39,16 @@ pub struct Campaign {
     pub rules: Rules,
     /// In the order the neighbours are fought.
     pub houses: Vec<House>,
+}
+
+impl Campaign {
+    /// The houses of a fight: your own, which is the brick cottage every time, and the neighbour's.
+    #[must_use]
+    pub fn pair(&self, number: usize) -> [&House; 2] {
+        let theirs = &self.houses[number];
+        let own = self.houses.iter().find(|h| h.id == "brick_cottage");
+        [own.unwrap_or(theirs), theirs]
+    }
 }
 
 /// Loads the rules alone.

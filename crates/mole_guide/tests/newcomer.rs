@@ -260,9 +260,17 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
                 ..Keys::default()
             }
         }
+        Lesson::LetGo => Keys {
+            tools: Intent {
+                act: seconds % 0.6 < 0.1,
+                ..still
+            },
+            ..Keys::default()
+        },
         Lesson::Phone => {
             let eye = fight.sim.person().eye();
-            let roof = Vector::new(0.0, 4.5, -11.0);
+            // Looks along the house, because a part of the roof may be gone.
+            let roof = Vector::new(3.0 * seconds.sin(), 4.5, -11.0);
             let wanted = aim(Weapon::Phone, eye, roof).expect("the phone reaches everything");
             Keys {
                 tools: Intent {
@@ -314,7 +322,9 @@ fn play(seed: u32, seconds: f32) -> Fight {
         let tip = fight.guide.view(&fight.sim, view.yaw).tip;
         keys = match (card, tip) {
             // Danger needs no reading.
-            (Some(lesson), Some(tip)) if since > REACTION || lesson == Lesson::Dodge => {
+            (Some(lesson), Some(tip))
+                if !tip.done && (since > REACTION || lesson == Lesson::Dodge) =>
+            {
                 obey(&fight, lesson, &tip, since, view)
             }
             // Nobody throws before a card has told them how.
@@ -354,6 +364,7 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
             Lesson::Damage,
             Lesson::Catapult,
             Lesson::Shoot,
+            Lesson::LetGo,
             Lesson::Phone,
         ] {
             assert!(learnt.knows(lesson), "{lesson:?} is not learnt: {story}");

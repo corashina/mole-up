@@ -30,7 +30,7 @@ export const test = base.extend({
 });
 
 /** The first house of the game, and where the browser keeps the progress. */
-export const FIRST = "Brick cottage";
+export const FIRST = "Garden shed";
 export const PROGRESS = "fence-feud.progress";
 
 /** What the game says about itself. */
@@ -182,14 +182,13 @@ export async function attack(page, enough = 1, seconds = 600) {
           await steps(20);
           continue;
         }
-        const { you, coins, theirs } = now();
+        const { you, coins } = now();
         const calls = coins >= 100;
         // Goes over the whole front, three rocks at each spot.
         const spot = Math.floor(turn / 3);
         const x = -4.5 + ((spot * 3.7) % 9);
-        // What is left of a broken house is lower. A look over it calls the plane to the lawn behind.
-        const roof = 7.2 * (1 - theirs);
-        const [y, z] = calls ? [roof, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        // The house gets lower while it falls, so the plane must aim lower too.
+        const [y, z] = calls ? [7.2 - 6 * now().theirs, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
         const [right, up, ahead] = [x - you[0], y - you[1] - 1.6, -(z - you[2])];
         const far = Math.hypot(right, ahead);
         // The flat one of the two throws that hit, at full power.

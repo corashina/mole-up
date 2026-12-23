@@ -5,7 +5,7 @@ use crate::{
     CALL_PRICE, Catapult, CatapultState, Event, HOLD_REACH, Job, JobKind, Load, MOST_PLANKS, Order,
     Person, Plane, Refusal, STEP, Threat, ThreatKind, Tool, Use,
     aim::{self, Landing},
-    catapult::{self, Done},
+    catapult::{self, Done, LET_GO_REACH},
     over,
     repair::{Progress, Work},
 };
@@ -343,7 +343,7 @@ impl Tools {
     }
 
     /// What the use key does for a person now. The closest thing wins, but a room that is about
-    /// to fall comes first.
+    /// to fall comes first, and then a repair that has begun.
     fn offer_at(&self, owner: Owner, person: &Person) -> Option<Use> {
         if person.down {
             return None;
@@ -357,7 +357,7 @@ impl Tools {
         };
         let jobs = self
             .jobs(owner)
-            .filter_map(|job| Some((within(job.at, job.reach())?, Use::Repair(*job))));
+            .filter_map(|job| Some((job.within(person)?, Use::Repair(*job))));
         let machine = self.catapult(owner);
         let hold = within(machine.middle(), HOLD_REACH)
             .filter(|_| machine.state != CatapultState::Broken)
@@ -365,16 +365,22 @@ impl Tools {
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(owner) < MOST_PLANKS)
             .map(|far| (far, Use::TakePlanks));
-        let urgent = |what: &Use| matches!(what, Use::Repair(job) if job.kind == JobKind::Cracking);
+        let begun = self.hands[owner.index()].work;
+        // The smaller number comes first.
+        let turn = |what: &Use| match what {
+            Use::Repair(job) if job.kind == JobKind::Cracking => 0,
+            Use::Repair(job) if begun.is_some_and(|work| work.is_on(job)) => 1,
+            _ => 2,
+        };
         jobs.chain(hold)
             .chain(pile)
-            .min_by(|(a, x), (b, y)| urgent(y).cmp(&urgent(x)).then(a.total_cmp(b)))
+            .min_by(|(a, x), (b, y)| turn(x).cmp(&turn(y)).then(a.total_cmp(b)))
             .map(|(_, what)| what)
     }
 
     fn use_key(&mut self, owner: Owner, person: &Person) {
         let i = owner.index();
-        let far = person.eye.distance(self.catapults[i].middle()) > HOLD_REACH;
+        let far = person.eye.distance(self.catapults[i].middle()) > LET_GO_REACH;
         if person.down || far {
             self.let_go(owner);
         }

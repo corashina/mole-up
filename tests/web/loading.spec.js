@@ -1,9 +1,9 @@
 import { FIRST, budgets, expect, report, startFight, state, test } from "./fixtures.js";
 
 const BEFORE_THE_MANSION = [
-  "brick_cottage",
   "garden_shed",
   "holiday_cabin",
+  "brick_cottage",
   "bungalow",
   "beach_house",
   "garden_villa",

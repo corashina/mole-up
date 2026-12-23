@@ -3,7 +3,8 @@
 use mole_levels::{Campaign, House, Plot};
 use mole_sim::{Furniture, Intent, Owner, Sim, Vector};
 
-/// The same house on both sides, with its furniture.
+/// The same house on both sides, with its furniture. The tests of falling use the first fight, whose
+/// houses are finished.
 fn furnished(campaign: &Campaign, house: &House) -> Sim {
     let houses = [house, house];
     let plot = Plot::new(houses, &campaign.rules);
@@ -51,7 +52,7 @@ fn furniture_stands_still_in_a_whole_house() {
 #[test]
 fn furniture_falls_with_the_floor_below_it() {
     let campaign = mole_levels::campaign().expect("the levels load");
-    for house in &campaign.houses[..2] {
+    for house in campaign.pair(0) {
         let mut sim = furnished(&campaign, house);
         let feet: Vec<Vector> = sim.footings(Owner::Neighbour).collect();
         for foot in feet {
@@ -72,7 +73,7 @@ fn furniture_falls_with_the_floor_below_it() {
 #[test]
 fn loose_furniture_does_not_burst_out_of_its_place() {
     let campaign = mole_levels::campaign().expect("the levels load");
-    for house in &campaign.houses[..2] {
+    for house in campaign.pair(0) {
         let count = furnished(&campaign, house).furniture().len() / 2;
         assert!(count >= 5, "{} has {count} objects", house.id);
         let mut sim = furnished(&campaign, house);

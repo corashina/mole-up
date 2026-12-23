@@ -20,12 +20,14 @@ mod cast;
 mod dress;
 mod gl;
 mod ground;
+mod lamps;
 mod props;
 mod renderer;
 mod rooms;
 mod shadows;
 mod tools;
 mod trim;
+mod zones;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use gl::Detail;

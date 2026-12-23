@@ -221,3 +221,12 @@ fn a_plan_with_a_mistake_is_reported() {
     expect(|b| b.plan.truncate(1), "for each storey");
     expect(|b| b.plan[0].doors.clear(), "door to the south");
 }
+
+#[test]
+fn you_live_in_your_own_house_and_the_first_neighbour_in_another() {
+    let campaign = mole_levels::campaign().expect("the levels load");
+    let [yours, theirs] = campaign.pair(0);
+    assert_ne!(yours.id, theirs.id);
+    assert_eq!(yours.blocks[0].size, theirs.blocks[0].size);
+    assert!(!yours.blocks[0].plan.is_empty() && !theirs.blocks[0].plan.is_empty());
+}

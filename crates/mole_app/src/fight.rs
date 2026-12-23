@@ -148,7 +148,7 @@ impl Fight {
         } else {
             self.over += STEP;
         }
-        self.sim.step(&intent.walk());
+        self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
@@ -167,6 +167,28 @@ impl Fight {
         }
         self.dust.step(&self.sim, used);
         self.count();
+    }
+
+    /// The way you walk. With the catapult in your hands you go to the place behind it by yourself,
+    /// unless you walk away from it.
+    fn walk(&self, intent: &Intent) -> mole_sim::Intent {
+        let walk = intent.walk();
+        let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
+        if free || self.winner.is_some() || !self.tools.on_catapult(Owner::You) {
+            return walk;
+        }
+        let way = self.tools.catapult(Owner::You).stand() - self.sim.person().feet;
+        let ahead = mole_sim::Intent { pitch: 0.0, ..walk }.look();
+        let aside = Vector::new(-ahead.z, 0.0, ahead.x);
+        // Full speed from half a metre away, and slower on the last bit.
+        let [forward, right] = [ahead, aside]
+            .map(|side| way.dot(side))
+            .map(|metres| (metres * 2.0).clamp(-1.0, 1.0));
+        mole_sim::Intent {
+            forward,
+            right,
+            ..walk
+        }
     }
 
     /// Both people use their tools, and the simulation does what comes of it.
@@ -413,9 +435,9 @@ mod tests {
 
     use super::*;
 
-    fn cottage() -> Fight {
+    fn first() -> Fight {
         let campaign = campaign().expect("the levels load");
-        let houses = [&campaign.houses[0]; 2];
+        let houses = campaign.pair(0);
         let sim = Sim::new(houses, &campaign.rules);
         Fight::new(sim, houses, &campaign.rules, 1)
     }
@@ -441,7 +463,7 @@ mod tests {
             (&[Owner::You], Owner::Neighbour),
             (&Owner::BOTH, Owner::You),
         ] {
-            let mut fight = cottage();
+            let mut fight = first();
             for owner in undermined {
                 undermine(&mut fight, *owner);
             }
@@ -454,11 +476,11 @@ mod tests {
 
     #[test]
     fn damage_pays_and_a_call_costs() {
-        let mut fight = cottage();
+        let mut fight = first();
         fight.purses[0].earned = 150;
         let eye = fight.sim.person().eye();
         // Over the edge of the roof, not at the wall below it.
-        let roof = Vector::new(0.0, 7.4, -10.5);
+        let roof = Vector::new(0.5, 7.0, -10.5);
         let aim = aim(Weapon::Phone, eye, roof).expect("in sight");
         let call = |fire| Intent {
             yaw: aim.yaw,
@@ -478,7 +500,7 @@ mod tests {
 
     #[test]
     fn the_neighbour_waits_and_then_attacks() {
-        let mut fight = cottage();
+        let mut fight = first();
         run(&mut fight, 9.5, Intent::default());
         assert_eq!(fight.damage(Owner::You), 0.0);
         run(&mut fight, 60.0, Intent::default());
@@ -486,8 +508,48 @@ mod tests {
     }
 
     #[test]
+    fn you_stand_behind_the_catapult_that_you_hold() {
+        let mut fight = first();
+        let at = fight.tools.catapult(Owner::You).at;
+        while fight.sim.person().feet.x > at.x + 0.5 {
+            let right = -1.0;
+            fight.step(&Intent {
+                right,
+                ..Intent::default()
+            });
+        }
+        let act = true;
+        fight.step(&Intent {
+            act,
+            ..Intent::default()
+        });
+        for yaw in [0.0, 0.9, -0.9] {
+            let aim = Intent {
+                yaw,
+                ..Intent::default()
+            };
+            run(&mut fight, 2.0, aim);
+            assert!(fight.tools.on_catapult(Owner::You), "turned to {yaw}");
+            let way = at - fight.sim.person().feet;
+            let ahead = way.dot(aim.walk().look());
+            assert!((ahead - 2.1).abs() < 0.1, "turned to {yaw}: {way}");
+            assert!((way.length() - 2.28).abs() < 0.1, "turned to {yaw}: {way}");
+        }
+        let forward = -1.0;
+        run(
+            &mut fight,
+            1.0,
+            Intent {
+                forward,
+                ..Intent::default()
+            },
+        );
+        assert!(!fight.tools.on_catapult(Owner::You), "walking away lets go");
+    }
+
+    #[test]
     fn a_stuck_player_comes_back_to_the_garden() {
-        let mut fight = cottage();
+        let mut fight = first();
         let start = fight.sim.person().feet;
         let walk = Intent {
             forward: -1.0,

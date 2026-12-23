@@ -30,6 +30,9 @@ pub struct Wall {
     pub normal: Vector,
 }
 
+/// Half the thickness of a look, in metres.
+const SIGHT: f32 = 0.05;
+
 impl Collapse {
     /// Runs a question about all pieces, but without soil, furniture, and doors that still stand,
     /// because those are open.
@@ -123,16 +126,17 @@ impl Collapse {
     }
 
     /// The first piece on a straight line, how far away it is, and the direction out of it.
+    /// Bodies are a little smaller than the pieces they stand for. So the line has some thickness,
+    /// or it would slip through the cracks between them.
     pub fn look_at(
         &self,
         from: Vector,
         direction: Vector,
         reach: f32,
     ) -> Option<(usize, f32, Vector)> {
-        let ray = Ray::new(from, direction);
-        let (collider, hit) =
-            self.ask(|pieces| pieces.cast_ray_and_get_normal(&ray, reach, true))?;
-        let piece = self.world.colliders[collider].user_data;
-        (piece != NOT_A_PIECE).then_some((piece as usize, hit.time_of_impact, hit.normal))
+        let wall = self.sweep(from, direction * reach, SIGHT)?;
+        // The ball stops before the wall.
+        let far = (wall.share * reach + SIGHT).min(reach);
+        Some((wall.piece, far, wall.normal))
     }
 }
