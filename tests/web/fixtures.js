@@ -47,7 +47,7 @@ export function saveOf(won, others = {}) {
  * Sends every draw call without anything in it. Test machines have no graphics card, so the
  * processor would draw the picture. That can take all its cores, and the game then waits for them.
  */
-const drawNothing = (page) =>
+export const drawNothing = (page) =>
   page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     // The place of the number of corners or copies in the arguments.

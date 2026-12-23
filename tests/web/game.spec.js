@@ -69,6 +69,18 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   await expect(page.locator("#problem")).toBeHidden();
 });
 
+test("the page never shines through the picture", async ({ page }) => {
+  await page.goto("./");
+  // It did in clouds of dust, and made them glow white.
+  const opaque = () => {
+    const canvas = document.getElementById("game");
+    return canvas.getContext("webgl2").getContextAttributes().alpha === false;
+  };
+  // The first to ask for the context decides how it is, so wait for the game.
+  await page.waitForFunction(() => performance.getEntriesByName("mole:first-frame").length > 0);
+  expect(await page.evaluate(opaque)).toBe(true);
+});
+
 test("a browser without WebGL2 gets a clear message", async ({ page, problems }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;

@@ -6,7 +6,8 @@ use mole_audio::{Ear, Scene};
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
-    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext, Window,
+    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext,
+    WebGlContextAttributes, Window,
 };
 
 use crate::menus::{Menus, Request};
@@ -66,8 +67,11 @@ fn start() -> Result<(), JsValue> {
         .get_element_by_id("game")
         .ok_or("the page has no #game canvas")?
         .dyn_into()?;
+    // Otherwise the page behind the canvas shines through every cloud of dust.
+    let opaque = WebGlContextAttributes::new();
+    opaque.set_alpha(false);
     let context: WebGl2RenderingContext = canvas
-        .get_context("webgl2")?
+        .get_context_with_context_options("webgl2", &opaque)?
         .ok_or("This browser has no WebGL2, which the game needs.")?
         .dyn_into()?;
 

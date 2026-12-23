@@ -1,4 +1,4 @@
-import { expect, startHouse, state, test } from "./fixtures.js";
+import { drawNothing, expect, startHouse, state, test } from "./fixtures.js";
 
 const card = (page) => page.locator(".tip");
 
@@ -37,6 +37,7 @@ test("a new player learns to walk and then to dig, and is not told twice", async
 });
 
 test("the card names the keys that the player chose, and the settings turn it off", async ({ page }) => {
+  await drawNothing(page);
   await page.goto("./");
   const settings = async () => {
     await page.getByRole("button", { name: "Settings" }).click();
