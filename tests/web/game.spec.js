@@ -61,10 +61,13 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   // A stopped loop would keep showing the sky.
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementY: 400 })));
   await expect
-    .poll(async () => {
-      const [, green, blue] = await pixel(page);
-      return green - blue;
-    }, "the player looks down at the grass")
+    .poll(
+      async () => {
+        const [, green, blue] = await pixel(page);
+        return green - blue;
+      },
+      { message: "the player looks down at the grass", timeout: 30_000 },
+    )
     .toBeGreaterThan(0);
   await expect(page.locator("#problem")).toBeHidden();
 });

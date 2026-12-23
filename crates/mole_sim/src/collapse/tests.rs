@@ -1,7 +1,7 @@
 use mole_levels::{Plot, campaign};
 use rapier3d::prelude::*;
 
-use super::{Collapse, Ground, loosen};
+use super::{CHECK_TURNS, Collapse, Ground, loosen};
 use crate::{Soil, structure::Structure};
 
 /// A gap that nobody sees, in metres.
@@ -97,5 +97,11 @@ fn rubble_falls_when_what_it_leans_on_leaves() {
         }
     }
     (0..120).for_each(|_| house.step(&soil, &mut Vec::new()));
-    assert_eq!(hanging(&house).len(), 0);
+    // Something may have rolled away from below a piece only just now. The game looks at each piece
+    // once in every round, so after one more round that piece must be on its way down.
+    let mut hangs = hanging(&house);
+    (0..CHECK_TURNS).for_each(|_| house.step(&soil, &mut Vec::new()));
+    let after = hanging(&house);
+    hangs.retain(|h| after.contains(h));
+    assert_eq!(hangs, []);
 }
