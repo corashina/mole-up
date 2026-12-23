@@ -52,7 +52,7 @@ fn bee(m: &mut Mesh, joint: u8, size: f32) {
     ];
     body.loft(
         &slices,
-        7,
+        6,
         fur,
         |r, _| if r % 2 == 0 { dark } else { yellow },
     );
@@ -65,7 +65,7 @@ fn bee(m: &mut Mesh, joint: u8, size: f32) {
             Vec3::splat(0.017),
             toward(vec3(side * 0.5, 0.3, 1.0)),
             HALF,
-            (1, 6),
+            (1, 5),
             Surface::new(pal::EYE_WHITE, Material::Shiny).joint(joint),
         );
         m.dome(

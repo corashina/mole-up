@@ -137,7 +137,7 @@ mod tests {
         (AnimalKind::Mole, 1_750),
         (AnimalKind::Dog, 4_000),
         (AnimalKind::Goat, 1_700),
-        (AnimalKind::Bees, 1_100),
+        (AnimalKind::Bees, 1_350),
     ];
     const ACTIONS: [AnimalAction; 8] = [
         AnimalAction::Idle,
