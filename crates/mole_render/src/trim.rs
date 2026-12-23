@@ -63,6 +63,11 @@ impl Standing {
         self.planes.iter().all(|(n, d)| n.dot(p) <= d + 0.01)
     }
 
+    /// Whether a point is in this piece, for many points.
+    pub fn fills(&self, p: Vec3) -> bool {
+        p.cmpge(self.lo).all() && p.cmple(self.hi).all() && self.holds(p)
+    }
+
     fn touches(&self, lo: Vec3, hi: Vec3) -> bool {
         self.lo.cmple(hi + 0.03).all() && self.hi.cmpge(lo - 0.03).all()
     }
