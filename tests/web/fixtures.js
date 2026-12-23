@@ -29,6 +29,10 @@ export const test = base.extend({
   ],
 });
 
+/** The first house of the game, and where the browser keeps the progress. */
+export const FIRST = "Brick cottage";
+export const PROGRESS = "fence-feud.progress";
+
 /** What the game says about itself. */
 export const state = (page) => page.evaluate(() => window.gameState());
 
@@ -62,15 +66,14 @@ export const drawNothing = (page) =>
   });
 
 /**
- * Opens the page and starts a house, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`. `loadout` holds the levels of equipment,
- * such as `{ sonar: 2 }`. The picture stays empty without `draw`.
+ * Opens the page and starts a fight, the way a player with a keyboard would. A house after the
+ * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startHouse(page, { holdMouse = false, house = "Garden shed", won = [], loadout = {}, draw = false } = {}) {
+export async function startFight(page, { holdMouse = false, house = FIRST, won = [], draw = false } = {}) {
   if (!draw) {
     await drawNothing(page);
   }
@@ -79,8 +82,8 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
       Element.prototype.requestPointerLock = () => {};
     });
   }
-  if (won.length > 0 || Object.keys(loadout).length > 0) {
-    await page.addInitScript((save) => localStorage.setItem("mole-up.progress", save), saveOf(won, { loadout }));
+  if (won.length > 0) {
+    await page.addInitScript(([key, save]) => localStorage.setItem(key, save), [PROGRESS, saveOf(won)]);
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
@@ -136,54 +139,69 @@ function summary(times) {
   return { p95: times[Math.floor(times.length * 0.95)], slowest: times[times.length - 1] };
 }
 
-/** Points to dig to, one after the other: down beside the shed, then under its pads. */
-const UNDER_SHED = [
-  [-3.5, -1.2, 5.0],
-  [-2.4, -1.0, 1.9],
-  [0.0, -1.0, 1.9],
-  [2.4, -1.0, 1.9],
-  [2.4, -1.0, -1.9],
-  [0.0, -1.0, -1.9],
-  [-2.4, -1.0, -1.9],
-];
+/** Turns the player by moving the mouse. Both angles are in radians, to the right and up. */
+export const look = (page, right, up) =>
+  page.evaluate(
+    ([right, up, pixels]) =>
+      window.dispatchEvent(new MouseEvent("mousemove", { movementX: right * pixels, movementY: -up * pixels })),
+    [right, up, PIXELS_PER_RADIAN],
+  );
+const PIXELS_PER_RADIAN = 1 / 0.0023;
 
-/** Digs under the whole garden shed, so that it falls. The shed must have been started. */
-export async function digUnderShed(page) {
-  await page.mouse.move(320, 180);
-  await page.mouse.down();
-  await page.keyboard.down("KeyW");
-
-  // Steers with mouse movement, as a player does.
-  const reached = await page.evaluate(async (route) => {
-    const pixelsPerRadian = 1 / 0.0023;
-    let reached = 0;
-    for (const target of route) {
-      const giveUp = window.gameState().steps + 8 * 60;
-      while (window.gameState().steps < giveUp) {
-        const { mole, yaw, pitch, steps } = window.gameState();
-        const [x, y, z] = target.map((value, axis) => value - mole[axis]);
-        if (Math.hypot(x, y, z) < 0.6) {
-          reached += 1;
-          break;
+/**
+ * Throws rocks at the neighbour's house and calls the plane whenever there are coins for it, until
+ * `enough` of that house is down, from 0 to 1, or the fight is over. Aims with the mouse and holds the
+ * button, as a player does.
+ */
+export async function attack(page, enough = 1, seconds = 600) {
+  await page.evaluate(
+    async ([enough, pixels, last]) => {
+      const now = () => window.gameState();
+      const steps = async (count) => {
+        const until = now().steps + count;
+        while (now().steps < until) {
+          await new Promise((resolve) => setTimeout(resolve, 4));
         }
-        const turn = Math.atan2(x, -z) - yaw;
-        const shortest = Math.atan2(Math.sin(turn), Math.cos(turn));
-        const tilt = Math.atan2(y, Math.hypot(x, z)) - pitch;
-        window.dispatchEvent(
-          new MouseEvent("mousemove", {
-            movementX: Math.round(shortest * pixelsPerRadian),
-            movementY: Math.round(-tilt * pixelsPerRadian),
-          }),
-        );
-        // The game follows the mouse once in each frame.
-        while (window.gameState().steps === steps) {
-          await new Promise((resolve) => setTimeout(resolve, 5));
+      };
+      const button = (type) => window.dispatchEvent(new MouseEvent(type, { button: 0 }));
+      const press = async (code) => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { code }));
+        await steps(2);
+        window.dispatchEvent(new KeyboardEvent("keyup", { code }));
+      };
+      const turnTo = async (yaw, pitch) => {
+        const at = now();
+        const turn = Math.atan2(Math.sin(yaw - at.yaw), Math.cos(yaw - at.yaw));
+        const movement = { movementX: Math.round(turn * pixels), movementY: Math.round((at.pitch - pitch) * pixels) };
+        window.dispatchEvent(new MouseEvent("mousemove", movement));
+        await steps(2);
+      };
+      const goOn = () => now().winner === null && now().theirs < enough && now().steps < last;
+      for (let turn = 0; goOn(); turn += 1) {
+        if (now().down > 0) {
+          await steps(20);
+          continue;
         }
+        const { you, coins } = now();
+        const calls = coins >= 100;
+        // Goes over the whole front, three rocks at each spot.
+        const spot = Math.floor(turn / 3);
+        const x = -4.5 + ((spot * 3.7) % 9);
+        const [y, z] = calls ? [7.2, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        const [right, up, ahead] = [x - you[0], y - you[1] - 1.6, -(z - you[2])];
+        const far = Math.hypot(right, ahead);
+        // The flat one of the two throws that hit, at full power.
+        const [speed, gravity] = [15.5, 11];
+        const root = speed ** 4 - gravity * (gravity * far * far + 2 * up * speed * speed);
+        const pitch = Math.atan2(speed * speed - Math.sqrt(Math.max(root, 0)), gravity * far);
+        await press(calls ? "Digit2" : "Digit1");
+        await turnTo(Math.atan2(right, ahead), calls ? Math.atan2(up, far) : pitch);
+        button("mousedown");
+        await steps(calls ? 3 : 58);
+        button("mouseup");
+        await steps(calls ? 30 : 24);
       }
-    }
-    return reached;
-  }, UNDER_SHED);
-  expect(reached, "the mole reaches every point").toBe(UNDER_SHED.length);
-  await page.mouse.up();
-  await page.keyboard.up("KeyW");
+    },
+    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60],
+  );
 }
