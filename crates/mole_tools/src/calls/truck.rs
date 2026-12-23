@@ -22,8 +22,8 @@ const SPREADS: f32 = 0.5;
 const JET: f32 = 1.2;
 /// The nozzle is on the roof, at this height in metres.
 const NOZZLE: f32 = 3.0;
-/// The jet rises this far above a straight line, in metres, and has so many
-/// straight parts. A wave of this height runs along it.
+/// The jet rises this far above a straight line, in metres. It has so many straight parts, and a
+/// wave of this height runs along it.
 const ARC: f32 = 1.5;
 const PARTS: u32 = 14;
 const WAVE: f32 = 0.07;

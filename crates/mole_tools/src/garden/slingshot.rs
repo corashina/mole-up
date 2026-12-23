@@ -273,7 +273,7 @@ impl Gadget for Slingshot {
             return;
         }
         let at = self.pouch(body);
-        // Its house draws furniture.
+        // The house draws its own furniture.
         if !matches!(self.carried, Some(Load::Furniture(_))) {
             let mut pouch = Part::new(model(self.load()), at, body.yaw);
             pouch.pitch = self.pitch;
