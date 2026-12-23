@@ -1,6 +1,7 @@
 //! The machines, their loads and the player's hands: which models they need, and where these go.
 
 use glam::{Mat4, Quat, Vec3};
+use mole_art::animals::{self, AnimalAction, AnimalKind};
 use mole_art::characters::Held;
 use mole_art::mesh::Mesh;
 use mole_art::shader::MAX_JOINTS;
@@ -9,6 +10,7 @@ use mole_art::tools::hands::{self, Hand, Hold};
 use mole_art::tools::{catapult, drops, phone, plane, repair};
 use mole_art::{ao, coarse};
 
+use crate::cast::Cast;
 use crate::gl::Model;
 
 /// Seconds from one stone to the next, as in the rules.
@@ -25,6 +27,10 @@ const FORESEEN: f32 = 5.0;
 const DISTANT: f32 = 5.0;
 /// Size of the smallest parts in the copy, as a share of the longest side.
 const CELL: f32 = 0.022;
+/// The same for animals, in metres.
+const DISTANT_ANIMAL: f32 = 13.0;
+/// While loading, a frame makes models until they have this many triangles.
+const AT_ONCE: usize = 1_500;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
 
@@ -64,6 +70,28 @@ pub struct Plane {
     pub load: ThingKind,
 }
 
+/// An animal that somebody sent over the fence. It turns like the [`Catapult`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Animal {
+    pub kind: AnimalKind,
+    pub action: AnimalAction,
+    /// Since the action began.
+    pub seconds: f32,
+    /// Its feet, the middle of a swarm, or the middle of a molehill on the lawn.
+    pub position: [f32; 3],
+    pub yaw: f32,
+    /// A dog or a goat has this in its mouth.
+    pub carries: Option<Loot>,
+}
+
+/// What a dog brings back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loot {
+    Plank,
+    /// A wheel on a broken board.
+    Part,
+}
+
 /// The player's own hands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Hands {
@@ -86,6 +114,7 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Thing(ThingKind),
+    Animal(AnimalKind),
     Catapult,
     Plane,
     Hands,
@@ -106,12 +135,14 @@ impl Shape {
 
     fn all() -> impl Iterator<Item = Self> {
         let things = ThingKind::ALL.iter().copied().map(Self::Thing);
-        Self::TOOLS.into_iter().chain(things)
+        let animals = AnimalKind::ALL.into_iter().map(Self::Animal);
+        Self::TOOLS.into_iter().chain(things).chain(animals)
     }
 
     fn mesh(self) -> Mesh {
         let mut mesh = match self {
             Self::Thing(kind) => return things::mesh(kind),
+            Self::Animal(kind) => return animals::mesh(kind),
             Self::Hands => return hands::build(),
             Self::Catapult => catapult::build(),
             Self::Plane => plane::build(),
@@ -148,27 +179,36 @@ pub struct Shed {
     /// How far each catapult has fallen apart, from 0 to 1.
     broken: Vec<f32>,
     hold: Hold,
+    /// What lay on the palm last. It is still there when a throw begins.
+    threw: Option<ThingKind>,
     /// The hands when the hold last changed, and the seconds since then.
     before: Option<([Hand; 2], f32)>,
     last: Option<[Hand; 2]>,
+    animals: Cast<AnimalKind, AnimalAction>,
 }
 
 impl Shed {
-    /// Makes one more model. True once all are there.
+    /// Makes a few more models, or a single large one. True once all are there.
     pub fn make(&mut self, gl: &glow::Context) -> Result<bool, String> {
-        let next = Shape::all().find(|s| self.find(*s).is_none());
-        if let Some(shape) = next {
-            self.add(gl, shape)?;
+        let mut made = 0;
+        for shape in Shape::all() {
+            if self.find(shape).is_none() {
+                made += self.add(gl, shape)?;
+            }
+            if made > AT_ONCE {
+                return Ok(false);
+            }
         }
-        Ok(next.is_none())
+        Ok(true)
     }
 
-    fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
+    /// Returns how many triangles it has.
+    fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<usize, String> {
         let mesh = shape.mesh();
-        // Light is as thin as a wire, so its copy would be gone.
-        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
+        // Some of them are as thin as a wire, so their copy would be gone.
+        let thin = matches!(shape, Shape::Thing(kind) if !kind.throws_shadow());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
-        let cell = if light {
+        let cell = if thin {
             1e-3
         } else {
             (long * CELL).clamp(0.02, 0.2)
@@ -178,7 +218,7 @@ impl Shed {
             model: Model::new(gl, &mesh)?,
             coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
         });
-        Ok(())
+        Ok(mesh.triangle_count())
     }
 
     fn find(&self, shape: Shape) -> Option<&Stock> {
@@ -188,13 +228,17 @@ impl Shed {
     /// The model for a look from `eye`.
     pub fn model(&self, drawn: &Drawn, eye: Vec3) -> Option<&Model> {
         let (middle, radius) = drawn.ball;
-        let far = eye.distance(middle) > radius * DISTANT;
+        let from = match drawn.shape {
+            Shape::Animal(_) => DISTANT_ANIMAL,
+            _ => radius * DISTANT,
+        };
+        let far = eye.distance(middle) > from;
         self.find(drawn.shape)
             .map(|s| if far { &s.coarse } else { &s.model })
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.coarse)
@@ -289,14 +333,50 @@ impl Shed {
         out
     }
 
+    /// The animals and what they carry.
+    pub fn animals(&mut self, all: &[Animal], dt: f32) -> Vec<Drawn> {
+        self.animals.follow(all, dt);
+        let mut out = Vec::new();
+        for (i, a) in all.iter().enumerate() {
+            let body = animals::Animal::new(a.kind);
+            // The models face the other way.
+            let place =
+                front(a.position.into(), a.yaw) * Mat4::from_rotation_y(std::f32::consts::PI);
+            let joints = self.animals.pose(i, a, &body, place);
+            if let (Some(loot), Some(mouth)) = (a.carries, body.in_mouth(&joints)) {
+                let shape = match loot {
+                    Loot::Plank => Shape::Plank,
+                    Loot::Part => Shape::Thing(ThingKind::MachinePart),
+                };
+                out.push(Drawn {
+                    shape,
+                    joints: [mouth; MAX_JOINTS],
+                    ball: (mouth.w_axis.truncate(), 0.8),
+                });
+            }
+            out.push(Drawn {
+                shape: Shape::Animal(a.kind),
+                joints,
+                ball: (a.position.into(), animals::RADIUS),
+            });
+        }
+        out
+    }
+
     /// The hands with what they hold. `eye` is the place of the camera, looking along -Z.
     pub fn hands(&mut self, now: &Hands, eye: Mat4) -> Vec<Drawn> {
         use std::mem::discriminant;
-        let throws = matches!(
-            (self.hold, now.hold),
-            (Hold::Rock { .. }, Hold::Thrown { .. })
-        );
-        if discriminant(&self.hold) != discriminant(&now.hold) && !throws {
+        let kind = |hold| match hold {
+            Hold::Tool { kind, .. } => Some(kind),
+            hold => hold.throws(),
+        };
+        let throws = matches!(now.hold, Hold::Thrown { .. }) && self.hold.throws().is_some();
+        let same = discriminant(&self.hold) == discriminant(&now.hold)
+            && kind(self.hold) == kind(now.hold);
+        if let Some(kind) = now.hold.throws() {
+            self.threw = Some(kind);
+        }
+        if !same && !throws {
             self.before = self.last.map(|hands| (hands, 0.0));
         }
         self.hold = now.hold;
@@ -316,10 +396,13 @@ impl Shed {
             ball: (eye.w_axis.truncate(), 1.0),
         };
         let mut out = vec![near(Shape::Hands, hands::pose(&pair, eye))];
-        let rock = Shape::Thing(ThingKind::Rock);
+        let palm = |kind: Option<ThingKind>| {
+            kind.map(|kind| (Shape::Thing(kind), hands::held_thing(kind, &pair, eye)))
+        };
         let held = match now.hold {
-            Hold::Rock { .. } => Some((rock, hands::held_rock(&pair, eye))),
-            Hold::Thrown { since } if since < LET_GO => Some((rock, hands::held_rock(&pair, eye))),
+            Hold::Rock { .. } | Hold::Thing { .. } => palm(self.threw),
+            Hold::Thrown { since } if since < LET_GO => palm(self.threw),
+            Hold::Tool { kind, .. } => Some((Shape::Thing(kind), hands::held_tool(&pair, eye))),
             Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
             Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
             Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
@@ -435,6 +518,23 @@ mod tests {
         let end = shed.hands(&hands(Hold::Plank), Mat4::IDENTITY);
         assert!(empty.distance(place(&end)) > 0.02);
         assert_eq!(end[1].shape, Shape::Plank);
+    }
+
+    #[test]
+    fn a_dog_holds_its_plank_in_front_of_its_nose() {
+        let dog = Animal {
+            kind: AnimalKind::Dog,
+            action: AnimalAction::Run,
+            seconds: 0.2,
+            position: [2.0, 0.0, -3.0],
+            yaw: std::f32::consts::FRAC_PI_2,
+            carries: Some(Loot::Plank),
+        };
+        let drawn = Shed::default().animals(&[dog], 0.01);
+        assert_eq!(drawn[0].shape, Shape::Plank);
+        // It runs to the right, along +X.
+        let at = drawn[0].joints[0].w_axis.truncate() - Vec3::from(dog.position);
+        assert!(at.x > 0.5 && at.y > 0.4 && at.z.abs() < 0.2, "{at}");
     }
 
     #[test]

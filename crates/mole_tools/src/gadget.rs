@@ -310,6 +310,7 @@ pub enum Model {
     /// The pile that repairs start from.
     Planks,
     FryingPan,
+    /// The fork alone. The straps of rubber are [`Model::Band`]s.
     Slingshot,
     FlowerPot,
     /// What the other side has shot, and what lies in the garden now.
@@ -321,6 +322,11 @@ pub enum Model {
     Lawnmower,
     /// Where the jet of a hose lands.
     Splash,
+    /// These are 1 m long, upwards from their origin: a strap of rubber, a part of the jet of a hose
+    /// and a gust of wind with leaves.
+    Band,
+    Jet,
+    Gust,
     /// Vehicles stand on their origin.
     WaterTruck,
     /// A splash in the jet of the water truck. The origin is the middle.

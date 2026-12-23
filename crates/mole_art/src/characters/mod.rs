@@ -3,11 +3,11 @@
 //! Characters are rigid parts on joints: no skinning, one draw call each. Round
 //! shapes overlap at every joint so that no turn opens a gap.
 
-mod dog;
+pub(crate) mod dog;
 mod fight;
-mod motion;
+pub(crate) mod motion;
 mod people;
-mod rig;
+pub(crate) mod rig;
 pub(crate) mod shape;
 
 pub use fight::{FALL_SECONDS, RELEASE_SECONDS};
@@ -145,7 +145,7 @@ impl Character {
 
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
-        self.assemble(&turns(self.kind, action, t), root)
+        assemble(&self.joints, &turns(self.kind, action, t), root)
     }
 
     /// A pose on the way from one action to another. `k` runs from 0 to 1 in
@@ -157,31 +157,44 @@ impl Character {
         k: f32,
         root: Mat4,
     ) -> [Mat4; MAX_JOINTS] {
-        let k = k.clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
         let (a, b) = (
             turns(self.kind, from.0, from.1),
             turns(self.kind, to.0, to.1),
         );
-        let mixed = std::array::from_fn(|i| Turn {
-            rot: blend(a[i].rot, b[i].rot, k),
-            shift: a[i].shift.lerp(b[i].shift, k),
-            scale: a[i].scale.lerp(b[i].scale, k),
-        });
-        self.assemble(&mixed, root)
+        assemble(&self.joints, &between(&a, &b, k), root)
     }
+}
 
-    fn assemble(&self, turns: &[Turn; MAX_JOINTS], root: Mat4) -> [Mat4; MAX_JOINTS] {
-        let mut out = [root; MAX_JOINTS];
-        for (i, j) in self.joints.iter().enumerate() {
-            let u = turns[i];
-            let local = Affine3A::from_translation(j.pivot + u.shift)
-                * Affine3A::from_scale_rotation_translation(u.scale, u.rot, Vec3::ZERO)
-                * Affine3A::from_translation(-j.pivot);
-            out[i] = j.parent.map_or(root, |p| out[p as usize]) * Mat4::from(local);
-        }
-        out
+/// Turns on the way from `a` to `b`, slower at both ends.
+pub(crate) fn between(
+    a: &[Turn; MAX_JOINTS],
+    b: &[Turn; MAX_JOINTS],
+    k: f32,
+) -> [Turn; MAX_JOINTS] {
+    let k = k.clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    std::array::from_fn(|i| Turn {
+        rot: blend(a[i].rot, b[i].rot, k),
+        shift: a[i].shift.lerp(b[i].shift, k),
+        scale: a[i].scale.lerp(b[i].scale, k),
+    })
+}
+
+/// The matrices of all joints for a body that stands at `root`.
+pub(crate) fn assemble(
+    joints: &[Joint],
+    turns: &[Turn; MAX_JOINTS],
+    root: Mat4,
+) -> [Mat4; MAX_JOINTS] {
+    let mut out = [root; MAX_JOINTS];
+    for (i, j) in joints.iter().enumerate() {
+        let u = turns[i];
+        let local = Affine3A::from_translation(j.pivot + u.shift)
+            * Affine3A::from_scale_rotation_translation(u.scale, u.rot, Vec3::ZERO)
+            * Affine3A::from_translation(-j.pivot);
+        out[i] = j.parent.map_or(root, |p| out[p as usize]) * Mat4::from(local);
     }
+    out
 }
 
 /// Turns by way of the rest pose. The shortest way would change sides in the middle of a blend when
