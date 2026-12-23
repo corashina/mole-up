@@ -4,15 +4,33 @@ use std::collections::HashMap;
 
 use glam::Vec3;
 
-use crate::mesh::Mesh;
+use crate::characters::Character;
+use crate::mesh::{Mesh, Vertex};
 
-/// A good `cell` for people: too coarse to look at from nearby, fine from 20 m.
-pub const FAR_CELL: f32 = 0.12;
+/// Cubes for people: too coarse to look at from nearby. Faces need finer ones.
+const FAR_CELL: f32 = 0.12;
+const FACE_CELL: f32 = 0.08;
+
+/// A person for the distance.
+pub fn far(person: &Character) -> Mesh {
+    coarse_by(&person.mesh, |v| {
+        if person.in_head(v.info[1]) {
+            FACE_CELL
+        } else {
+            FAR_CELL
+        }
+    })
+}
 
 /// Joins corners that lie in the same cube of `cell` metres and belong to the same joint and
 /// about the same colour. Triangles that lose their area go away.
-#[inline(never)]
 pub fn coarse(mesh: &Mesh, cell: f32) -> Mesh {
+    coarse_by(mesh, |_| cell)
+}
+
+/// The size of the cubes may differ from joint to joint.
+#[inline(never)]
+fn coarse_by(mesh: &Mesh, cell: impl Fn(&Vertex) -> f32) -> Mesh {
     let mut out = Mesh::new();
     // The sum of places, the sum of normals and the count for each new corner.
     let mut sums: Vec<(Vec3, Vec3, f32)> = Vec::new();
@@ -21,7 +39,7 @@ pub fn coarse(mesh: &Mesh, cell: f32) -> Mesh {
         .vertices
         .iter()
         .map(|v| {
-            let cube = (v.position() / cell).floor().as_ivec3();
+            let cube = (v.position() / cell(v)).floor().as_ivec3();
             let [r, g, b] = [0, 1, 2].map(|c| v.color[c] >> 6);
             let i = *found.entry((cube, v.info, [r, g, b])).or_insert_with(|| {
                 out.vertices.push(*v);
@@ -63,15 +81,17 @@ mod tests {
             Kind::ResidentTall,
             Kind::ResidentSmall,
         ] {
-            let full = build(kind).mesh;
-            let less = coarse(&full, FAR_CELL);
+            let person = build(kind);
+            let (full, less) = (&person.mesh, far(&person));
             println!(
                 "{kind:?}: {} of {}",
                 less.triangle_count(),
                 full.triangle_count()
             );
+            let shadow = coarse(full, 0.15).triangle_count();
+            println!("shadow {shadow}");
             assert!(
-                less.triangle_count() * 3 < full.triangle_count(),
+                less.triangle_count() * 5 / 2 < full.triangle_count(),
                 "{kind:?}"
             );
             let (a, b) = (full.bounds().unwrap(), less.bounds().unwrap());

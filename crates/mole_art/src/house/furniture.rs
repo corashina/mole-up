@@ -42,14 +42,14 @@ pub fn bed(w: f32, l: f32, quilt: Rgb) -> Mesh {
         v(0.0, 0.46, 0.0),
         v(w * 0.95, 0.22, l * 0.95),
         0.09,
-        Surface::new(palette::CLOUD, Material::Soft),
+        Surface::new(palette::CLOUD, Material::Cloth),
     );
     let mut p = Mesh::new();
     p.block(
         Vec3::ZERO,
         v(w * 0.62, 0.2, 0.38),
         0.09,
-        Surface::new(palette::TRIM_CREAM, Material::Soft),
+        Surface::new(palette::TRIM_CREAM, Material::Cloth),
     );
     m.append_at(
         &p,
@@ -85,7 +85,7 @@ pub fn bed(w: f32, l: f32, quilt: Rgb) -> Mesh {
                 at(0.65),
                 at(0.4),
                 0.05,
-                Surface::new(c, Material::Soft),
+                Surface::new(c, Material::Cloth),
             );
         }
     }
@@ -95,7 +95,7 @@ pub fn bed(w: f32, l: f32, quilt: Rgb) -> Mesh {
 /// Fat sagging sofa, `w` metres wide.
 pub fn sofa(w: f32, cloth: Rgb) -> Mesh {
     let mut m = Mesh::new();
-    let s = |k: f32| Surface::new(cloth.shade(k), Material::Soft);
+    let s = |k: f32| Surface::new(cloth.shade(k), Material::Cloth);
     legs(
         &mut m,
         (w * 0.42, 0.32),
@@ -126,7 +126,7 @@ pub fn sofa(w: f32, cloth: Rgb) -> Mesh {
         Vec3::ZERO,
         v(0.4, 0.38, 0.14),
         0.07,
-        Surface::new(palette::WALL_BUTTER, Material::Soft),
+        Surface::new(palette::WALL_BUTTER, Material::Cloth),
     );
     m.append_at(
         &p,
@@ -276,7 +276,7 @@ pub fn bathtub(l: f32) -> Mesh {
             Vec3::splat(r),
             Quat::IDENTITY,
             4,
-            Surface::new(palette::CLOUD, Material::Soft),
+            Surface::new(palette::CLOUD, Material::Cloth),
         );
     }
     m

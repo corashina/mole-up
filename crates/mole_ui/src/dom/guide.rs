@@ -11,7 +11,7 @@ use web_sys::{Element, HtmlElement};
 type Drawn = Result<(), JsValue>;
 
 /// Points up, which is ahead. The page turns it.
-const ARROW: &str = "M20 3 36 21 26 21 26 37 14 37 14 21 4 21z";
+pub(super) const ARROW: &str = "M20 3 36 21 26 21 26 37 14 37 14 21 4 21z";
 const TICK: &str = "M6 21 16 32 35 8";
 
 pub(super) struct GuideCards {
@@ -167,6 +167,6 @@ impl Line {
 }
 
 /// Turns a picture, where 0 is as drawn and right is positive.
-fn turn(picture: &Element, degrees: i16) -> Drawn {
+pub(super) fn turn(picture: &Element, degrees: i16) -> Drawn {
     picture.set_attribute("style", &format!("transform: rotate({degrees}deg)"))
 }
