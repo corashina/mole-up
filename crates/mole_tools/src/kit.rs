@@ -49,6 +49,14 @@ pub enum Item {
     Hose,
     /// It sends light things back.
     LeafBlower,
+    /// Shoots potatoes, fast and straight.
+    Cannon,
+    /// Cuts a house along a line.
+    Laser,
+    /// Stops what flies.
+    Mattress,
+    /// Sends a laser back.
+    Mirror,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -69,6 +77,10 @@ impl Item {
         Self::Lawnmower,
         Self::Hose,
         Self::LeafBlower,
+        Self::Cannon,
+        Self::Laser,
+        Self::Mattress,
+        Self::Mirror,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -78,10 +90,13 @@ impl Item {
         match self {
             Self::Catapult => Way::Machine,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
-            Self::Slingshot | Self::Fireworks | Self::Lawnmower => Way::Machine,
+            Self::Slingshot | Self::Fireworks | Self::Lawnmower | Self::Cannon | Self::Laser => {
+                Way::Machine
+            }
             Self::Gnomes | Self::BowlingBall | Self::FryingPan | Self::Hose | Self::LeafBlower => {
                 Way::Hand
             }
+            Self::Mattress | Self::Mirror => Way::Shield,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -104,6 +119,10 @@ impl Item {
             Self::Lawnmower => "lawnmower",
             Self::Hose => "hose",
             Self::LeafBlower => "leaf_blower",
+            Self::Cannon => "cannon",
+            Self::Laser => "laser",
+            Self::Mattress => "mattress",
+            Self::Mirror => "mirror",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -119,7 +138,7 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
-            Self::Slingshot | Self::Lawnmower => 4,
+            Self::Slingshot | Self::Lawnmower | Self::Cannon | Self::Laser => 4,
             Self::Fireworks => 3,
             Self::Plane
             | Self::Crane
@@ -130,6 +149,8 @@ impl Item {
             | Self::FryingPan
             | Self::Hose
             | Self::LeafBlower => 0,
+            Self::Mattress => 5,
+            Self::Mirror => 1,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -163,6 +184,10 @@ impl Item {
             Self::Lawnmower => "Runaway lawnmower",
             Self::Hose => "Garden hose",
             Self::LeafBlower => "Leaf blower",
+            Self::Cannon => "Potato cannon",
+            Self::Laser => "Laser",
+            Self::Mattress => "Mattress",
+            Self::Mirror => "Mirror",
             #[cfg(test)]
             Self::Crank => "Crank",
         }

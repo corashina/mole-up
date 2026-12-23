@@ -15,6 +15,7 @@ use std::f32::consts::{PI, TAU};
 use mole_core::Owner;
 
 pub mod aim;
+mod arms;
 mod calls;
 mod catapult;
 mod event;
@@ -29,6 +30,7 @@ mod solid;
 mod tools;
 
 pub use aim::{Aim, Weapon};
+pub use arms::{Cannon, Laser, Shield};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness};

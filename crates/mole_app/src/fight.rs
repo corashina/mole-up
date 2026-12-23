@@ -262,6 +262,10 @@ impl Fight {
                     self.jobs
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
+                Order::Burn { from, to, .. } => {
+                    self.sim.burn(from, to);
+                    self.dust.burn(to);
+                }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
                 Order::Give { from, coins } => {
                     self.purses[from.index()].spent += coins;
@@ -273,7 +277,7 @@ impl Fight {
                     direction,
                     energy,
                     ..
-                } => _ = self.sim.hit(at, direction, energy),
+                } => self.sim.swing(at, direction, energy),
                 Order::KnockOver { who } => self.sim.knock_over(who),
                 Order::Strike {
                     load,

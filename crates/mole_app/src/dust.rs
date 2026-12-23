@@ -4,7 +4,7 @@ use mole_art::palette::{self, Rgb};
 use mole_core::Owner;
 use mole_render::{Burst, Soil};
 use mole_sim::{Event, Sim, Vector};
-use mole_tools::Event as Used;
+use mole_tools::{Event as Used, Item, Moment};
 
 /// Landings below this many joules raise no dust, and dust is thickest at the second number.
 const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
@@ -12,6 +12,8 @@ const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
 const CLOUDS_PER_STEP: usize = 4;
 /// Clouds that may wait for the next frame.
 const MOST_WAITING: usize = 256;
+/// A laser throws sparks once in this many steps.
+const SPARKS: u32 = 6;
 /// Dust closer to your eye than this would hide everything, in metres.
 const TOO_CLOSE: f32 = 1.2;
 
@@ -22,6 +24,8 @@ pub type Cloud = (Burst, [f32; 3], [f32; 3]);
 
 pub struct Dust {
     waiting: Vec<Cloud>,
+    /// Steps with a burning laser.
+    burnt: u32,
     /// What the simulation's numbers for materials look like.
     splinters: Vec<Rgb>,
 }
@@ -30,6 +34,7 @@ impl Dust {
     pub fn new(sim: &Sim) -> Self {
         Self {
             waiting: Vec::new(),
+            burnt: 0,
             splinters: sim.materials().map(splinters).collect(),
         }
     }
@@ -87,6 +92,14 @@ impl Dust {
         }
     }
 
+    /// A laser burns here in this step.
+    pub fn burn(&mut self, at: Vector) {
+        self.burnt += 1;
+        if self.burnt.is_multiple_of(SPARKS) && self.waiting.len() < MOST_WAITING {
+            self.waiting.push((Burst::Sparks, at.to_array(), UP));
+        }
+    }
+
     /// Hands over the clouds since the last call.
     pub fn take(&mut self) -> impl Iterator<Item = Cloud> + '_ {
         self.waiting.drain(..)
@@ -96,6 +109,12 @@ impl Dust {
 fn of_tool(event: &Used) -> Option<Cloud> {
     let (burst, at) = match *event {
         Used::CatapultShot { at, .. } => (Burst::Crash(0.2), at),
+        Used::Used {
+            item: Item::Cannon,
+            moment: Moment::Fires,
+            at,
+            ..
+        } => (Burst::Crash(0.02), at),
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }

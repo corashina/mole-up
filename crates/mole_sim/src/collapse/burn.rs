@@ -9,6 +9,9 @@ use crate::{Event, STEP};
 /// knock it out.
 const QUICKEST: f32 = 0.05;
 const HARDER: f32 = 0.0001;
+/// The beam touches a piece this close to its end, in metres. It can also end on the lawn or at a
+/// shield.
+const TOUCH: f32 = 0.2;
 /// Pieces beside the beam, with their middle this close to it in metres, get this share of its heat.
 const BESIDE: f32 = 0.7;
 const SPREAD: f32 = 0.6;
@@ -19,7 +22,7 @@ impl Collapse {
     /// Heats the house at `at` for one step. After a moment the joints of a piece give way and it
     /// falls out, along `direction`.
     pub fn burn(&mut self, at: Vector, direction: Vector, events: &mut Vec<Event>) {
-        let Some(start) = self.piece_at(at).filter(|&i| self.standing(i)) else {
+        let Some(start) = self.piece_within(at, TOUCH).filter(|&i| self.standing(i)) else {
             return;
         };
         let mut hot = vec![(start, 1.0)];

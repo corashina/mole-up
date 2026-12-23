@@ -12,7 +12,8 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Event, Item, Load, Moment, Order, Person, Refusal, Solid, Threat, Tuning, World,
+    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
+    Tuning, World,
     calls::{Crane, Line, Pizza, WaterTruck},
 };
 
@@ -65,7 +66,7 @@ pub trait Gadget: Debug + Send + Sync {
 /// runs them itself.
 ///
 /// [`Tools`]: crate::Tools
-pub(crate) fn build(item: Item, owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
+pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
@@ -79,6 +80,9 @@ pub(crate) fn build(item: Item, owner: Owner, _tuning: Tuning) -> Option<Box<dyn
         | Item::Lawnmower
         | Item::Hose
         | Item::LeafBlower => crate::garden::build(item, owner),
+        Item::Cannon => Some(Box::new(Cannon::new(tuning))),
+        Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
+        Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -144,6 +148,10 @@ pub enum Effect {
         look: Vec3,
         reach: f32,
     },
+    /// Takes one hit off every machine whose middle is within `reach` of a line.
+    Singe { from: Vec3, to: Vec3, reach: f32 },
+    /// Takes one hit off this thing of a person.
+    Wear { owner: Owner, item: Item },
 }
 
 impl Context<'_> {
@@ -326,6 +334,22 @@ pub enum Model {
     WreckingBall,
     /// On a scooter, with a pile of pizzas.
     Courier,
+    /// The carriage. The barrel turns about its own origin.
+    Cannon,
+    CannonBarrel,
+    /// The stand. The head turns about its own origin.
+    Laser,
+    LaserHead,
+    /// Light that burns, and the thin line before it. One metre upwards from the origin.
+    Beam,
+    BeamLine,
+    /// Where the light burns.
+    Glare,
+    /// Shields stand on their origin.
+    Mattress,
+    MattressTorn,
+    Mirror,
+    MirrorBroken,
 }
 
 impl Model {

@@ -50,6 +50,7 @@ pub struct Sim {
     launched: Vec<Missile>,
     flying: Vec<Flying>,
     strikes: Vec<Strike>,
+    swings: Vec<(Vector, Vector, f32)>,
     knocked: [bool; 2],
     /// Leaf blowers of the next step: whose, from where, which way and how far.
     winds: Vec<(Owner, Vector, Vector, f32)>,
@@ -91,6 +92,7 @@ impl Sim {
             launched: Vec::new(),
             flying: Vec::new(),
             strikes: Vec::new(),
+            swings: Vec::new(),
             knocked: [false; 2],
             winds: Vec::new(),
             next_id: 0,
@@ -133,6 +135,9 @@ impl Sim {
         for blow in std::mem::take(&mut self.strikes) {
             let piece = self.house.touching(blow.at, TOUCH);
             missile::strike(&blow, piece, &mut self.house, &mut self.events);
+        }
+        for (at, direction, energy) in std::mem::take(&mut self.swings) {
+            self.hit(at, direction, energy);
         }
         for (owner, from, direction, reach) in std::mem::take(&mut self.winds) {
             self.blow_back(owner, from, direction, reach);
@@ -324,6 +329,11 @@ impl Sim {
     #[must_use]
     pub fn flying(&self) -> &[Flying] {
         &self.flying
+    }
+
+    /// Does what [`Sim::hit`] does in the next step, which then also reports it.
+    pub fn swing(&mut self, at: Vector, direction: Vector, energy: f32) {
+        self.swings.push((at, direction, energy));
     }
 
     /// Breaks a house where something hits it, as [`Missile`]s do. `energy` is in joules. Returns

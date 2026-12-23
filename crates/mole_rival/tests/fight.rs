@@ -212,6 +212,7 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
                 sides[owner.index()].log.repairs += 1;
             }
             Order::Prop { .. }
+            | Order::Burn { .. }
             | Order::Mud { .. }
             | Order::Hit { .. }
             | Order::KnockOver { .. }

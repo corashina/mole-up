@@ -70,7 +70,7 @@ impl Fight {
                         direction,
                         energy,
                         ..
-                    } => _ = self.sim.hit(at, direction, energy),
+                    } => self.sim.swing(at, direction, energy),
                     Order::KnockOver { .. } => self.knocked += 1,
                     Order::Give { from: THEM, coins } => self.given += coins,
                     _ => {}

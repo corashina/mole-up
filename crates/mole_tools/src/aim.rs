@@ -4,7 +4,7 @@ use glam::Vec3;
 use mole_core::GRAVITY;
 
 use crate::{
-    Item, catapult, garden,
+    Cannon, Item, catapult, garden,
     intent::direction,
     tools::{Rock, World},
 };
@@ -29,6 +29,10 @@ pub enum Weapon {
     /// It drives into the wall below the target.
     Lawnmower,
     Hose,
+    /// It shoots where its owner looks, so aim from the eye.
+    Cannon,
+    /// The same.
+    Laser,
 }
 
 impl Weapon {
@@ -46,6 +50,8 @@ impl Weapon {
             Self::Fireworks => Some(Item::Fireworks),
             Self::Lawnmower => Some(Item::Lawnmower),
             Self::Hose => Some(Item::Hose),
+            Self::Cannon => Some(Item::Cannon),
+            Self::Laser => Some(Item::Laser),
         }
     }
 
@@ -84,10 +90,7 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
         pitch: libm::atan2f(way.y, far),
         hold,
     };
-    let thrown = |speed: f32, hold| {
-        let pitch = flat_arc(far, way.y, speed)?;
-        Some(Aim { yaw, pitch, hold })
-    };
+    let thrown = |speed, hold| flat_throw(from, target, speed).map(|aim| Aim { hold, ..aim });
     match weapon {
         Weapon::Gnomes => thrown(garden::GNOMES.speed[1], garden::GNOMES.fill),
         Weapon::Slingshot => thrown(garden::SLINGSHOT_SPEED[1], garden::SLINGSHOT_FILL),
@@ -112,10 +115,14 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             pitch: 0.0,
             hold: 0.0,
         }),
-        Weapon::Phone => Some(Aim {
+        Weapon::Phone | Weapon::Laser | Weapon::Cannon => Some(Aim {
             yaw,
             pitch: libm::atan2f(way.y, far),
-            hold: 0.0,
+            hold: if weapon == Weapon::Cannon {
+                Cannon::burst()
+            } else {
+                0.0
+            },
         }),
         Weapon::Rocks => thrown(Rock::SPEED[1], Rock::FILL),
         Weapon::Catapult => {
@@ -137,13 +144,21 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     }
 }
 
-/// The lower of the two angles at which something reaches a place `far` away and `up` above, or
-/// `None` if it is too slow. At full power that way gets there first.
-fn flat_arc(far: f32, up: f32, speed: f32) -> Option<f32> {
+/// The flat way to throw something, which gets there first. `None` if it is too far.
+pub(crate) fn flat_throw(from: Vec3, target: Vec3, speed: f32) -> Option<Aim> {
+    let way = target - from;
+    let far = libm::hypotf(way.x, way.z);
     let v2 = speed * speed;
     let gx = GRAVITY * far;
-    let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * up * v2);
-    (root >= 0.0 && far >= 0.01).then(|| libm::atanf((v2 - libm::sqrtf(root)) / gx))
+    let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * way.y * v2);
+    if root < 0.0 || far < 0.01 {
+        return None;
+    }
+    Some(Aim {
+        yaw: libm::atan2f(way.x, -way.z),
+        pitch: libm::atanf((v2 - libm::sqrtf(root)) / gx),
+        hold: 0.0,
+    })
 }
 
 /// Where something will land, and after how many seconds.

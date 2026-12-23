@@ -25,6 +25,17 @@ pub fn thing(part: &Part) -> Thing {
             Model::Lawnmower => ThingKind::Bathtub,
             Model::FlowerPot | Model::Splash => ThingKind::Stone,
             Model::FryingPan | Model::Rocket => ThingKind::Rock,
+            Model::Cannon => ThingKind::Cannon,
+            Model::CannonBarrel => ThingKind::CannonBarrel,
+            Model::Laser => ThingKind::Laser,
+            Model::LaserHead => ThingKind::LaserHead,
+            Model::Beam => ThingKind::Beam,
+            Model::BeamLine => ThingKind::BeamLine,
+            Model::Glare => ThingKind::Glare,
+            Model::Mattress => ThingKind::Mattress,
+            Model::MattressTorn => ThingKind::MattressTorn,
+            Model::Mirror => ThingKind::Mirror,
+            Model::MirrorBroken => ThingKind::MirrorBroken,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
@@ -35,7 +46,8 @@ pub fn thing(part: &Part) -> Thing {
 /// What the simulation lets fly.
 pub fn flies(kind: MissileKind) -> ThingKind {
     match kind {
-        MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
+        MissileKind::Rock => ThingKind::Rock,
+        MissileKind::Potato => ThingKind::Potato,
         MissileKind::Stone => ThingKind::Stone,
         MissileKind::Piano => ThingKind::Piano,
         MissileKind::Bathtub => ThingKind::Bathtub,

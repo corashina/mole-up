@@ -52,6 +52,12 @@ impl Shadows {
         if still {
             (self.wrong, self.changed, self.wait) = (false, false, STEP);
         }
+        if still && !self.house_is_still {
+            // Both maps in one frame would be the most expensive frame of all, and nobody sees
+            // that the shadow of a falling house comes one frame late.
+            self.moved = true;
+            return (true, false);
+        }
         // Without people, their last shadow must still go.
         let moving = still || self.moved || people || self.people;
         (self.moved, self.people) = (false, people);
@@ -92,7 +98,7 @@ mod tests {
         s.due(false, DT);
         s.house(true, DT);
         assert!(!s.house_is_still);
-        assert_eq!(s.due(false, DT), (true, true));
+        assert_eq!(s.due(false, DT), (true, false), "one map in each frame");
         s.house(true, DT);
         assert_eq!(s.due(false, DT), (false, true));
         let mut kept = 0;

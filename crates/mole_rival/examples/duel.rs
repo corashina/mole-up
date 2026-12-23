@@ -243,7 +243,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     direction,
                     energy,
                     ..
-                } => _ = sim.hit(at, direction, energy),
+                } => sim.swing(at, direction, energy),
                 Order::KnockOver { who } => sim.knock_over(who),
                 Order::Give {
                     from,
@@ -252,6 +252,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     coins[from.index()] -= handed as f32;
                     coins[from.other().index()] += handed as f32;
                 }
+                Order::Burn { from, to, .. } => sim.burn(from, to),
             }
         }
         sim.step(&mole_sim::Intent::default());
