@@ -344,6 +344,12 @@ impl Sim {
         self.house.prop(&self.soil, room, at)
     }
 
+    /// Whether [`Sim::prop`] would put a post here.
+    #[must_use]
+    pub fn can_prop(&self, room: usize, at: Vector) -> bool {
+        self.house.can_prop(&self.soil, room, at)
+    }
+
     /// The place that is closest to breaking.
     #[must_use]
     pub fn strain(&self) -> Strain {
