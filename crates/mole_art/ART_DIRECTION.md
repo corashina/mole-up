@@ -50,7 +50,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each neighbour must be recognisable from their outline alone.
 
-The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one bunny slipper, curlers. The dog, the gardener, the pest controller and the residents are from the old game. They wait to become other neighbours or tools.
+The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one bunny slipper, curlers. The gardener, the pest controller and the residents are from the old game. They wait to become other neighbours.
 
 ### Moves
 
@@ -67,6 +67,16 @@ The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one b
 - A change of action takes 0.15 s. The renderer does this by itself.
 - The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
 - A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies.
+
+## Animals
+
+![Animals](../../docs/art/animals.jpg)
+
+- `animals` has the mole, the dog, the goat and a swarm of bees. Like people, they face +Z and have one draw call each.
+- `Animal::new(kind)` builds one. `AnimalAction` has their moves.
+- The place of the bees is the middle of the swarm, about 1.6 m above the ground.
+- The dog carries what it steals (`Loot`). The mole comes out of a `Molehill`.
+- Steps follow the speed (`animals/gait.rs`), so feet do not slide.
 
 ## Surfaces
 
@@ -93,13 +103,22 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 
 ![Tools](../../docs/art/tools.jpg)
 
+![Machines](../../docs/art/machines.jpg)
+
 - `tools` has the things that the neighbours use. All sizes are in metres and all of them are built once.
+- `things.rs` lists all things without joints. A new one needs a line there and a line in `mole_app/src/things.rs`.
+- Machines look back at you. Eyes and a mouth come from what the thing has already: lamps, a grille, a drum with a sock.
+- Whoever aims a machine looks at its back. Put dials, levers and hoses there.
+- Water, wind and beams are one metre long along +Y, to be stretched. They throw no shadow.
 - Tools are home-made. Show what each part was before: bicycle wheels, a washtub, bed springs.
 - `catapult`, `plane` and `hands` have joints. Their `pose` function returns the matrices, as for characters.
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
 - The test `models_stay_small` has a triangle limit for each tool.
+
+![Hands](../../docs/art/hands.jpg)
 
 ## Light in a house
 
@@ -124,13 +143,13 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
 
-Measured with the brick cottage and the garden shed on 2026-12-23, from eight places in twelve directions each, in thousands of triangles:
+Measured with the brick cottage and the garden shed on 2026-12-23, from 19 places in 16 directions each, in thousands of triangles. The second pair of columns has seven more machines in the garden.
 
-| | Usual | Most | Most draw calls |
-|---|---|---|---|
-| Both houses whole | 76 | 123 | 38 |
-| After one piano and one stone | 94 | 137 | 44 |
-| After three planes and three stones | 87 | 130 | 39 |
+| | Most | Draw calls | Most with machines | Draw calls |
+|---|---|---|---|---|
+| Both houses whole | 104 | 43 | 113 | 65 |
+| After three planes and three stones | 105 | 44 | 114 | 66 |
+| Both houses fallen | 124 | 51 | 131 | 74 |
 
 - The garden is cut into zones, and the ones behind the eye are left out (`mole_render/src/zones.rs`).
 - People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
