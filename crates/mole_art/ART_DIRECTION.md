@@ -42,7 +42,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
-- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. [Rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show a copy without small things (`mole_render/src/coarse.rs`). [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
 - Garden things stay clear of the start, the viewpoints and the walks of the guards. `cargo test -p mole_homes` checks this.
 - A house without a look of its own gets a plain one.
 
@@ -91,6 +91,7 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Triangles on screen | 150,000 |
 | Draw calls | 100 |
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
+| One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `mole_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
 | Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail; one 1024 shadow map and a kept copy of its still parts |
 | Sprites (dust, dirt, sparks) | 256 |
