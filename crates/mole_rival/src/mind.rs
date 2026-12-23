@@ -75,7 +75,7 @@ pub(crate) fn choose(
             attack && f.can_call && who.likes_phone > 0.0,
             who.likes_phone + 0.2 * f.losing,
         ),
-        (Wish::SaveRoom, repairs && f.cracking_room, 1.0),
+        (Wish::SaveRoom, repairs && f.cracking_room, 1.6),
         (Wish::FixCatapult, f.broken_catapult, who.likes_catapult),
         (
             Wish::FixHole,
