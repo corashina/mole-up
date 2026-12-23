@@ -139,11 +139,34 @@ impl Fight {
                     }
                 }
             }
+            "corner" => self.undermine(Owner::Neighbour, true),
+            "fall" => Owner::BOTH.iter().for_each(|&o| self.undermine(o, false)),
             _ => {
                 if let Some(action) = action(name) {
                     self.action = (action, self.clock);
                 }
             }
+        }
+    }
+
+    /// Digs away the ground below a house, or only below the outer walls of its right front room.
+    fn undermine(&mut self, owner: Owner, corner: bool) {
+        let ground = self.sim.rooms().iter().filter(|r| {
+            r.owner == owner && r.min.y < 0.5 && !r.id.ends_with(".stack") && r.max.y < 4.0
+        });
+        let Some((min, max)) = ground
+            .map(|r| (r.min, r.max))
+            .max_by(|(_, a), (_, b)| (a.x + a.z).total_cmp(&(b.x + b.z)))
+        else {
+            return;
+        };
+        let feet = self.sim.footings(owner).filter(|f| {
+            // The inner walls stay, with a bit of the outer ones next to them.
+            let own = f.x > min.x + 0.5 && f.z > min.z + 0.5;
+            !corner || own && (f.x > max.x - 0.6 || f.z > max.z - 0.6)
+        });
+        for foot in feet.collect::<Vec<Vector>>() {
+            self.sim.dig_at(foot - Vector::Y * 0.7, 1.0);
         }
     }
 
