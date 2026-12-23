@@ -303,13 +303,13 @@ fn missile(kind: MissileKind) -> Missile {
         MissileKind::Stone => Missile::Boulder,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,
-        // Until they get sounds of their own.
-        MissileKind::Gnome
-        | MissileKind::Shard
-        | MissileKind::FlowerPot
-        | MissileKind::FryingPan
-        | MissileKind::Rocket => Missile::Rock,
-        MissileKind::BowlingBall | MissileKind::Mower => Missile::Boulder,
+        MissileKind::Gnome => Missile::Gnome,
+        MissileKind::BowlingBall => Missile::BowlingBall,
+        MissileKind::FryingPan => Missile::FryingPan,
+        MissileKind::Rocket => Missile::Firework,
+        // These have no sounds of their own yet.
+        MissileKind::Shard | MissileKind::FlowerPot => Missile::Rock,
+        MissileKind::Mower => Missile::Boulder,
     }
 }
 
