@@ -1,12 +1,16 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::catapult::HOLD_REACH;
+use crate::{Person, catapult::HOLD_REACH, intent::direction};
 
 /// A person carries this many planks at most, and starts with as many.
 pub const MOST_PLANKS: u32 = 3;
 /// How far a person can reach to nail planks or put up a support, from the eye.
 const LONG_REACH: f32 = 3.5;
+/// Cosine of the largest angle between the look and a repair, seen from above. It is 70 degrees.
+const FACING: f32 = 0.34;
+/// Closer than this, seen from above, it does not matter where a person looks.
+const BESIDE: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobKind {
@@ -37,6 +41,18 @@ impl Job {
             JobKind::Hole | JobKind::Cracking => LONG_REACH,
             JobKind::Machine => HOLD_REACH,
         }
+    }
+
+    /// Whether a person could do it now, and how far away it is. They must turn to a repair, so
+    /// that a hole behind them does not put a plank in their hands. A room that is about to fall
+    /// is all around them.
+    pub(crate) fn within(&self, person: &Person) -> Option<f32> {
+        let way = self.at - person.eye;
+        let far = way.length();
+        let ahead = direction(person.intent.yaw, 0.0).dot(way);
+        let flat = libm::hypotf(way.x, way.z);
+        let faces = self.kind == JobKind::Cracking || flat < BESIDE || ahead > FACING * flat;
+        (far <= self.reach() && faces).then_some(far)
     }
 
     /// Seconds for which the use key must stay down.
@@ -98,6 +114,10 @@ impl Work {
         } else {
             Progress::Nothing
         }
+    }
+
+    pub fn is_on(&self, job: &Job) -> bool {
+        self.job.same(job)
     }
 
     pub fn share(&self) -> f32 {
