@@ -140,6 +140,8 @@ pub fn refusal(events: &[mole_tools::Event]) -> Option<Refusal> {
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
             Refused::LineBusy => Refusal::LineBusy,
+            Refused::NothingToSuck => Refusal::NothingToSuck,
+            Refused::NoMetal => Refusal::NoMetal,
         }),
         _ => None,
     })

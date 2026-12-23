@@ -23,7 +23,8 @@ const BODY: f32 = 0.6;
 fn breaks(load: Load) -> f32 {
     match load {
         Load::Rock | Load::Potato => 0.008,
-        Load::Stone => 0.035,
+        Load::TennisBall => 0.0,
+        Load::Stone | Load::Furniture(_) => 0.035,
         Load::Piano | Load::Bathtub => 0.15,
         _ => 0.01,
     }
@@ -195,8 +196,8 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             } => {
                 let log = &mut sides[owner.index()].log;
                 match load {
-                    Load::Rock | Load::Potato => log.rocks += 1,
-                    Load::Stone => log.stones += 1,
+                    Load::Rock | Load::Potato | Load::TennisBall => log.rocks += 1,
+                    Load::Stone | Load::Furniture(_) => log.stones += 1,
                     Load::Piano | Load::Bathtub => log.planes += 1,
                     _ => {}
                 }
@@ -219,7 +220,9 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             | Order::Give { .. }
             | Order::Strike { .. }
             | Order::Soak { .. }
-            | Order::Blow { .. } => {}
+            | Order::Blow { .. }
+            | Order::Carry { .. }
+            | Order::Drop { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,
         }
     }

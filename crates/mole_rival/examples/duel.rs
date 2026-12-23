@@ -47,6 +47,8 @@ fn kind(load: Load) -> MissileKind {
         Load::FryingPan => MissileKind::FryingPan,
         Load::Rocket => MissileKind::Rocket,
         Load::Mower => MissileKind::Mower,
+        Load::TennisBall => MissileKind::TennisBall,
+        Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }
 
@@ -64,6 +66,8 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::FryingPan => Load::FryingPan,
         MissileKind::Rocket => Load::Rocket,
         MissileKind::Mower => Load::Mower,
+        MissileKind::TennisBall => Load::TennisBall,
+        MissileKind::Furniture(parcel) => Load::Furniture(parcel),
     }
 }
 
@@ -123,6 +127,8 @@ fn name(load: Load) -> &'static str {
         Load::FryingPan => "pans",
         Load::Rocket => "rockets",
         Load::Mower => "mowers",
+        Load::TennisBall => "tennis balls",
+        Load::Furniture(_) => "furniture",
     }
 }
 
@@ -273,6 +279,8 @@ fn fight(
                     sim.swing(at, direction, energy);
                 }
                 Order::KnockOver { who } => sim.knock_over(who),
+                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,
                     coins: handed,

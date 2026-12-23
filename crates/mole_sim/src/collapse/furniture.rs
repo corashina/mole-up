@@ -120,6 +120,9 @@ impl Collapse {
         let reach = SHOVED * libm::cbrtf(energy);
         for object in &mut self.objects {
             let body = &mut self.world.bodies[object.body];
+            if !body.is_enabled() {
+                continue;
+            }
             let middle = body.position() * object.furniture.pose;
             let inside = middle.inverse_transform_point(at);
             let gap = (inside.abs() - object.furniture.half).max(Vector::ZERO);
@@ -186,6 +189,46 @@ impl Collapse {
         let object = index(body).checked_sub(first);
         let object = object.and_then(|i| self.objects.get(i));
         object.is_some_and(|o| o.stands && o.body == body)
+    }
+
+    /// Takes an object out of the house and puts it anywhere. It touches nothing until
+    /// [`Self::drop_furniture`].
+    pub(crate) fn hold_furniture(&mut self, object: usize, pose: Pose) {
+        let object = &mut self.objects[object];
+        object.stands = false;
+        let body = &mut self.world.bodies[object.body];
+        if body.is_enabled() {
+            body.set_body_type(RigidBodyType::KinematicPositionBased, false);
+            body.set_enabled(false);
+        }
+        body.set_position(pose * object.furniture.pose.inverse(), false);
+    }
+
+    /// Lets go of an object, which falls or slides on by itself.
+    pub(crate) fn drop_furniture(&mut self, object: usize, velocity: Vector) {
+        let handle = self.objects[object].body;
+        let body = &mut self.world.bodies[handle];
+        body.set_enabled(true);
+        body.set_body_type(RigidBodyType::Dynamic, true);
+        body.set_linvel(velocity.clamp_length_max(MOST_SPEED), true);
+        body.set_angvel(Vector::ZERO, true);
+        let before = &mut self.before[index(handle)];
+        before.kick = KICK + velocity.length();
+        before.still = 0;
+    }
+
+    pub(crate) fn holds_furniture(&self, object: usize) -> bool {
+        !self.world.bodies[self.objects[object].body].is_enabled()
+    }
+
+    /// The object whose middle is closest to a place, up to `reach` metres away. What somebody holds
+    /// does not count.
+    pub(crate) fn furniture_near(&self, at: Vector, reach: f32) -> Option<usize> {
+        let free = (0..self.objects.len()).filter(|&i| !self.holds_furniture(i));
+        let far = free.map(|i| (i, self.furniture_pose(i).translation.distance(at)));
+        far.filter(|(_, far)| *far <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// The furniture as it stood at the start.
