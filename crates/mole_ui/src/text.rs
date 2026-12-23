@@ -440,6 +440,11 @@ pub fn collapsed(percent: u8, target: u8) -> String {
     format!("{percent}% of {target}% down")
 }
 
+/// While a house is built.
+pub fn loading(house: &str) -> String {
+    format!("Digging to the {}", house.to_lowercase())
+}
+
 /// Lives left, for screen readers.
 pub fn lives(left: u8, of: u8) -> String {
     format!("{left} of {of} lives left")

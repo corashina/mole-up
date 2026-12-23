@@ -64,6 +64,12 @@ impl Menus {
         &self.campaign.houses[number]
     }
 
+    /// Covers the picture while this house is built. `None` shows the picture again.
+    pub fn show_loading(&self, number: Option<usize>) {
+        self.ui
+            .show_loading(number.map(|number| self.house(number).name.as_str()));
+    }
+
     /// What the player owns, packed for this house.
     pub fn kit(&self, house: &House) -> Kit {
         Kit::new(&self.balance, &self.progress.loadout, career::plot(house))
@@ -113,6 +119,12 @@ impl Menus {
         if self.ui.take_pressed(GameAction::Charge) {
             tell(Equipment::Explosives, level.plant_charge());
         }
+    }
+
+    /// Forgets the keys for equipment that were pressed while a house was built.
+    pub fn forget_equipment(&self) {
+        self.ui.take_pressed(GameAction::Sonar);
+        self.ui.take_pressed(GameAction::Charge);
     }
 
     /// Handles what the player chose since the last frame. `situation` is how the house stands now.

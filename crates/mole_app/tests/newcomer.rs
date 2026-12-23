@@ -9,7 +9,7 @@ use mole_gear::equipment::Loadout;
 use mole_gear::{GearBalance, Kit};
 use mole_guide::{Lesson, Lessons};
 use mole_levels::{EQUIPMENT_JSON, House};
-use mole_sim::{MOLE_RADIUS, STEP, Utility, UtilityKind};
+use mole_sim::{MOLE_RADIUS, STEP, Sim, Utility, UtilityKind};
 use mole_ui::GameAction;
 use mole_ui::guide::{Height, Tip};
 
@@ -41,6 +41,7 @@ fn play(number: usize, lessons: &mut Lessons, seed: u64, reads: bool) -> Played 
     let campaign = mole_levels::campaign().expect("the levels load");
     let house = &campaign.houses[number];
     let mut playing = Playing::new(
+        Sim::new(house, &campaign.rules),
         house,
         &campaign.rules,
         first_kit(house),
@@ -235,7 +236,14 @@ fn dig_at(number: usize, kind: UtilityKind) -> Vec<Lesson> {
     ] {
         lessons.learn(known);
     }
-    let mut playing = Playing::new(house, &campaign.rules, first_kit(house), 1, lessons);
+    let mut playing = Playing::new(
+        Sim::new(house, &campaign.rules),
+        house,
+        &campaign.rules,
+        first_kit(house),
+        1,
+        lessons,
+    );
     let mut controls = Controls::default();
     let mut cards = Vec::new();
     for _ in 0..(40.0 / STEP) as usize {
