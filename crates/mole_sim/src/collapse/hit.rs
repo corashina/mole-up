@@ -105,6 +105,11 @@ impl Collapse {
 
     /// The piece at a point, standing or fallen.
     pub(super) fn piece_at(&self, at: Vector) -> Option<usize> {
+        self.piece_within(at, NEAR)
+    }
+
+    /// The closest piece that is not farther away than `reach`.
+    pub(super) fn piece_within(&self, at: Vector, reach: f32) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall.
         let above = |_: ColliderHandle, c: &Collider| {
             let piece = self.structure.pieces.get(c.user_data as usize);
@@ -117,7 +122,7 @@ impl Collapse {
             &w.colliders,
             QueryFilter::default().predicate(&above),
         );
-        let (collider, _) = pipeline.project_point(at, NEAR, true)?;
+        let (collider, _) = pipeline.project_point(at, reach, true)?;
         Some(w.colliders[collider].user_data as usize)
     }
 

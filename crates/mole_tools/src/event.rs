@@ -18,6 +18,8 @@ pub enum Order {
     Prop { owner: Owner, job: u32 },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
+    /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
+    Burn { owner: Owner, from: Vec3, to: Vec3 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.

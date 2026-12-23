@@ -11,7 +11,9 @@ use std::fmt::Debug;
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{Event, Item, Load, Moment, Order, Person, Refusal, Threat, Tuning, World};
+use crate::{
+    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Threat, Tuning, World,
+};
 
 /// One tool of one person, for a whole fight.
 pub trait Gadget: Debug + Send + Sync {
@@ -41,6 +43,14 @@ pub trait Gadget: Debug + Send + Sync {
     /// What is about to land, on either side.
     fn threats(&self, _out: &mut Vec<Threat>) {}
 
+    /// The box that stops what the other side sends, while there is one.
+    fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
+        None
+    }
+
+    /// Something of the other side hit that box.
+    fn bumped(&mut self, _load: Load, _body: Option<&mut Body>) {}
+
     /// What stands, flies or runs around because of this tool. `body` is its machine.
     fn show(&self, _body: Option<&Body>, _out: &mut Vec<Part>) {}
 }
@@ -49,9 +59,12 @@ pub trait Gadget: Debug + Send + Sync {
 /// runs them itself.
 ///
 /// [`Tools`]: crate::Tools
-pub(crate) fn build(item: Item, _owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
+pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
+        Item::Cannon => Some(Box::new(Cannon::new(tuning))),
+        Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
+        Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -74,6 +87,8 @@ pub struct Input<'a> {
 pub struct Context<'a> {
     pub owner: Owner,
     pub world: &'a dyn World,
+    /// The boxes of both sides before this step, with their numbers.
+    pub solids: &'a [(u32, Solid)],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
@@ -94,6 +109,10 @@ pub enum Effect {
     TakePlanks { owner: Owner },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
+    /// Takes one hit off every machine whose middle is within `reach` of a line.
+    Singe { from: Vec3, to: Vec3, reach: f32 },
+    /// Takes one hit off this thing of a person.
+    Wear { owner: Owner, item: Item },
 }
 
 impl Context<'_> {
@@ -192,6 +211,18 @@ impl Body {
     }
 }
 
+/// An upright box in a garden that stops what the other side sends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Solid {
+    pub item: Item,
+    pub owner: Owner,
+    /// The middle of the box.
+    pub at: Vec3,
+    /// Half the width, height and thickness.
+    pub half: Vec3,
+    pub yaw: f32,
+}
+
 /// What a tool is doing, for the tool bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Readiness {
@@ -237,4 +268,18 @@ impl Part {
 pub enum Model {
     /// The pile that repairs start from.
     Planks,
+    /// The carriage. The barrel turns about its own origin.
+    Cannon,
+    CannonBarrel,
+    /// The stand. The head turns about its own origin.
+    Laser,
+    LaserHead,
+    /// Light that burns, and the thin line before it. One metre upwards from the origin.
+    Beam,
+    BeamLine,
+    /// Shields stand on their origin.
+    Mattress,
+    MattressTorn,
+    Mirror,
+    MirrorBroken,
 }

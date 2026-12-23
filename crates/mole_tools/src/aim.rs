@@ -4,7 +4,7 @@ use glam::Vec3;
 use mole_core::GRAVITY;
 
 use crate::{
-    catapult,
+    Cannon, catapult,
     intent::direction,
     tools::{Rock, World},
 };
@@ -15,6 +15,10 @@ pub enum Weapon {
     Rocks,
     Catapult,
     Phone,
+    /// It shoots where its owner looks, so aim from the eye.
+    Cannon,
+    /// The same.
+    Laser,
 }
 
 /// How to point a weapon, and for how long to keep the fire button down.
@@ -34,26 +38,19 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     let far = libm::hypotf(way.x, way.z);
     let yaw = libm::atan2f(way.x, -way.z);
     match weapon {
-        Weapon::Phone => Some(Aim {
+        Weapon::Phone | Weapon::Laser | Weapon::Cannon => Some(Aim {
             yaw,
             pitch: libm::atan2f(way.y, far),
-            hold: 0.0,
+            hold: if weapon == Weapon::Cannon {
+                Cannon::burst()
+            } else {
+                0.0
+            },
         }),
-        Weapon::Rocks => {
-            // The flat way to throw at full power gets there first.
-            let v2 = Rock::SPEED[1] * Rock::SPEED[1];
-            let gx = GRAVITY * far;
-            let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * way.y * v2);
-            if root < 0.0 || far < 0.01 {
-                return None;
-            }
-            let pitch = libm::atanf((v2 - libm::sqrtf(root)) / gx);
-            Some(Aim {
-                yaw,
-                pitch,
-                hold: Rock::FILL,
-            })
-        }
+        Weapon::Rocks => flat_throw(from, target, Rock::SPEED[1]).map(|aim| Aim {
+            hold: Rock::FILL,
+            ..aim
+        }),
         Weapon::Catapult => {
             let (sin, cos) = libm::sincosf(catapult::ANGLE);
             let below = far * sin / cos - way.y;
@@ -71,6 +68,23 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             })
         }
     }
+}
+
+/// The flat way to throw something, which gets there first. `None` if it is too far.
+pub(crate) fn flat_throw(from: Vec3, target: Vec3, speed: f32) -> Option<Aim> {
+    let way = target - from;
+    let far = libm::hypotf(way.x, way.z);
+    let v2 = speed * speed;
+    let gx = GRAVITY * far;
+    let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * way.y * v2);
+    if root < 0.0 || far < 0.01 {
+        return None;
+    }
+    Some(Aim {
+        yaw: libm::atan2f(way.x, -way.z),
+        pitch: libm::atanf((v2 - libm::sqrtf(root)) / gx),
+        hold: 0.0,
+    })
 }
 
 /// Where something will land, and after how many seconds.

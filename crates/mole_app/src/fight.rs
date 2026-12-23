@@ -3,7 +3,9 @@
 
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
-use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
+use mole_sim::{
+    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector,
+};
 use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
@@ -143,6 +145,9 @@ impl Fight {
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
+                Event::Stopped { board, kind, .. } if playing => {
+                    self.tools.bumped(board, load(kind));
+                }
                 Event::KnockedOver {
                     owner: Owner::Neighbour,
                     ..
@@ -208,6 +213,14 @@ impl Fight {
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
         self.sim.set_neighbour(Some(self.rival.view().at));
+        let boards = self.tools.solids().map(|(id, solid)| Board {
+            id,
+            owner: solid.owner,
+            at: solid.at,
+            yaw: solid.yaw,
+            half: solid.half,
+        });
+        self.sim.set_boards(boards);
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {
@@ -226,6 +239,10 @@ impl Fight {
                     self.nailed = true;
                     self.jobs
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
+                }
+                Order::Burn { from, to, .. } => {
+                    self.sim.burn(from, to);
+                    self.dust.burn(to);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
                 Order::Prop { job, .. } => {

@@ -102,6 +102,8 @@ pub enum Aim {
 pub enum Prompt {
     HoldMachine(Item),
     LetGo,
+    /// A shield, in front of the player.
+    PutDown,
     Repair,
     NailPlanks,
     HoldUpRoom,
@@ -113,7 +115,7 @@ impl Prompt {
     pub fn is_held(self) -> bool {
         match self {
             Self::Repair | Self::NailPlanks | Self::HoldUpRoom => true,
-            Self::HoldMachine(_) | Self::LetGo | Self::TakePlanks => false,
+            Self::HoldMachine(_) | Self::LetGo | Self::PutDown | Self::TakePlanks => false,
         }
     }
 }

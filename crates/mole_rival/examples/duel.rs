@@ -199,6 +199,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
+                Order::Burn { from, to, .. } => sim.burn(from, to),
             }
         }
         sim.step(&mole_sim::Intent::default());

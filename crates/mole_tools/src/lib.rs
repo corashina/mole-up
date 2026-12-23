@@ -15,6 +15,7 @@ use std::f32::consts::{PI, TAU};
 use mole_core::Owner;
 
 pub mod aim;
+mod arms;
 mod catapult;
 mod event;
 mod gadget;
@@ -26,9 +27,10 @@ mod repair;
 mod tools;
 
 pub use aim::{Aim, Weapon};
+pub use arms::{Cannon, Laser, Shield};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
-pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness};
+pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness, Solid};
 pub use glam::Vec3;
 pub use intent::{Intent, Person, Tool};
 pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, Way};
