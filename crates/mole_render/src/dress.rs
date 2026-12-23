@@ -1,5 +1,7 @@
 //! Turns bare soil and house pieces into models with colour and material.
 
+use std::ops::Range;
+
 use glam::{Quat, Vec2, Vec3};
 use mole_art::garden::Turf;
 use mole_art::home::{Coat, Fitting, Home, Room};
@@ -154,17 +156,41 @@ fn join_flat(vertices: &[SoilVertex], indices: &[u32], step: f32) -> Vec<u32> {
 /// A house as one mesh. The parts that are not always needed come last.
 pub struct Dressed {
     pub mesh: Mesh,
-    /// Triangles that throw a shadow, first in the mesh. They need no back.
-    pub shadow: u32,
-    /// Triangles that show while the house is whole. The rest is inside.
-    pub outside: u32,
-    /// The last of those are glass, from here on.
-    pub glass: u32,
+    pub skin: Skin,
     pub lamps: Vec<Lamp>,
     /// Corners of walls, floors and ceilings that look into the house, and of what hangs on walls.
     pub inner: Vec<u32>,
     /// The furniture, room by room.
     pub rooms: Vec<Furnished>,
+}
+
+/// Things fixed to the outside throw a shadow if two of their sides are longer than this, in metres.
+const BROAD: f32 = 0.6;
+
+/// Where the parts of the outside of a house end in its mesh, in triangles. They come in this
+/// order, and the first throws the shadow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Skin {
+    /// The sides of walls, floors and roofs that are enough for a shadow, and the largest things
+    /// fixed to them, such as the roof over the door.
+    pub shadow: u32,
+    /// Sides that lie against another piece or look into a room, so they show only once
+    /// something moves.
+    pub hidden: u32,
+    /// The other sides, shutters, gutters, and the frames of doors and windows.
+    pub glass: u32,
+    /// Everything that shows while the house is whole. The rest is inside.
+    pub outside: u32,
+}
+
+impl Skin {
+    /// What to draw. `tight` means that no piece has moved and that the eye is outside, and `glass`
+    /// that nobody looks through the windows.
+    pub fn seen(&self, tight: bool, glass: bool) -> Vec<Range<u32>> {
+        let from = if tight { self.hidden } else { self.shadow };
+        let end = if glass { self.outside } else { self.glass };
+        vec![0..self.shadow, from..end]
+    }
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
@@ -184,6 +210,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut inner = Vec::new();
     // Triangles that add nothing to the shadow.
     let mut dark = Vec::new();
+    let mut hidden = Vec::new();
     // Light falls through these.
     let mut glass = Vec::new();
     for (number, piece) in pieces.iter().enumerate() {
@@ -261,7 +288,23 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             } else if casts {
                 &mut m.indices
             } else {
-                &mut dark
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
+                    let v = &piece.vertices[i as usize];
+                    (
+                        at + turn * Vec3::from(v.position),
+                        turn * Vec3::from(v.normal),
+                    )
+                });
+                let (p, n) = ((a.0 + b.0 + c.0) / 3.0, a.1);
+                let in_room = |p: Vec3| {
+                    let inside = |r: &Room| p.cmpge(r.min).all() && p.cmple(r.max).all();
+                    home.rooms.iter().any(inside)
+                };
+                if in_room(p + n * 0.3) || standing.iter().any(|s| s.fills(p + n * 0.03)) {
+                    &mut hidden
+                } else {
+                    &mut dark
+                }
             };
             list.extend(t.iter().map(|i| i + base as u32));
         }
@@ -288,19 +331,32 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             outer.push(f);
         }
     }
-    for f in outer {
+    let mut skin = Skin::default();
+    // The shadow of a shutter or a gutter ends on the wall behind it, where it hardly shows.
+    let (broad, slim): (Vec<_>, Vec<_>) = outer.into_iter().partition(|f| {
+        let (lo, hi) = f.mesh.bounds().unwrap_or_default();
+        let mut sides = (hi - lo).to_array();
+        sides.sort_by(f32::total_cmp);
+        sides[1] > BROAD
+    });
+    for f in broad {
         fit(&mut m, f);
     }
-    let shadow = m.triangle_count() as u32;
+    skin.shadow = m.triangle_count() as u32;
+    m.indices.append(&mut hidden);
+    skin.hidden = m.triangle_count() as u32;
     m.indices.append(&mut dark);
+    for f in slim {
+        fit(&mut m, f);
+    }
     openings.trim(
         &standing,
         |at| *coat(coats, at),
         |number, bit| add(&mut m, number, bit),
     );
-    let first = m.triangle_count() as u32;
+    skin.glass = m.triangle_count() as u32;
     m.indices.append(&mut glass);
-    let outside = m.triangle_count() as u32;
+    skin.outside = m.triangle_count() as u32;
     let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
     for (f, body) in inside {
         // Its hold can be in the floor below the room or in the one above.
@@ -335,9 +391,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     }
     Dressed {
         mesh: m,
-        shadow,
-        outside,
-        glass: first,
+        skin,
         lamps: lamps::find(home, &standing),
         inner,
         rooms,
@@ -556,6 +610,32 @@ mod tests {
         // Stored where it rests, so (1, 0, 0) turned to the side is (0, 2, -1).
         let side = m.vertices[1].position();
         assert!((side - Vec3::new(0.0, 2.0, -1.0)).length() < 1e-5, "{side}");
+    }
+
+    #[test]
+    fn a_whole_house_leaves_out_sides_that_touch() {
+        let corner = |z: f32, n: f32| {
+            [[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]].map(|position| PieceVertex {
+                position,
+                normal: [0.0, 0.0, n],
+                edge: false,
+            })
+        };
+        let vertices = [corner(-0.1, -1.0), corner(0.1, 1.0)].concat();
+        let piece = |z| Piece {
+            vertices: &vertices,
+            indices: &[0, 2, 1, 3, 4, 5],
+            position: [0.0, 1.0, z],
+            rotation: Quat::IDENTITY.to_array(),
+            material: PieceMaterial::Brick,
+            kind: PieceKind::Wall,
+        };
+        let skin = pieces(&[piece(0.0), piece(0.2)], &Home::default()).skin;
+        let count = |tight| {
+            let all = skin.seen(tight, true).into_iter();
+            all.map(|r| r.len()).sum::<usize>()
+        };
+        assert_eq!((count(false), count(true)), (4, 3));
     }
 
     #[test]

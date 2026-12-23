@@ -42,7 +42,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
-- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show a copy without small things (`mole_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `mole_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show copies without small things (`mole_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `mole_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
 - Garden things stay clear of the paths and of the places for the tools. `cargo test -p mole_homes` checks this.
 - A house without a look of its own gets a plain one.
 
@@ -162,14 +162,19 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
 
-Measured with the brick cottage and the garden shed on 2026-12-23, from 19 places in 16 directions each, in thousands of triangles. The second pair of columns has seven more machines in the garden.
+Measured in the viewer with the brick cottage and the garden shed on 2026-12-23, from 19 places in 16 directions each, in thousands of triangles. The second pair of columns has seven more machines in the garden.
 
 | | Most | Draw calls | Most with machines | Draw calls |
 |---|---|---|---|---|
-| Both houses whole | 104 | 43 | 113 | 65 |
-| After three planes and three stones | 105 | 44 | 114 | 66 |
-| Both houses fallen | 124 | 51 | 131 | 74 |
+| Both houses whole | 112 | 47 | 118 | 69 |
+| After two planes and two stones | 121 | 51 | 127 | 70 |
+| Both houses fallen, all soil below them gone | 148 | 59 | 154 | 82 |
 
+The last row is worse than a real fight: the button in the viewer digs away the ground below both houses. In that case a frame that draws the kept shadow map again has up to 190. In the other rows such a frame has up to 139.
+
+- Sides of walls that touch another piece or look into a room are drawn only once a piece has moved 1 cm or the eye is inside (`Skin` in `mole_render/src/dress.rs`).
+- A frame draws only one of the two shadow maps. The lawn throws a shadow only near a hole, and things fixed to a house only if they are broad, like a roof over a door.
+- Rooms have three copies (from 4.5, 9 and 15 m), garden zones two (9 and 16 m) and tools two (5 and 12.5 times their radius). Judge each copy from the distance where it starts.
 - The garden is cut into zones, and the ones behind the eye are left out (`mole_render/src/zones.rs`).
 - People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
 - Dust closer than about 1.5 m fades out, so that it never hides the whole picture.

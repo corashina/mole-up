@@ -11,7 +11,7 @@ use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
 
 use crate::cast::Cast;
-use crate::dress::{self, Dressed, Piece, SoilVertex};
+use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
@@ -36,6 +36,8 @@ const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
 /// new shadow of the house costs as much as the house.
 const STEADY: f32 = 0.004;
+/// A piece that moves by more than this leaves a gap that one can see into (metres).
+const GAP: f32 = 0.01;
 /// Things in the garden that are not higher than this throw no shadow (metres).
 const FLAT: f32 = 0.08;
 
@@ -210,16 +212,13 @@ impl Garden {
 /// One house in one model, in the space of the house. The poses move it to the plot.
 struct House {
     model: Model,
-    /// The triangles that throw the shadow, first in the model.
-    shadow: u32,
-    /// The triangles that show while the house is whole.
-    outside: u32,
-    /// Where the glass begins, the last part of them.
-    glass: u32,
+    skin: Skin,
     lamps: Vec<Lamp>,
     rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
+    /// No piece has moved enough for a gap.
+    tight: bool,
     /// Middle and radius of a ball around the whole house on the plot.
     ball: (Vec3, f32),
     poses: Poses,
@@ -365,7 +364,7 @@ impl Renderer {
         self.garden_settled = false;
         self.cast = Cast::default();
         for house in &mut self.houses {
-            house.open = false;
+            (house.open, house.tight) = (false, true);
             house.patched.fill(false);
         }
         self.effects = Effects::default();
@@ -612,7 +611,8 @@ impl Renderer {
             later
                 .shadow
                 .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
-            self.stats.add(self.ground.draw(gl, &self.shadow_view));
+            self.stats
+                .add(self.ground.draw_shadow(gl, &self.shadow_view));
             if let Some(garden) = &self.garden {
                 begin(&later.piece_shadow);
                 garden.poses.bind(gl);
@@ -624,8 +624,8 @@ impl Renderer {
             begin(&later.piece_shadow);
             for house in &self.houses {
                 house.poses.bind(gl);
-                stats.add((1, house.shadow));
-                house.model.draw_first(gl, house.shadow);
+                stats.add((1, house.skin.shadow));
+                house.model.draw_first(gl, house.skin.shadow);
             }
         };
         if still && self.shadows.house_is_still {
@@ -716,7 +716,7 @@ impl Renderer {
                     &[]
                 };
                 // From inside one sees through the windows.
-                let solid = if inside { house.glass } else { house.outside };
+                let solid = house.skin.seen(house.tight && !inside, !inside);
                 house.poses.bind(gl);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
@@ -781,9 +781,10 @@ impl Renderer {
                     self.fixed.begin_glass(gl, GLASS);
                     later.piece.bind(gl, &[]);
                     house.poses.bind(gl);
-                    house.model.draw_range(gl, house.glass..house.outside);
+                    let glass = house.skin.glass..house.skin.outside;
+                    self.stats.add((1, glass.len() as u32));
+                    house.model.draw_range(gl, glass);
                     self.fixed.end_glass(gl);
-                    self.stats.add((1, house.outside - house.glass));
                 }
             }
         }
@@ -896,9 +897,7 @@ impl House {
             .collect();
         let Dressed {
             mut mesh,
-            shadow,
-            outside,
-            glass,
+            skin,
             lamps,
             inner,
             mut rooms,
@@ -927,15 +926,14 @@ impl House {
         });
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
-            shadow,
-            outside,
-            glass,
+            skin,
             lamps: lamps
                 .into_iter()
                 .map(|l| l.on_plot(turn, site.middle))
                 .collect(),
             rooms,
             open: false,
+            tight: true,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
             cast: vec![0.0; poses.len()],
@@ -995,7 +993,9 @@ impl House {
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
-            self.open |= place_at.distance(rest.at) > 0.05;
+            let away = place_at.distance(rest.at);
+            self.open |= away > 0.05;
+            self.tight &= away < GAP;
             out.copy_from_slice(&new);
         }
         if changed {
