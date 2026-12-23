@@ -167,6 +167,8 @@ pub struct Rival {
     toy: Option<(Vec3, f32)>,
     next_fetch: f32,
     next_shield: f32,
+    /// When they may use a rare tool again.
+    rests: Vec<(Item, f32)>,
     /// What last came down on their side.
     last_landing: Option<Vec3>,
     /// Repairs that did not work, and until when to leave them.
@@ -224,6 +226,7 @@ impl Rival {
             toy: None,
             next_fetch: 0.0,
             next_shield: 0.0,
+            rests: Vec::new(),
             last_landing: None,
             given_up: Vec::new(),
             up_at: 0.0,
@@ -527,7 +530,8 @@ impl Rival {
 
         let animals = self.intruders(scene, world);
         let planks = scene.tools.planks(self.owner);
-        let outings = self.outings(scene, world);
+        let mut outings = self.outings(scene, world);
+        outings.retain(|one| self.rested(one.item));
         let mut tools = self.usable(scene);
         tools.extend(outings.iter().map(|one| one.item));
         let broken_machine = machine.and_then(|_| self.best_machine(scene));
@@ -771,9 +775,19 @@ impl Rival {
                 && self.who.stubborn <= Character::pensioner().stubborn
                 && mirror_stands(scene, owner.other());
             let elsewhere = ANIMALS.contains(item);
-            paid && ready && !sent_back && !elsewhere && weapon(*item).is_some()
+            paid && ready
+                && !sent_back
+                && !elsewhere
+                && self.rested(*item)
+                && weapon(*item).is_some()
         };
         kit().filter(ready).collect()
+    }
+
+    /// Whether enough time passed since they used this rare tool.
+    fn rested(&self, item: Item) -> bool {
+        let mut rests = self.rests.iter();
+        rests.all(|(other, until)| *other != item || self.time() >= *until)
     }
 
     /// The machine they like best of those they brought.
@@ -1073,6 +1087,10 @@ impl Rival {
                 if weapon == Weapon::Phone && !sends {
                     self.next_call = now + self.who.call_pause;
                 }
+                if let Some(rare) = item.filter(|item| pause(*item) > 0.0) {
+                    self.rests.retain(|(other, _)| *other != rare);
+                    self.rests.push((rare, now + pause(rare)));
+                }
             }
             (None, _) if now - arrived > 2.0 * MOMENT => return false,
             (None, _) => {}
@@ -1195,6 +1213,16 @@ pub(crate) fn sees_wall(world: &impl World, from: Vec3, to: Vec3) -> bool {
 
 fn same(a: &Job, b: &Job) -> bool {
     (a.id, a.kind) == (b.id, b.kind)
+}
+
+/// Seconds in which they leave a tool alone after they used it, however ready it is. Nobody wants
+/// to sit on the lawn all the time, and moles below two corners soon end a fight.
+fn pause(item: Item) -> f32 {
+    match item {
+        Item::TennisMachine => 90.0,
+        Item::Moles => 240.0,
+        _ => 0.0,
+    }
 }
 
 /// How to aim a tool. `None` for a tool that the neighbour has not learnt yet.
