@@ -379,3 +379,17 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
         assert!(fight.sim.damage_share(Owner::Neighbour) > 0.0, "{story}");
     }
 }
+
+#[test]
+fn a_player_who_stands_still_and_throws_hears_about_more_than_walking() {
+    let mut fight = Fight::new(1);
+    let mut keys = Keys::default();
+    while fight.seconds() < 60.0 {
+        fight.step(&keys);
+        keys = attack(&fight, keys.tools);
+    }
+    let story = format!("{:?}", fight.cards);
+    for lesson in [Lesson::Walk, Lesson::Damage] {
+        assert!(fight.cards.contains(&lesson), "{lesson:?}: {story}");
+    }
+}

@@ -20,8 +20,8 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Prop => facts.cracking.is_some(),
         Lesson::Shoot => facts.on_catapult,
         Lesson::LetGo => facts.on_catapult && lessons.knows(Lesson::Shoot),
-        Lesson::Walk => true,
-        Lesson::Throw => lessons.knows(Lesson::Walk),
+        // Walking goes first. Whoever throws from where they stand still hears about the rest.
+        Lesson::Walk | Lesson::Throw => true,
         Lesson::Damage => can_throw,
         Lesson::Fix => can_throw && facts.catapult_broken,
         Lesson::Planks => can_throw && facts.hole.is_some() && facts.planks > 0,
@@ -97,7 +97,12 @@ pub fn urgency(lesson: Lesson) -> u8 {
 pub fn can_wait(lesson: Lesson) -> bool {
     matches!(
         lesson,
-        Lesson::Fix | Lesson::Planks | Lesson::Pile | Lesson::Catapult | Lesson::Phone
+        Lesson::Walk
+            | Lesson::Fix
+            | Lesson::Planks
+            | Lesson::Pile
+            | Lesson::Catapult
+            | Lesson::Phone
     )
 }
 
