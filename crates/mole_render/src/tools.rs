@@ -21,6 +21,10 @@ const SWAP: f32 = 0.22;
 const LET_GO: f32 = 0.05;
 /// Seconds before a landing at which its shadow appears.
 const FORESEEN: f32 = 5.0;
+/// From this many times the radius of its ball on, a thing shows its copy with fewer corners.
+const DISTANT: f32 = 5.0;
+/// Size of the smallest parts in the copy, as a share of the longest side.
+const CELL: f32 = 0.022;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
 
@@ -101,7 +105,7 @@ impl Shape {
     ];
 
     fn all() -> impl Iterator<Item = Self> {
-        let things = ThingKind::ALL.into_iter().map(Self::Thing);
+        let things = ThingKind::ALL.iter().copied().map(Self::Thing);
         Self::TOOLS.into_iter().chain(things)
     }
 
@@ -131,8 +135,8 @@ pub struct Drawn {
 struct Stock {
     shape: Shape,
     model: Model,
-    /// A cheaper copy that throws the shadow.
-    shadow: Model,
+    /// A copy with fewer corners. It throws the shadow, and one sees it from far away.
+    coarse: Model,
 }
 
 /// All models, and what they need to remember between two frames.
@@ -161,10 +165,18 @@ impl Shed {
 
     fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
         let mesh = shape.mesh();
+        // Light is as thin as a wire, so its copy would be gone.
+        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
+        let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
+        let cell = if light {
+            1e-3
+        } else {
+            (long * CELL).clamp(0.02, 0.2)
+        };
         self.stock.push(Stock {
             shape,
             model: Model::new(gl, &mesh)?,
-            shadow: Model::new(gl, &coarse::coarse(&mesh, 0.06))?,
+            coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
         });
         Ok(())
     }
@@ -173,12 +185,19 @@ impl Shed {
         self.stock.iter().find(|s| s.shape == shape)
     }
 
-    pub fn model(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.model)
+    /// The model for a look from `eye`.
+    pub fn model(&self, drawn: &Drawn, eye: Vec3) -> Option<&Model> {
+        let (middle, radius) = drawn.ball;
+        let far = eye.distance(middle) > radius * DISTANT;
+        self.find(drawn.shape)
+            .map(|s| if far { &s.coarse } else { &s.model })
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.shadow)
+        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+            return None;
+        }
+        self.find(shape).map(|s| &s.coarse)
     }
 
     /// Call once a frame, before the others.
@@ -199,10 +218,12 @@ impl Shed {
     ) -> Vec<Drawn> {
         let stiff = |kind: ThingKind, place: Mat4| {
             let (middle, radius) = kind.ball();
+            // A crane's arm or a beam is much longer than its model.
+            let stretch = place.y_axis.truncate().length().max(1.0);
             Drawn {
                 shape: Shape::Thing(kind),
                 joints: [place; MAX_JOINTS],
-                ball: (place.transform_point3(middle), radius),
+                ball: (place.transform_point3(middle), radius * stretch),
             }
         };
         let mut out: Vec<Drawn> = things
