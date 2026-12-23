@@ -38,7 +38,7 @@ impl Plane {
         id: u32,
         eye: Vec3,
         mark: Vec3,
-        world: &impl World,
+        world: &(impl World + ?Sized),
     ) -> Self {
         let mut plane = Self {
             owner,
@@ -58,7 +58,7 @@ impl Plane {
     }
 
     /// Finds what is below now: a roof can be gone since the call.
-    pub(crate) fn look_down(&mut self, world: &impl World) {
+    pub(crate) fn look_down(&mut self, world: &(impl World + ?Sized)) {
         let (hatch, lawn) = (self.hatch(), self.at.with_y(0.0));
         let share = first_touch(world, hatch, lawn - hatch, HALF_WIDTH);
         self.at = hatch.lerp(lawn, share.unwrap_or(1.0));

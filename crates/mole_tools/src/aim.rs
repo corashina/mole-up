@@ -81,12 +81,17 @@ pub struct Landing {
 }
 
 /// Follows a flight until it meets something. Without a hit it ends on the lawn.
-pub fn landing(world: &impl World, from: Vec3, velocity: Vec3) -> Landing {
+pub fn landing(world: &(impl World + ?Sized), from: Vec3, velocity: Vec3) -> Landing {
     landing_of(world, from, velocity, 0.0)
 }
 
 /// The same for something that is `radius` thick, so it can't slip through a small hole.
-pub(crate) fn landing_of(world: &impl World, from: Vec3, velocity: Vec3, radius: f32) -> Landing {
+pub(crate) fn landing_of(
+    world: &(impl World + ?Sized),
+    from: Vec3,
+    velocity: Vec3,
+    radius: f32,
+) -> Landing {
     const STRIDE: f32 = 0.05;
     let place = |t: f32| from + velocity * t - Vec3::Y * GRAVITY * t * t / 2.0;
     let mut here = from;
@@ -112,7 +117,12 @@ pub(crate) fn landing_of(world: &impl World, from: Vec3, velocity: Vec3, radius:
 }
 
 /// How much of a short way is free, felt with a ray through the middle and four at the rim.
-pub(crate) fn first_touch(world: &impl World, from: Vec3, way: Vec3, radius: f32) -> Option<f32> {
+pub(crate) fn first_touch(
+    world: &(impl World + ?Sized),
+    from: Vec3,
+    way: Vec3,
+    radius: f32,
+) -> Option<f32> {
     let side = way.cross(Vec3::Y).normalize_or(Vec3::X) * radius;
     let up = side.cross(way).normalize_or(Vec3::Z) * radius;
     let rays = if radius > 0.0 { 5 } else { 1 };

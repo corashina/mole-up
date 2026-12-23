@@ -4,10 +4,8 @@
 
 use std::f32::consts::{PI, TAU};
 
-use mole_tools::Tool;
+use mole_tools::{Kit, Tool};
 use mole_ui::GameAction;
-
-use crate::display::CARRIED;
 
 /// Just short of straight up and down, where the view would flip over.
 const STEEPEST_LOOK: f32 = 1.5;
@@ -85,9 +83,13 @@ impl Controls {
         };
     }
 
-    /// Takes the tool in the hand whose key was `pressed`.
-    pub fn choose(&mut self, pressed: impl Fn(GameAction) -> bool) {
-        for (key, tool) in GameAction::TOOLS.into_iter().zip(CARRIED) {
+    /// Takes the tool in the hand whose key was `pressed`. `kit` is what the player has with them.
+    pub fn choose(&mut self, kit: &Kit, pressed: impl Fn(GameAction) -> bool) {
+        // It may still hold something from the last fight.
+        if kit.carried().all(|tool| tool != self.intent.tool) {
+            self.intent.tool = Tool::Rocks;
+        }
+        for (key, tool) in GameAction::TOOLS.into_iter().zip(kit.carried()) {
             if pressed(key) {
                 self.intent.tool = tool;
             }
@@ -141,10 +143,10 @@ mod tests {
     fn a_number_key_takes_a_tool_and_it_stays_in_the_hand() {
         let mut controls = Controls::default();
         assert_eq!(controls.intent().tool, Tool::Rocks);
-        controls.choose(|key| key == GameAction::Tool2);
-        controls.choose(|_| false);
+        controls.choose(&Kit::default(), |key| key == GameAction::Tool2);
+        controls.choose(&Kit::default(), |_| false);
         controls.release_all();
-        assert_eq!(controls.intent().tool, Tool::Phone);
+        assert_eq!(controls.intent().tool, Tool::PLANE);
     }
 
     #[test]
