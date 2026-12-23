@@ -9,7 +9,7 @@
       "roof": { "shape": "gable", "height": 3.0, "material": "roof_tile" },
       "plan": [
         { "rooms": [
-            { "id": "kitchen", "area": [-5, -1, 0, 4], "windows": ["south", "south"] },
+            { "id": "kitchen", "area": [-5, -1, 0, 4], "windows": ["south", "south", "west"] },
             { "id": "scullery", "area": [-5, -4, 0, -1], "windows": ["north", "west"] },
             { "id": "hall", "area": [0, -4, 2.4, 4] },
             { "id": "stable", "area": [2.4, 0, 5, 4], "walls": "wood", "windows": ["south"] },

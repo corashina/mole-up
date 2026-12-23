@@ -99,7 +99,7 @@ pub fn farmhouse(house: &House) -> Home {
             ("house.s0.kitchen", butter, |d| {
                 d.wall(West, 0.0, fireplace())
                     .wall(North, -1.3, stove())
-                    .wall(West, 2.25, counter(1.5, p::HEDGE))
+                    .wall(West, 2.65, counter(1.5, p::HEDGE))
                     .wall(South, -2.5, barrel())
                     .stand(-2.5, 1.78, 0.0, table(1.5))
                     .ceiling(-2.5, 1.78, pendant(p::DOOR_RED))
