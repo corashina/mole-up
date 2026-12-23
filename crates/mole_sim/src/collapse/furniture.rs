@@ -165,8 +165,12 @@ impl Collapse {
         self.body_between(*body, blend) * furniture.pose
     }
 
-    pub(super) fn standing_furniture(&self) -> impl Iterator<Item = RigidBodyHandle> + '_ {
-        self.objects.iter().filter(|o| o.stands).map(|o| o.body)
+    pub(super) fn is_standing_furniture(&self, body: RigidBodyHandle) -> bool {
+        // All of it came into the world at once, so the bodies are numbered in a row.
+        let first = self.objects.first().map_or(0, |o| index(o.body));
+        let object = index(body).checked_sub(first);
+        let object = object.and_then(|i| self.objects.get(i));
+        object.is_some_and(|o| o.stands && o.body == body)
     }
 
     /// The furniture as it stood at the start.

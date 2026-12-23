@@ -727,9 +727,8 @@ impl Collapse {
         self.turn = (self.turn + 1) % CHECK_TURNS;
         let mut resting = Vec::new();
         let mut hanging = Vec::new();
-        let standing: Vec<RigidBodyHandle> = self.standing_furniture().collect();
         for (handle, body) in self.world.bodies.iter() {
-            if standing.contains(&handle) {
+            if self.is_standing_furniture(handle) {
                 continue;
             }
             if handle != self.base && body.is_fixed() {
