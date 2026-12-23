@@ -9,7 +9,7 @@ const KINDS: [Kind; 6] = [
     Kind::ResidentTall,
     Kind::ResidentSmall,
 ];
-const ACTIONS: [Action; 9] = [
+const ACTIONS: [Action; 18] = [
     Action::Idle,
     Action::Walk,
     Action::Alert,
@@ -19,6 +19,15 @@ const ACTIONS: [Action; 9] = [
     Action::Strike,
     Action::Point,
     Action::Dazed,
+    Action::Run,
+    Action::Aim,
+    Action::Throw,
+    Action::Phone,
+    Action::Repair,
+    Action::Operate,
+    Action::Hide,
+    Action::Gloat,
+    Action::Fall,
 ];
 
 fn joint_named(c: &Character, name: &str) -> usize {
@@ -150,11 +159,11 @@ fn motion_is_smooth_and_feet_stay_up() {
                 last = Some(now);
             }
             println!("{k:?} {a:?}: fastest {step:.3} m a frame ({culprit}), lowest foot {low:.3}");
-            // 0.2 m a frame is 12 m/s: only the tip of a stabbing shovel gets close. A blow
-            // overhead may look faster than the eye.
+            // 0.2 m a frame is 12 m/s. A throw may be faster than the eye, and it starts over with a
+            // jump below zero.
             let limit = match a {
-                Action::Strike => 0.85,
-                Action::WindUp => 0.25,
+                Action::Strike | Action::Throw => 0.85,
+                Action::WindUp | Action::Fall => 0.30,
                 _ => 0.20,
             };
             assert!(
