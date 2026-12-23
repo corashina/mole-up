@@ -370,8 +370,8 @@ impl Renderer {
     pub fn set_pieces(&mut self, houses: [&[Piece]; 2]) -> Result<(), String> {
         self.remove_houses();
         self.shadows.changed = true;
-        for number in 0..houses.len() {
-            self.set_house(number, houses[number])?;
+        for (number, pieces) in houses.into_iter().enumerate() {
+            self.set_house(number, pieces)?;
         }
         Ok(())
     }
