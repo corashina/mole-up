@@ -11,6 +11,9 @@ use glam::Vec3;
 /// Joints a single draw can use. Rigid models use joint 0 only.
 pub const MAX_JOINTS: usize = 16;
 
+/// Rooms with a lamp that one picture can have.
+pub const LAMPS: usize = 12;
+
 /// Moving parts of a character, or the single place of a fixed model.
 const JOINTS: &str = "uniform mat4 u_joints[16];
 mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
@@ -80,12 +83,17 @@ layout(location=2) in vec4 a_color;
 layout(location=3) in vec4 a_info;
 uniform mat4 u_view_proj;
 uniform mat4 u_shadow_proj;
+// One room in each: the low corner with a 1, the high corner, the lamp.
+uniform mat4 u_rooms[12];
 //JOINT
 out vec3 v_world;
 out vec3 v_local;
 out vec3 v_normal;
 out vec4 v_color;
 out vec3 v_shadow;
+// The lamp of this room, and how much of its light there is. Both times that share, because
+// a triangle may reach into another room.
+out vec4 v_lamp;
 flat out float v_material;
 flat out float v_crack;
 // The axis that a triangle faces most, and where its pattern runs across and up in the world.
@@ -120,6 +128,12 @@ void main() {
     v_up = mat3(m) * (gx ? up.yxz : gz ? up.xzy : up);
     vec4 s = u_shadow_proj * w;
     v_shadow = s.xyz * 0.5 + 0.5;
+    v_lamp = vec4(0.0);
+    vec3 before = w.xyz + v_normal * 0.2;
+    for (int i = 0; i < 12 && u_rooms[i][0].w > 0.0; i++) {
+        if (all(greaterThan(before, u_rooms[i][0].xyz)) && all(lessThan(before, u_rooms[i][1].xyz)))
+            v_lamp = vec4(u_rooms[i][2].xyz, 1.0);
+    }
     gl_Position = u_view_proj * w;
 }";
 
@@ -162,6 +176,7 @@ in vec3 v_local;
 in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_shadow;
+in vec4 v_lamp;
 flat in float v_material;
 flat in float v_crack;
 flat in int v_side;
@@ -274,6 +289,16 @@ void main() {
         float warm = smoothstep(0.0, 0.3, u_sun.r - u_sun.b);
         light += u_sun * vec3(0.30, 0.09, 0.05) * warm * smoothstep(0.35, 0.0, abs(d - 0.05)) * lit;
         light += mix(mix(u_ground, u_sky, n.y * 0.5 + 0.5), u_deep.rgb * (n.y * 0.25 + 0.75), deep) * low;
+
+        // The lamp of the room. Its shade keeps the light off the ceiling.
+        if (v_lamp.w > 0.01) {
+            vec3 to = v_lamp.xyz / v_lamp.w - v_world;
+            float far = dot(to, to);
+            to *= inversesqrt(far + 0.01);
+            float down = mix(0.30, 1.0, smoothstep(-0.25, 0.35, to.y));
+            light += vec3(1.30, 0.86, 0.46) * v_lamp.w * down * open
+                * (0.30 + 0.70 * max(dot(n, to), 0.0)) / (0.6 + 0.22 * far);
+        }
 
         // Head lamp: a cone from the eye with a soft edge.
         float cone = smoothstep(0.62, 0.93, dot(-v, u_lamp_dir));
