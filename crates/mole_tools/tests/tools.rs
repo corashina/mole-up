@@ -390,12 +390,12 @@ fn a_cracking_room_comes_before_a_closer_hole() {
         job(JobKind::Cracking, 1, eye + Vec3::Z * 3.0),
     ];
     fight.want().act = true;
-    fight.run(1.0);
+    fight.run(0.5);
     assert!(matches!(
         fight.tools.offer(Owner::You),
         Some(Use::Repair(j)) if j.kind == JobKind::Cracking
     ));
-    fight.run(1.9);
+    fight.run(0.9);
     assert_eq!(fight.orders, []);
     fight.run(0.2);
     let prop = Order::Prop {

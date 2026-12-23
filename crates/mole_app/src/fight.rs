@@ -20,6 +20,8 @@ const TARGETS: usize = 60;
 /// When your house is down and the other one is falling too, it gets this many seconds to follow.
 /// Both houses in the same fall are a win for you.
 const LAST_CHANCE: f32 = 2.0;
+/// From the neighbour's feet to their eyes.
+const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -200,10 +202,11 @@ impl Fight {
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
                 Order::Prop { job, .. } => {
-                    let room = job as usize;
-                    self.sim.prop(room, support(&self.sim.rooms()[room]));
-                    self.jobs
-                        .retain(|one| one.kind != JobKind::Cracking || one.id != job);
+                    let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
+                    if let Some(place) = self.jobs.iter().position(this) {
+                        let at = self.jobs.swap_remove(place).at;
+                        self.sim.prop(job as usize, at);
+                    }
                 }
             }
         }
@@ -218,6 +221,7 @@ impl Fight {
             at: hole.at,
             out: hole.out,
         }));
+        let eyes = [self.sim.person().eye(), self.rival.view().at + EYE];
         let rooms = self.sim.rooms().iter().enumerate();
         let cracking = rooms
             .filter(|(_, room)| cracks(room))
@@ -225,7 +229,7 @@ impl Fight {
                 id: id as u32,
                 owner: room.owner,
                 kind: JobKind::Cracking,
-                at: support(room),
+                at: support(room, eyes[room.owner.index()]),
                 out: Vector::Y,
             });
         self.jobs.extend(cracking);
@@ -364,9 +368,11 @@ fn cracks(room: &RoomState) -> bool {
     matches!(room.status, RoomStatus::Cracking { .. })
 }
 
-/// Where a support goes under a room. Hands reach it from inside and from the room below.
-fn support(room: &RoomState) -> Vector {
-    ((room.min + room.max) / 2.0).with_y(room.min.y + 0.3)
+/// Where a support goes: the place in the room that is closest to the person, so that they can reach
+/// it.
+fn support(room: &RoomState, eye: Vector) -> Vector {
+    let inside = Vector::splat(0.6);
+    eye.clamp(room.min + inside, room.max - inside)
 }
 
 /// Where the neighbour walks.

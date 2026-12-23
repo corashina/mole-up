@@ -44,7 +44,7 @@ impl Job {
     pub fn seconds(&self) -> f32 {
         match self.kind {
             JobKind::Hole => 2.0,
-            JobKind::Cracking => 3.0,
+            JobKind::Cracking => 1.5,
             JobKind::Machine => 4.0,
         }
     }
