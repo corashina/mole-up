@@ -41,14 +41,15 @@ function pixel(page) {
 }
 
 /** Waits until the game has run this many more steps. */
-async function runs(page, more) {
+async function runs(page, more, timeout = 30_000) {
   const { steps } = await state(page);
-  await expect.poll(async () => (await state(page)).steps, { timeout: 30_000 }).toBeGreaterThan(steps + more);
+  await expect.poll(async () => (await state(page)).steps, { timeout }).toBeGreaterThan(steps + more);
 }
 
 test("the game draws the garden and keeps running", async ({ page }) => {
-  // The processor draws this picture. A slow machine needs seconds for each one.
-  test.setTimeout(90_000);
+  // The processor draws this picture. GitHub's Windows machine sometimes needs over two seconds
+  // for each one, and the game runs at most four steps for each. This test measures no speed.
+  test.setTimeout(150_000);
   await page.setViewportSize({ width: 320, height: 180 });
   await startFight(page, { draw: true });
   await page.waitForFunction(() => window.gameState().drawn);
@@ -57,7 +58,7 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   expect(blue, "the sky is blue").toBeGreaterThan(green);
   expect(green, "the sky is blue").toBeGreaterThan(red);
 
-  await runs(page, 60);
+  await runs(page, 60, 75_000);
   // A stopped loop would keep showing the sky.
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementY: 400 })));
   await expect
