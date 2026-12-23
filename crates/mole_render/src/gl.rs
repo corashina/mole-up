@@ -410,6 +410,16 @@ impl Fixed {
         }
     }
 
+    /// From here on, models cover everything that was drawn before.
+    pub fn begin_hands(&self, gl: &glow::Context) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.clear(glow::DEPTH_BUFFER_BIT);
+            gl.enable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+        }
+    }
+
     /// Draws sprites with the bound sprite program, over the finished picture.
     pub fn draw_sprites(&self, gl: &glow::Context, sprites: &[Sprite]) {
         let sprites = &sprites[..sprites.len().min(MAX_SPRITES)];

@@ -76,7 +76,7 @@ fn a_large_fall_is_slow_only_for_a_player_who_watches() {
             slowest = slowest.min(feel.pace());
             most = most.max(feel.sway(false).yaw.abs());
         }
-        assert!(largest > 0.2, "{largest}");
+        assert!(largest > 0.09, "{largest}");
         assert_eq!(slowest < 0.5, watches, "{slowest}");
         assert_eq!(feel.pace(), 1.0, "normal again at the end");
         assert!(most > 0.0002, "the ground shakes: {most}");

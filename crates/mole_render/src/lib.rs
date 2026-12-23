@@ -24,6 +24,7 @@ mod props;
 mod renderer;
 mod rooms;
 mod shadows;
+mod tools;
 mod trim;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
@@ -33,4 +34,6 @@ pub use mole_art::effects::Burst;
 pub use mole_art::home::Home;
 pub use mole_art::soil::Soil;
 pub use mole_art::things::ThingKind;
-pub use renderer::{Frame, Level, Person, Place, Renderer, Site, Stats, Thing};
+pub use mole_art::tools::hands::Hold;
+pub use renderer::{Frame, Level, Person, Place, Renderer, Site, Stats};
+pub use tools::{Catapult, Hands, Mark, Plane, Thing};
