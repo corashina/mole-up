@@ -188,6 +188,26 @@ pub fn garden_shed(house: &House) -> Home {
             }),
         ],
     );
+    s.finish(|room| {
+        let plain = Finish {
+            trim: p::WOOD_DARK,
+            moulding: false,
+            ..Finish::default()
+        };
+        let with = |windows| Finish {
+            windows,
+            ..Finish::default()
+        };
+        match room {
+            "shed.s0.kitchen" => with(Hanging::Blind(p::WALL_TEAL)),
+            "shed.s0.hall" => with(Hanging::Nothing),
+            "shed.s1.den" => with(Hanging::Curtains(p::WALL_TEAL)),
+            "shed.s1.washroom" => with(Hanging::Blind(p::WALL_CORAL)),
+            "shed.s1.landing" => with(Hanging::Curtains(p::WALL_BUTTER)),
+            "shed.s1.bedroom" => with(Hanging::Curtains(p::DOOR_RED)),
+            _ => plain,
+        }
+    });
     s.put(vegetables(3.6, 2.4), 9.2, 0.6, 1.52);
     s.put(scarecrow(), 9.2, 3.4, 0.3);
     s.put(pots(), 3.3, 4.6, 0.2);

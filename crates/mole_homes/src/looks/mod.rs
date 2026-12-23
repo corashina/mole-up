@@ -26,6 +26,7 @@ use crate::rooms::{Den, railing};
 use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
 use crate::shell::{Style, Wing, chimney_top, fitting};
 use crate::things::*;
+use crate::trimmings::{Finish, Hanging, trimmings};
 
 /// A house on its way to getting its look.
 struct Site<'a> {
@@ -80,6 +81,13 @@ impl<'a> Site<'a> {
             self.home.rooms.push(den.paper(color, material));
             self.home.fittings.extend(den.fittings);
         }
+    }
+
+    /// Skirting, door frames, curtains and more for these rooms. `finish` gets the id of a room.
+    fn finish(&mut self, finish: impl Fn(&str) -> Finish) {
+        let rules = mole_levels::rules().expect("the rules load");
+        let parts = self.house.parts(&rules);
+        self.fit(trimmings(&parts, &self.house.rooms(), finish));
     }
 
     fn put(&mut self, mesh: Mesh, x: f32, z: f32, yaw: f32) {

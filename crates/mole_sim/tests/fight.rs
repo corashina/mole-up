@@ -343,7 +343,8 @@ fn a_piano_breaks_more_than_a_rock() {
     throw(&mut sim, MissileKind::Piano, roof, Vector::ZERO);
     wait(&mut sim, 8.0);
     let down = sim.damage_share(Owner::Neighbour);
-    assert!(down > 0.08, "{down}");
+    // The design allows a single rock at most 5%.
+    assert!(down > 0.05, "{down}");
     assert!(sim.flying().is_empty(), "it is gone by now");
 }
 

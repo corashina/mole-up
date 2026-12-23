@@ -288,7 +288,7 @@ pub fn four_poster(c: Rgb) -> Item {
 /// from 0 to 1, where a band draws it together.
 pub fn curtain(w: f32, h: f32, s: Surface, tie: Option<f32>) -> Shape {
     let at = move |a: f32, b: f32| {
-        let folds = (w / 0.13).round().max(3.0);
+        let folds = (w / 0.16).round().max(3.0);
         let narrow = tie.map_or(1.0, |t| {
             let d = ((b - t) / if b > t { 0.5 } else { 0.32 }).abs().min(1.0);
             0.34 + 0.66 * d * d * (3.0 - 2.0 * d)
@@ -300,8 +300,8 @@ pub fn curtain(w: f32, h: f32, s: Surface, tie: Option<f32>) -> Shape {
             deep * (a * folds * std::f32::consts::TAU).cos(),
         )
     };
-    let n = ((w / 0.13).round().max(3.0) * 4.0) as u32;
-    let rows = if tie.is_some() { 5 } else { 1 };
+    let n = ((w / 0.16).round().max(3.0) * 3.0) as u32;
+    let rows = if tie.is_some() { 4 } else { 1 };
     let mut out = Shape::new().drape((n, rows), at, |_, _| s).drape(
         (n, rows),
         |a, b| at(1.0 - a, b) - Vec3::Z * 0.004,
