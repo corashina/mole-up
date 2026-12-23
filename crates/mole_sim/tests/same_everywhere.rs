@@ -44,6 +44,7 @@ fn a_group_of_pieces_falls_the_same_way_on_every_computer() {
             sum = mix(sum, number);
         }
     }
-    // Only a new version of the physics library may change this number.
+    // Only a new version of the physics library may change this number. If nobody touched that,
+    // look at the comment above rapier3d in Cargo.toml.
     assert_eq!(sum, 0x67e8_1b04, "{sum:#010x}");
 }
