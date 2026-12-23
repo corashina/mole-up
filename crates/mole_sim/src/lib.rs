@@ -34,6 +34,7 @@ mod soil_mesh;
 mod structure;
 
 pub use builder::SimBuilder;
+pub use collapse::Hole;
 pub use event::{Event, Strain};
 pub use flood::Flood;
 pub use missile::{Flying, Missile, MissileKind};

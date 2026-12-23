@@ -13,6 +13,9 @@ use crate::{
 /// How far away a place can be marked for the plane, in metres.
 const MARK_REACH: f32 = 60.0;
 
+/// Radius of the catapult's stone in metres, for working out where it lands.
+const STONE: f32 = 0.26;
+
 /// What the tools must know about the houses and the lawn.
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
@@ -293,7 +296,7 @@ impl Tools {
                 });
                 self.events.push(Event::CatapultShot { owner, at });
                 // A wall can have fallen since the wind-up.
-                let landing = aim::landing(world, from, velocity);
+                let landing = aim::landing_of(world, from, velocity, STONE);
                 for stone in &mut self.stones {
                     if stone.owner == owner && stone.waits {
                         stone.waits = false;
@@ -506,7 +509,7 @@ impl Tools {
         };
         let (at, landing) = (
             machine.middle(),
-            aim::landing(world, machine.muzzle(), machine.velocity()),
+            aim::landing_of(world, machine.muzzle(), machine.velocity(), STONE),
         );
         let id = self.new_id();
         self.stones.push(Stone {
