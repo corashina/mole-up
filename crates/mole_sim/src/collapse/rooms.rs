@@ -19,8 +19,8 @@ const MAIN_PART: f32 = 0.25;
 const RUIN: f32 = 0.35;
 /// The middle of a room must lie this far inside its supports, in metres. In narrow rooms it is this
 /// share of their width.
-const MARGIN: f32 = 0.25;
-const NARROW: f32 = 0.08;
+const MARGIN: f32 = 0.45;
+const NARROW: f32 = 0.12;
 /// A footing with less than this share of its soil holds nothing up.
 const LEAST_FOOTING: f32 = 0.2;
 /// While a room stands or creaks without anything breaking, it is looked at once in this many

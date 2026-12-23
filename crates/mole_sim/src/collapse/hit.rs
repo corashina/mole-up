@@ -8,13 +8,17 @@ use crate::Event;
 
 /// The hit looks this far around for the house, in metres.
 const NEAR: f32 = 1.5;
-/// Joules that break one newton of joints.
-const TOUGHNESS: f32 = 0.014;
-/// Joules that a piece takes on its way out, for each kilogram.
-const WEIGHT: f32 = 1.5;
+/// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
+/// their full share, or brick houses would hardly break.
+const TOUGHNESS: f32 = 12.0;
+const STRONG: f32 = 0.7;
+/// Very heavy things waste most of their energy: they break no more than this many joules would.
+const MOST: f32 = 14_000.0;
 /// The piece in the middle goes out for this share of what it costs, so that every rock makes a
 /// hole. Only a chimney takes more than one.
 const FIRST: f32 = 0.18;
+/// From 0 to 1, how much farther a hit reaches into the house than along the wall.
+const DEEP: f32 = 0.5;
 /// Share of the energy that a hit piece flies away with, and its fastest speed in metres per
 /// second.
 const CARRIED: f32 = 0.35;
@@ -56,7 +60,8 @@ impl Collapse {
             }
             return false;
         }
-        let (out, spare) = self.knocked_out(start, at, energy);
+        let useful = energy / (1.0 + energy / MOST);
+        let (out, spare) = self.knocked_out(start, at, direction, useful);
         let mut is_out = vec![false; self.pieces.len()];
         for &i in &out {
             is_out[i] = true;
@@ -81,7 +86,7 @@ impl Collapse {
             let edge = if is_out[bond.a] { bond.b } else { bond.a };
             for l in self.first_link[edge]..self.first_link[edge + 1] {
                 let state = &mut self.bonds[self.links[l].bond];
-                let force = (0.3 + spare / (state.strength * TOUGHNESS)).min(CRACKED);
+                let force = (0.3 + spare / (state.strength * 1e-3 * TOUGHNESS)).min(CRACKED);
                 state.damage = state.damage.max(force);
             }
         }
@@ -120,11 +125,17 @@ impl Collapse {
         let whole = self.links(i).iter().filter(|l| l.stiffness > 0.0);
         let left = |b: &super::BondState| b.strength * (1.0 - b.damage);
         let joints: f32 = whole.map(|l| left(&self.bonds[l.bond])).sum();
-        joints * TOUGHNESS + self.structure.pieces[i].mass * WEIGHT
+        TOUGHNESS * libm::powf(joints * 1e-3, STRONG)
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
-    fn knocked_out(&self, start: usize, at: Vector, mut energy: f32) -> (Vec<usize>, f32) {
+    fn knocked_out(
+        &self,
+        start: usize,
+        at: Vector,
+        direction: Vector,
+        mut energy: f32,
+    ) -> (Vec<usize>, f32) {
         let mut out = vec![start];
         let mut taken = vec![false; self.pieces.len()];
         taken[start] = true;
@@ -136,7 +147,10 @@ impl Collapse {
                 .map(|l| l.other)
                 .filter(|&i| self.structure.pieces[i].kind != PartKind::Footing)
                 .min_by(|&a, &b| {
-                    let away = |i: usize| self.structure.pieces[i].centre().distance(at);
+                    let away = |i: usize| {
+                        let way = self.structure.pieces[i].centre() - at;
+                        (way - direction * way.dot(direction).max(0.0) * DEEP).length()
+                    };
                     away(a).total_cmp(&away(b)).then(a.cmp(&b))
                 });
             let Some(next) = next.filter(|&i| self.cost(i) <= energy) else {
