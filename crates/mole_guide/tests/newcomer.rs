@@ -32,11 +32,12 @@ impl World for Houses<'_> {
     }
 }
 
-const KINDS: [(Load, MissileKind); 4] = [
+const KINDS: [(Load, MissileKind); 5] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
+    (Load::Potato, MissileKind::Potato),
 ];
 
 /// What the player's hands do in one step.
@@ -175,7 +176,7 @@ impl Fight {
                     owner: Owner::You,
                     coins,
                 } => self.coins -= coins,
-                Order::Prop { .. } | Order::Pay { .. } => {}
+                _ => {}
             }
         }
         self.sim.step(&mole_sim::Intent {

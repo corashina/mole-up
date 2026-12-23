@@ -15,6 +15,7 @@ use std::f32::consts::{PI, TAU};
 use mole_core::Owner;
 
 pub mod aim;
+mod calls;
 mod catapult;
 mod event;
 mod gadget;
@@ -23,6 +24,7 @@ mod kit;
 mod load;
 mod phone;
 mod repair;
+mod solid;
 mod tools;
 
 pub use aim::{Aim, Weapon};
@@ -35,6 +37,7 @@ pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, Way};
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
+pub use solid::Solid;
 pub use tools::{Tools, World, Yard};
 
 /// Length of one step in seconds.

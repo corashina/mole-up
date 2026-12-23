@@ -142,7 +142,7 @@ impl SoundLink {
                     }
                 }
                 // The catapult and the plane are heard through the tools.
-                Event::Threw { .. } => {}
+                Event::Threw { .. } | Event::Stopped { .. } => {}
                 Event::Hit {
                     kind,
                     owner,
@@ -299,7 +299,7 @@ fn side(owner: Owner) -> Side {
 
 fn missile(kind: MissileKind) -> Missile {
     match kind {
-        MissileKind::Rock => Missile::Rock,
+        MissileKind::Rock | MissileKind::Potato => Missile::Rock,
         MissileKind::Stone => Missile::Boulder,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,

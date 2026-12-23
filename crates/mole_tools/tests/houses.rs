@@ -25,6 +25,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Stone => MissileKind::Stone,
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
+        Load::Potato => MissileKind::Potato,
     }
 }
 
@@ -34,6 +35,7 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Stone => Load::Stone,
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
+        MissileKind::Potato => Load::Potato,
     }
 }
 
@@ -134,7 +136,7 @@ impl Fight {
                         let at = self.jobs.iter().find(is_it).expect("known").at;
                         assert!(self.sim.prop(job as usize, at));
                     }
-                    Order::Pay { .. } => {}
+                    _ => {}
                 }
             }
             self.sim.step(&mole_sim::Intent::default());

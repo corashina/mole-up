@@ -27,6 +27,12 @@ pub enum Item {
     Catapult,
     /// A plane that drops something heavy.
     Plane,
+    /// It swings a wrecking ball.
+    Crane,
+    /// It turns the ground under a house to mud.
+    WaterTruck,
+    /// Whoever does not open pays.
+    Pizza,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -36,6 +42,9 @@ impl Item {
     pub const ALL: &'static [Self] = &[
         Self::Catapult,
         Self::Plane,
+        Self::Crane,
+        Self::WaterTruck,
+        Self::Pizza,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -44,7 +53,7 @@ impl Item {
     pub fn way(self) -> Way {
         match self {
             Self::Catapult => Way::Machine,
-            Self::Plane => Way::Phone,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -56,6 +65,9 @@ impl Item {
         match self {
             Self::Catapult => "catapult",
             Self::Plane => "plane",
+            Self::Crane => "crane",
+            Self::WaterTruck => "water_truck",
+            Self::Pizza => "pizza",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -71,7 +83,7 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
-            Self::Plane => 0,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -82,6 +94,8 @@ impl Item {
     pub fn price(self) -> u32 {
         match self {
             Self::Plane => crate::CALL_PRICE,
+            Self::Crane | Self::WaterTruck => 160,
+            Self::Pizza => 40,
             _ => 0,
         }
     }
@@ -92,9 +106,18 @@ impl Item {
         match self {
             Self::Catapult => "Catapult",
             Self::Plane => "Piano by plane",
+            Self::Crane => "Wrecking ball",
+            Self::WaterTruck => "Water truck",
+            Self::Pizza => "Pizza for them",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
+    }
+
+    /// Whether a call needs a place on the other side. The pizza courier knows the way.
+    #[must_use]
+    pub fn needs_mark(self) -> bool {
+        self != Self::Pizza
     }
 
     /// What a person holds in the hand to use it. Nothing for what stands in the garden.

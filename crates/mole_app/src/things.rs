@@ -8,6 +8,13 @@ pub fn thing(part: &Part) -> Thing {
     Thing {
         kind: match part.model {
             Model::Planks => ThingKind::Planks,
+            Model::WaterTruck => ThingKind::WaterTruck,
+            Model::Water => ThingKind::Water,
+            Model::Crane => ThingKind::Crane,
+            Model::CraneArm => ThingKind::CraneArm,
+            Model::Cable => ThingKind::Cable,
+            Model::WreckingBall => ThingKind::WreckingBall,
+            Model::Courier => ThingKind::Courier,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
