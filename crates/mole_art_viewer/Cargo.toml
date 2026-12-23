@@ -1,6 +1,6 @@
 [package]
 name = "mole_art_viewer"
-description = "Browser page for looking at mole_art. Not part of the game."
+description = "Browser page for looking at a fight. Not part of the game."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam = "0.34.4"
 mole_art = { path = "../mole_art" }
+mole_core = { path = "../mole_core" }
 mole_homes = { path = "../mole_homes" }
 mole_levels = { path = "../mole_levels" }
 mole_render = { path = "../mole_render" }
