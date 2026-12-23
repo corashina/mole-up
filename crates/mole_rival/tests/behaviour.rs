@@ -264,6 +264,28 @@ fn a_broken_catapult_is_put_together_again() {
 }
 
 #[test]
+fn a_cracking_room_close_by_comes_before_everything_else() {
+    let mut saved = 0;
+    for seed in 0..20 {
+        let mut garden = Garden::new(seed);
+        garden.run(15.0 + seed as f32);
+        // Beside them, inside the house.
+        let at = Vec3::new(garden.at().x.clamp(-4.0, 4.0), 1.6, -8.6);
+        garden.jobs.push(Job {
+            id: 9,
+            kind: JobKind::Cracking,
+            at,
+            out: Vec3::Y,
+            ..hole()
+        });
+        garden.run(5.0);
+        let props = |o: &Order| matches!(o, Order::Prop { job: 9, .. });
+        saved += usize::from(garden.orders.iter().any(props));
+    }
+    assert!(saved >= 15, "saved only {saved} of 20 rooms");
+}
+
+#[test]
 fn a_hole_that_is_too_high_is_left_alone() {
     let mut garden = Garden::new(5);
     garden.jobs.push(Job {
