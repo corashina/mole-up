@@ -181,7 +181,7 @@ impl Fight {
                     owner: Owner::You,
                     coins,
                 } => self.coins -= coins,
-                Order::Prop { .. } | Order::Pay { .. } => {}
+                _ => {}
             }
         }
         self.sim.step(&mole_sim::Intent {

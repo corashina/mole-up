@@ -182,7 +182,7 @@ impl Sim {
     }
 
     /// Makes somebody sit down, unless they do already or are still safe.
-    fn knock_over(&mut self, owner: Owner) {
+    pub fn knock_over(&mut self, owner: Owner) {
         let knock = &mut self.knocks[owner.index()];
         if knock.down > 0.0 || knock.safe > 0.0 {
             return;
@@ -278,6 +278,13 @@ impl Sim {
     /// Lets water into the ground, which turns it to mud.
     pub fn flood(&mut self, at: Vector, radius: f32, seconds: f32) {
         self.floods.start(at, radius, seconds);
+    }
+
+    /// Turns the soil in a ball to mud at once.
+    pub fn soak(&mut self, at: Vector, radius: f32) {
+        if self.soil.soak(at, radius) {
+            self.house.soil_softened(&self.soil);
+        }
     }
 
     /// Water in the ground, for drawing.

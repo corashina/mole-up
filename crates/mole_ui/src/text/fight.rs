@@ -102,6 +102,8 @@ pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
         Attack::Catapult => "Catapult stone",
         Attack::Plane => "Falling piano",
+        Attack::WaterTruck => "Water truck",
+        Attack::Crane => "Wrecking ball",
     }
 }
 
@@ -110,7 +112,10 @@ pub fn threat_advice(threat: ThreatValues) -> &'static str {
     if threat.on_you {
         RUN
     } else {
-        "It will hit there"
+        match threat.attack {
+            Attack::WaterTruck | Attack::Crane => "Throw rocks at the driver!",
+            Attack::Catapult | Attack::Plane => "It will hit there",
+        }
     }
 }
 
@@ -128,6 +133,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::CannotMarkThere => "The pilot only drops things on their side of the fence.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
+        Refusal::LineBusy => "They are still there from your last call.",
     }
 }
 

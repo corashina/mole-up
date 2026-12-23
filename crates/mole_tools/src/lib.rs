@@ -9,15 +9,20 @@
 //! The front of a person at yaw 0 is -Z, and the fence runs along x at `z = 0`.
 
 pub mod aim;
+mod calls;
 mod catapult;
 mod event;
 mod intent;
 mod load;
 mod phone;
 mod repair;
+mod solid;
 mod tools;
 
 pub use aim::{Aim, Weapon};
+pub use calls::{
+    Call, CallEvent, Calls, Courier, Crane, Moment, Pizza, STREET, Stage, Vehicle, WaterTruck,
+};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Order, Refusal, Threat, ThreatKind};
 pub use glam::Vec3;
@@ -25,6 +30,7 @@ pub use intent::{Intent, Person, Tool};
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
+pub use solid::Solid;
 pub use tools::{Tools, World, Yard};
 
 /// Length of one step in seconds.

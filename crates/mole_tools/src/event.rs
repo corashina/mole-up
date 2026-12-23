@@ -18,6 +18,19 @@ pub enum Order {
     Prop { owner: Owner, job: u32 },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
+    /// Turn the soil in a ball to mud.
+    Soak { at: Vec3, radius: f32 },
+    /// Hit a house with something that does not fly by itself. `energy` is in joules.
+    Strike {
+        owner: Owner,
+        at: Vec3,
+        direction: Vec3,
+        energy: f32,
+    },
+    /// Make this person sit down, unless they are safe.
+    KnockOver { who: Owner },
+    /// Hand coins to the other person.
+    Give { from: Owner, coins: u32 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -105,6 +118,8 @@ pub enum Refusal {
     NothingToMark,
     PlaneOnItsWay,
     NoPlanks,
+    /// Somebody else is still there for the last call.
+    LineBusy,
 }
 
 /// Something large that is about to land.
@@ -124,4 +139,6 @@ pub struct Threat {
 pub enum ThreatKind {
     Catapult,
     Plane,
+    WaterTruck,
+    Crane,
 }

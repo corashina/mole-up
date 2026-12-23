@@ -2,8 +2,8 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    CALL_PRICE, Catapult, CatapultState, Event, HOLD_REACH, Job, JobKind, Load, MOST_PLANKS, Order,
-    Person, Plane, Refusal, STEP, Threat, ThreatKind, Tool, Use,
+    CALL_PRICE, Call, Calls, Catapult, CatapultState, Event, HOLD_REACH, Job, JobKind, Load,
+    MOST_PLANKS, Order, Person, Plane, Refusal, STEP, Solid, Threat, ThreatKind, Tool, Use,
     aim::{self, Landing},
     catapult::{self, Done, LET_GO_REACH},
     over,
@@ -12,6 +12,9 @@ use crate::{
 
 /// How far away a place can be marked for the plane, in metres.
 const MARK_REACH: f32 = 60.0;
+
+/// From the fence to the place in front of a door, in metres.
+const DOOR: f32 = 7.0;
 
 /// Radius of the catapult's stone in metres, for working out where it lands.
 const STONE: f32 = 0.26;
@@ -81,6 +84,9 @@ pub struct Tools {
     planes: [Option<Plane>; 2],
     stones: Vec<Stone>,
     jobs: Vec<Job>,
+    calls: Calls,
+    /// Where each person opens to visitors.
+    doors: [Vec3; 2],
     seed: u32,
     next_id: u32,
     orders: Vec<Order>,
@@ -102,6 +108,8 @@ impl Tools {
             planes: [None; 2],
             stones: Vec::new(),
             jobs: Vec::new(),
+            calls: Calls::default(),
+            doors: Owner::BOTH.map(|o| Vec3::Z * o.sign() * DOOR),
             seed,
             next_id: 0,
             orders: Vec::new(),
@@ -119,6 +127,7 @@ impl Tools {
         self.jobs.extend_from_slice(jobs);
         self.jobs.extend(self.catapults.iter().filter_map(broken));
         self.fly_planes(world);
+        self.calls.step(people, world, &mut self.orders);
         self.stones.retain_mut(|stone| {
             stone.left -= STEP;
             !over(stone.left)
@@ -129,7 +138,7 @@ impl Tools {
             self.use_key(owner, person);
             self.fire(owner, person, world);
             let offer = self.offer_at(owner, person);
-            let phones = person.intent.tool == Tool::Phone && !person.down;
+            let phones = person.intent.tool.is_phone() && !person.down;
             let hands = &mut self.hands[owner.index()];
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
@@ -158,6 +167,28 @@ impl Tools {
             self.events.push(Event::MachineBroke { owner, at: place });
             self.let_go(owner);
         }
+    }
+
+    /// Tells which box of [`Tools::solids`] something bounced off.
+    pub fn bumped(&mut self, solid: u32, load: Load) {
+        self.calls.bumped(solid, load);
+    }
+
+    /// Boxes that stop things that fly, where they are now.
+    pub fn solids(&self) -> impl Iterator<Item = Solid> + '_ {
+        self.calls.solids()
+    }
+
+    /// The truck, the crane and the pizza courier of both sides, and what they did.
+    #[must_use]
+    pub fn calls(&self) -> &Calls {
+        &self.calls
+    }
+
+    /// Says where the courier rings, by [`Owner::index`]. Without this it is the middle of the wall
+    /// that faces the fence.
+    pub fn set_doors(&mut self, doors: [Vec3; 2]) {
+        self.doors = doors;
     }
 
     /// What the simulation must do after the last step.
@@ -256,6 +287,7 @@ impl Tools {
             });
         stones
             .chain(planes)
+            .chain(self.calls.threats())
             .filter(move |t| Owner::of_side(t.at.z) == side)
     }
 
@@ -462,7 +494,10 @@ impl Tools {
         } else if intent.tool == Tool::Rocks {
             self.throw_rock(owner, person);
         } else if intent.fire && !hands.fired {
-            self.call(owner, person, world);
+            match intent.tool {
+                Tool::Call(call) => self.call_help(owner, person, call, world),
+                _ => self.call(owner, person, world),
+            }
         }
     }
 
@@ -528,6 +563,29 @@ impl Tools {
             waits: true,
         });
         self.events.push(Event::WindUp { owner, at });
+    }
+
+    /// Phones for the truck, the crane or the courier.
+    fn call_help(&mut self, owner: Owner, person: &Person, call: Call, world: &impl World) {
+        if self.calls.is_out(owner, call) {
+            return self.refuse(owner, Refusal::LineBusy);
+        }
+        if person.coins < call.price() {
+            return self.refuse(owner, Refusal::TooFewCoins);
+        }
+        let mark = mark(owner, person, world);
+        if mark.is_none() && call.needs_mark() {
+            return self.refuse(owner, Refusal::NothingToMark);
+        }
+        let id = self.new_id();
+        let door = self.doors[owner.other().index()];
+        let mark = mark.unwrap_or(door);
+        self.calls
+            .start(call, (owner, person.eye), mark, door, id, world);
+        self.orders.push(Order::Pay {
+            owner,
+            coins: call.price(),
+        });
     }
 
     fn call(&mut self, owner: Owner, person: &Person, world: &impl World) {

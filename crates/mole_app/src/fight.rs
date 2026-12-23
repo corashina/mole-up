@@ -3,7 +3,9 @@
 
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
-use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
+use mole_sim::{
+    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector,
+};
 use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
@@ -66,12 +68,14 @@ impl World for Houses<'_> {
 struct Purse {
     /// For the damage to the other house so far.
     earned: u32,
+    /// From the other person, for example for a pizza that nobody wanted.
+    given: u32,
     spent: u32,
 }
 
 impl Purse {
     fn coins(self) -> u32 {
-        self.earned.saturating_sub(self.spent)
+        (self.earned + self.given).saturating_sub(self.spent)
     }
 }
 
@@ -153,6 +157,9 @@ impl Fight {
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
+                Event::Stopped { board, kind, .. } if playing => {
+                    self.tools.bumped(board, load(kind));
+                }
                 Event::KnockedOver {
                     owner: Owner::Neighbour,
                     ..
@@ -215,6 +222,13 @@ impl Fight {
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
         self.sim.set_neighbour(Some(self.rival.view().at));
+        self.sim.set_boards(self.tools.solids().map(|solid| Board {
+            id: solid.id,
+            owner: solid.owner,
+            at: solid.at,
+            half: solid.half,
+            yaw: solid.yaw,
+        }));
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {
@@ -235,6 +249,18 @@ impl Fight {
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
+                Order::Soak { at, radius } => self.sim.soak(at, radius),
+                Order::Strike {
+                    at,
+                    direction,
+                    energy,
+                    ..
+                } => _ = self.sim.hit(at, direction, energy),
+                Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::Give { from, coins } => {
+                    self.purses[from.index()].spent += coins;
+                    self.purses[from.other().index()].given += coins;
+                }
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
                     if let Some(place) = self.jobs.iter().position(this) {

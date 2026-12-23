@@ -1,11 +1,27 @@
 use glam::Vec3;
 
+use crate::Call;
+
+/// From the feet to the eyes of somebody who stands, in metres.
+const EYE_HEIGHT: f32 = 1.6;
+
 /// What a person holds in the hand. Machines stand in the garden and need no place here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     #[default]
     Rocks,
+    /// The phone, to call the plane.
     Phone,
+    /// The phone, to call somebody else.
+    Call(Call),
+}
+
+impl Tool {
+    /// Whether the phone is in the hand.
+    #[must_use]
+    pub fn is_phone(self) -> bool {
+        matches!(self, Self::Phone | Self::Call(_))
+    }
 }
 
 /// What one person wants to do with tools in one step.
@@ -47,4 +63,12 @@ pub struct Person {
     pub down: bool,
     /// What the person can spend on phone calls.
     pub coins: u32,
+}
+
+impl Person {
+    /// On the ground, while they stand.
+    #[must_use]
+    pub fn feet(&self) -> Vec3 {
+        self.eye - Vec3::Y * EYE_HEIGHT
+    }
 }

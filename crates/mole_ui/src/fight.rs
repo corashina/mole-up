@@ -118,6 +118,8 @@ impl Prompt {
 pub enum Attack {
     Catapult,
     Plane,
+    WaterTruck,
+    Crane,
 }
 
 /// An attack on its way.
@@ -143,6 +145,7 @@ pub enum Refusal {
     CannotMarkThere,
     NoPlanks,
     PlaneOnItsWay,
+    LineBusy,
 }
 
 /// Everything the display needs to know about this frame.
