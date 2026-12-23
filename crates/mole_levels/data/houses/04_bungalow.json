@@ -1,7 +1,7 @@
 {
   "id": "bungalow",
   "name": "Bungalow",
-  "payout": 320,
+  "payout": 400,
   "blocks": [
     { "id": "main", "at": [-2.4, 0], "size": [12.0, 8.0], "storeys": 1, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.4],
