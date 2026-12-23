@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use glam::{Vec2, Vec3};
-use mole_art::home::{Home, Thing};
+use mole_art::home::{Home, Room, Thing};
 use mole_art::mesh::Mesh;
 use mole_levels::{Guard, House};
 use mole_residents::{Residents, Surroundings};
@@ -249,7 +249,18 @@ fn looks_stay_cheap() {
             "{:14} shell {shell:6} rooms {rooms:6} garden {things:6}",
             house.id
         );
-        most = most.max(shell + things).max(rooms);
+        most = most.max(shell + things);
+        // Only rooms near the eye show their furniture in full, so the limit is for one room.
+        let mut one = vec![0; home.rooms.len()];
+        for f in home.fittings.iter().filter(|f| f.inside) {
+            let at = f.hold + Vec3::Y * 0.3;
+            let inside = |r: &Room| at.cmpge(r.min).all() && at.cmple(r.max).all();
+            if let Some(i) = home.rooms.iter().position(inside) {
+                one[i] += f.mesh.triangle_count();
+            }
+        }
+        let fullest = one.into_iter().max().unwrap_or(0);
+        assert!(fullest < 10_000, "{}: {fullest} in one room", house.id);
     }
     assert!(most < 24_000, "{most}");
 }
