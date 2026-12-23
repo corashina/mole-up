@@ -78,7 +78,7 @@ pub fn phone(line: PhoneLine) -> String {
     match line {
         PhoneLine::CoinsMissing(coins) => format!("You are {coins} short. Break something."),
         PhoneLine::PointAtTheirSide => "Look at a place over the fence".to_owned(),
-        PhoneLine::ReadyToCall => "Drop it here".to_owned(),
+        PhoneLine::ReadyToCall => "Drop it there".to_owned(),
         PhoneLine::OnItsWay(0) => "Look up!".to_owned(),
         PhoneLine::OnItsWay(seconds) => format!("Lands in {seconds}"),
         PhoneLine::Wait => "The line is busy".to_owned(),
@@ -89,7 +89,7 @@ pub fn phone(line: PhoneLine) -> String {
 pub fn prompt(prompt: Prompt) -> &'static str {
     match prompt {
         Prompt::HoldCatapult => "Use the catapult",
-        Prompt::LetGoOfCatapult => "Let go",
+        Prompt::LetGoOfCatapult => "Step away",
         Prompt::RepairCatapult => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",

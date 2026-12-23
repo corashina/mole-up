@@ -6,8 +6,8 @@ use super::guide::{ARROW, turn};
 use super::pictures::{self, Icon};
 use crate::controls::{Binding, Controls, GameAction};
 use crate::fight::{
-    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS, PhoneValues,
-    Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
+    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS, PhoneLine,
+    PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
 };
 use crate::text::{self, KeyLayout, fight as words};
 use wasm_bindgen::JsValue;
@@ -17,6 +17,8 @@ type Drawn = Result<(), JsValue>;
 
 /// The key that uses what is within reach.
 const USE_KEY: GameAction = GameAction::Charge;
+/// The key that throws, shoots and calls.
+const FIRE_KEY: GameAction = GameAction::Dig;
 /// The keys that pick the carried tools, in the order of the tool bar.
 const TOOL_KEYS: [Binding; MAX_TOOLS] = [
     Binding::Key("Digit1"),
@@ -98,6 +100,7 @@ pub(super) struct FightDisplay {
     keys: [String; MAX_TOOLS],
     phone: HtmlElement,
     price: Element,
+    call_key: HtmlElement,
     line: Element,
     aim: Element,
     power: Element,
@@ -123,7 +126,7 @@ struct Place {
     root: HtmlElement,
     picture: Element,
     cover: HtmlElement,
-    note: Element,
+    tell: Element,
     key: HtmlElement,
 }
 
@@ -167,7 +170,9 @@ impl FightDisplay {
         let cost = add(&head, "span", "cost")?;
         pictures::icon(&cost, "icon", pictures::COIN)?;
         let price = add(&cost, "b", "")?;
-        let line = add(&says, "p", "")?;
+        let next = add(&says, "p", "")?;
+        let call_key = add_html(&next, "kbd", "cap")?;
+        let line = add(&next, "span", "")?;
 
         let aim = add_svg(&root, "aim", "0 0 100 100")?;
         for (class, path) in [
@@ -220,6 +225,7 @@ impl FightDisplay {
             keys: Default::default(),
             phone,
             price,
+            call_key,
             line,
             aim,
             power,
@@ -247,6 +253,8 @@ impl FightDisplay {
         self.keys = TOOL_KEYS.map(|key| text::binding(key, layout));
         let key = text::binding(controls.binding(USE_KEY), layout);
         self.prompt_key.set_text_content(Some(&key));
+        let key = text::binding(controls.binding(FIRE_KEY), layout);
+        self.call_key.set_text_content(Some(&key));
         // The tool bar takes its keys over the next time it is written.
         self.shown = None;
     }
@@ -343,6 +351,8 @@ impl FightDisplay {
         let Some(phone) = phone else { return Ok(()) };
         self.price.set_text_content(Some(&phone.price.to_string()));
         self.line.set_text_content(Some(&words::phone(phone.line)));
+        let ready = phone.line == PhoneLine::ReadyToCall;
+        self.call_key.set_hidden(!ready);
         if before.is_none() {
             kick(&self.phone)?;
         }
@@ -443,13 +453,13 @@ impl Place {
         root.set_attribute("role", "img")?;
         let picture = add(&root, "span", "")?;
         let cover = add_html(&root, "i", "cover")?;
-        let note = add(&root, "b", "note")?;
+        let tell = add(&root, "b", "tell")?;
         let key = add_html(&root, "kbd", "cap")?;
         Ok(Self {
             root,
             picture,
             cover,
-            note,
+            tell,
             key,
         })
     }
@@ -481,7 +491,7 @@ impl Place {
         self.root.set_attribute("data-state", state)?;
         self.root
             .toggle_attribute_with_force("data-in-use", values.in_use)?;
-        self.note.set_text_content(Some(&note));
+        self.tell.set_text_content(Some(&note));
         scale(&self.cover, "scaleY", covered)?;
         let ready_again = values.readiness == Readiness::Ready
             && before.is_some_and(|before| before.readiness != Readiness::Ready);
