@@ -4,7 +4,7 @@
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
-use mole_tools::{Job, JobKind, Load, Order, Person, Tools, World, Yard};
+use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
 
@@ -43,6 +43,10 @@ fn load(kind: MissileKind) -> Load {
     known.map_or(Load::Rock, |one| one.0)
 }
 
+fn threw(event: &Used) -> bool {
+    matches!(event, Used::Threw { owner, .. } if *owner == Owner::Neighbour)
+}
+
 /// What the tools may ask about the houses.
 struct Houses<'a>(&'a Sim);
 
@@ -76,6 +80,8 @@ pub struct Fight {
     rival: Rival,
     /// The neighbour one step ago.
     rival_before: Seen,
+    /// Seconds since the neighbour threw a rock.
+    since_throw: f32,
     dust: Dust,
     purses: [Purse; 2],
     jobs: Vec<Job>,
@@ -113,6 +119,7 @@ impl Fight {
         Self {
             tools: Tools::new(Owner::BOTH.map(yard), seed as u32),
             rival_before: rival.view(),
+            since_throw: f32::INFINITY,
             rival,
             dust: Dust::new(&sim),
             purses: [Purse::default(); 2],
@@ -154,6 +161,10 @@ impl Fight {
         }
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
+        self.since_throw += STEP;
+        if used.iter().any(threw) {
+            self.since_throw = 0.0;
+        }
         self.dust.step(&self.sim, used);
         self.count();
     }
@@ -351,6 +362,12 @@ impl Fight {
             at: before.at.lerp(now.at, blend),
             ..now
         }
+    }
+
+    /// Seconds since the neighbour threw a rock, endless if they never did.
+    #[must_use]
+    pub fn since_throw(&self) -> f32 {
+        self.since_throw
     }
 
     /// Share of a house that has come down, from 0 to 1.

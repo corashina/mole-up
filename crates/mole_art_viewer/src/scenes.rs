@@ -43,11 +43,11 @@ const fn eye(name: &'static str, at: Vec3, yaw: f32) -> Scene {
 /// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
 pub const SCENES: [Scene; 6] = [
     around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
-    around("tools", Vec3::new(-1.2, 0.8, 4.6), -2.5, 0.16, 6.4),
-    around("neighbour", Vec3::new(2.5, 0.95, -4.0), 0.35, 0.08, 3.4),
+    around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
+    around("neighbour", Vec3::new(0.8, 0.95, -3.6), 0.35, 0.08, 2.6),
     eye("hands", Vec3::new(2.5, 1.6, 5.0), 0.0),
     eye("garden", Vec3::new(2.5, 1.6, 6.5), 0.0),
-    eye("room", Vec3::new(1.5, 1.6, 14.0), 0.6),
+    eye("room", Vec3::new(1.0, 1.6, 8.0), 2.6),
 ];
 
 /// The scene of that name, or the first.

@@ -38,15 +38,37 @@ pub struct Furnished {
     hi: Vec3,
     /// In full, then the copy of each level.
     versions: [Range<u32>; LEVELS.len() + 1],
+    /// Pieces of the house that hold the furniture.
+    holders: Vec<usize>,
+    /// How far the farthest of them has moved.
+    pub moved: f32,
 }
 
 impl Furnished {
-    pub fn new(full: Range<u32>) -> Self {
+    pub fn new(full: Range<u32>, mut holders: Vec<usize>) -> Self {
+        holders.sort_unstable();
+        holders.dedup();
         Self {
             lo: Vec3::MAX,
             hi: Vec3::MIN,
             versions: std::array::from_fn(|_| full.clone()),
+            holders,
+            moved: 0.0,
         }
+    }
+
+    /// Takes over how far each piece of the house has moved.
+    pub fn follow(&mut self, moved: impl Fn(usize) -> f32) {
+        let all = self.holders.iter().map(|&i| moved(i));
+        self.moved = all.fold(0.0, f32::max);
+    }
+
+    /// A ball around everything, wherever it has fallen.
+    fn ball(&self) -> (Vec3, f32) {
+        let middle = (self.lo + self.hi) * 0.5;
+        // Things also turn as they fall.
+        let turned = if self.moved > 0.05 { 1.5 } else { 0.0 };
+        (middle, middle.distance(self.hi) + self.moved + turned)
     }
 
     fn version(&self, eye: Vec3) -> usize {
@@ -87,10 +109,20 @@ pub fn add(mesh: &mut Mesh, rooms: &mut [Furnished]) {
     }
 }
 
-/// The triangles to draw for a look into the rooms, as few ranges as possible.
-pub fn visible(rooms: &[Furnished], outside: u32, eye: Vec3) -> Vec<Range<u32>> {
+/// The triangles to draw for a look into the rooms, as few ranges as possible. `seen` tells whether
+/// a ball is in the picture.
+pub fn visible(
+    rooms: &[Furnished],
+    outside: u32,
+    eye: Vec3,
+    seen: impl Fn(Vec3, f32) -> bool,
+) -> Vec<Range<u32>> {
     let mut wanted: Vec<Range<u32>> = rooms
         .iter()
+        .filter(|r| {
+            let (middle, radius) = r.ball();
+            seen(middle, radius)
+        })
         .map(|r| r.versions[r.version(eye)].clone())
         .filter(|r| !r.is_empty())
         .collect();
@@ -197,7 +229,7 @@ mod tests {
                 4,
                 paint,
             );
-            rooms.push(Furnished::new(start..mesh.triangle_count() as u32));
+            rooms.push(Furnished::new(start..mesh.triangle_count() as u32, vec![0]));
         }
         let all = mesh.triangle_count() as u32;
         add(&mut mesh, &mut rooms);
@@ -206,11 +238,21 @@ mod tests {
             assert_eq!(r.versions[1].len(), 12);
         }
         let one = all / 2;
-        assert_eq!(visible(&rooms, 0, Vec3::Y), [0..one, all + 12..all + 24]);
+        let everything = |_: Vec3, _: f32| true;
+        assert_eq!(
+            visible(&rooms, 0, Vec3::Y, everything),
+            [0..one, all + 12..all + 24]
+        );
         // From far away both rooms are one range.
         assert_eq!(
-            visible(&rooms, 0, Vec3::Y * 50.0),
+            visible(&rooms, 0, Vec3::Y * 50.0, everything),
             [0..0, all + 24..all + 48]
         );
+        // A room out of the picture is left out, until something from it may lie in the picture.
+        let left = |middle: Vec3, radius: f32| middle.x - radius < 5.0;
+        let near = visible(&rooms, 0, Vec3::Y, left);
+        assert_eq!((near.len(), near[0].end), (1, one));
+        rooms[1].follow(|_| 6.0);
+        assert_eq!(visible(&rooms, 0, Vec3::Y, left).len(), 2);
     }
 }

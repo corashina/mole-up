@@ -291,7 +291,7 @@ impl Fight {
             kind: Kind::Homeowner,
             action: self.action.0,
             seconds: self.clock - self.action.1,
-            position: [2.5, 0.0, -4.0],
+            position: [0.8, 0.0, -3.6],
             yaw: 0.0,
         }];
         let own = Catapult {
@@ -351,10 +351,17 @@ fn action(name: &str) -> Option<Action> {
     Some(match name {
         "idle" => Action::Idle,
         "walk" => Action::Walk,
+        "run" => Action::Run,
         "alert" => Action::Alert,
-        "panic" => Action::Panic,
+        "aim" => Action::Aim,
+        "throw" => Action::Throw,
+        "phone" => Action::Phone,
+        "hammer" => Action::Repair,
+        "operate" => Action::Operate,
+        "hide" => Action::Hide,
+        "gloat" => Action::Gloat,
+        "fall" => Action::Fall,
         "point" => Action::Point,
-        "dazed" => Action::Dazed,
         _ => return None,
     })
 }

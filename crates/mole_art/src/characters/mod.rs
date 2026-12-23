@@ -4,10 +4,13 @@
 //! shapes overlap at every joint so that no turn opens a gap.
 
 mod dog;
+mod fight;
 mod motion;
 mod people;
 mod rig;
 pub(crate) mod shape;
+
+pub use fight::{FALL_SECONDS, RELEASE_SECONDS};
 
 use crate::mesh::Mesh;
 use crate::shader::MAX_JOINTS;
@@ -45,6 +48,44 @@ pub enum Action {
     Point,
     /// Knocked silly for a moment.
     Dazed,
+    /// Faster than [`Action::Walk`], with pumping arms.
+    Run,
+    /// Holds a rock behind the head, for as long as it takes.
+    Aim,
+    /// Follows [`Action::Aim`]. The rock leaves the hand after [`RELEASE_SECONDS`]. Plays once.
+    Throw,
+    /// Dials for a second and then shouts into the phone.
+    Phone,
+    /// Hammers at a wall in front of them.
+    Repair,
+    /// Stands behind a machine and cranks.
+    Operate,
+    /// Crouches with both hands over the head.
+    Hide,
+    /// Dances after a good hit.
+    Gloat,
+    /// Topples over, lies there and gets up. Plays once, in [`FALL_SECONDS`].
+    Fall,
+}
+
+/// What somebody holds in the right hand. The models are in [`crate::tools`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    Rock,
+    Phone,
+    Hammer,
+}
+
+impl Action {
+    pub fn holds(self, t: f32) -> Option<Held> {
+        match self {
+            Self::Aim => Some(Held::Rock),
+            Self::Throw if t < RELEASE_SECONDS => Some(Held::Rock),
+            Self::Phone => Some(Held::Phone),
+            Self::Repair => Some(Held::Hammer),
+            _ => None,
+        }
+    }
 }
 
 /// One joint. Parents always come before their children.
@@ -95,6 +136,13 @@ impl Character {
         })
     }
 
+    /// Where the thing in the right hand goes, from the matrices of [`Self::pose`]. Its handle
+    /// runs along Y.
+    pub fn in_hand(&self, joints: &[Mat4; MAX_JOINTS]) -> Option<Mat4> {
+        let tool = self.joints.iter().position(|j| j.name == "tool")?;
+        Some(joints[tool] * Mat4::from_translation(self.joints[tool].pivot))
+    }
+
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
         self.assemble(&turns(self.kind, action, t), root)
@@ -116,7 +164,7 @@ impl Character {
             turns(self.kind, to.0, to.1),
         );
         let mixed = std::array::from_fn(|i| Turn {
-            rot: a[i].rot.slerp(b[i].rot, k),
+            rot: blend(a[i].rot, b[i].rot, k),
             shift: a[i].shift.lerp(b[i].shift, k),
             scale: a[i].scale.lerp(b[i].scale, k),
         });
@@ -136,6 +184,19 @@ impl Character {
     }
 }
 
+/// Turns by way of the rest pose. The shortest way would change sides in the middle of a blend when
+/// an arm that hangs down goes up.
+fn blend(a: Quat, b: Quat, k: f32) -> Quat {
+    let near = |q: Quat| if q.w < 0.0 { -q } else { q };
+    let (a, b) = (near(a), near(b));
+    let q = a * (1.0 - k) + b * k;
+    if q.length_squared() < 1e-4 {
+        b
+    } else {
+        q.normalize()
+    }
+}
+
 /// Builds a character in its rest pose, standing on `y = 0`.
 pub fn build(kind: Kind) -> Character {
     let (mesh, joints) = match kind {
@@ -150,9 +211,23 @@ pub fn build(kind: Kind) -> Character {
 }
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
-    use Action::{Alert, Dazed, Point, Strike, WindUp, Work};
+    use Action::{
+        Aim, Alert, Dazed, Fall, Gloat, Hide, Idle, Operate, Panic, Phone, Point, Repair, Run,
+        Strike, Throw, WindUp, Work,
+    };
     let action = match (kind, action) {
+        (Kind::Homeowner, WindUp) => Aim,
+        (Kind::Homeowner, Strike) => Throw,
+        (Kind::Homeowner, Work) => Repair,
+        (Kind::Homeowner, a) => a,
+        // Only the homeowner can fight so far. The others do what comes closest.
+        (_, Run) => Panic,
+        (Kind::ResidentTall | Kind::ResidentSmall, Aim | Throw | Hide | Fall) => Alert,
         (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
+        (_, Aim | Hide) => Alert,
+        (_, Throw | Phone | Repair | Operate) => Work,
+        (_, Gloat) => Idle,
+        (_, Fall) => Dazed,
         (Kind::Gardener | Kind::PestController, Strike) => Work,
         (_, a) => a,
     };
