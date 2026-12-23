@@ -1,6 +1,6 @@
 [package]
 name = "mole_gear"
-description = "Engine-free rules for the mole's equipment, the upgrade shop and saved progress"
+description = "Engine-free rules for the player's coins, results and saves"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,3 @@ serde_json = "1"
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-mole_levels = { path = "../mole_levels" }

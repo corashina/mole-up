@@ -1,20 +1,18 @@
 //! Draws one menu screen. A screen is thrown away and drawn again whenever
 //! something on it changes, which only happens when the player presses a button.
 
-use super::build::{Control, Controls, add, add_shape, add_svg, add_text};
+use super::build::{Control, Controls, add, add_text};
 use super::pictures;
 use crate::controls::GameAction;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Notice, Question, Screen};
 use crate::settings::{Settings, Slider, Toggle};
 use crate::text::{self, KeyLayout, button, heading};
-use mole_gear::shop::{self, Offer};
-use mole_gear::{Equipment, GearBalance, Progress};
+use mole_gear::Progress;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
 /// Everything a menu may show.
 pub(super) struct Content {
-    pub balance: GearBalance,
     pub progress: Progress,
     pub houses: Vec<HouseCard>,
     pub report: Option<HouseReport>,
@@ -23,11 +21,7 @@ pub(super) struct Content {
     pub listening: Option<GameAction>,
     /// The last key pressed while listening can't be used.
     pub key_refused: bool,
-    /// Gets a little pop the next time it is drawn.
-    pub just_bought: Option<Equipment>,
     pub in_house: bool,
-    /// Enough of the current house has collapsed.
-    pub won: bool,
 }
 
 type Drawn = Result<(), JsValue>;
@@ -42,9 +36,8 @@ pub(super) fn draw(
     match screen {
         Screen::Title => title(parent, controls),
         Screen::Houses => houses(parent, content, controls),
-        Screen::Shop => shop(parent, content, controls),
         Screen::Playing => Ok(()),
-        Screen::Pause => pause(parent, content, controls),
+        Screen::Pause => pause(parent, controls),
         Screen::Settings => settings(parent, content, controls),
         Screen::Confirm(question) => confirm(parent, question, content, controls),
         Screen::Result(_) => result(parent, content, controls),
@@ -103,89 +96,19 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     }
     let bottom = add(&page, "footer", "row")?;
     controls.button(&bottom, "sign", button::BACK, Command::Back)?;
-    controls.button(&bottom, "sign main", button::SHOP, Command::OpenShop)?;
     Ok(())
 }
 
-fn shop(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
-    let page = panel(parent, "board shop", heading::SHOP)?;
-    top_row(&page, heading::SHOP, content)?;
-    let pegs = scroller(&page, "pegs")?;
-    for equipment in Equipment::ALL {
-        let offer = shop::offer(&content.balance, &content.progress, equipment);
-        let class = if content.just_bought == Some(equipment) {
-            "tag bought"
-        } else {
-            "tag"
-        };
-        let tag = add(&pegs, "article", class)?;
-        pictures::icon(&tag, "icon tool", pictures::equipment(equipment))?;
-        add_text(&tag, "h2", "", text::equipment(equipment))?;
-        pips(&tag, offer)?;
-        let about = text::equipment_description(equipment);
-        add_text(&tag, "p", "about", about)?;
-        let improves = text::next_level(&content.balance, equipment, offer.owned_level);
-        add_text(&tag, "p", "improves", improves.as_deref().unwrap_or(""))?;
-        buy_button(&tag, offer, content.progress.money, controls)?;
-    }
-    let bottom = add(&page, "footer", "row")?;
-    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
-    Ok(())
-}
-
-/// The owned level as knots on the tag, and in words.
-fn pips(tag: &Element, offer: Offer) -> Drawn {
-    let line = add(tag, "p", "level")?;
-    let knots = add(&line, "span", "pips")?;
-    for level in 1..=offer.level_count {
-        let class = if level <= offer.owned_level {
-            "pip on"
-        } else {
-            "pip"
-        };
-        add(&knots, "i", class)?;
-    }
-    let words = text::level(offer.owned_level, offer.level_count);
-    add_text(&line, "span", "", &words)?;
-    Ok(())
-}
-
-fn buy_button(tag: &Element, offer: Offer, money: u32, controls: &mut Controls) -> Drawn {
-    let (label, control) = match offer.next_price {
-        None => (button::FULLY_UPGRADED.to_owned(), Control::Blocked),
-        Some(price) if !offer.affordable => (
-            text::too_expensive(price, price.saturating_sub(money)),
-            Control::Blocked,
-        ),
-        Some(price) => (
-            text::buy_button(offer.owned_level, price),
-            Control::Press(Command::Buy(offer.equipment)),
-        ),
-    };
-    let button = add(tag, "button", "price")?;
-    button.set_attribute("type", "button")?;
-    if offer.next_price.is_some() {
-        pictures::icon(&button, "icon", pictures::COIN)?;
-    }
-    add_text(&button, "span", "", &label)?;
-    controls.attach(&button, control)
-}
-
-fn pause(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
+fn pause(parent: &Element, controls: &mut Controls) -> Drawn {
     let page = panel(parent, "note pause", heading::PAUSED)?;
     add_text(&page, "h1", "", heading::PAUSED)?;
     add_text(&page, "p", "", heading::PAUSED_NOTE)?;
     let signs = add(&page, "div", "signpost")?;
-    let leave = if content.won {
-        ("sign main", button::CASH_IN, Command::CashIn)
-    } else {
-        ("sign", button::LEAVE, Command::Ask(Question::Leave))
-    };
     for (class, label, command) in [
         ("sign main", button::RESUME, Command::Back),
         ("sign", button::SETTINGS, Command::OpenSettings),
         ("sign", button::RESTART, Command::Ask(Question::Restart)),
-        leave,
+        ("sign", button::LEAVE, Command::Ask(Question::Leave)),
     ] {
         controls.button(&signs, class, label, command)?;
     }
@@ -237,7 +160,7 @@ fn settings(parent: &Element, content: &Content, controls: &mut Controls) -> Dra
 
     let bottom = add(&page, "footer", "row")?;
     controls.button(&bottom, "sign main", button::BACK, Command::Back)?;
-    // Not while a house is loaded: its equipment would vanish mid-dig.
+    // Not during a fight, which still has to add its coins.
     if !content.in_house {
         let ask = Command::Ask(Question::ResetProgress);
         controls.button(&bottom, "sign", button::RESET_PROGRESS, ask)?;
@@ -357,22 +280,22 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     let class = if won {
         "note result won"
     } else {
-        "note result caught"
+        "note result lost"
     };
     let page = panel(parent, class, headline)?;
     add_text(&page, "h1", "", headline)?;
     let middle = add(&page, "div", "middle")?;
     let picture = add(&middle, "div", "picture")?;
+    pictures::rubble(&picture, "scene")?;
     if won {
-        pictures::rubble(&picture, "scene")?;
-    } else {
-        no_moles(&picture)?;
+        pictures::icon(&picture, "icon star", pictures::STAR)?;
     }
     let words = add(&middle, "div", "words")?;
     add_text(&words, "p", "", &story)?;
     let bill = add(&words, "dl", "bill")?;
     for (label, value) in [
-        (heading::COLLAPSED, text::result_percent(report.collapsed)),
+        (heading::THEIR_HOUSE, text::result_percent(report.theirs)),
+        (heading::YOUR_HOUSE, text::result_percent(report.yours)),
         (heading::EARNED, report.payout.to_string()),
         (heading::IN_THE_JAR, content.progress.money.to_string()),
     ] {
@@ -392,23 +315,8 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         ("sign main", "sign")
     };
     controls.button(&row, again_class, again, Command::PlayAgain)?;
-    controls.button(&row, "sign", button::SPEND, Command::SpendCoins)?;
     controls.button(&row, next_class, button::OTHER_HOUSE, Command::Back)?;
-    controls.first = if won { 2 } else { 0 };
-    Ok(())
-}
-
-/// The sign the owner puts up: the mole behind a red ring and bar.
-fn no_moles(parent: &Element) -> Drawn {
-    pictures::mole(parent, "scene")?;
-    let ring = add_svg(parent, "ring", "0 0 100 100")?;
-    for class in ["ring-edge", "ring-band"] {
-        let shape = [
-            ("class", class),
-            ("d", "M50 7a43 43 0 1 0 .1 0zM20 19l60 62"),
-        ];
-        add_shape(&ring, "path", &shape)?;
-    }
+    controls.first = usize::from(won);
     Ok(())
 }
 
