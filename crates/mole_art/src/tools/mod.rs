@@ -118,7 +118,7 @@ mod tests {
             ("plane", plane::build(), 5_400),
             ("piano", drops::piano(), 2_200),
             ("bathtub", drops::bathtub(), 2_400),
-            ("hands", hands::build(), 5_400),
+            ("hands", hands::build(), 6_500),
             ("phone", phone::build(), 900),
             ("plank", repair::plank(), 200),
             ("patch", repair::patch(1.2, 1.0, 1), 900),

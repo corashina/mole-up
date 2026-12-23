@@ -194,13 +194,14 @@ impl Ground {
         self.draw_some(gl, view_proj, |_| true)
     }
 
-    /// Draws only what throws a shadow. A lawn without holes throws none.
-    pub fn draw_shadow(&self, gl: &glow::Context, view_proj: &Mat4) -> (u32, u32) {
+    /// Draws only what throws a shadow, in two halves. A lawn without holes throws none.
+    pub fn draw_shadow(&self, gl: &glow::Context, view_proj: &Mat4, second: bool) -> (u32, u32) {
+        let half = self.shelves[1].end / 2;
         let dug: Vec<_> = self.chunks.iter().flatten().filter(|c| c.dug).collect();
         self.draw_some(gl, view_proj, |c| {
             // The lawn next to a hole keeps the sun out of it.
             let near = |d: &&Chunk| d.ball.0.distance(c.ball.0) < d.ball.1 + c.ball.1;
-            dug.iter().any(near)
+            (c.indices.start >= half) == second && dug.iter().any(near)
         })
     }
 

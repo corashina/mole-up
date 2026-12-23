@@ -1,6 +1,11 @@
 //! Decides which shadows to draw again. The soil, the garden and a standing house go into one map
 //! that is kept. Each frame copies it and adds only what moves.
 
+use std::ops::Range;
+
+/// The kept map is drawn in this many parts, one in each frame: two for the soil, and one for the
+/// garden and the house.
+pub const PARTS: u8 = 3;
 /// Seconds between two drawings of the soil while someone digs.
 const STEP: f32 = 0.1;
 /// Seconds without a move before a house counts as standing again.
@@ -19,6 +24,8 @@ pub struct Shadows {
     begun: bool,
     /// Since the house last moved.
     rest: f32,
+    /// The next part of the kept map, or [`PARTS`] if it is finished.
+    next: u8,
     /// Until the kept map may be drawn again.
     wait: f32,
     people: bool,
@@ -33,6 +40,7 @@ impl Default for Shadows {
             moved: false,
             begun: false,
             rest: 0.0,
+            next: PARTS,
             wait: 0.0,
             people: false,
         }
@@ -49,23 +57,27 @@ impl Shadows {
         self.house_is_still = still;
     }
 
-    /// Whether to draw the kept map, and whether to draw the map of this frame.
-    pub fn due(&mut self, people: bool, dt: f32) -> (bool, bool) {
+    /// The parts of the kept map to draw, and whether to draw the map of this frame.
+    pub fn due(&mut self, people: bool, dt: f32) -> (Range<u8>, bool) {
         self.wait -= dt;
-        let still = self.wrong || (self.changed && self.wait <= 0.0);
-        if still {
-            (self.wrong, self.changed, self.wait) = (false, false, STEP);
+        if self.wrong || (self.changed && self.wait <= 0.0 && self.next == PARTS) {
+            (self.wrong, self.changed, self.next) = (false, false, 0);
         }
-        if still && std::mem::replace(&mut self.begun, true) {
-            // Both maps in one frame would be the most expensive frame of all, and nobody sees
-            // that a shadow comes one frame late.
-            self.moved = true;
-            return (true, false);
+        if !std::mem::replace(&mut self.begun, true) {
+            self.next = PARTS;
+            return (0..PARTS, true);
+        }
+        if self.next < PARTS {
+            // The whole map in one frame would make it the most expensive frame of all. Nobody
+            // sees that a shadow comes three frames late.
+            self.next += 1;
+            (self.moved, self.wait) = (true, STEP);
+            return (self.next - 1..self.next, false);
         }
         // Without people, their last shadow must still go.
-        let moving = still || self.moved || people || self.people;
+        let moving = self.moved || people || self.people;
         (self.moved, self.people) = (false, people);
-        (still, moving)
+        (0..0, moving)
     }
 }
 
@@ -75,25 +87,39 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
 
-    #[test]
-    fn a_quiet_garden_costs_nothing() {
-        let mut s = Shadows::default();
-        assert_eq!(s.due(false, DT), (true, true));
-        s.house(false, DT);
-        assert_eq!(s.due(false, DT), (false, false));
-        assert_eq!(s.due(true, DT), (false, true));
-        assert_eq!(s.due(false, DT), (false, true), "the last shadow goes");
-        assert_eq!(s.due(false, DT), (false, false));
+    /// Whether a frame draws a part of the kept map, and the map of this frame.
+    fn due(s: &mut Shadows, people: bool) -> (bool, bool) {
+        let (parts, moving) = s.due(people, DT);
+        (!parts.is_empty(), moving)
     }
 
     #[test]
-    fn digging_draws_the_soil_ten_times_a_second() {
+    fn a_quiet_garden_costs_nothing() {
         let mut s = Shadows::default();
-        let drawn = (0..60).filter(|_| {
+        assert_eq!(s.due(false, DT), (0..PARTS, true));
+        s.house(false, DT);
+        assert_eq!(due(&mut s, false), (false, false));
+        assert_eq!(due(&mut s, true), (false, true));
+        assert_eq!(due(&mut s, false), (false, true), "the last shadow goes");
+        assert_eq!(due(&mut s, false), (false, false));
+    }
+
+    #[test]
+    fn digging_draws_the_soil_in_parts_and_leaves_time_for_people() {
+        let mut s = Shadows::default();
+        s.due(true, DT);
+        let mut parts = Vec::new();
+        let mut moving = 0;
+        for _ in 0..90 {
             s.changed = true;
-            s.due(false, DT).0
-        });
-        assert!((8..=11).contains(&drawn.count()));
+            let (part, people) = s.due(true, DT);
+            assert!(part.is_empty() || !people, "one map in each frame");
+            parts.extend(part);
+            moving += u32::from(people);
+        }
+        assert_eq!(parts[..6], [0, 1, 2, 0, 1, 2]);
+        assert!((24..=36).contains(&parts.len()), "{}", parts.len());
+        assert!(moving > 50, "{moving}");
     }
 
     #[test]
@@ -102,15 +128,17 @@ mod tests {
         s.due(false, DT);
         s.house(true, DT);
         assert!(!s.house_is_still);
-        assert_eq!(s.due(false, DT), (true, false), "one map in each frame");
-        s.house(true, DT);
-        assert_eq!(s.due(false, DT), (false, true));
-        let mut kept = 0;
+        for part in 0..PARTS {
+            assert_eq!(s.due(false, DT), (part..part + 1, false));
+            s.house(true, DT);
+        }
+        assert_eq!(s.due(false, DT), (0..0, true));
+        let mut kept = Vec::new();
         for _ in 0..60 {
             s.house(false, DT);
-            kept += u32::from(s.due(false, DT).0);
+            kept.extend(s.due(false, DT).0);
         }
         assert!(s.house_is_still);
-        assert_eq!(kept, 1);
+        assert_eq!(kept, [0, 1, 2]);
     }
 }
