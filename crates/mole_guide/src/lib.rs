@@ -1,11 +1,10 @@
-//! Teaches a new player the game while they play, and puts warning sounds into words.
+//! Teaches a new player the game while they play, and puts the sounds of the fight into words.
 //!
 //! [`Guide::step`] follows every step of the simulation, and [`Guide::view`] says once in each frame
 //! what to show. It knows nothing about the browser.
 //!
 //! A hint appears when it is needed and goes when the player has done it. Each one is learnt once
-//! and kept in [`Lessons`], so nobody is told twice. Only a player who is lost gets the same help
-//! again.
+//! and kept in [`Lessons`], so nobody is told twice.
 //!
 //! To teach something new, add a [`Lesson`]: its words in `words.rs`, and in `rules.rs` when it is
 //! wanted and when it is done.
@@ -16,8 +15,8 @@ mod lessons;
 mod rules;
 mod words;
 
-use mole_guards::{GuardEvent, Squad};
 use mole_sim::{STEP, Sim};
+use mole_tools::{Event, Tools};
 use mole_ui::guide::{GuideView, Tip, Way};
 
 use captions::Captions;
@@ -26,6 +25,9 @@ pub use lessons::{Lesson, Lessons};
 
 /// How long a card with a tick on it stays, in seconds.
 const TICK_SECONDS: f32 = 0.9;
+/// A card that can wait makes room after this many seconds, and stays away for that long.
+const PATIENCE: f32 = 20.0;
+const PAUSE: f32 = 40.0;
 
 /// The card that is up.
 #[derive(Clone, Copy, Debug)]
@@ -36,34 +38,40 @@ struct Shown {
     ticked: Option<f32>,
 }
 
-/// The help for one house, from its start to its end.
+/// The help for one fight, from its start to its end.
 pub struct Guide {
     lessons: Lessons,
     changed: bool,
     facts: Facts,
     captions: Captions,
     shown: Option<Shown>,
+    /// Seconds until a card may come back that the player did not follow, by [`Lesson`].
+    pauses: [f32; Lesson::ALL.len()],
 }
 
 impl Guide {
-    /// `win_share` is the share of the house that has to come down, and `lessons` is what the player
-    /// knows already.
+    /// `lessons` is what the player knows already.
     #[must_use]
-    pub fn new(sim: &Sim, win_share: f32, lessons: Lessons) -> Self {
+    pub fn new(sim: &Sim, lessons: Lessons) -> Self {
         Self {
             lessons,
             changed: false,
-            facts: Facts::new(sim, win_share),
+            facts: Facts::new(sim),
             captions: Captions::default(),
             shown: None,
+            pauses: [0.0; Lesson::ALL.len()],
         }
     }
 
-    /// Follows one step of the simulation. `events` is what the guards did in it, and `yaw` is the
+    /// Follows one step of the fight. Call it after the tools and the simulation have taken theirs.
+    /// `events` is what the tools did in it, `coins` is what the player owns, and `yaw` is the
     /// direction of the view.
-    pub fn step(&mut self, sim: &Sim, squad: &Squad, events: &[GuardEvent], yaw: f32) {
-        self.facts.step(sim, squad, events, yaw);
+    pub fn step(&mut self, sim: &Sim, tools: &Tools, events: &[Event], coins: u32, yaw: f32) {
+        self.facts.step(sim, tools, events, coins, yaw);
         self.captions.step(sim, events);
+        for pause in &mut self.pauses {
+            *pause -= STEP;
+        }
         self.turn_the_card();
     }
 
@@ -88,6 +96,9 @@ impl Guide {
                 self.shown = None;
             } else if !rules::still_wanted(shown.lesson, &self.facts) {
                 self.shown = None;
+            } else if rules::can_wait(shown.lesson) && shown.seconds > PATIENCE {
+                self.pauses[shown.lesson as usize] = PAUSE;
+                self.shown = None;
             }
         }
         // What the player does without help needs no card.
@@ -100,7 +111,7 @@ impl Guide {
         }
         let next = Lesson::ALL
             .into_iter()
-            .filter(|&lesson| !self.lessons.knows(lesson))
+            .filter(|&lesson| !self.lessons.knows(lesson) && self.pauses[lesson as usize] <= 0.0)
             .find(|&lesson| rules::is_wanted(lesson, &self.facts, &self.lessons));
         let Some(next) = next else { return };
         let makes_room = self
@@ -128,16 +139,13 @@ impl Guide {
     }
 
     fn learn(&mut self, lesson: Lesson) {
-        // Someone who gets lost again needs the same help again.
-        if !lesson.repeats() {
-            self.changed |= self.lessons.learn(lesson);
-        }
+        self.changed |= self.lessons.learn(lesson);
     }
 
     /// What to show in this frame. `yaw` is the direction of the view.
     #[must_use]
     pub fn view(&self, sim: &Sim, yaw: f32) -> GuideView {
-        let mole = sim.mole().eye().to_array();
+        let eye = sim.person().eye().to_array();
         let tip = self.shown.map(|shown| {
             let (title, words) = words::of(shown.lesson);
             let goal = rules::goal(shown.lesson, &self.facts);
@@ -147,22 +155,14 @@ impl Guide {
                 brief: !words::is_news(shown.lesson)
                     && goal.is_some()
                     && shown.seconds > 2.0 * words::reading_seconds(shown.lesson),
-                way: goal.map(|goal| Way::new(mole, goal.to_array(), yaw)),
+                way: goal.map(|goal| Way::new(eye, goal.to_array(), yaw)),
                 done: shown.ticked.is_some(),
             }
         });
         GuideView {
             tip,
-            captions: self.captions.view(mole, yaw),
+            captions: self.captions.view(eye, yaw),
         }
-    }
-
-    /// A large part of the house comes down soon, and the mole is still below it.
-    #[must_use]
-    pub fn is_falling(&self) -> bool {
-        // The first time, a card says the same and more.
-        let told = self.shown.is_some_and(|s| s.lesson == Lesson::Watch);
-        self.facts.must_get_out() && !told
     }
 
     /// The card that is up now.

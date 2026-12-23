@@ -82,6 +82,12 @@ fn walk(parts: &[Part]) -> Vec<[f32; 3]> {
     all
 }
 
+/// The rooms that people can be in. A chimney only counts as a room when a house breaks.
+fn real_rooms(house: &House) -> Vec<Room> {
+    let rooms = house.rooms().into_iter();
+    rooms.filter(|r| !r.id.ends_with(".stack")).collect()
+}
+
 fn holds(room: &Room, p: [f32; 3]) -> bool {
     (0..3).all(|i| room.min[i] + 0.1 < p[i] && p[i] < room.max[i] - 0.1)
 }
@@ -91,7 +97,7 @@ fn a_person_can_walk_from_the_lawn_into_every_room() {
     let (houses, rules) = planned();
     for house in houses {
         let places = walk(&house.parts(&rules));
-        for room in house.rooms() {
+        for room in real_rooms(&house) {
             let area = places.iter().filter(|p| holds(&room, **p)).count() as f32 * GRID * GRID;
             println!("{} {}: {area:.1} m2 to walk in", house.id, room.id);
             assert!(area > 4.0, "{}: only {area:.1} m2 of {}", house.id, room.id);
@@ -118,7 +124,7 @@ fn both_doors_lead_through_the_house() {
 #[test]
 fn houses_are_equally_large_and_have_equal_rooms() {
     let (houses, _) = planned();
-    let first = houses[0].rooms();
+    let first = real_rooms(&houses[0]);
     for house in &houses {
         let block = &house.blocks[0];
         assert_eq!(
@@ -128,7 +134,7 @@ fn houses_are_equally_large_and_have_equal_rooms() {
             house.id
         );
         assert_eq!(block.storey_height, houses[0].blocks[0].storey_height);
-        let rooms = house.rooms();
+        let rooms = real_rooms(house);
         assert_eq!(rooms.len(), first.len(), "{}", house.id);
         let area = |r: &Room| (r.max[0] - r.min[0]) * (r.max[2] - r.min[2]);
         for room in &rooms {

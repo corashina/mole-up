@@ -18,8 +18,8 @@ enum Stage {
     /// With the shape of the soil if an earlier fight has left it.
     Houses(Structure, Option<Voxels>),
     Soil(Structure, Option<Voxels>, Soil),
-    Ground(Structure, Soil, Ground),
-    Unsettled(Collapse, Soil),
+    Ground(Structure, Soil, Box<Ground>),
+    Unsettled(Box<Collapse>, Soil),
 }
 
 impl Default for SimBuilder {
@@ -53,14 +53,14 @@ impl SimBuilder {
             }
             Stage::Soil(structure, untouched, soil) => {
                 let ground = Ground::new(&soil, untouched);
-                Stage::Ground(structure, soil, ground)
+                Stage::Ground(structure, soil, Box::new(ground))
             }
             Stage::Ground(structure, soil, ground) => {
-                Stage::Unsettled(Collapse::new(structure, ground), soil)
+                Stage::Unsettled(Box::new(Collapse::new(structure, *ground)), soil)
             }
             Stage::Unsettled(mut collapse, soil) => {
                 collapse.settle(&soil);
-                return Some(Sim::from_parts(soil, collapse, &plot));
+                return Some(Sim::from_parts(soil, *collapse, &plot));
             }
         };
         None

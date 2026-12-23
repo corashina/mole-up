@@ -74,7 +74,7 @@ pub(super) fn add_text(
     Ok(element)
 }
 
-/// Like [`add`], for elements whose style the HUD writes to.
+/// Like [`add`], for elements whose style changes during a fight.
 pub(super) fn add_html(parent: &Element, tag: &str, class: &str) -> Result<HtmlElement, JsValue> {
     Ok(add(parent, tag, class)?.dyn_into()?)
 }

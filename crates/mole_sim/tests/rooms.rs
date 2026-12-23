@@ -1,0 +1,194 @@
+//! A house breaks room by room: only a room without support falls, and it warns first.
+
+use mole_sim::{Event, Intent, Owner, RoomStatus, STEP, Sim, Vector};
+
+const THEM: Owner = Owner::Neighbour;
+/// The houses with real rooms.
+const PLANNED: [&str; 2] = ["garden_shed", "brick_cottage"];
+
+fn fight(id: &str) -> Sim {
+    let campaign = mole_levels::campaign().expect("levels load");
+    let house = campaign.houses.iter().find(|h| h.id == id);
+    Sim::new([house.expect("a house with this id"); 2], &campaign.rules)
+}
+
+fn wait(sim: &mut Sim, seconds: f32) -> Vec<(f32, Event)> {
+    let mut events = Vec::new();
+    for step in 0..(seconds / STEP) as usize {
+        sim.step(&Intent::default());
+        events.extend(sim.events().iter().map(|e| (step as f32 * STEP, *e)));
+    }
+    events
+}
+
+/// A room on the ground floor at a corner of the neighbour's house, and the one above it.
+fn corner(sim: &Sim) -> (usize, usize) {
+    let west = |r: usize| sim.rooms()[r].min.x + sim.rooms()[r].min.z;
+    let theirs = (0..sim.rooms().len()).filter(|&r| {
+        let room = &sim.rooms()[r];
+        room.owner == THEM && !room.id.ends_with(".stack") && room.min.y < 0.5
+    });
+    let low = theirs
+        .min_by(|a, b| west(*a).total_cmp(&west(*b)))
+        .expect("rooms");
+    let middle = (sim.rooms()[low].min + sim.rooms()[low].max) / 2.0;
+    let above = sim.room_at(middle + Vector::Y * 2.7).expect("a room above");
+    (low, above)
+}
+
+/// Digs away the ground below the outer walls of a room at a corner.
+fn undermine(sim: &mut Sim, room: usize) {
+    let (min, max) = (sim.rooms()[room].min, sim.rooms()[room].max);
+    // The inner walls stay, with a bit of the outer ones next to them.
+    let feet: Vec<Vector> = sim
+        .footings(THEM)
+        .filter(|f| f.x < max.x - 0.5 && f.z < max.z - 0.5)
+        .filter(|f| f.x < min.x + 0.6 || f.z < min.z + 0.6)
+        .collect();
+    assert!(!feet.is_empty());
+    for foot in feet {
+        sim.dig_at(foot - Vector::Y * 0.7, 1.0);
+    }
+}
+
+#[test]
+fn a_corner_without_support_falls_and_the_other_rooms_stay_up() {
+    for id in PLANNED {
+        let mut sim = fight(id);
+        let (low, above) = corner(&sim);
+        undermine(&mut sim, low);
+        wait(&mut sim, 10.0);
+        for (r, room) in sim.rooms().iter().enumerate() {
+            let expected = if r == low || r == above {
+                RoomStatus::Fallen
+            } else {
+                RoomStatus::Standing
+            };
+            assert_eq!(room.status, expected, "{id}: {}", room.id);
+        }
+        let down = sim.damage_share(THEM);
+        assert!((0.1..0.35).contains(&down), "{id}: {down}");
+        assert_eq!(sim.damage_share(Owner::You), 0.0);
+    }
+}
+
+#[test]
+fn a_room_cracks_for_a_while_before_it_falls() {
+    for id in PLANNED {
+        let mut sim = fight(id);
+        let (low, _) = corner(&sim);
+        undermine(&mut sim, low);
+        let events = wait(&mut sim, 6.0);
+        let mut fallen = 0;
+        for (fell, event) in &events {
+            let Event::RoomFell { room, .. } = event else {
+                continue;
+            };
+            let warned = events.iter().find_map(|(at, e)| match e {
+                Event::Cracking { room: r, .. } if r == room => Some(*at),
+                _ => None,
+            });
+            assert!(
+                fell - warned.expect("a warning") >= 1.49,
+                "{id}: room {room}"
+            );
+            fallen += 1;
+        }
+        assert_eq!(fallen, 2, "{id}");
+    }
+}
+
+#[test]
+fn a_post_saves_a_room_until_the_ground_below_it_goes() {
+    for id in PLANNED {
+        let mut sim = fight(id);
+        let (low, above) = corner(&sim);
+        undermine(&mut sim, low);
+        wait(&mut sim, 1.0);
+        let cracks = |sim: &Sim| matches!(sim.rooms()[low].status, RoomStatus::Cracking { .. });
+        assert!(cracks(&sim), "{id}");
+        let middle = (sim.rooms()[low].min + sim.rooms()[low].max) / 2.0;
+        assert!(sim.prop(low, middle), "{id}");
+        wait(&mut sim, 10.0);
+        for r in [low, above] {
+            assert_eq!(sim.rooms()[r].status, RoomStatus::Standing, "{id}: {r}");
+        }
+
+        sim.dig_at(middle.with_y(-0.7), 1.0);
+        wait(&mut sim, 6.0);
+        assert_eq!(sim.rooms()[low].status, RoomStatus::Fallen, "{id}");
+        assert!(!sim.prop(low, middle), "{id}: a fallen room stays lost");
+    }
+}
+
+/// Places all around the neighbour's house at three heights, and the way a thing flies there.
+fn places(sim: &Sim) -> Vec<(Vector, Vector)> {
+    let feet: Vec<Vector> = sim.footings(THEM).collect();
+    let middle = feet.iter().sum::<Vector>() / feet.len() as f32;
+    let ways = (0..8).flat_map(|k| [1.4, 3.8, 6.2].map(|y| (k as f32 * 0.785 + 0.2, y)));
+    ways.filter_map(|(turn, y)| {
+        let out = Vector::new(turn.sin(), 0.0, turn.cos());
+        let aim = sim.look_at(middle + out * 11.0 + Vector::Y * y, -out, 20.0)?;
+        Some((aim.at, -out))
+    })
+    .collect()
+}
+
+/// What one hit destroys at each of those places, in percent of the house.
+fn damage(id: &str, energy: f32) -> Vec<f32> {
+    let places = places(&fight(id));
+    let one = |(at, way): &(Vector, Vector)| {
+        let mut sim = fight(id);
+        sim.hit(*at, *way, energy);
+        wait(&mut sim, 4.0);
+        sim.damage_share(THEM) * 100.0
+    };
+    let one = &one;
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = places
+            .chunks(places.len().div_ceil(4))
+            .map(|some| scope.spawn(move || some.iter().map(one).collect::<Vec<_>>()))
+            .collect();
+        let shares = runs.into_iter().map(|r| r.join().expect("no panic"));
+        shares.flatten().collect()
+    })
+}
+
+fn mean(shares: &[f32]) -> f32 {
+    shares.iter().sum::<f32>() / shares.len() as f32
+}
+
+#[test]
+fn no_single_rock_destroys_more_than_a_twentieth_of_a_house() {
+    for id in PLANNED {
+        let shares = damage(id, 500.0);
+        let most = shares.iter().copied().fold(0.0, f32::max);
+        assert!(most > 0.0 && most < 5.0, "{id}: {shares:?}");
+    }
+}
+
+#[test]
+fn a_catapult_stone_breaks_much_more_than_a_rock() {
+    for id in PLANNED {
+        let (rock, stone) = (mean(&damage(id, 400.0)), mean(&damage(id, 2800.0)));
+        assert!(stone > 3.0 * rock, "{id}: {stone}% against {rock}%");
+    }
+}
+
+#[test]
+fn a_shared_wall_stays_with_the_room_that_still_stands() {
+    let mut sim = fight("brick_cottage");
+    let (low, _) = corner(&sim);
+    undermine(&mut sim, low);
+    wait(&mut sim, 6.0);
+    let wall: Vec<bool> = (0..sim.pieces().len())
+        .filter(|&i| {
+            let p = &sim.pieces()[i];
+            let shared = p.room == low || p.shared.contains(&low);
+            shared && !p.shared.is_empty() && p.centre().y > 0.3
+        })
+        .map(|i| sim.piece_stands(i))
+        .collect();
+    let up = wall.iter().filter(|up| **up).count();
+    assert!(up * 2 > wall.len(), "{up} of {} pieces", wall.len());
+}

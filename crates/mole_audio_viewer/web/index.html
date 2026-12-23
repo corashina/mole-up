@@ -289,7 +289,7 @@ const act = (by, what) => { wake(); if (w.over) reset(); if (DO[what]) { const t
 const TOOLS = [["rock", "Throw a rock"], ["catapult", "Fire the catapult"], ["piano", "Plane with a piano"], ["bathtub", "Plane with a bathtub"], ["hammer", "Nail planks"], ["mattress", "Mattress stops a rock"], ["hit", "Machine is hit"], ["break", "Machine breaks"], ["knock", "Fall over"], ["walk", "Walk"]];
 const card = (by, title, text, extra) => `<div><h2>${title}</h2><p>${text}</p><div class="row">${[...TOOLS, ...extra].map(([k, l]) => `<button data-by="${by}" data-do="${k}">${l}</button>`).join("")}</div></div>`;
 $("sides").innerHTML = card(0, "You", "Click a wall, a window or a roof in the picture to throw a rock at it. A room that takes too many hits cracks, and then it falls.", [])
-  + card(1, "Your neighbour", "Listen with your eyes closed: can you tell from the shout whether the catapult or the plane comes next?", [["grumble", "Grumbles"], ["laugh", "Laughs"], ["angry", "Is angry"], ["despair", "Has lost a room"], ["beaten", "Gives up"]]);
+  + card(1, "Your neighbour", "Listen with your eyes closed: can you tell from the shout whether the catapult or the plane comes next?", [["grumble", "Grumbles"], ["laugh", "Laughs"], ["angry", "Is angry"], ["startled", "Sees it coming"], ["despair", "Has lost a room"], ["beaten", "Gives up"]]);
 $("sides").onclick = (e) => { const b = e.target.closest("[data-do]"); if (b && !w.script) act(+b.dataset.by, b.dataset.do); else if (b) say("Stop the fight first, then you can try things yourself."); };
 $("rebuild").onclick = () => { wake(); reset(); label(); };
 $("shop").onclick = () => { wake(); w.menu = !w.menu; $("shop").setAttribute("aria-pressed", w.menu); };
@@ -304,8 +304,7 @@ picture.onclick = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTr
 picture.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("[tabindex]")) { e.preventDefault(); aim(e); } };
 document.addEventListener("visibilitychange", () => audio.visibility());
 
-// The rest of the catalogue belongs to the mole game and leaves with it.
-const GROUPS = [["The fight", "Throw", "Neighbour: grumbles"], ["The neighbour", "Neighbour: grumbles", null], ["The houses", "Creak, mild", "Water pipe bursts"], ["Menus", "Menu: move", "Throw"]];
+const GROUPS = [["The fight", "Throw", "Neighbour: grumbles"], ["The neighbour", "Neighbour: grumbles", "Creak, mild"], ["The houses", "Creak, mild", "Menu: move"], ["Menus", "Menu: move", null]];
 const find = (name) => names.findIndex((n) => n[0] === name);
 $("groups").innerHTML = GROUPS.map(([title, from, to]) => `<h3>${title}</h3><div class="grid">${names.slice(find(from), to ? find(to) : undefined).map((n, i) => `<button data-s="${find(from) + i}"><span>${n[0]}</span><svg viewBox="0 0 100 20" preserveAspectRatio="none"><path fill="#ffb45e"/></svg></button>`).join("")}</div>`).join("");
 const taken = {}; $("groups").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; wake(); const i = +b.dataset.s; taken[i] = ((taken[i] ?? -1) + 1) % +names[i][1]; audio.play(i, taken[i]); };

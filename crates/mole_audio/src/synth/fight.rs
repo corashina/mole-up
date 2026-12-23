@@ -418,7 +418,7 @@ pub fn bathtub(rng: &mut Rng) -> Vec<f32> {
     }
     // One tap keeps dripping.
     for i in 0..3 {
-        super::digging::bubble(&mut b, 1.25 + 0.22 * i as f32, 900.0, 0.05, 0.25);
+        bubble(&mut b, 1.25 + 0.22 * i as f32, 900.0, 0.05, 0.25);
     }
     b.iter_mut().for_each(|s| *s = soft(*s));
     fade_out(&mut b, 0.3);
@@ -627,4 +627,123 @@ pub fn step_floor(rng: &mut Rng) -> Vec<f32> {
     // The heel, then the toes.
     strike(&mut b, 0.075, &board, 0.3);
     b
+}
+
+/// Somebody sees stars: little birds circle the head. Nobody gets hurt.
+pub fn dazed(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(1.5);
+    for i in 0..9 {
+        let start = samples(i as f32 * 0.155 + rng.range(0.0, 0.02));
+        let base = if i % 3 == 0 { 2500.0 } else { 3000.0 } * rng.range(0.96, 1.04);
+        let mut phase = 0.0_f32;
+        for (j, s) in b.iter_mut().skip(start).take(samples(0.09)).enumerate() {
+            let t = j as f32 / SR;
+            phase = (phase + base * (1.0 + 0.22 * (TAU * 14.0 * t).sin()) / SR).fract();
+            *s += (TAU * phase).sin() * swell(t, 0.09) * 0.6;
+        }
+    }
+    b
+}
+
+/// The bang: a hard front edge, a deep body and dirt raining down.
+pub fn explosion(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(2.0);
+    puff(
+        &mut b,
+        rng,
+        0.0,
+        Biquad::band_pass(1400.0, 0.4),
+        0.0005,
+        0.1,
+        2.4,
+    );
+    thump(&mut b, 0.0, 240.0, 38.0, 0.9, 1.7);
+    thump(&mut b, 0.0, 420.0, 130.0, 0.22, 1.0);
+    let mut f = Biquad::low_pass(2400.0, 0.6);
+    for (i, s) in b.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        if i % 32 == 0 {
+            f.set_low_pass(180.0 + 3200.0 * (-t * 5.0).exp(), 0.6);
+        }
+        *s = soft(*s + f.tick(rng.noise()) * hit(t, 0.003, 1.5) * 2.0);
+    }
+    let rain = dirt_fall(rng);
+    mix(&mut b, &rain, 0.45, 0.35);
+    fade_out(&mut b, 0.3);
+    b
+}
+
+/// Adds a cloud of tiny noise grains, the crumbly part of falling dirt.
+///
+/// `shape` gives the density over time from 0 to 1, `low` and `high` the band the grains fall in.
+struct Grains {
+    per_second: f32,
+    low: f32,
+    high: f32,
+    q: f32,
+    length: f32,
+    gain: f32,
+}
+
+impl Grains {
+    fn add(&self, target: &mut [f32], rng: &mut Rng, shape: impl Fn(f32) -> f32) {
+        let seconds = target.len() as f32 / SR;
+        let count = (seconds * self.per_second) as usize;
+        for _ in 0..count {
+            let at = rng.range(0.0, seconds);
+            let level = shape(at);
+            if level <= 0.0 || !rng.chance(level) {
+                continue;
+            }
+            // Squaring favours the low end of the band, as real crumbs do.
+            let k = rng.unit();
+            let hz = self.low * (self.high / self.low).powf(k * k);
+            let length = self.length * rng.range(0.5, 1.6);
+            let gain = self.gain * rng.range(0.3, 1.0) * (0.4 + 0.6 * level);
+            puff(
+                target,
+                rng,
+                at,
+                Biquad::band_pass(hz, self.q),
+                0.0008,
+                length,
+                gain,
+            );
+        }
+    }
+}
+
+/// Loose dirt raining down.
+fn dirt_fall(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(1.1);
+    Grains {
+        per_second: 520.0,
+        low: 280.0,
+        high: 3400.0,
+        q: 1.4,
+        length: 0.016,
+        gain: 0.7,
+    }
+    .add(&mut b, rng, |t| swell(t, 1.1).sqrt() * (1.0 - t / 1.6));
+    for _ in 0..9 {
+        let at = rng.range(0.05, 0.85);
+        let hz = rng.range(120.0, 230.0);
+        thump(&mut b, at, hz, hz * 0.6, 0.06, rng.range(0.1, 0.35));
+    }
+    b
+}
+
+/// A rising blip, which is the sound of a bubble closing.
+fn bubble(target: &mut [f32], at: f32, hz: f32, length: f32, gain: f32) {
+    let mut phase = 0.0_f32;
+    for (i, s) in target
+        .iter_mut()
+        .skip(samples(at))
+        .take(samples(length))
+        .enumerate()
+    {
+        let t = i as f32 / SR;
+        phase += hz * (1.0 + 18.0 * t) / SR;
+        *s += (std::f32::consts::TAU * phase).sin() * hit(t, 0.002, length) * gain;
+    }
 }
