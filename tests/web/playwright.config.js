@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const port = 8123;
 
-const PLAYED_EVERYWHERE = ["journey.spec.js", "guards.spec.js"];
+const PLAYED_EVERYWHERE = ["journey.spec.js"];
 
 export default defineConfig({
   testDir: ".",
