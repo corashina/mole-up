@@ -52,6 +52,15 @@ pub enum Event {
         owner: Owner,
         share: f32,
     },
+    /// Something flew into a [`crate::Board`]. `board` is its number, and the rest is as in
+    /// [`Event::Hit`].
+    Stopped {
+        board: u32,
+        kind: MissileKind,
+        owner: Owner,
+        at: Vector,
+        energy: f32,
+    },
     /// Something went off. `radius` is the size of the hole, and `power` is 1 for a small charge.
     Exploded { at: Vector, radius: f32, power: f32 },
 }

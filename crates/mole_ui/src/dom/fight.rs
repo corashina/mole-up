@@ -312,7 +312,7 @@ impl FightDisplay {
             self.phone_name.set_text_content(Some(phone.item.name()));
         }
         self.price.set_text_content(Some(&phone.price.to_string()));
-        self.line.set_text_content(Some(&words::phone(phone.line)));
+        self.line.set_text_content(Some(&words::phone(phone)));
         let ready = phone.line == PhoneLine::ReadyToCall;
         self.call_key.set_hidden(!ready);
         if before.is_none() {

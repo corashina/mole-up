@@ -4,7 +4,7 @@ use mole_core::Owner;
 use crate::{
     Animal, Body, Catapult, CatapultState, Context, Effect, Event, Gadget, HOLD_REACH, Input, Item,
     Job, JobKind, Kit, Load, Loot, MOST_PLANKS, Model, Order, PLACES, Part, Person, Plane,
-    Readiness, Refusal, SHIELDS, STEP, Threat, Tool, Tuning, Use, Way,
+    Readiness, Refusal, SHIELDS, STEP, Solid, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     catapult::{self, Done, LET_GO_REACH},
     gadget, over,
@@ -15,6 +15,9 @@ use crate::{
 /// How far away a place can be marked for the plane, in metres.
 const MARK_REACH: f32 = 60.0;
 
+/// From the fence to the place in front of a door, in metres.
+const DOOR: f32 = 7.0;
+
 /// Radius of the catapult's stone in metres, for working out where it lands.
 const STONE: f32 = 0.26;
 
@@ -22,6 +25,11 @@ const STONE: f32 = 0.26;
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3>;
+
+    /// Where visitors ring at the house of this person, on the lawn.
+    fn door(&self, owner: Owner) -> Vec3 {
+        Vec3::Z * owner.sign() * DOOR
+    }
 
     /// The corner of the house on this side that is closest to a point and still stands, at the
     /// height of the lawn.
@@ -254,9 +262,10 @@ impl Tools {
             self.use_key(owner, person);
             self.fire(owner, person, world);
         }
+        let solids: Vec<_> = self.solids().collect();
         self.find_loot();
         for slot in 0..self.slots.len() {
-            self.run(slot, people, world);
+            self.run(slot, people, world, &solids);
         }
         self.apply_effects();
         for owner in Owner::BOTH {
@@ -269,7 +278,8 @@ impl Tools {
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
             hands.offer = offer;
-            hands.can_mark = marks && mark(owner, person, world).is_some();
+            let anywhere = matches!(tool, Tool::Item(item) if !item.needs_mark());
+            hands.can_mark = marks && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
             let no_pile = &mut self.no_pile[owner.index()];
             *no_pile = (*no_pile - STEP).max(0.0);
@@ -297,7 +307,13 @@ impl Tools {
     }
 
     /// Lets a newer tool do its step.
-    fn run(&mut self, index: usize, people: &[Person; 2], world: &impl World) {
+    fn run(
+        &mut self,
+        index: usize,
+        people: &[Person; 2],
+        world: &impl World,
+        solids: &[(u32, Solid)],
+    ) {
         let slot = &mut self.slots[index];
         let owner = slot.owner;
         let person = &people[owner.index()];
@@ -322,6 +338,7 @@ impl Tools {
         let mut cx = Context {
             owner,
             world,
+            solids,
             body: slot.body.as_mut(),
             tuning: slot.tuning,
             seed: self.seed,
@@ -407,6 +424,40 @@ impl Tools {
         }
     }
 
+    /// Boxes that stop things that fly, each with a number that stays the same during a fight.
+    pub fn solids(&self) -> impl Iterator<Item = (u32, Solid)> {
+        let whole = (0..)
+            .zip(&self.slots)
+            .filter(|(_, slot)| slot.body.is_none_or(|body| !body.broken()));
+        whole.filter_map(|(id, slot)| Some((id, slot.gadget.solid(slot.body.as_ref())?)))
+    }
+
+    /// Tells the tools that something flew against the box with this number.
+    pub fn bumped(&mut self, solid: u32, load: Load) {
+        let Some(slot) = self.slots.get_mut(solid as usize) else {
+            return;
+        };
+        let before = slot.body.map_or(0, |body| body.health);
+        slot.gadget.bumped(load, slot.body.as_mut());
+        if slot.body.is_some_and(|body| body.health < before) {
+            self.damaged(solid as usize);
+        }
+    }
+
+    /// Reports that a newer machine has lost health, and what comes of it.
+    fn damaged(&mut self, index: usize) {
+        let slot = &mut self.slots[index];
+        let Some(body) = &slot.body else { return };
+        let (owner, item, at) = (slot.owner, slot.item, body.middle());
+        if body.health > 0 {
+            self.events.push(Event::MachineHit { owner, at });
+            return;
+        }
+        slot.gadget.broke();
+        self.events.push(Event::MachineBroke { owner, at });
+        self.let_go_of(owner, item);
+    }
+
     /// Damages every machine that is close to a place.
     fn harm(&mut self, at: Vec3, reach: f32, harm: u32) {
         for i in 0..self.catapults.len() {
@@ -435,15 +486,8 @@ impl Tools {
             if !near || body.away || body.broken() {
                 continue;
             }
-            let (owner, item, place) = (slot.owner, slot.item, body.middle());
             body.health = body.health.saturating_sub(harm);
-            if body.health > 0 {
-                self.events.push(Event::MachineHit { owner, at: place });
-                continue;
-            }
-            slot.gadget.broke();
-            self.events.push(Event::MachineBroke { owner, at: place });
-            self.let_go_of(owner, item);
+            self.damaged(i);
         }
     }
 

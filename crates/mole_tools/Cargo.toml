@@ -7,8 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The version that rapier3d uses, so a `Vec3` here is a `mole_sim::Vector`.
-glam = { version = "0.33.12", default-features = false, features = ["std", "libm"] }
+# The version that rapier3d uses, so a `Vec3` here is a `mole_sim::Vector`. Never with "std": see
+# rapier3d in mole_sim.
+glam = { version = "0.33.12", default-features = false, features = ["libm"] }
 libm = "0.2.16"
 mole_core = { path = "../mole_core" }
 

@@ -51,8 +51,8 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 | `crates/mole_sim` | Houses that break, soil, people and things that fly |
 | `crates/mole_tools` | Rules of all tools, from rocks to bees, and of repairs |
 | `crates/mole_rival` | The neighbour played by the computer |
-| `crates/mole_levels` | The ten houses, the plot and all numbers, as data |
-| `crates/mole_gear` | Coins, results and saves |
+| `crates/mole_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
+| `crates/mole_gear` | Coins, results, the shop, the five tools you take along, and saves |
 | `crates/mole_ui`, `crates/mole_guide` | Menus and display, and hints for new players |
 | `crates/mole_art`, `crates/mole_homes`, `crates/mole_render` | Models, the look of each house, and drawing |
 | `crates/mole_audio*` | Sounds and music made from code |

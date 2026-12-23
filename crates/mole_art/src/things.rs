@@ -3,7 +3,7 @@
 
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{animals, drops, repair, rock};
+use crate::tools::{animals, calls, drops, repair, rock};
 use glam::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +18,17 @@ pub enum ThingKind {
     Planks,
     /// Holds up a cracking room. It stands on its origin and is [`repair::SUPPORT`] metres high.
     Support,
+    /// Vehicles stand on their origin.
+    WaterTruck,
+    /// A splash.
+    Water,
+    /// Without its arm, which is [`calls::ARM`] metres long.
+    Crane,
+    CraneArm,
+    /// 1 m long.
+    Cable,
+    WreckingBall,
+    Courier,
     /// One plank along X. The origin is its middle.
     Plank,
     /// Animals and what they leave. All stand on their origin but the bees, who are around it.
@@ -28,13 +39,20 @@ pub enum ThingKind {
 }
 
 impl ThingKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 18] = [
         Self::Rock,
         Self::Stone,
         Self::Piano,
         Self::Bathtub,
         Self::Planks,
         Self::Support,
+        Self::WaterTruck,
+        Self::Water,
+        Self::Crane,
+        Self::CraneArm,
+        Self::Cable,
+        Self::WreckingBall,
+        Self::Courier,
         Self::Plank,
         Self::Molehill,
         Self::Mole,
@@ -50,6 +68,11 @@ impl ThingKind {
             Self::Piano | Self::Bathtub => (Vec3::ZERO, 1.2),
             Self::Planks => (Vec3::ZERO, 1.2),
             Self::Support => (Vec3::Y * 1.2, 1.4),
+            Self::WaterTruck | Self::Crane => (Vec3::Y * 1.4, 3.6),
+            Self::Water | Self::Cable => (Vec3::Y * 0.5, 1.0),
+            Self::CraneArm => (Vec3::Y * 0.5 * calls::ARM, 0.52 * calls::ARM),
+            Self::WreckingBall => (Vec3::ZERO, 0.8),
+            Self::Courier => (Vec3::Y * 0.95, 1.4),
             Self::Plank => (Vec3::ZERO, 0.8),
             Self::Molehill => (Vec3::ZERO, 0.7),
             Self::Mole => (Vec3::Y * 0.12, 0.45),
@@ -67,6 +90,13 @@ pub fn mesh(kind: ThingKind) -> Mesh {
         ThingKind::Bathtub => drops::bathtub(),
         ThingKind::Planks => repair::pile(),
         ThingKind::Support => repair::support(),
+        ThingKind::WaterTruck => calls::water_truck(),
+        ThingKind::Water => calls::water(),
+        ThingKind::Crane => calls::crane(),
+        ThingKind::CraneArm => calls::crane_arm(),
+        ThingKind::Cable => calls::cable(),
+        ThingKind::WreckingBall => calls::wrecking_ball(),
+        ThingKind::Courier => calls::courier(),
         ThingKind::Plank => repair::plank(),
         ThingKind::Molehill => animals::molehill(),
         ThingKind::Mole => animals::mole(),

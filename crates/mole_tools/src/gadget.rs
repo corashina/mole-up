@@ -12,8 +12,9 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Animal, Event, Item, Load, Moment, Order, Person, Refusal, Threat, Tuning, World,
+    Animal, Event, Item, Load, Moment, Order, Person, Refusal, Solid, Threat, Tuning, World,
     animals::Animals,
+    calls::{Crane, Line, Pizza, WaterTruck},
 };
 
 /// One tool of one person, for a whole fight.
@@ -50,6 +51,15 @@ pub trait Gadget: Debug + Send + Sync {
     /// What is about to land, on either side.
     fn threats(&self, _out: &mut Vec<Threat>) {}
 
+    /// A box that stops what the other side sends, such as a shield or a truck. A broken machine
+    /// has none.
+    fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
+        None
+    }
+
+    /// Something hit that box. A machine breaks when this takes its last health.
+    fn bumped(&mut self, _load: Load, _body: Option<&mut Body>) {}
+
     /// What stands, flies or runs around because of this tool. `body` is its machine.
     fn show(&self, _body: Option<&Body>, _out: &mut Vec<Part>) {}
 
@@ -64,6 +74,9 @@ pub trait Gadget: Debug + Send + Sync {
 pub(crate) fn build(item: Item, owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
+        Item::Crane => Some(Box::new(Line::<Crane>::default())),
+        Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
+        Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
         Item::Moles | Item::Dog | Item::Goats | Item::Bees => {
             Some(Box::new(Animals::new(item, owner)))
         }
@@ -87,10 +100,20 @@ pub struct Input<'a> {
     pub pressed: bool,
 }
 
+impl Input<'_> {
+    /// Both people, for what hits whoever is in the way. `owner` is the one with this tool.
+    pub fn both(&self, owner: Owner) -> [(Owner, &Person); 2] {
+        [(owner, self.person), (owner.other(), self.foe)]
+    }
+}
+
 /// Where a tool puts what it wants to happen.
 pub struct Context<'a> {
     pub owner: Owner,
     pub world: &'a dyn World,
+    /// Every box that stops things, on both sides, as it was before this step. See
+    /// [`crate::Tools::solids`].
+    pub solids: &'a [(u32, Solid)],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
@@ -263,6 +286,20 @@ impl Part {
             stretch: 1.0,
         }
     }
+
+    /// A long thing that stands on `from` and is stretched to reach `to`.
+    #[must_use]
+    pub fn between(model: Model, from: Vec3, to: Vec3) -> Self {
+        let way = to - from;
+        let length = way.length();
+        let up = way.y / length.max(f32::EPSILON);
+        Self {
+            // Up leans to the front when the front goes down.
+            pitch: -libm::acosf(up.clamp(-1.0, 1.0)),
+            stretch: length / model.length(),
+            ..Self::new(model, from, libm::atan2f(way.x, -way.z))
+        }
+    }
 }
 
 /// Everything that tools show, for `mole_app/src/things.rs`. Add yours to the end.
@@ -270,6 +307,29 @@ impl Part {
 pub enum Model {
     /// The pile that repairs start from.
     Planks,
+    /// Vehicles stand on their origin.
+    WaterTruck,
+    /// A splash in the jet of the water truck. The origin is the middle.
+    Water,
+    /// Without its arm.
+    Crane,
+    /// Both are 10 m long and 1 m long, upwards from their origin.
+    CraneArm,
+    Cable,
+    /// The origin is the middle.
+    WreckingBall,
+    /// On a scooter, with a pile of pizzas.
+    Courier,
     /// A heap of soil that moles pushed up.
     Molehill,
+}
+
+impl Model {
+    /// Metres from one end to the other, for what reaches [between](Part::between) two places.
+    fn length(self) -> f32 {
+        match self {
+            Self::CraneArm => 10.0,
+            _ => 1.0,
+        }
+    }
 }

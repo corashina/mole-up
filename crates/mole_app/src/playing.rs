@@ -70,7 +70,7 @@ impl Playing {
         self.sound
             .step(fight.sim(), fight.tools(), events, neighbour, director);
         if let (None, Some((winner, _))) = (before, fight.winner()) {
-            let voice = self.sound.voice;
+            let voice = self.sound.person.voice();
             director.event(Heard::Fight(match winner {
                 Owner::You => Ended::Won { neighbour, voice },
                 Owner::Neighbour => Ended::Lost { neighbour, voice },

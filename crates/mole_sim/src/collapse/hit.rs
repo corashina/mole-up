@@ -104,7 +104,7 @@ impl Collapse {
     }
 
     /// The piece at a point, standing or fallen.
-    fn piece_at(&self, at: Vector) -> Option<usize> {
+    pub(super) fn piece_at(&self, at: Vector) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall.
         let above = |_: ColliderHandle, c: &Collider| {
             let piece = self.structure.pieces.get(c.user_data as usize);
@@ -123,9 +123,17 @@ impl Collapse {
 
     /// Joules that knock out one piece.
     fn cost(&self, i: usize) -> f32 {
-        let whole = self.links(i).iter().filter(|l| l.stiffness > 0.0);
-        let left = |b: &super::BondState| b.strength * (1.0 - b.damage);
-        let joints: f32 = whole.map(|l| left(&self.bonds[l.bond])).sum();
+        self.cost_of(i, |b| b.strength * (1.0 - b.damage))
+    }
+
+    /// The same as if its joints had no cracks.
+    pub(super) fn cost_when_whole(&self, i: usize) -> f32 {
+        self.cost_of(i, |b| b.strength)
+    }
+
+    fn cost_of(&self, i: usize, strength: impl Fn(&super::BondState) -> f32) -> f32 {
+        let joined = self.links(i).iter().filter(|l| l.stiffness > 0.0);
+        let joints: f32 = joined.map(|l| strength(&self.bonds[l.bond])).sum();
         TOUGHNESS * libm::powf(joints * 1e-3, STRONG)
     }
 

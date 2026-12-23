@@ -22,7 +22,7 @@ const BODY: f32 = 0.6;
 /// Share of a house that one hit destroys.
 fn breaks(load: Load) -> f32 {
     match load {
-        Load::Rock => 0.008,
+        Load::Rock | Load::Potato => 0.008,
         Load::Stone => 0.035,
         Load::Piano | Load::Bathtub => 0.15,
     }
@@ -194,7 +194,7 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             } => {
                 let log = &mut sides[owner.index()].log;
                 match load {
-                    Load::Rock => log.rocks += 1,
+                    Load::Rock | Load::Potato => log.rocks += 1,
                     Load::Stone => log.stones += 1,
                     Load::Piano | Load::Bathtub => log.planes += 1,
                 }
@@ -209,7 +209,11 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
                 jobs.retain(|j| j.id != job);
                 sides[owner.index()].log.repairs += 1;
             }
-            Order::Prop { .. } => {}
+            Order::Prop { .. }
+            | Order::Soak { .. }
+            | Order::Strike { .. }
+            | Order::KnockOver { .. }
+            | Order::Give { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,
             _ => {}
         }

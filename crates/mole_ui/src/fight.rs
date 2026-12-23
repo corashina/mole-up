@@ -141,6 +141,7 @@ pub enum Refusal {
     CannotMarkThere,
     NoPlanks,
     PlaneOnItsWay,
+    LineBusy,
     AnimalsOut,
     AnimalsRest,
     NoWood,

@@ -335,7 +335,7 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
     let flying = sim.flying().iter().map(move |one| Thing {
         kind: match one.missile.kind {
-            MissileKind::Rock => ThingKind::Rock,
+            MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
             MissileKind::Stone => ThingKind::Stone,
             MissileKind::Piano => ThingKind::Piano,
             MissileKind::Bathtub => ThingKind::Bathtub,
