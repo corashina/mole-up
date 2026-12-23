@@ -1,4 +1,4 @@
-//! The sign that covers the picture while a house is built.
+//! The sign that covers the picture while the houses are built.
 //!
 //! It moves only by CSS transforms. Browsers run those beside the page, so the sign keeps moving
 //! while the page works.
@@ -18,12 +18,12 @@ impl Loading {
     pub fn new(parent: &Element) -> Result<Self, JsValue> {
         let root = add(parent, "div", "loading")?;
         root.set_attribute("role", "status")?;
-        let paws = add(&root, "div", "paws")?;
-        paws.set_attribute("aria-hidden", "true")?;
-        for class in ["paw left", "paw right"] {
+        let tools = add(&root, "div", "tools")?;
+        tools.set_attribute("aria-hidden", "true")?;
+        for (class, icon) in [("left", pictures::HAMMER), ("right", pictures::PLANKS)] {
             // Not every browser moves an SVG picture beside the page, but all can move its frame.
-            let paw = add(&paws, "div", class)?;
-            pictures::icon(&paw, "icon", pictures::PAW)?;
+            let tool = add(&tools, "div", class)?;
+            pictures::icon(&tool, "icon", icon)?;
         }
         let title = add_text(&root, "p", "", "")?;
         Ok(Self { root, title })

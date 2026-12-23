@@ -1,6 +1,6 @@
 [package]
 name = "mole_ui"
-description = "The game's menus, HUD, settings and controls, drawn as HTML over whatever canvas the game renders to"
+description = "The game's menus, fight display, settings and controls, drawn as HTML over whatever canvas the game renders to"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,6 @@ serde_json = "1"
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [
-    "CanvasRenderingContext2d",
     "CssStyleDeclaration",
     "Document",
     "DomRect",
@@ -23,7 +22,6 @@ web-sys = { workspace = true, features = [
     "Element",
     "Event",
     "EventTarget",
-    "HtmlCanvasElement",
     "HtmlElement",
     "HtmlInputElement",
     "KeyboardEvent",
