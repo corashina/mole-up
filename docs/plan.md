@@ -157,7 +157,7 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 - An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
 
-The goods and prices are in `crates/mole_levels/data/shop.json`. A new tool goes in there with the same name as in `mole_tools`.
+The goods and prices are in `crates/feud_levels/data/shop.json`. A new tool goes in there with the same name as in `feud_tools`.
 
 A test must prove that each neighbour can be beaten with the tools that a player can own by then.
 
@@ -206,25 +206,25 @@ The limits stay as they are in `tests/web/budgets.json`.
 
 | Crate | What happens to it |
 |---|---|
-| `mole_core` | Stays. Adds `Side`: you or the neighbour |
-| `mole_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
-| `mole_tools` (new) | Every tool, shield and repair, as rules without a browser |
-| `mole_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
-| `mole_gear` | Changes: shop, coins, saves, the five places |
-| `mole_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
-| `mole_homes`, `mole_art`, `mole_render` | Stay. New: machines, tools, hands, more detail |
-| `mole_feel` | Keeps camera and slow motion |
-| `mole_guide` | Keeps the way to show hints. All texts are new |
-| `mole_ui` | Changes: damage of both houses, coins, tools, phone, aiming |
+| `feud_core` | Stays. Adds `Side`: you or the neighbour |
+| `feud_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
+| `feud_tools` (new) | Every tool, shield and repair, as rules without a browser |
+| `feud_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
+| `feud_gear` | Changes: shop, coins, saves, the five places |
+| `feud_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
+| `feud_homes`, `feud_art`, `feud_render` | Stay. New: machines, tools, hands, more detail |
+| `feud_feel` | Keeps camera and slow motion |
+| `feud_guide` | Keeps the way to show hints. All texts are new |
+| `feud_ui` | Changes: damage of both houses, coins, tools, phone, aiming |
 | Audio crates | Keep house, impact and music. New tool sounds |
-| `mole_app` | Joins all parts |
+| `feud_app` | Joins all parts |
 
 **Rules between the parts**
-- `mole_sim` alone changes houses and soil. Tools send it requests: hit here with this size and power, dig here, flood here, hold this room.
-- The keyboard and the neighbour's decisions both become the same `Intent`. `mole_tools` does not know who sent it.
-- `mole_sim` and `mole_tools` report events. Sound, dust, interface and coins read them.
+- `feud_sim` alone changes houses and soil. Tools send it requests: hit here with this size and power, dig here, flood here, hold this room.
+- The keyboard and the neighbour's decisions both become the same `Intent`. `feud_tools` does not know who sent it.
+- `feud_sim` and `feud_tools` report events. Sound, dust, interface and coins read them.
 - The step is fixed, random numbers are seeded, and rules never read the clock.
-- Crate names keep `mole_` until the first fight is playable. Then one change renames everything.
+- Crate names start with `feud_`.
 
 ## 10. What we remove
 
@@ -252,8 +252,8 @@ One fight against one neighbour, with rocks, the catapult and the plane **[T]**.
 | Two equal houses on one plot, a walking person, rocks, the end of a fight, removal of the old game | Engine and performance | Nothing |
 | Breaking by room, furniture that falls | Physics and destruction | Nothing |
 | House of 10 x 8 m with two floors, stairs and inner doors, as level data | Game designer | Nothing |
-| Aiming, catapult, plane, planks and supports in `mole_tools` | Gameplay | The plot and the rocks, to try it in the game |
-| The neighbour in `mole_rival` | Enemy AI | The plot. Can start with its own tests |
+| Aiming, catapult, plane, planks and supports in `feud_tools` | Gameplay | The plot and the rocks, to try it in the game |
+| The neighbour in `feud_rival` | Enemy AI | The plot. Can start with its own tests |
 | Catapult, plane, piano, hands and fence, and the more detailed look | Graphics | Nothing |
 | Damage of both houses, coins, phone and tool display | Interface | Nothing |
 | Sounds for throwing, the catapult, the plane and warnings | Audio | Nothing |

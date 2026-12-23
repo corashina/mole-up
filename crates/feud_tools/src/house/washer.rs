@@ -1,0 +1,247 @@
+use feud_core::Owner;
+use glam::Vec3;
+
+use crate::{
+    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
+    Solid, Threat, aim::launch, over,
+};
+
+/// One hop: its seconds, its longest way and its height, in metres.
+const HOP: f32 = 0.8;
+const LONG: f32 = 1.7;
+const HIGH: f32 = 1.4;
+/// It turns this far to each side, in radians.
+const SIDE: f32 = 0.9;
+/// It hops no farther than this, in metres.
+const FAR: f32 = 20.0;
+/// Half of its width, height and depth.
+const HALF: Vec3 = Vec3::new(0.4, 0.5, 0.4);
+/// Seconds that it rattles at a wall, and between two knocks. The knocks get harder, in joules.
+const RATTLES: f32 = 5.0;
+const EVERY: f32 = 0.5;
+const KNOCK: [f32; 2] = [1_000.0, 5_000.0];
+/// It knocks at places this far beside its middle, in metres.
+const ASIDE: f32 = 0.9;
+/// Whoever stands this close to where it lands sits down, in metres.
+const LANDS_ON: f32 = 0.9;
+/// Seconds until it is back in the garden, and until it can wash again.
+const RETURNS: f32 = 2.0;
+const DRIES: f32 = 20.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum State {
+    Home,
+    /// Hops that are left, and seconds since the last one began.
+    Hopping(u32, f32),
+    /// Seconds for which it has rattled at the wall.
+    Rattling(f32),
+    /// Seconds until it can go again.
+    Drying(f32),
+}
+
+/// Hops to the other house and rattles at the wall until that cracks.
+#[derive(Debug)]
+pub(crate) struct Washer {
+    state: State,
+    /// Where the last hop began, and the way of each.
+    at: Vec3,
+    way: Vec3,
+    yaw: f32,
+    /// It found a wall to go to.
+    wall: bool,
+    id: u32,
+}
+
+impl Default for Washer {
+    fn default() -> Self {
+        Self {
+            state: State::Home,
+            at: Vec3::ZERO,
+            way: Vec3::ZERO,
+            yaw: 0.0,
+            wall: false,
+            id: 0,
+        }
+    }
+}
+
+impl Washer {
+    fn is_out(&self) -> bool {
+        matches!(self.state, State::Hopping(..) | State::Rattling(_))
+    }
+
+    /// Where it is now, on its feet.
+    fn place(&self) -> Vec3 {
+        let State::Hopping(_, since) = self.state else {
+            return self.at;
+        };
+        let share = since / HOP;
+        self.at + self.way * share + Vec3::Y * 4.0 * HIGH * share * (1.0 - share)
+    }
+
+    fn start(&mut self, body: &Body, cx: &mut Context) {
+        let ahead = launch(body.yaw, 0.0, 1.0);
+        let from = body.middle();
+        let wall = cx.world.ray(from, from + ahead * FAR);
+        let far = wall.map_or(FAR * 0.7, |at| from.distance(at) - HALF.z - 0.1);
+        let hops = (far / LONG).ceil().max(1.0);
+        *self = Self {
+            state: State::Hopping(hops as u32, 0.0),
+            at: body.at,
+            way: ahead * far / hops,
+            yaw: body.yaw,
+            wall: wall.is_some_and(|at| Owner::of_side(at.z) != body.owner),
+            id: cx.new_id(),
+        };
+        cx.happens(Item::Washer, Moment::Fires, from);
+    }
+
+    fn land(&mut self, input: &Input, cx: &mut Context, left: u32) {
+        self.at += self.way;
+        cx.happens(Item::Washer, Moment::Works, self.at);
+        for (who, person) in input.both(cx.owner) {
+            if person.feet().distance(self.at) < LANDS_ON {
+                cx.orders.push(Order::KnockOver { who });
+            }
+        }
+        self.state = if left > 1 {
+            State::Hopping(left - 1, 0.0)
+        } else if self.wall {
+            cx.happens(Item::Washer, Moment::Warns, self.at);
+            State::Rattling(0.0)
+        } else {
+            self.end(cx)
+        };
+    }
+
+    fn end(&self, cx: &mut Context) -> State {
+        cx.happens(Item::Washer, Moment::Ends, self.at);
+        State::Drying(RETURNS + DRIES * cx.tuning.wait)
+    }
+
+    /// Knocks at the wall, a little beside the last place each time.
+    fn knock(&self, cx: &mut Context, since: f32) {
+        let n = (since / EVERY) as u32;
+        let ahead = launch(self.yaw, 0.0, 1.0);
+        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+        let aside = (cx.chance(self.id * 64 + n) % 100) as f32 / 50.0 - 1.0;
+        let from = self.at + Vec3::Y * (0.5 + 0.8 * aside.abs()) + right * aside * ASIDE;
+        let Some(at) = cx.world.ray(from, from + ahead * 1.5) else {
+            return;
+        };
+        let [soft, hard] = KNOCK;
+        cx.orders.push(Order::Hit {
+            owner: cx.owner,
+            at,
+            direction: ahead,
+            energy: soft + (hard - soft) * since / RATTLES,
+        });
+    }
+}
+
+impl Gadget for Washer {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        let Some(body) = cx.body.as_deref_mut() else {
+            return;
+        };
+        if input.used && self.state == State::Home {
+            body.turn(input.person.intent.yaw, SIDE);
+        }
+        let place = *body;
+        match self.state {
+            State::Home if input.pressed => self.start(&place, cx),
+            State::Drying(_) if input.pressed => cx.refuse(Refusal::Loading),
+            State::Home => {}
+            State::Hopping(left, since) if since + STEP >= HOP => self.land(input, cx, left),
+            State::Hopping(left, since) => self.state = State::Hopping(left, since + STEP),
+            State::Rattling(since) => {
+                let knocks = |t: f32| (t / EVERY) as u32;
+                if knocks(since) != knocks(since + STEP) {
+                    self.knock(cx, since + STEP);
+                }
+                self.state = if since > RATTLES {
+                    self.end(cx)
+                } else {
+                    State::Rattling(since + STEP)
+                };
+            }
+            State::Drying(left) if over(left - STEP) => self.state = State::Home,
+            State::Drying(left) => self.state = State::Drying(left - STEP),
+        }
+        let back = DRIES * cx.tuning.wait;
+        let away = self.is_out() || matches!(self.state, State::Drying(left) if left > back);
+        if let Some(body) = cx.body.as_deref_mut() {
+            body.away = away;
+        }
+    }
+
+    fn broke(&mut self) {
+        self.state = State::Home;
+    }
+
+    fn readiness(&self) -> Readiness {
+        match self.state {
+            State::Home => Readiness::Ready,
+            State::Hopping(left, since) => Readiness::OnItsWay(left as f32 * HOP - since),
+            State::Rattling(since) => Readiness::OnItsWay((RATTLES - since).max(0.0)),
+            State::Drying(left) => Readiness::Waiting((left / DRIES).min(1.0)),
+        }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        let State::Hopping(left, since) = self.state else {
+            return;
+        };
+        out.push(Threat {
+            id: self.id,
+            item: Item::Washer,
+            at: self.at + self.way * left as f32,
+            radius: LANDS_ON,
+            left: left as f32 * HOP - since,
+        });
+    }
+
+    fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
+        self.is_out().then(|| Solid {
+            item: Item::Washer,
+            // Its machine stands where it left, and its way leads over the fence.
+            owner: if self.way.z < 0.0 {
+                Owner::You
+            } else {
+                Owner::Neighbour
+            },
+            at: self.place() + Vec3::Y * HALF.y,
+            half: HALF,
+            yaw: self.yaw,
+        })
+    }
+
+    fn bumped(&mut self, load: Load, body: Option<&mut Body>) {
+        if let Some(body) = body {
+            body.health = body.health.saturating_sub(load.harm());
+        }
+    }
+
+    fn show(&self, body: Option<&Body>, out: &mut Vec<Part>) {
+        let Some(body) = body else { return };
+        if !self.is_out() {
+            if !body.away {
+                out.push(Part {
+                    roll: if body.broken() { 0.3 } else { 0.0 },
+                    ..Part::new(Model::Washer, body.at, body.yaw)
+                });
+            }
+            return;
+        }
+        let (shake, lean) = match self.state {
+            State::Rattling(t) => (libm::sinf(t * 47.0) * 0.12, libm::sinf(t * 31.0) * 0.08),
+            State::Hopping(_, since) => (0.0, libm::sinf(since / HOP * 6.3) * 0.2),
+            _ => (0.0, 0.0),
+        };
+        out.push(Part {
+            roll: shake,
+            pitch: lean,
+            ..Part::new(Model::Washer, self.place(), self.yaw)
+        });
+    }
+}

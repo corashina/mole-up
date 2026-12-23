@@ -1,0 +1,31 @@
+[package]
+name = "feud_ui_viewer"
+description = "A preview page for the interface, with a flat stand-in for the real game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+feud_gear = { path = "../feud_gear" }
+feud_levels = { path = "../feud_levels" }
+feud_tools = { path = "../feud_tools" }
+feud_ui = { path = "../feud_ui" }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = [
+    "CanvasRenderingContext2d",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "KeyboardEvent",
+    "Location",
+    "Window",
+    "console",
+] }
+
+[lints]
+workspace = true

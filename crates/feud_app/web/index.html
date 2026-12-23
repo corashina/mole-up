@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fence Feud</title>
+    <link rel="icon" href="data:," />
+    <!-- Both files start downloading at once, instead of the second waiting for the first. -->
+    <link rel="modulepreload" href="./feud_app.js" />
+    <link rel="preload" href="./feud_app_bg.wasm" as="fetch" type="application/wasm" crossorigin />
+    <style>
+      html, body { margin: 0; height: 100%; background: #73bff2; overflow: hidden; }
+      #game { display: block; width: 100%; height: 100%; }
+      #ui { position: fixed; inset: 0; }
+      #problem { position: fixed; inset: auto 0 45%; text-align: center; font: 600 1.25rem system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+    <p id="problem" role="alert" hidden></p>
+    <script type="module">
+      import init, { game_state } from "./feud_app.js";
+
+      function show(message) {
+        const problem = document.getElementById("problem");
+        problem.textContent = message;
+        problem.hidden = false;
+      }
+
+      window.addEventListener("error", () => {
+        show("The game stopped because of an error. Reload the page to play on.");
+      });
+      document.getElementById("game").addEventListener("webglcontextlost", () => {
+        show("Your graphics card was reset. Reload the page to play on.");
+      });
+      window.gameState = () => JSON.parse(game_state());
+      init().catch((error) => {
+        console.error(error);
+        show(`The game could not start. ${error?.message ?? error}`);
+      });
+    </script>
+  </body>
+</html>
