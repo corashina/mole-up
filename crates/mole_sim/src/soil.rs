@@ -233,7 +233,8 @@ impl Soil {
     }
 
     pub(crate) fn solid_cells(&self) -> Vec<IVector> {
-        let mut cells = Vec::new();
+        let solid = self.density.iter().filter(|density| **density > 0.0);
+        let mut cells = Vec::with_capacity(solid.count());
         let mut i = 0;
         for z in 0..self.size[2] as i32 {
             for y in 0..self.size[1] as i32 {

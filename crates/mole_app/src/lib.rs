@@ -6,6 +6,7 @@
 //! | `guards`, `residents`, `dust`, `gear` | Parts of a level |
 //! | `handling` | How moving, digging and watching feel, and the run to an open hole |
 //! | `playing` | A level with its sound, its hints for new players, and what the displays show of it |
+//! | `loading` | Builds a house in small parts, behind a sign |
 //! | `view` | Hands a level to the renderer |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
@@ -21,6 +22,7 @@ mod gear;
 mod guards;
 mod handling;
 mod level;
+mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
 #[cfg(target_arch = "wasm32")]
@@ -39,6 +41,7 @@ pub use gear::Gear;
 pub use guards::Guards;
 pub use handling::Handling;
 pub use level::Level;
+pub use loading::{Loading, Progress};
 pub use playing::{Playing, Situation};
 pub use residents::Residents;
 pub use view::View;

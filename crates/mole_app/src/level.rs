@@ -21,10 +21,9 @@ pub struct Level {
 }
 
 impl Level {
-    /// `kit` is what the mole carries. `seed` decides what guards and residents do by chance.
+    /// `sim` must be new. `kit` is what the mole carries. `seed` decides what guards and residents do by chance.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
-        let mut sim = Sim::new(house, rules);
+    pub fn new(mut sim: Sim, house: &House, rules: &Rules, kit: Kit, seed: u64) -> Self {
         let mut guards = Guards::new(house, &sim, seed);
         guards.set_paws(kit.paw_noise());
         Self {
@@ -83,6 +82,11 @@ impl Level {
     }
 
     #[must_use]
+    pub fn into_sim(self) -> Sim {
+        self.sim
+    }
+
+    #[must_use]
     pub fn gear(&self) -> &Gear {
         &self.gear
     }
@@ -129,8 +133,14 @@ mod tests {
 
     fn shed() -> Level {
         let campaign = campaign().expect("the levels load");
-        let house = &campaign.houses[0];
-        Level::new(house, &campaign.rules, kit_with(house, &[]), 1)
+        let (house, rules) = (&campaign.houses[0], &campaign.rules);
+        Level::new(
+            Sim::new(house, rules),
+            house,
+            rules,
+            kit_with(house, &[]),
+            1,
+        )
     }
 
     /// Heads for a point like a player would: look at it and dig. Returns how often it won.
@@ -191,8 +201,9 @@ mod tests {
     #[test]
     fn a_cut_cable_goes_on_sparking_until_the_power_is_back() {
         let campaign = campaign().expect("the levels load");
-        let house = &campaign.houses[3];
-        let mut level = Level::new(house, &campaign.rules, kit_with(house, &[]), 1);
+        let (house, rules) = (&campaign.houses[3], &campaign.rules);
+        let kit = kit_with(house, &[]);
+        let mut level = Level::new(Sim::new(house, rules), house, rules, kit, 1);
         let (_, at) = level
             .sim
             .nearest_utility(mole_sim::UtilityKind::PowerCable, Vector::ZERO)

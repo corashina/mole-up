@@ -66,3 +66,23 @@ test("a charge goes off after its fuse and costs one charge", async ({ page }) =
   await page.keyboard.press("KeyE");
   await expect(page.locator(".hint")).toContainText("Out of charges");
 });
+
+test("a house that starts again gives back the charge and forgets the one in the soil", async ({ page }) => {
+  test.setTimeout(60_000);
+  await startHouse(page, { loadout: { explosives: 1 } });
+  const start = await state(page);
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".hint")).toContainText("Bang in");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Restart this house" }).click();
+  await page.getByRole("button", { name: "Restart this house" }).last().click();
+  await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false, mole: start.mole });
+  await expect(page.locator(".hint")).toBeHidden();
+
+  // Much longer than a fuse burns. The mole would fall into the hole.
+  const { steps } = await state(page);
+  await expect.poll(async () => (await state(page)).steps, { timeout: 40_000 }).toBeGreaterThan(steps + 360);
+  expect((await state(page)).mole).toEqual(start.mole);
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".hint")).toContainText("Bang in");
+});

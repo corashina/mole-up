@@ -10,6 +10,7 @@ use mole_gear::Kit;
 use mole_guards::Mood;
 use mole_guide::{Guide, Lessons};
 use mole_levels::{House, Rules};
+use mole_sim::Sim;
 use mole_ui::Hint;
 use mole_ui::guide::GuideView;
 use mole_ui::hud::{AlertStage, LIVES};
@@ -53,11 +54,18 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// Builds a house afresh. `kit` is what the mole carries, `seed` decides what happens by chance,
-    /// and `lessons` is what the player knows already.
+    /// `sim` must be new. `kit` is what the mole carries, `seed` decides what happens by chance, and
+    /// `lessons` is what the player knows already.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules, kit: Kit, seed: u64, lessons: Lessons) -> Self {
-        let level = Level::new(house, rules, kit, seed);
+    pub fn new(
+        sim: Sim,
+        house: &House,
+        rules: &Rules,
+        kit: Kit,
+        seed: u64,
+        lessons: Lessons,
+    ) -> Self {
+        let level = Level::new(sim, house, rules, kit, seed);
         let mut sound = SoundLink::new(level.sim());
         sound.paws = level.gear().kit().paw_noise();
         Self {

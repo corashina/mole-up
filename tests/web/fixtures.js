@@ -84,7 +84,8 @@ export async function startHouse(page, { holdMouse = false, house = "Garden shed
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
-  await page.getByRole("button", { name: house }).press("Enter");
+  // The menu acts on the button that the arrow keys or the mouse chose, not on any other with the focus.
+  await page.getByRole("button", { name: house }).click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);

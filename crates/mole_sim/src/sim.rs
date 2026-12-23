@@ -1,9 +1,10 @@
 use mole_levels::{House, Rules, UtilityKind};
 use rapier3d::math::{Pose, Vector};
+use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Claws, Event, Flood, Intent, Mole, Piece, STEP, Soil, Strain, Utility, collapse::Collapse,
-    hazards::Hazards, sand::Sand, structure::Structure,
+    Claws, Event, Flood, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, Utility,
+    collapse::Collapse, hazards::Hazards, sand::Sand, structure::Structure,
 };
 
 /// A charge pushes the mole away with this speed at most, for each unit of power, and within this
@@ -25,18 +26,27 @@ pub struct Sim {
 }
 
 impl Sim {
+    /// Builds a whole level at once. A large one takes a third of a second in a browser, so use
+    /// [`SimBuilder`] there.
+    ///
     /// # Panics
     /// If the house names a soil or material that `rules` does not have.
     /// `mole_levels::problems` finds that.
     #[must_use]
     pub fn new(house: &House, rules: &Rules) -> Self {
-        let structure = Structure::new(house, rules);
-        let soil = Soil::new(&house.ground, rules, &structure.hollows);
-        let house_state = Collapse::new(structure, &soil);
+        let mut builder = SimBuilder::default();
+        loop {
+            if let Some(sim) = builder.step(house, rules) {
+                return sim;
+            }
+        }
+    }
+
+    pub(crate) fn from_parts(soil: Soil, collapse: Collapse, house: &House, rules: &Rules) -> Self {
         let start = Vector::new(house.start[0], crate::mole::RADIUS, house.start[1]);
         Self {
             soil,
-            house: house_state,
+            house: collapse,
             mole: Mole::new(start),
             claws: Claws {
                 speed: 1.0,
@@ -48,6 +58,11 @@ impl Sim {
             charges: Vec::new(),
             events: Vec::new(),
         }
+    }
+
+    /// The house and the shape of the soil as they were at the start.
+    pub(crate) fn into_start(self) -> (Structure, Voxels) {
+        (self.house.structure, self.house.untouched)
     }
 
     /// Moves everything on by [`STEP`] seconds.

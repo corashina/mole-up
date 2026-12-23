@@ -12,6 +12,7 @@
 //! assert_eq!(sim.damage_share(), 0.0);
 //! ```
 
+mod builder;
 mod collapse;
 mod event;
 mod hazards;
@@ -24,6 +25,7 @@ mod soil;
 mod soil_mesh;
 mod structure;
 
+pub use builder::SimBuilder;
 pub use event::{Event, Strain};
 pub use hazards::{Flood, Utility};
 pub use mole::{Intent, Mole, RADIUS as MOLE_RADIUS};
