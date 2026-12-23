@@ -21,7 +21,8 @@ impl Sim {
     pub fn corner(&self, owner: Owner, near: Vector) -> Option<Vector> {
         let rooms = || {
             let own = self.rooms().iter().filter(move |room| room.owner == owner);
-            own.filter(|room| room.min.y < 1.0)
+            // A chimney stands outside the walls, where it would hide the corners on its side.
+            own.filter(|room| room.min.y < 1.0 && !room.id.ends_with(".stack"))
         };
         let low = rooms().map(|room| room.min).reduce(Vector::min)?;
         let high = rooms().map(|room| room.max).reduce(Vector::max)?;
