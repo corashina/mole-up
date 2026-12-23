@@ -1,11 +1,11 @@
 //! The potato cannon, the laser, the mattress and the mirror.
 
-use mole_audio::{BigTool, Sound};
+use mole_audio::Sound;
 use mole_core::Owner;
 use mole_sim::Vector;
 use mole_tools::{Event, Item, Laser, Model, Moment, Readiness};
 
-use super::{Cx, Hum, Used, announces, makes, tip};
+use super::{Cx, Hum, Used, announces, makes, shout, tip};
 
 /// The beam starts this close to the middle of its laser, in metres.
 const LENS: f32 = 1.5;
@@ -16,9 +16,7 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
         (Item::Cannon, Moment::Works) => cx.tell(makes(Sound::CannonFills, at, 1.0)),
         (Item::Cannon, Moment::Ends) => cx.tell(makes(Sound::CannonReady, at, 1.0)),
         (Item::Laser, Moment::Warns) => {
-            if owner == Owner::Neighbour {
-                cx.tell(cx.there.warns(BigTool::Other, Laser::WARM));
-            }
+            shout(owner, Laser::WARM, cx);
             cx.tell(announces(Sound::LaserWarms, at, Laser::WARM));
         }
         (Item::Laser, Moment::Ends) => {

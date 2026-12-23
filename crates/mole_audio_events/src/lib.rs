@@ -354,9 +354,11 @@ fn side(owner: Owner) -> Side {
 
 fn missile(kind: MissileKind) -> Missile {
     match kind {
-        MissileKind::Rock | MissileKind::TennisBall => Missile::Rock,
+        MissileKind::Rock => Missile::Rock,
         MissileKind::Potato => Missile::Potato,
-        MissileKind::Stone | MissileKind::Furniture(_) => Missile::Boulder,
+        MissileKind::Stone => Missile::Boulder,
+        MissileKind::TennisBall => Missile::TennisBall,
+        MissileKind::Furniture(_) => Missile::Furniture,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,
         // Both are clay.
