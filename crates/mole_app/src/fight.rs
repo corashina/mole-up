@@ -4,7 +4,7 @@
 use mole_levels::{House, Plot, Rules, Side};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{
-    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector,
+    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
 use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, World, Yard};
 
@@ -25,12 +25,19 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 5] = [
+const LOADS: [(Load, MissileKind); 12] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
     (Load::Potato, MissileKind::Potato),
+    (Load::Gnome, MissileKind::Gnome),
+    (Load::Shard, MissileKind::Shard),
+    (Load::BowlingBall, MissileKind::BowlingBall),
+    (Load::FlowerPot, MissileKind::FlowerPot),
+    (Load::FryingPan, MissileKind::FryingPan),
+    (Load::Rocket, MissileKind::Rocket),
+    (Load::Mower, MissileKind::Mower),
 ];
 
 fn kind(load: Load) -> MissileKind {
@@ -264,14 +271,36 @@ impl Fight {
                     self.purses[from.index()].spent += coins;
                     self.purses[from.other().index()].given += coins;
                 }
-                Order::Soak { at, radius } => self.sim.soak(at, radius),
-                Order::Strike {
+                Order::Mud { at, radius } => self.sim.turn_to_mud(at, radius),
+                Order::Hit {
                     at,
                     direction,
                     energy,
                     ..
-                } => _ = self.sim.hit(at, direction, energy),
+                } => self.sim.swing(at, direction, energy),
                 Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::Strike {
+                    load,
+                    owner,
+                    at,
+                    velocity,
+                } => self.sim.strike(Strike {
+                    kind: kind(load),
+                    owner,
+                    at,
+                    velocity,
+                }),
+                Order::Soak {
+                    at,
+                    radius,
+                    seconds,
+                } => self.sim.soak(at, radius, seconds),
+                Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                } => self.sim.blow(owner, from, look, reach),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
                     if let Some(place) = self.jobs.iter().position(this) {

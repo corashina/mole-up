@@ -88,7 +88,7 @@ impl Dust {
             Event::Cracking { at, .. } => Some((Burst::Trickle, at.to_array(), UP)),
             Event::RoomFell { at, .. } => Some((Burst::Crash(0.8), at.to_array(), UP)),
             Event::Stopped { at, .. } => Some((Burst::Crash(0.15), at.to_array(), UP)),
-            Event::Fell { .. } | Event::Threw { .. } => None,
+            Event::Fell { .. } | Event::Threw { .. } | Event::BlownBack { .. } => None,
         }
     }
 

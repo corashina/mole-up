@@ -21,6 +21,11 @@ const DOOR: f32 = 7.0;
 /// Radius of the catapult's stone in metres, for working out where it lands.
 const STONE: f32 = 0.26;
 
+/// Half the width of a leaf blower's wind, as the cosine of an angle, and the distance within which
+/// it catches everything, in metres. `mole_sim` has the same numbers for what it lets fly.
+const WIND: f32 = 0.85;
+const CLOSE: f32 = 1.2;
+
 /// What the tools must know about the houses and the lawn.
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
@@ -151,6 +156,8 @@ pub struct Tools {
     stones: Vec<Stone>,
     slots: Vec<Slot>,
     effects: Vec<Effect>,
+    /// Where the whole machines of both sides stand now.
+    places: [Vec<Vec3>; 2],
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -193,6 +200,7 @@ impl Tools {
         Self {
             slots: slots.collect(),
             effects: Vec::new(),
+            places: [Vec::new(), Vec::new()],
             kits,
             yards,
             hands: [Hands {
@@ -236,6 +244,12 @@ impl Tools {
             self.fire(owner, person, world);
         }
         let solids: Vec<_> = self.solids().collect();
+        for owner in Owner::BOTH {
+            let mut places = std::mem::take(&mut self.places[owner.index()]);
+            places.clear();
+            places.extend(self.holdable(owner).map(|(_, at)| at));
+            self.places[owner.index()] = places;
+        }
         for slot in 0..self.slots.len() {
             self.run(slot, people, world, &solids);
         }
@@ -290,6 +304,11 @@ impl Tools {
             solids,
             body: slot.body.as_mut(),
             tuning: slot.tuning,
+            foe_plane: self.planes[owner.other().index()]
+                .as_ref()
+                .filter(|plane| plane.left > 0.0)
+                .and_then(Plane::position),
+            foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
             orders: &mut self.orders,
@@ -319,6 +338,31 @@ impl Tools {
             }),
             Effect::Wear { owner, item } => {
                 self.harm_if(1, |whose, one, _| (whose, one) == (owner, item));
+            }
+            Effect::ScarePlane { owner } => {
+                if let Some(plane) = &mut self.planes[owner.index()] {
+                    plane.drop_now();
+                }
+            }
+            Effect::Wind {
+                owner,
+                from,
+                look,
+                reach,
+            } => {
+                let in_wind = |at: Vec3| {
+                    let way = at - from;
+                    let far = way.length();
+                    far < reach && (far < CLOSE || way.dot(look) > far * WIND)
+                };
+                let others = self.slots.iter_mut().filter(|slot| slot.owner != owner);
+                others.for_each(|slot| slot.gadget.blown(&in_wind, look));
+                self.orders.push(Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                });
             }
         }
     }

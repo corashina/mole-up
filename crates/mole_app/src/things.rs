@@ -1,6 +1,7 @@
 //! Turns what the tools show into models of the renderer.
 
 use mole_render::{Thing, ThingKind};
+use mole_sim::MissileKind;
 use mole_tools::{Model, Part};
 
 /// Each [`Model`] gets a line here, with its `ThingKind`.
@@ -8,6 +9,26 @@ pub fn thing(part: &Part) -> Thing {
     Thing {
         kind: match part.model {
             Model::Planks => ThingKind::Planks,
+            Model::WaterTruck => ThingKind::WaterTruck,
+            Model::Water => ThingKind::Water,
+            Model::Crane => ThingKind::Crane,
+            Model::CraneArm => ThingKind::CraneArm,
+            Model::Cable => ThingKind::Cable,
+            Model::WreckingBall => ThingKind::WreckingBall,
+            Model::Courier => ThingKind::Courier,
+            Model::LyingStone => ThingKind::Stone,
+            Model::LyingPiano => ThingKind::Piano,
+            Model::LyingBathtub => ThingKind::Bathtub,
+            Model::Slingshot => ThingKind::Slingshot,
+            Model::Band => ThingKind::Band,
+            Model::FireworkBox => ThingKind::FireworkBox,
+            Model::Lawnmower => ThingKind::Lawnmower,
+            Model::FlowerPot => ThingKind::FlowerPot,
+            Model::Jet => ThingKind::Jet,
+            Model::Splash => ThingKind::Splash,
+            Model::Gust => ThingKind::Gust,
+            Model::FryingPan => ThingKind::FryingPan,
+            Model::Rocket => ThingKind::Rocket,
             Model::Cannon => ThingKind::Cannon,
             Model::CannonBarrel => ThingKind::CannonBarrel,
             Model::Laser => ThingKind::Laser,
@@ -19,17 +40,28 @@ pub fn thing(part: &Part) -> Thing {
             Model::MattressTorn => ThingKind::MattressTorn,
             Model::Mirror => ThingKind::Mirror,
             Model::MirrorBroken => ThingKind::MirrorBroken,
-            Model::WaterTruck => ThingKind::WaterTruck,
-            Model::Water => ThingKind::Water,
-            Model::Crane => ThingKind::Crane,
-            Model::CraneArm => ThingKind::CraneArm,
-            Model::Cable => ThingKind::Cable,
-            Model::WreckingBall => ThingKind::WreckingBall,
-            Model::Courier => ThingKind::Courier,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
         stretch: part.stretch,
+    }
+}
+
+/// What the simulation lets fly.
+pub fn flies(kind: MissileKind) -> ThingKind {
+    match kind {
+        MissileKind::Rock => ThingKind::Rock,
+        MissileKind::Potato => ThingKind::Potato,
+        MissileKind::Stone => ThingKind::Stone,
+        MissileKind::Piano => ThingKind::Piano,
+        MissileKind::Bathtub => ThingKind::Bathtub,
+        MissileKind::Gnome => ThingKind::Gnome,
+        MissileKind::Shard => ThingKind::Shard,
+        MissileKind::BowlingBall => ThingKind::BowlingBall,
+        MissileKind::FlowerPot => ThingKind::FlowerPot,
+        MissileKind::FryingPan => ThingKind::FryingPan,
+        MissileKind::Rocket => ThingKind::Rocket,
+        MissileKind::Mower => ThingKind::Lawnmower,
     }
 }
 

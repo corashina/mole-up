@@ -89,6 +89,15 @@ impl Plane {
         !over(before) && over(self.left)
     }
 
+    /// A rocket scared the pilot: the load falls where the plane is now.
+    pub(crate) fn drop_now(&mut self) {
+        if let Some(here) = self.position().filter(|_| self.left > 0.0) {
+            self.at = here.with_y(0.0);
+            // The next step drops it and looks what is below.
+            self.left = STEP;
+        }
+    }
+
     pub(crate) fn gone(&self) -> bool {
         self.left < -IN_SIGHT
     }

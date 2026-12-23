@@ -126,12 +126,20 @@ pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
         Item::Catapult => "Catapult stone",
         Item::Plane => "Falling piano",
-        Item::Cannon => "Potatoes",
-        Item::Laser => "Laser beam",
-        Item::Mattress | Item::Mirror => "Shield",
         Item::Crane => "Wrecking ball",
         Item::WaterTruck => "Water truck",
         Item::Pizza => "Pizza at your door",
+        Item::Gnomes => "Garden gnome",
+        Item::BowlingBall => "Bowling ball",
+        Item::FryingPan => "Flying pan",
+        Item::Slingshot => "Flower pot",
+        Item::Fireworks => "Fireworks",
+        Item::Lawnmower => "Runaway lawnmower",
+        Item::Hose => "Water",
+        Item::LeafBlower => "Wind",
+        Item::Cannon => "Potatoes",
+        Item::Laser => "Laser beam",
+        Item::Mattress | Item::Mirror => "Shield",
     }
 }
 

@@ -266,3 +266,15 @@ fn a_hit_shoves_the_furniture_behind_the_wall() {
     wait(&mut sim, 3.0);
     assert!(moved(&sim, 1) > 0.2, "{}", moved(&sim, 1));
 }
+
+#[test]
+fn a_swing_between_two_steps_is_reported() {
+    let mut sim = fight("garden_shed");
+    let wall = (0..sim.pieces().len())
+        .find(|&i| sim.pieces()[i].owner == THEM && sim.pieces()[i].centre().y > 1.0);
+    let at = sim.pieces()[wall.expect("a wall")].centre();
+    sim.swing(at, -Vector::Z, 20_000.0);
+    sim.step(&Intent::default());
+    let cracks = |e: &Event| matches!(e, Event::Cracked { .. });
+    assert!(sim.events().iter().any(cracks), "{:?}", sim.events());
+}
