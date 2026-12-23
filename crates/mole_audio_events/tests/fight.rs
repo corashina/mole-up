@@ -1,6 +1,6 @@
 //! Plays parts of a fight with real houses and tools, and checks what the player would hear.
 
-use mole_audio::{Command, Director, Person, Sound, Voice};
+use mole_audio::{Command, Director, Sound, Voice};
 use mole_audio_events::{SoundLink, ear};
 use mole_core::Owner;
 use mole_rival::Event as Did;
@@ -207,7 +207,7 @@ fn middle(sim: &Sim, owner: Owner, up: f32) -> Vector {
 #[test]
 fn in_a_quiet_garden_only_the_neighbour_says_hello() {
     let mut fight = Fight::new(0);
-    fight.link.person = Person::Farmer;
+    fight.link.person = mole_audio::Person::Farmer;
     fight.run(5.0);
     let heard: Vec<Sound> = fight.plays.iter().map(|p| p.1).collect();
     assert_eq!(heard, [Sound::OfFarmer]);
