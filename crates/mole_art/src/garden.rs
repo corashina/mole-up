@@ -133,14 +133,17 @@ impl Grounds {
 /// Measurements that the garden pieces share.
 #[derive(Clone, Copy)]
 struct Plot {
-    /// From the middle to the fence.
+    /// From the middle of the house to the fence at the sides, in front and behind.
     hx: f32,
     hz: f32,
+    back: f32,
     /// Half the house footprint.
     hw: f32,
     hd: f32,
     /// No bumps: the lawn is the top of the real, diggable soil.
     flat: bool,
+    /// A fence with a gate stands in front. Without it, the garden ends at the neighbour's.
+    gate: bool,
 }
 
 impl Plot {
@@ -148,9 +151,11 @@ impl Plot {
         Self {
             hx: half.0,
             hz: half.1,
+            back: half.1,
             hw: house.0 * 0.5,
             hd: house.1 * 0.5,
             flat,
+            gate: true,
         }
     }
 
@@ -161,7 +166,7 @@ impl Plot {
         }
         let (rx, front) = ((self.hw + 2.6).max(5.0), (self.hd + 4.6).max(4.0));
         let out = (x.abs() - rx).max(z - front).max(-(self.hd + 1.0) - z);
-        let edge = (self.hx - x.abs()).min(self.hz - z.abs());
+        let edge = (self.hx - x.abs()).min(self.hz - z).min(self.back + z);
         let wave = 0.05 + 0.04 * (x * 0.9 + 1.0).sin() + 0.03 * (z * 1.1 + x * 0.4).cos();
         wave * ease(0.0, 1.8, out) * ease(0.0, 1.2, edge)
     }
@@ -193,8 +198,42 @@ impl Plot {
 pub fn garden(half: f32, house: (f32, f32)) -> Mesh {
     let p = Plot::new((half, half), house, false);
     let mut m = lawn(&p);
-    m.append(&dressing(&p, &Grounds::default()).mesh);
+    let grounds = Grounds::default();
+    m.append(&countryside(p.hx, p.hz, &grounds.land));
+    m.append(&dressing(&p, &grounds).mesh);
     m
+}
+
+/// One of the gardens on a plot. Its house has the front to +Z and its middle at the origin, before
+/// the lot is put in its place.
+#[derive(Clone, Copy, Debug)]
+pub struct Lot<'a> {
+    /// Footprint of the house: width, depth.
+    pub house: (f32, f32),
+    pub grounds: &'a Grounds,
+    /// Where the middle of the house is along z. The garden ends at z = 0.
+    pub middle: f32,
+}
+
+impl Lot<'_> {
+    /// The house looks at z = 0, so on that side of it the garden is turned round.
+    fn turned(&self) -> bool {
+        self.middle > 0.0
+    }
+
+    /// From the space of the house to the plot.
+    fn place(&self) -> Affine3A {
+        let turn = if self.turned() { PI } else { 0.0 };
+        Affine3A::from_rotation_translation(Quat::from_rotation_y(turn), v(0.0, 0.0, self.middle))
+    }
+
+    fn plot(&self, half: (f32, f32)) -> Plot {
+        Plot {
+            back: half.1 - self.middle.abs(),
+            gate: false,
+            ..Plot::new((half.0, self.middle.abs()), self.house, true)
+        }
+    }
 }
 
 /// A garden for a game whose soil can go away. Colour the top of that soil with
@@ -231,23 +270,52 @@ impl Surroundings {
     }
 }
 
-/// Like [`garden`] but without the lawn. `half` goes along x and z.
-pub fn surroundings(half: (f32, f32), house: (f32, f32), grounds: &Grounds) -> Surroundings {
-    let parts = dressing(&Plot::new(half, house, true), grounds);
+/// Everything around the houses but the lawn: the land beyond, each garden, and a low fence in
+/// between. `half` goes along x and z.
+pub fn surroundings(half: (f32, f32), lots: &[Lot], fence_height: f32) -> Surroundings {
+    let land = lots
+        .last()
+        .map_or(Grounds::default().land, |l| l.grounds.land);
     let mut all = Surroundings {
-        mesh: parts.mesh,
-        feet: Vec::new(),
+        mesh: countryside(half.0, half.1, &land),
+        feet: vec![Vec2::INFINITY],
     };
-    let mut end = all.mesh.vertices.len();
-    for (number, (start, _)) in parts.starts.iter().enumerate().rev() {
-        all.number(*start..end, number);
-        end = *start;
+    let place = |all: &mut Surroundings, parts: &Parts, at: Affine3A| {
+        let first = all.mesh.vertices.len();
+        all.mesh.append_at(&parts.mesh, at);
+        let mut end = all.mesh.vertices.len();
+        for (i, (start, _)) in parts.starts.iter().enumerate().rev() {
+            all.number(first + *start..end, all.feet.len() + i);
+            end = first + *start;
+        }
+        all.feet.extend(parts.starts.iter().map(|(_, foot)| {
+            let foot = at.transform_point3(v(foot.x, 0.0, foot.y));
+            Vec2::new(foot.x, foot.z)
+        }));
+    };
+    for lot in lots {
+        place(
+            &mut all,
+            &dressing(&lot.plot(half), lot.grounds),
+            lot.place(),
+        );
     }
-    all.feet.extend(parts.starts.iter().map(|(_, foot)| *foot));
+    let mut middle = Parts::default();
+    let end = half.0 - 0.35;
+    let color = palette::TRIM_CREAM;
+    fence_run(
+        &mut middle,
+        v(-end, 0.0, 0.0),
+        v(end, 0.0, 0.0),
+        90,
+        |a, b, seed| picket_fence(a, b, fence_height, color, seed),
+    );
+    place(&mut all, &middle, Affine3A::IDENTITY);
     all
 }
 
 /// A mesh that remembers where one thing ends and the next begins.
+#[derive(Default)]
 struct Parts {
     mesh: Mesh,
     /// First vertex and foot of each thing.
@@ -262,51 +330,64 @@ impl Parts {
     }
 }
 
-/// Colours of the lawn, for soil that the player can dig away.
+/// Colours of the lawn of one garden.
 #[derive(Clone, Copy)]
-pub struct Turf {
+struct Lawn {
     plot: Plot,
+    middle: f32,
     lawn: (Rgb, Rgb),
     stripe: f32,
     path: Rgb,
 }
 
+/// Colours of all lawns on a plot, for soil that can go away.
+pub struct Turf(Vec<Lawn>);
+
 impl Turf {
     /// The same sizes as [`surroundings`].
-    pub fn new(half: (f32, f32), house: (f32, f32), grounds: &Grounds) -> Self {
-        Self {
-            plot: Plot::new(half, house, true),
-            lawn: grounds.lawn,
-            stripe: grounds.stripe,
-            path: grounds.path,
-        }
+    pub fn new(half: (f32, f32), lots: &[Lot]) -> Self {
+        let lawn = |lot: &Lot| Lawn {
+            plot: lot.plot(half),
+            middle: lot.middle,
+            lawn: lot.grounds.lawn,
+            stripe: lot.grounds.stripe,
+            path: lot.grounds.path,
+        };
+        Self(lots.iter().map(lawn).collect())
     }
 
     /// Metres between the corners of untouched lawn that still show the stripes.
     pub fn step(&self) -> f32 {
-        if self.stripe < 2.0 { 0.5 } else { 1.0 }
+        if self.0.iter().any(|l| l.stripe < 2.0) {
+            0.5
+        } else {
+            1.0
+        }
     }
 
     /// Mown stripes, worn along the path.
     pub fn look(&self, x: f32, z: f32) -> Surface {
-        let stripe = ((x + self.plot.hx) / self.stripe + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
+        let side = |l: &&Lawn| (l.middle > 0.0) == (z > 0.0);
+        let Some(l) = self.0.iter().find(side) else {
+            return open_ground(palette::GRASS, palette::GRASS);
+        };
+        let (x, z) = if l.middle > 0.0 {
+            (-x, l.middle - z)
+        } else {
+            (x, z - l.middle)
+        };
+        let stripe = ((x + l.plot.hx) / l.stripe + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
         // Blend over half a metre, because the soil's vertices are far apart.
         let t = ((stripe - 1.0).abs() * 2.5 - 0.75).clamp(0.0, 1.0);
-        open_ground(
-            self.plot
-                .wear(self.lawn.0.mix(self.lawn.1, t), self.path, x, z),
-            self.lawn.0,
-        )
+        let tone = l.lawn.0.mix(l.lawn.1, t);
+        open_ground(l.plot.wear(tone, l.path, x, z), l.lawn.0)
     }
 }
 
 /// Everything on and around the lawn, but not the lawn itself.
 fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     let mut rng = Rng::new(77);
-    let mut m = Parts {
-        mesh: countryside(p.hx, p.hz, &grounds.land),
-        starts: vec![(0, Vec2::INFINITY)],
-    };
+    let mut m = Parts::default();
     path(&mut m, p, grounds, &mut rng);
     grass(&mut m, p, grounds, &mut rng);
     fence_around(&mut m, p, grounds.fence);
@@ -323,7 +404,7 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
             ),
         );
     };
-    let (w, h) = (p.hx - 1.3, p.hz - 1.3);
+    let (w, front, h) = (p.hx - 1.3, p.hz - 1.3, p.back - 1.3);
     let grow = |h: f32, seed: u32, lollipop: bool| match grounds.trees {
         Trees::Leafy => tree(h, seed, lollipop),
         Trees::Autumn => autumn(tree(h, seed, lollipop)),
@@ -334,11 +415,11 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     // Trees and hedges: behind the house and on its left.
     put(&grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
     put(&grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
-    put(&grow(3.9, 3, false), -w + 0.2, h * 0.12, 2.0);
-    if w.min(h) > 10.7 {
+    put(&grow(3.9, 3, false), -w + 0.2, front * 0.12, 2.0);
+    if w > 10.7 {
         put(&grow(5.4, 4, false), w * 0.38, -h, 3.0);
         put(&grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
-        put(&grow(3.0, 6, true), -w + 0.3, h * 0.72, 0.2);
+        put(&grow(3.0, 6, true), -w + 0.3, front * 0.72, 0.2);
     }
     let bushes: &[(f32, f32, f32)] = &[
         (-0.55, -0.98, 1.3),
@@ -358,7 +439,7 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
         put(
             &hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
             x * w,
-            z * h,
+            z * if z < 0.0 { h } else { front },
             if x.abs() > 0.9 { PI * 0.5 } else { 0.0 },
         );
     }
@@ -366,7 +447,7 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
         return m;
     }
     // Things people leave lying about.
-    let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.hz - p.hd) * 0.3);
+    let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.back - p.hd) * 0.3);
     put(&washing_line(3.2), right, back + 1.2, 0.5);
     put(&mailbox(), 2.35, p.hz - 1.0, 0.25);
     put(
@@ -704,18 +785,18 @@ fn path(parts: &mut Parts, p: &Plot, grounds: &Grounds, rng: &mut Rng) {
 
 /// Tufts, daisies and tulips, thickest along the fence and the house.
 fn grass(parts: &mut Parts, p: &Plot, grounds: &Grounds, rng: &mut Rng) {
-    let count = ((p.hx + p.hz) * 6.0 * grounds.plants) as i32;
+    let count = ((p.hx + (p.hz + p.back) * 0.5) * 6.0 * grounds.plants) as i32;
     for i in 0..count {
         let (mut x, mut z) = (
             rng.range(-1.0, 1.0) * (p.hx - 0.3),
-            rng.range(-1.0, 1.0) * (p.hz - 0.3),
+            rng.range(-p.back + 0.3, p.hz - 0.3),
         );
         if i % 3 == 0 {
             // Push to the fence line, where the mower cannot reach.
             if rng.unit() < 0.5 {
                 x = x.signum() * (p.hx - rng.range(0.2, 0.7))
             } else {
-                z = -(p.hz - rng.range(0.2, 0.7))
+                z = -(p.back - rng.range(0.2, 0.7))
             }
         } else if i % 3 == 1 && p.hw > 0.0 {
             let side = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
@@ -800,32 +881,31 @@ pub fn tuft(m: &mut Mesh, at: Vec3, h: f32, rng: &mut Rng) {
 
 /// Fence on all four sides, open at the path.
 fn fence_around(parts: &mut Parts, p: &Plot, fence: Fence) {
-    let (e, f) = (p.hx - 0.35, p.hz - 0.35);
+    let e = p.hx - 0.35;
+    // Without a gate the sides run on to the low fence in the middle of the plot.
+    let f = if p.gate { p.hz - 0.35 } else { p.hz };
+    let b = 0.35 - p.back;
     let runs = [
         (v(-e, 0.0, f), v(-GATE, 0.0, f)),
         (v(GATE, 0.0, f), v(e, 0.0, f)),
-        (v(e, 0.0, f), v(e, 0.0, -f)),
-        (v(e, 0.0, -f), v(-e, 0.0, -f)),
-        (v(-e, 0.0, -f), v(-e, 0.0, f)),
+        (v(e, 0.0, f), v(e, 0.0, b)),
+        (v(e, 0.0, b), v(-e, 0.0, b)),
+        (v(-e, 0.0, b), v(-e, 0.0, f)),
     ];
     for (i, (a, b)) in runs.into_iter().enumerate() {
-        // One length from post to post, so that it can sink without the others.
-        let lengths = ((b - a).length() / 2.4).round().max(1.0);
-        for k in 0..lengths as u32 {
-            let at = |k: u32| a.lerp(b, k as f32 / lengths);
-            let (from, to) = (at(k), at(k + 1));
-            let middle = (from + to) * 0.5;
-            parts.start(middle.x, middle.z);
-            let seed = 40 + i as u32 + k * 8;
-            let length = match fence {
-                Fence::Pickets(color) => picket_fence(from, to, 0.95, color, seed),
-                Fence::Rails(color) => rail_fence(from, to, color, seed),
-                Fence::Iron => iron_fence(from, to),
-                Fence::Rope => rope_fence(from, to, seed),
-                Fence::Hedge => hedge_fence(from, to),
-            };
-            parts.mesh.append(&length);
+        if i < 2 && !p.gate {
+            continue;
         }
+        fence_run(parts, a, b, 40 + i as u32, |from, to, seed| match fence {
+            Fence::Pickets(color) => picket_fence(from, to, 0.95, color, seed),
+            Fence::Rails(color) => rail_fence(from, to, color, seed),
+            Fence::Iron => iron_fence(from, to),
+            Fence::Rope => rope_fence(from, to, seed),
+            Fence::Hedge => hedge_fence(from, to),
+        });
+    }
+    if !p.gate {
+        return;
     }
     let (post, knob) = match fence {
         Fence::Pickets(color) | Fence::Rails(color) => (color, palette::DOOR_RED),
@@ -856,6 +936,24 @@ fn fence_around(parts: &mut Parts, p: &Plot, fence: Fence) {
                 v(x, 0.0, f),
             ),
         );
+    }
+}
+
+/// A fence in lengths from post to post, so that each can sink without the others.
+fn fence_run(
+    parts: &mut Parts,
+    a: Vec3,
+    b: Vec3,
+    seed: u32,
+    length: impl Fn(Vec3, Vec3, u32) -> Mesh,
+) {
+    let lengths = ((b - a).length() / 2.4).round().max(1.0);
+    for k in 0..lengths as u32 {
+        let at = |k: u32| a.lerp(b, k as f32 / lengths);
+        let (from, to) = (at(k), at(k + 1));
+        let middle = (from + to) * 0.5;
+        parts.start(middle.x, middle.z);
+        parts.mesh.append(&length(from, to, seed + k * 8));
     }
 }
 
