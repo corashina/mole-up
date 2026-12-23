@@ -13,7 +13,10 @@ pub struct Shadows {
     pub house_is_still: bool,
     /// The kept map is wrong now, not just old.
     wrong: bool,
+    /// The kept map shows something that the map of this frame does not have yet.
     moved: bool,
+    /// Both maps have been drawn once.
+    begun: bool,
     /// Since the house last moved.
     rest: f32,
     /// Until the kept map may be drawn again.
@@ -28,6 +31,7 @@ impl Default for Shadows {
             house_is_still: true,
             wrong: false,
             moved: false,
+            begun: false,
             rest: 0.0,
             wait: 0.0,
             people: false,
@@ -38,7 +42,7 @@ impl Default for Shadows {
 impl Shadows {
     /// Call once a frame with whether a piece of the house moved.
     pub fn house(&mut self, moved: bool, dt: f32) {
-        self.moved = moved;
+        self.moved |= moved;
         self.rest = if moved { 0.0 } else { self.rest + dt };
         let still = !moved && (self.house_is_still || self.rest > REST);
         self.wrong |= still != self.house_is_still;
@@ -52,9 +56,9 @@ impl Shadows {
         if still {
             (self.wrong, self.changed, self.wait) = (false, false, STEP);
         }
-        if still && !self.house_is_still {
+        if still && std::mem::replace(&mut self.begun, true) {
             // Both maps in one frame would be the most expensive frame of all, and nobody sees
-            // that the shadow of a falling house comes one frame late.
+            // that a shadow comes one frame late.
             self.moved = true;
             return (true, false);
         }

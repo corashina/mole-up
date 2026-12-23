@@ -1,4 +1,4 @@
-//! Furniture in three versions. Rooms near the eye show every cup and drawer. Farther rooms show
+//! Furniture in four versions. Rooms near the eye show every cup and drawer. Farther rooms show
 //! copies without small things and with fewer corners, because nobody can tell from there.
 
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ struct Level {
     cell: f32,
 }
 
-const LEVELS: [Level; 2] = [
+const LEVELS: [Level; 3] = [
     Level {
         from: 4.5,
         small: 0.3,
@@ -28,6 +28,11 @@ const LEVELS: [Level; 2] = [
         from: 9.0,
         small: 0.5,
         cell: 0.2,
+    },
+    Level {
+        from: 15.0,
+        small: 0.8,
+        cell: 0.3,
     },
 ];
 
@@ -116,11 +121,12 @@ pub fn add(mesh: &mut Mesh, rooms: &mut [Furnished]) {
     }
 }
 
-/// The triangles to draw for a look into the rooms, as few ranges as possible. `seen` tells whether
-/// a ball is in the picture, and `whole` that the house has no holes yet.
+/// The triangles to draw for a look into the rooms, as few ranges as possible, after those of the
+/// `outside`. `seen` tells whether a ball is in the picture, and `whole` that the house has no holes
+/// yet.
 pub fn visible(
     rooms: &[Furnished],
-    outside: u32,
+    outside: Vec<Range<u32>>,
     eye: Vec3,
     whole: bool,
     seen: impl Fn(Vec3, f32) -> bool,
@@ -136,7 +142,7 @@ pub fn visible(
         .collect();
     wanted.sort_by_key(|r| r.start);
     let mut all: Vec<Range<u32>> = Vec::new();
-    for r in std::iter::once(0..outside).chain(wanted) {
+    for r in outside.into_iter().chain(wanted) {
         match all.last_mut() {
             Some(last) if last.end == r.start => last.end = r.end,
             _ => all.push(r),
@@ -248,19 +254,17 @@ mod tests {
         let one = all / 2;
         let everything = |_: Vec3, _: f32| true;
         assert_eq!(
-            visible(&rooms, 0, Vec3::Y, true, everything),
+            visible(&rooms, vec![], Vec3::Y, true, everything),
             [0..one, all + 12..all + 24]
         );
         // From far away both rooms are one range.
-        assert_eq!(
-            visible(&rooms, 0, Vec3::Y * 50.0, true, everything),
-            [0..0, all + 24..all + 48]
-        );
+        let far = visible(&rooms, vec![], Vec3::Y * 50.0, true, everything);
+        assert_eq!((far.len(), far[0].clone()), (1, all + 48..all + 72));
         // A room out of the picture is left out, until something from it may lie in the picture.
         let left = |middle: Vec3, radius: f32| middle.x - radius < 5.0;
-        let near = visible(&rooms, 0, Vec3::Y, true, left);
+        let near = visible(&rooms, vec![], Vec3::Y, true, left);
         assert_eq!((near.len(), near[0].end), (1, one));
         rooms[1].follow(|_| 6.0);
-        assert_eq!(visible(&rooms, 0, Vec3::Y, true, left).len(), 2);
+        assert_eq!(visible(&rooms, vec![], Vec3::Y, true, left).len(), 2);
     }
 }
