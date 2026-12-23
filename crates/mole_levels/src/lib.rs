@@ -51,13 +51,21 @@ impl Campaign {
     }
 }
 
+/// Loads the rules alone.
+///
+/// # Errors
+/// If the data file does not match the format. The tests load it.
+pub fn rules() -> Result<Rules, serde_json::Error> {
+    serde_json::from_str(include_str!("../data/rules.json"))
+}
+
 /// Loads the built-in houses.
 ///
 /// # Errors
 /// If a data file does not match the format. The tests load every file.
 pub fn campaign() -> Result<Campaign, serde_json::Error> {
     Ok(Campaign {
-        rules: serde_json::from_str(include_str!("../data/rules.json"))?,
+        rules: rules()?,
         houses: HOUSES
             .iter()
             .map(|text| serde_json::from_str(text))

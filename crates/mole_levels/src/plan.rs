@@ -4,7 +4,7 @@
 
 use crate::{
     model::{Axis, Block, Foundation, PlanRoom, RoofShape, Side, Storey},
-    parts::{FLOOR, FOOTING_LIP, Opening, Part, PartKind, snap},
+    parts::{FLOOR, FOOTING_LIP, OPENING, Opening, Part, PartKind, snap},
     rooms::Room,
 };
 
@@ -12,8 +12,6 @@ use crate::{
 const DOOR_PANEL: f32 = 0.9;
 /// A strip of wall narrower than this joins the panel beside it.
 const SLIVER: f32 = 0.5;
-/// The narrowest wall that `mole_sim` cuts a door or window into.
-pub(crate) const OPENING: f32 = 1.4;
 /// Thickness of the ceiling under the roof.
 const CEILING: f32 = 0.1;
 const NEAR: f32 = 0.01;
