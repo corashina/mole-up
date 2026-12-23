@@ -8,17 +8,17 @@ mod draw;
 mod samples;
 mod world;
 
-use mole_gear::{GearBalance, Progress};
+use mole_gear::Progress;
 use mole_ui::dom::Ui;
 use mole_ui::guide::GuideView;
 use mole_ui::screens::{Ending, HouseCard, HouseReport};
 use mole_ui::{GameAction, UiAction};
 use samples::Sample;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{HtmlElement, KeyboardEvent, Window, console};
+use web_sys::{HtmlElement, console};
 use world::{Input, World};
 
 /// The world moves in steps of this length, whatever the screen's rate.
@@ -36,8 +36,6 @@ struct Preview {
     world: Option<World>,
     /// The page shows only this moment.
     sample: Option<Sample>,
-    /// Whether the player just reached for the phone, or for the rocks.
-    phone_wanted: Rc<Cell<Option<bool>>>,
     lag_s: f32,
     last_ms: f64,
 }
@@ -51,7 +49,7 @@ pub fn start() -> Result<(), JsValue> {
     let canvas = draw::Canvas::new(find("game")?.dyn_into()?)?;
     let overlay: HtmlElement = find("ui")?.dyn_into()?;
 
-    let ui = Ui::new(&overlay, GearBalance::placeholder())?;
+    let ui = Ui::new(&overlay)?;
     let house = HouseCard {
         id: HOUSE.to_owned(),
         name: HOUSE.to_owned(),
@@ -67,7 +65,6 @@ pub fn start() -> Result<(), JsValue> {
         canvas,
         world: None,
         sample: hash.strip_prefix('#').and_then(Sample::named),
-        phone_wanted: tool_keys(&window)?,
         lag_s: 0.0,
         last_ms: 0.0,
     };
@@ -88,23 +85,6 @@ pub fn start() -> Result<(), JsValue> {
     }));
     first();
     Ok(())
-}
-
-/// The game's own keys have no tools yet, so the preview listens to 1 and 2 by itself.
-fn tool_keys(window: &Window) -> Result<Rc<Cell<Option<bool>>>, JsValue> {
-    let wanted = Rc::new(Cell::new(None));
-    let heard = wanted.clone();
-    let listener = Closure::<dyn Fn(KeyboardEvent)>::new(move |event: KeyboardEvent| {
-        match event.code().as_str() {
-            "Digit1" => heard.set(Some(false)),
-            "Digit2" => heard.set(Some(true)),
-            _ => {}
-        }
-    });
-    window.add_event_listener_with_callback("keydown", listener.as_ref().unchecked_ref())?;
-    // The preview lives as long as the page does.
-    listener.forget();
-    Ok(wanted)
 }
 
 impl Preview {
@@ -140,8 +120,10 @@ impl Preview {
             if playing {
                 let [right, up] = self.ui.take_look();
                 world.turn(right, up);
-                if let Some(phone) = self.phone_wanted.take() {
-                    world.take_out(phone);
+                for (tool, phone) in [(GameAction::Tool1, false), (GameAction::Tool2, true)] {
+                    if self.ui.take_pressed(tool) {
+                        world.take_out(phone);
+                    }
                 }
             }
             let held = |action| playing && self.ui.held(action);
@@ -149,8 +131,8 @@ impl Preview {
             let input = Input {
                 forward: axis(GameAction::Forward, GameAction::Back),
                 right: axis(GameAction::Right, GameAction::Left),
-                fire: held(GameAction::Dig),
-                using: held(GameAction::Charge),
+                fire: held(GameAction::Use),
+                using: held(GameAction::Interact),
             };
             while self.lag_s >= STEP_S {
                 self.lag_s -= STEP_S;
@@ -167,8 +149,9 @@ impl Preview {
             let won = world.theirs >= world::TARGET;
             self.ui.show_result(HouseReport {
                 house: HOUSE.to_owned(),
-                ending: if won { Ending::Won } else { Ending::Caught },
-                collapsed: world.theirs,
+                ending: if won { Ending::Won } else { Ending::Lost },
+                theirs: world.theirs,
+                yours: world.yours,
                 payout: 0,
             });
         }

@@ -4,7 +4,7 @@
 use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
 use super::guide::{ARROW, turn};
 use super::pictures::{self, Icon};
-use crate::controls::{Binding, Controls, GameAction};
+use crate::controls::{Controls, GameAction};
 use crate::fight::{
     AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS, PhoneLine,
     PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
@@ -14,20 +14,6 @@ use wasm_bindgen::JsValue;
 use web_sys::{Element, HtmlElement};
 
 type Drawn = Result<(), JsValue>;
-
-/// The key that uses what is within reach.
-const USE_KEY: GameAction = GameAction::Charge;
-/// The key that throws, shoots and calls.
-const FIRE_KEY: GameAction = GameAction::Dig;
-/// The keys that pick the carried tools, in the order of the tool bar.
-const TOOL_KEYS: [Binding; MAX_TOOLS] = [
-    Binding::Key("Digit1"),
-    Binding::Key("Digit2"),
-    Binding::Key("Digit3"),
-    Binding::Key("Digit4"),
-    Binding::Key("Digit5"),
-    Binding::Key("Digit6"),
-];
 
 /// The outline of a house, in a square of 60. The stylesheet cuts the filling to the same shape.
 const HOUSE: &str = "M30 3 57 27 51 28 52 57 8 57 9 28 3 28z";
@@ -42,43 +28,11 @@ const RING: &str = "M50 10a40 40 0 1 1-.01 0z";
 const CORNERS: &str = "M22 36V22h14M64 22h14v14M78 64v14H64M36 78H22V64";
 const CROSS: &str = "M34 34l32 32M66 34 34 66";
 
-const ROCK: Icon = &[
-    ("stone", "M5 31 11 14 26 7l14 8 5 16-10 11-20 1z"),
-    ("n", "M12 28l6-9 8-3"),
-];
-const CATAPULT: Icon = &[
-    ("light", "M3 34l40-3 1 7-41 2z"),
-    ("p", "M12 47c-4 0-7-2-7-6s3-6 7-6 6 3 6 6-2 6-6 6z"),
-    ("p", "M36 46c-4 0-6-2-6-6s2-6 6-6 7 2 7 6-3 6-7 6z"),
-    ("light", "M20 33 31 9l5 2-10 23z"),
-    ("stone", "M27 9c-2-5 3-9 8-7s7 6 4 10-10 2-12-3z"),
-];
-const PHONE: Icon = &[
-    ("a", "M13 4l22-1 2 41-23 1z"),
-    ("glass", "M17 9l15-1 1 23-15 1z"),
-    ("k", "M22 36h6v5h-6z"),
-];
-const PLANKS: Icon = &[
-    ("light", "M3 13l41-4 1 10-41 4z"),
-    ("light", "M4 28l40-2 1 10-41 3z"),
-    ("k", "M8 16h3v3H8zM38 12h3v3h-3zM9 31h3v3H9zM38 29h3v3h-3z"),
-];
-const HAMMER: Icon = &[
-    ("light", "M21 18l6-1 3 28-7 1z"),
-    ("stone", "M8 6l29-3 4 7-3 9-28 1z"),
-];
-const PIANO: Icon = &[
-    ("k", "M5 41V12C5 3 24 2 26 12c1 8 6 9 13 10 5 1 6 5 6 10v9z"),
-    ("p", "M5 28l39 1v7H5z"),
-    ("n", "M12 29v6M19 29v6M26 29v6M33 29v6M39 29v6"),
-];
-const STAR: Icon = &[("y", "M24 3l6 14 15 1-12 10 4 16-13-9-14 9 5-16L3 18l15-1z")];
-
 fn tool_icon(tool: Tool) -> Icon {
     match tool {
-        Tool::Rocks => ROCK,
-        Tool::Catapult => CATAPULT,
-        Tool::Phone => PHONE,
+        Tool::Rocks => pictures::ROCK,
+        Tool::Catapult => pictures::CATAPULT,
+        Tool::Phone => pictures::PHONE,
     }
 }
 
@@ -153,7 +107,7 @@ impl FightDisplay {
         let change = add(&purse, "span", "change")?;
         let planks = add_html(&purse, "span", "planks")?;
         planks.set_attribute("aria-label", words::PLANKS)?;
-        pictures::icon(&planks, "icon", PLANKS)?;
+        pictures::icon(&planks, "icon", pictures::PLANKS)?;
         let planks_count = add(&planks, "b", "")?;
 
         let bar = add(&root, "div", "tool-bar")?;
@@ -163,7 +117,7 @@ impl FightDisplay {
 
         let phone = add_html(&root, "div", "sheet-card phone")?;
         phone.set_hidden(true);
-        pictures::icon(&phone, "icon", PIANO)?;
+        pictures::icon(&phone, "icon", pictures::PIANO)?;
         let says = add(&phone, "div", "")?;
         let head = add(&says, "p", "head")?;
         add_text(&head, "b", "", words::PLANE)?;
@@ -205,7 +159,7 @@ impl FightDisplay {
         down.set_hidden(true);
         let stars = add(&down, "div", "stars")?;
         for _ in 0..3 {
-            pictures::icon(&stars, "icon", STAR)?;
+            pictures::icon(&stars, "icon", pictures::STAR)?;
         }
         let down_text = add(&down, "b", "")?;
         Ok(Self {
@@ -250,10 +204,10 @@ impl FightDisplay {
 
     /// Writes the player's own keys on the display.
     pub fn show_keys(&mut self, controls: &Controls, layout: &KeyLayout) {
-        self.keys = TOOL_KEYS.map(|key| text::binding(key, layout));
-        let key = text::binding(controls.binding(USE_KEY), layout);
+        self.keys = GameAction::TOOLS.map(|tool| text::binding(controls.binding(tool), layout));
+        let key = text::binding(controls.binding(GameAction::Interact), layout);
         self.prompt_key.set_text_content(Some(&key));
-        let key = text::binding(controls.binding(FIRE_KEY), layout);
+        let key = text::binding(controls.binding(GameAction::Use), layout);
         self.call_key.set_text_content(Some(&key));
         // The tool bar takes its keys over the next time it is written.
         self.shown = None;
@@ -475,7 +429,7 @@ impl Place {
         if before.map(|before| before.tool) != Some(values.tool) {
             self.picture.set_text_content(None);
             pictures::icon(&self.picture, "icon", tool_icon(values.tool))?;
-            pictures::icon(&self.picture, "icon hammer", HAMMER)?;
+            pictures::icon(&self.picture, "icon hammer", pictures::HAMMER)?;
         }
         self.key.set_hidden(key.is_none());
         self.key.set_text_content(key);

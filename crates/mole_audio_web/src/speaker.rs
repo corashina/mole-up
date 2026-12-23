@@ -258,6 +258,7 @@ impl Speaker {
                 if let Some(running) = self.loops.get(&id) {
                     glide(&running.gain.gain(), voice.gain, now, GLIDE)?;
                     glide(&running.pan.pan(), voice.pan, now, GLIDE)?;
+                    glide(&running.source.playback_rate(), voice.rate, now, GLIDE)?;
                     glide(
                         &running.filter.frequency(),
                         voice.cutoff.min(OPEN),
@@ -304,6 +305,7 @@ impl Speaker {
         let source = self.context.create_buffer_source()?;
         source.set_buffer(Some(buffer));
         source.set_loop(true);
+        source.playback_rate().set_value(voice.rate);
         let filter = self.filter(voice.cutoff.min(OPEN))?;
         source.connect_with_audio_node(&filter)?;
         let (gain, pan) = self.finish(&filter, 0.0, voice.pan, &self.buses.effects)?;

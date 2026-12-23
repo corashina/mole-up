@@ -1,7 +1,7 @@
 //! Cheap chunky shapes. They cost fewer triangles than the ones for close-ups in `mole_art`,
 //! because a level holds dozens of them.
 
-use glam::{Affine3A, EulerRot, Quat, Vec3};
+use glam::{Affine3A, EulerRot, Quat, Vec2, Vec3};
 use mole_art::house::kit::slab;
 use mole_art::mesh::{Grain, Material, Mesh, Surface, frame};
 use mole_art::palette::Rgb;
@@ -69,6 +69,196 @@ impl Shape {
 
     pub fn on(self, foot: Vec3, size: Vec3, s: Surface) -> Self {
         self.tub(foot, size, 1.0, s)
+    }
+
+    /// Box with round edges and no underside, standing on `foot` (30 triangles). `r` is the radius
+    /// of the edges.
+    #[inline(never)]
+    pub fn soft(mut self, foot: Vec3, size: Vec3, r: f32, s: Surface) -> Self {
+        let r = r.min(size.min_element() * 0.49);
+        let (x, z) = (size.x * 0.5, size.z * 0.5);
+        // Counter-clockwise from above, two points for each upright edge.
+        let ring = [
+            (-x + r, z, Vec3::Z),
+            (x - r, z, Vec3::Z),
+            (x, z - r, Vec3::X),
+            (x, -z + r, Vec3::X),
+            (x - r, -z, Vec3::NEG_Z),
+            (-x + r, -z, Vec3::NEG_Z),
+            (-x, -z + r, Vec3::NEG_X),
+            (-x, z - r, Vec3::NEG_X),
+        ];
+        let m = &mut self.0;
+        let low = ring.map(|(x, z, n)| m.vertex(foot + v(x, 0.0, z), n, s));
+        let high = ring.map(|(x, z, n)| m.vertex(foot + v(x, size.y - r, z), n, s));
+        let (x, z) = (x - r, z - r);
+        let top = [(-x, z), (x, z), (x, -z), (-x, -z)]
+            .map(|(x, z)| m.vertex(foot + v(x, size.y, z), Vec3::Y, s));
+        for i in 0..8 {
+            let j = (i + 1) % 8;
+            m.quad(low[i], low[j], high[j], high[i]);
+        }
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            let (a, b, c) = (high[2 * i], high[2 * i + 1], high[2 * j]);
+            m.quad(a, b, top[j], top[i]);
+            m.tri(b, c, top[j]);
+        }
+        m.quad(top[0], top[1], top[2], top[3]);
+        self
+    }
+
+    /// Stuffed cushion around its middle: flat like a box, round like a ball (84 triangles).
+    #[inline(never)]
+    pub fn cushion(mut self, middle: Vec3, half: Vec3, s: Surface) -> Self {
+        const SIDES: u32 = 10;
+        const RINGS: u32 = 5;
+        let square = |a: f32, k: f32| a.signum() * a.abs().powf(k);
+        let m = &mut self.0;
+        let at = |m: &mut Mesh, ring: u32, side: u32| {
+            let up = std::f32::consts::PI * (0.5 - ring as f32 / RINGS as f32);
+            let turn = std::f32::consts::TAU * (side % SIDES) as f32 / SIDES as f32;
+            let (sy, cy) = up.sin_cos();
+            let (sx, cx) = turn.sin_cos();
+            let p = v(
+                cy.max(0.0).powf(0.7) * square(cx, 0.45),
+                square(sy, 1.0),
+                cy.max(0.0).powf(0.7) * square(sx, 0.45),
+            );
+            let n = v(cy * square(cx, 1.4), sy * 1.2, cy * square(sx, 1.4)) / half;
+            m.vertex(middle + p * half, n, s)
+        };
+        let rows: Vec<Vec<u32>> = (0..=RINGS)
+            .map(|r| (0..SIDES).map(|q| at(m, r, q)).collect())
+            .collect();
+        for r in 0..RINGS as usize {
+            for q in 0..SIDES as usize {
+                let t = (q + 1) % SIDES as usize;
+                if r > 0 {
+                    m.tri(rows[r][q], rows[r][t], rows[r + 1][q]);
+                }
+                if r + 1 < RINGS as usize {
+                    m.tri(rows[r][t], rows[r + 1][t], rows[r + 1][q]);
+                }
+            }
+        }
+        self
+    }
+
+    /// Smooth round bar between two points, without ends (`2 * sides` triangles).
+    pub fn rod(self, a: Vec3, b: Vec3, r: (f32, f32), sides: u32, s: Surface) -> Self {
+        self.pipe(&[(a, r.0), (b, r.1)], sides, s)
+    }
+
+    /// Smooth bent bar through points with a radius each, without ends.
+    #[inline(never)]
+    pub fn pipe(mut self, path: &[(Vec3, f32)], sides: u32, s: Surface) -> Self {
+        let last = path.len() - 1;
+        let m = &mut self.0;
+        let mut before = (path[1].0 - path[0].0).normalize_or(Vec3::Y);
+        let mut across = frame(before).0;
+        let rings: Vec<Vec<u32>> = (0..=last)
+            .map(|i| {
+                let along = path[(i + 1).min(last)].0 - path[i.saturating_sub(1)].0;
+                let along = along.normalize_or(before);
+                // Turns with the bend, so that the bar never twists.
+                across = Quat::from_rotation_arc(before, along) * across;
+                before = along;
+                let side = across.cross(along);
+                let (at, r) = path[i];
+                let turn = |q: u32| (std::f32::consts::TAU * q as f32 / sides as f32).sin_cos();
+                (0..sides)
+                    .map(|q| across * turn(q).1 + side * turn(q).0)
+                    .map(|n| m.vertex(at + n * r, n, s))
+                    .collect()
+            })
+            .collect();
+        for pair in rings.windows(2) {
+            for i in 0..sides as usize {
+                let j = (i + 1) % sides as usize;
+                m.quad(pair[0][j], pair[0][i], pair[1][i], pair[1][j]);
+            }
+        }
+        self
+    }
+
+    /// Cloth: a smooth surface of `nu` by `nv` cells, seen from the side that `u` cross `v` points
+    /// to. `at` takes both from 0 to 1, and `look` takes the numbers of a cell.
+    #[inline(never)]
+    pub fn drape(
+        mut self,
+        (nu, nv): (u32, u32),
+        at: impl Fn(f32, f32) -> Vec3,
+        look: impl Fn(u32, u32) -> Surface,
+    ) -> Self {
+        const E: f32 = 0.01;
+        let point = |i: u32, j: u32| {
+            let (a, b) = (i as f32 / nu as f32, j as f32 / nv as f32);
+            let (a0, a1) = ((a - E).max(0.0), (a + E).min(1.0));
+            let (b0, b1) = ((b - E).max(0.0), (b + E).min(1.0));
+            let n = (at(a1, b) - at(a0, b)).cross(at(a, b1) - at(a, b0));
+            (at(a, b), n.normalize_or(Vec3::Y))
+        };
+        for i in 0..nu {
+            for j in 0..nv {
+                let s = look(i, j);
+                let q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(i, j)| {
+                    let (p, n) = point(i, j);
+                    self.0.vertex(p, n, s)
+                });
+                self.0.quad(q[0], q[1], q[2], q[3]);
+            }
+        }
+        self
+    }
+
+    /// Panel that stands out from an upright face, for doors and drawers (10 triangles).
+    #[inline(never)]
+    pub fn raised(mut self, middle: Vec3, w: f32, h: f32, out: f32, s: Surface) -> Self {
+        let ring = |inset: f32, z: f32| {
+            let (x, y) = (w * 0.5 - inset, h * 0.5 - inset);
+            [v(-x, -y, z), v(x, -y, z), v(x, y, z), v(-x, y, z)].map(|p| p + middle)
+        };
+        let (low, high) = (ring(0.0, 0.0), ring(out, out));
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            self.0.panel([low[i], low[j], high[j], high[i]], s);
+        }
+        self.0.panel(high, s);
+        self
+    }
+
+    /// Picture frame around an opening of `w` by `h` that faces +Z (24 triangles).
+    #[inline(never)]
+    pub fn border(mut self, middle: Vec3, (w, h): (f32, f32), band: f32, s: Surface) -> Self {
+        let ring = |out: f32, z: f32| {
+            let (x, y) = (w * 0.5 + out, h * 0.5 + out);
+            [v(-x, -y, z), v(x, -y, z), v(x, y, z), v(-x, y, z)].map(|p| p + middle)
+        };
+        let rings = [
+            ring(band, 0.0),
+            ring(band * 0.8, band * 0.55),
+            ring(band * 0.3, band * 0.45),
+            ring(0.0, 0.0),
+        ];
+        for pair in rings.windows(2) {
+            for i in 0..4 {
+                let j = (i + 1) % 4;
+                self.0
+                    .panel([pair[0][i], pair[0][j], pair[1][j], pair[1][i]], s);
+            }
+        }
+        self
+    }
+
+    /// Flat round plate that looks up.
+    pub fn disc(self, at: Vec3, r: f32, sides: u32, s: Surface) -> Self {
+        self.turned(at, &[(r, 0.0), (0.0, 0.001)], sides, s)
+    }
+
+    /// Hands the shape to a function that adds more to it.
+    pub fn then(self, f: impl FnOnce(Self) -> Self) -> Self {
+        f(self)
     }
 
     /// Closed box with sharp edges around its middle (12 triangles).
@@ -140,9 +330,22 @@ impl Shape {
         self
     }
 
-    /// A profile of radius and height, turned around the upright axis at `at`.
+    /// A profile of radius and height, turned around the upright axis at `at`. Where the profile
+    /// folds back, as on the rim of a plate, the edge is sharp.
+    #[inline(never)]
     pub fn turned(mut self, at: Vec3, profile: &[(f32, f32)], sides: u32, s: Surface) -> Self {
-        self.0.lathe(at, profile, sides, s);
+        let way = |i: usize| {
+            let (a, b) = (profile[i], profile[i + 1]);
+            Vec2::new(b.0 - a.0, b.1 - a.1).normalize_or_zero()
+        };
+        let mut from = 0;
+        for i in 1..profile.len() - 1 {
+            if way(i - 1).dot(way(i)) < -0.2 {
+                self.0.lathe(at, &profile[from..=i], sides, s);
+                from = i;
+            }
+        }
+        self.0.lathe(at, &profile[from..], sides, s);
         self
     }
 
@@ -241,8 +444,18 @@ mod tests {
             let to = v(d(0), d(1), d(2)) + v(0.1, 0.0, 0.0);
             let got = volume(Shape::new().stick(Vec3::ZERO, to, 0.2, 1.0, s));
             assert!(near(got, 0.04 * to.length()), "stick to {to}: {got}");
+            let ends = |shape: Shape| shape.done().indices.len();
+            assert_eq!(ends(Shape::new().rod(Vec3::ZERO, to, (0.1, 0.1), 6, s)), 36);
         }
         let box_of = volume(Shape::new().slab(v(1.0, 2.0, 3.0), v(1.0, 0.5, 2.0), s));
         assert!(near(box_of, 1.0), "{box_of}");
+        let cushion = volume(Shape::new().cushion(v(0.0, 2.0, 1.0), Vec3::splat(0.5), s));
+        assert!((0.5..1.0).contains(&cushion), "{cushion}");
+        let square = Shape::new().drape((2, 3), |a, b| v(a, 0.0, -b), |_, _| s);
+        let normal = square.0.vertices[5].normal_vec();
+        assert!(normal.y > 0.99, "cloth looks to {normal}");
+        // The open underside lies at zero height, so it adds nothing.
+        let soft = volume(Shape::new().soft(Vec3::ZERO, v(1.0, 1.0, 1.0), 0.05, s));
+        assert!((0.96..1.0).contains(&soft), "{soft}");
     }
 }

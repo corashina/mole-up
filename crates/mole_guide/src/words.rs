@@ -7,10 +7,9 @@ use mole_ui::guide::Word::{self, Key, Say};
 
 use crate::Lesson;
 
-// These are still the actions of the old game. The keys of the fight get their own names.
-const FIRE: GameAction = GameAction::Dig;
-const USE: GameAction = GameAction::Charge;
-const PHONE: GameAction = GameAction::Sonar;
+const FIRE: GameAction = GameAction::Use;
+const USE: GameAction = GameAction::Interact;
+const PHONE: GameAction = GameAction::Tool2;
 
 /// Title and text of a card.
 pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
