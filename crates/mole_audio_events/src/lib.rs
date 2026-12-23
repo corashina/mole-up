@@ -122,6 +122,7 @@ impl SoundLink {
             weakest: strain.at.into(),
             collapsing: self.falling.is_falling(),
             menu: false,
+            fight: false,
         }
     }
 

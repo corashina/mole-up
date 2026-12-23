@@ -1,9 +1,9 @@
 
-/* The card for new players: a sheet of paper between the two panels at the top. In a small window or
+/* The card for new players: a sheet of paper between the two houses at the top. In a small window or
    with large text it hangs below them. */
 .mole-ui .hud { position: absolute; inset: 0; container-type: size; }
 @container (max-width: 66em) {
-  .mole-ui .hud .tip { top: 5em; max-width: min(32em, 100% - 2.4em); }
+  .mole-ui .hud .tip { top: 6.4em; max-width: min(32em, 100% - 2.4em); }
 }
 /* Too low for the card and a warning together: the warning is short and more urgent, so the card waits. */
 @container (max-height: 22em) {
@@ -32,7 +32,7 @@
 @keyframes tip-a { from { opacity: 0; translate: -50% -1em; } }
 @keyframes tip-b { from { opacity: 0; translate: -50% -1em; } }
 
-/* Sounds in words, above the hint at the bottom */
+/* Sounds in words, at the bottom */
 .mole-ui .captions { position: absolute; bottom: 4.6em; left: 50%; translate: -50% 0; display: flex; flex-direction: column-reverse; align-items: center; gap: .3em; }
 .mole-ui .caption { display: flex; align-items: center; gap: .45em; padding: .15em .8em .2em; background: rgb(42 32 48 / .88); color: var(--paper); border-radius: .4em .7em; width: max-content; max-width: 94cqw; font-weight: 700; }
 .mole-ui .caption .arrow { width: 1.1em; height: 1.1em; flex: none; }

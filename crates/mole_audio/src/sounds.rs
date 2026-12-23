@@ -1,7 +1,7 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{digging, gear, guards, house, residents};
+use crate::synth::{digging, fight, gear, guards, house, neighbour, residents};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -244,6 +244,66 @@ sounds! {
     Coin = "Coin", spec(-27.0, 2, 1.0, 1, 0.04, 0.03), gear::coin;
     /// An upgrade is bought.
     Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), gear::buy;
+
+    /// Somebody throws something.
+    Throw = "Throw", spec(-23.0, 3, 9.0, 1, 0.08, 0.08), fight::throw;
+    /// A rock hits a wall.
+    RockWall = "Rock hits a wall", spec(-14.0, 4, 18.0, 2, 0.04, 0.08), fight::rock_wall;
+    /// A rock lands on the lawn.
+    RockLawn = "Rock lands on the lawn", spec(-22.0, 3, 9.0, 1, 0.04, 0.08), fight::rock_lawn;
+    /// The catapult is wound up.
+    Winch = "Catapult is wound up", endless(-19.0, 18.0, 2), fight::winch;
+    /// The catapult is ready.
+    CatapultReady = "Catapult is ready", spec(-18.0, 1, 18.0, 2, 0.2, 0.03), fight::catapult_ready;
+    /// The catapult fires.
+    CatapultFire = "Catapult fires", spec(-12.0, 2, 26.0, 2, 0.2, 0.04), fight::catapult_fire;
+    /// Something big comes down. Ends when it lands.
+    Whistle = "Something big comes down", spec(-19.0, 1, 40.0, 2, 0.1, 0.0), fight::whistle;
+    /// A boulder goes through a wall.
+    Boulder = "Boulder hits a wall", spec(-10.0, 2, 32.0, 2, 0.1, 0.05), fight::boulder;
+    /// Somebody dials a number.
+    PhoneDial = "Phone: a call", spec(-24.0, 1, 14.0, 2, 0.5, 0.0), fight::phone_dial;
+    /// The pilot answers.
+    PhonePilot = "Phone: the pilot", spec(-23.0, 2, 14.0, 1, 0.5, 0.03), fight::phone_pilot;
+    /// The plane is in the air.
+    Plane = "Plane", endless(-15.0, 30.0, 2), fight::plane;
+    /// The plane has dropped a piano.
+    Piano = "Piano lands", spec(-9.0, 2, 38.0, 2, 0.3, 0.04), fight::piano;
+    /// The plane has dropped a bathtub.
+    Bathtub = "Bathtub lands", spec(-10.0, 2, 38.0, 2, 0.3, 0.04), fight::bathtub;
+    /// A catapult or another machine falls apart.
+    MachineBreaks = "Machine falls apart", spec(-15.0, 2, 18.0, 2, 0.2, 0.05), fight::machine_breaks;
+    /// A nail goes in: a plank, a support or a repair.
+    Hammer = "Hammer", spec(-20.0, 4, 14.0, 1, 0.05, 0.06), fight::hammer;
+    /// A mattress stops a rock.
+    Mattress = "Mattress stops it", spec(-17.0, 2, 14.0, 2, 0.05, 0.06), fight::mattress;
+    /// One room falls and the rest stays up.
+    RoomFalls = "One room falls", spec(-10.0, 3, 32.0, 2, 0.3, 0.05), fight::room_falls;
+    /// Somebody is knocked over.
+    KnockedOver = "Knocked over", spec(-17.0, 2, 13.0, 2, 0.3, 0.05), fight::knocked_over;
+    /// A shoe on the lawn.
+    StepGrass = "Step on the lawn", spec(-29.0, 5, 8.0, 0, 0.1, 0.07), fight::step_grass;
+    /// A shoe on a wooden floor.
+    StepFloor = "Step on a floor", spec(-27.0, 5, 9.0, 0, 0.1, 0.07), fight::step_floor;
+
+    /// The neighbour is busy.
+    NeighbourGrumble = "Neighbour: grumbles", spec(-24.0, 3, 14.0, 1, 1.0, 0.04), neighbour::grumble;
+    /// The neighbour throws.
+    NeighbourThrow = "Neighbour: hup!", spec(-20.0, 3, 16.0, 1, 0.3, 0.04), neighbour::throw;
+    /// The neighbour has hit your house.
+    NeighbourLaugh = "Neighbour: ha-ha-haaa", spec(-18.0, 3, 20.0, 1, 1.0, 0.04), neighbour::laugh;
+    /// The neighbour is about to use the catapult.
+    NeighbourCatapult = "Neighbour warns: catapult", spec(-15.0, 2, 26.0, 2, 0.5, 0.02), neighbour::warn_catapult;
+    /// The neighbour has called a plane.
+    NeighbourPlane = "Neighbour warns: plane", spec(-15.0, 2, 26.0, 2, 0.5, 0.02), neighbour::warn_plane;
+    /// The neighbour's house was hit.
+    NeighbourAngry = "Neighbour: hey, my wall!", spec(-17.0, 3, 20.0, 1, 0.5, 0.04), neighbour::angry;
+    /// The neighbour has lost a room.
+    NeighbourDespair = "Neighbour: my room!", spec(-15.0, 2, 24.0, 2, 1.0, 0.04), neighbour::despair;
+    /// The neighbour is knocked over.
+    NeighbourOof = "Neighbour: woah, oof", spec(-17.0, 2, 18.0, 2, 0.3, 0.04), neighbour::oof;
+    /// The neighbour has lost.
+    NeighbourBeaten = "Neighbour gives up", spec(-18.0, 1, 24.0, 2, 1.0, 0.0), neighbour::beaten;
 }
 
 /// Loudest a sample may be. Leaves room for pitch changes and resampling to overshoot.

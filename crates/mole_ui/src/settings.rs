@@ -152,7 +152,7 @@ impl Settings {
 }
 
 impl SaveDocument for Settings {
-    const KEY: &'static str = "mole-up.settings";
+    const KEY: &'static str = "fence-feud.settings";
     const VERSION: u64 = 1;
 
     fn migrate(_from: u64, _data: Value) -> Option<Value> {

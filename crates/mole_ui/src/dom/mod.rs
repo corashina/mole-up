@@ -1,14 +1,12 @@
 //! The interface as HTML elements over the game's canvas.
 //!
 //! Browser events go straight to the menus, so those work even when the game
-//! isn't drawing frames. The game calls [`Ui::update`] once a frame while a
-//! house is loaded.
+//! isn't drawing frames. The game calls [`Ui::update_fight`] once a frame
+//! during a fight.
 
 mod build;
-mod displays;
 mod fight;
 mod guide;
-mod hud;
 mod loading;
 mod menus;
 mod pictures;
@@ -17,7 +15,6 @@ mod store;
 use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
 use crate::guide::GuideView;
-use crate::hud::{Hint, HudValues, HudView};
 use crate::navigation::{Area, Nav, next_focus};
 use crate::screens::{Command, HouseCard, HouseReport, Notice, Screen, Screens, UiAction};
 use crate::settings::{Settings, Slider};
@@ -25,12 +22,11 @@ use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use fight::FightDisplay;
 use guide::GuideCards;
-use hud::Hud;
 use js_sys::{Function, Promise, Reflect};
 use loading::Loading;
 use menus::Content;
+use mole_gear::Progress;
 use mole_gear::save::{self, Loaded, SaveDocument};
-use mole_gear::{Equipment, GearBalance, Progress};
 use std::cell::RefCell;
 use std::rc::Rc;
 pub use store::LocalStore;
@@ -46,13 +42,13 @@ const STYLE: &str = concat!(
     include_str!("guide.css"),
     include_str!("fight.css")
 );
-/// How long a one-off hint stays.
-const FLASH_MS: f64 = 2600.0;
+/// How long the reason why nothing happened stays.
+const REFUSAL_MS: f64 = 2600.0;
 /// Escape both releases the mouse, which pauses, and may arrive as a key. Within
 /// this time it must not close the pause menu again.
 const SAME_ESCAPE_MS: f64 = 150.0;
 /// Right after locking the mouse, Chromium can report its jump to the middle of
-/// the page as a movement, which would spin the mole around.
+/// the page as a movement, which would spin the player around.
 const LOCK_JUMP_MS: f64 = 60.0;
 
 /// The interface. Make one and keep it for as long as the page lives.
@@ -66,7 +62,8 @@ struct State {
     backdrop: Element,
     loading: Loading,
     menus: HtmlElement,
-    hud: Hud,
+    /// Everything that shows during a fight.
+    hud: HtmlElement,
     fight: FightDisplay,
     guide: GuideCards,
     screens: Screens,
@@ -74,7 +71,6 @@ struct State {
     controls: Controls,
     input: PlayInput,
     actions: Vec<UiAction>,
-    flash: Option<(Hint, f64)>,
     refusal: Option<(Refusal, f64)>,
     told: Vec<Notice>,
     mouse_locked: bool,
@@ -87,16 +83,16 @@ struct State {
 impl Ui {
     /// Builds the interface inside an element that covers the game's canvas, and
     /// shows the title. Settings are loaded and saved from here on.
-    pub fn new(parent: &HtmlElement, balance: GearBalance) -> Result<Self, JsValue> {
+    pub fn new(parent: &HtmlElement) -> Result<Self, JsValue> {
         let window = web_sys::window().ok_or_else(|| JsValue::from_str("no window"))?;
         let document = window
             .document()
             .ok_or_else(|| JsValue::from_str("no document"))?;
         let root = add_html(parent, "div", "mole-ui")?;
         add(&root, "style", "")?.set_text_content(Some(STYLE));
-        let hud = Hud::new(&root)?;
-        let fight = FightDisplay::new(&hud.root)?;
-        let guide = GuideCards::new(&hud.root)?;
+        let hud = add_html(&root, "div", "hud")?;
+        let fight = FightDisplay::new(&hud)?;
+        let guide = GuideCards::new(&hud)?;
         let backdrop = pictures::backdrop(&root)?;
         // Below the menus, so that the player can still pause or leave.
         let loading = Loading::new(&root)?;
@@ -116,7 +112,6 @@ impl Ui {
             guide,
             screens: Screens::default(),
             content: Content {
-                balance,
                 progress: Progress::default(),
                 houses: Vec::new(),
                 report: None,
@@ -124,14 +119,11 @@ impl Ui {
                 layout: KeyLayout::new(),
                 listening: None,
                 key_refused: false,
-                just_bought: None,
                 in_house: false,
-                won: false,
             },
             controls: Controls::default(),
             input: PlayInput::default(),
             actions: Vec::new(),
-            flash: None,
             refusal: None,
             told: Vec::new(),
             mouse_locked: false,
@@ -151,23 +143,17 @@ impl Ui {
         Ok(ui)
     }
 
-    /// Shows the player's coins, equipment and houses. Call it at the start and
+    /// Shows the player's coins and houses. Call it at the start and
     /// whenever the progress changes.
     pub fn show_progress(&self, progress: &Progress, houses: Vec<HouseCard>) {
         self.with(|state| {
-            let old = &state.content.progress.loadout;
-            state.content.just_bought = Equipment::ALL
-                .into_iter()
-                .find(|&e| progress.loadout.level(e) > old.level(e));
             state.content.progress = progress.clone();
             state.content.houses = houses;
-            let drawn = state.draw(false);
-            state.content.just_bought = None;
-            drawn
+            state.draw(false)
         });
     }
 
-    /// Ends the attempt and shows how it went. Call [`show_progress`] first, so
+    /// Ends the fight and shows how it went. Call [`show_progress`] first, so
     /// the coins are right.
     ///
     /// [`show_progress`]: Self::show_progress
@@ -179,34 +165,12 @@ impl Ui {
         });
     }
 
-    /// Covers the picture with a sign while a house is built. `None` takes it away.
+    /// Covers the picture with a sign while the houses are built. `None` takes it away.
     pub fn show_loading(&self, house: Option<&str>) {
         self.with(|state| state.loading.show(house));
     }
 
-    /// Shows this frame on the HUD. Cheap when nothing visible changed.
-    pub fn update(&self, view: &HudView<'_>) {
-        self.with(|state| {
-            if !state.screens.in_house() {
-                return Ok(());
-            }
-            state.content.won = view.is_won();
-            let now = state.now();
-            if state.input.take_pressed(GameAction::Map) {
-                if view.kit.map().is_some() {
-                    state.hud.toggle_map()?;
-                } else {
-                    state.flash = Some((Hint::NotOwned(Equipment::Map), now + FLASH_MS));
-                }
-            }
-            state.flash = state.flash.filter(|(_, until)| now < *until);
-            let flash = state.flash.map(|(hint, _)| hint);
-            state.hud.update(view, HudValues::new(view, flash))
-        });
-    }
-
-    /// Shows this frame of a fight, in place of [`update`](Self::update). Cheap when nothing
-    /// visible changed.
+    /// Shows this frame of a fight. Cheap when nothing visible changed.
     pub fn update_fight(&self, view: &FightView<'_>) {
         self.with(|state| {
             if !state.screens.in_house() {
@@ -215,7 +179,6 @@ impl Ui {
             let now = state.now();
             state.refusal = state.refusal.filter(|(_, until)| now < *until);
             let refusal = state.refusal.map(|(refusal, _)| refusal);
-            state.hud.root.class_list().add_1("fighting")?;
             state.fight.update(view, refusal, now)
         });
     }
@@ -223,7 +186,7 @@ impl Ui {
     /// Says for a moment why nothing happened.
     pub fn refuse(&self, refusal: Refusal) {
         self.with(|state| {
-            state.refusal = Some((refusal, state.now() + FLASH_MS));
+            state.refusal = Some((refusal, state.now() + REFUSAL_MS));
             Ok(())
         });
     }
@@ -242,14 +205,6 @@ impl Ui {
         });
     }
 
-    /// Shows a hint for a moment, say after a device refused to work.
-    pub fn flash_hint(&self, hint: Hint) {
-        self.with(|state| {
-            state.flash = Some((hint, state.now() + FLASH_MS));
-            Ok(())
-        });
-    }
-
     /// Everything the player asked for since the last call.
     pub fn take_actions(&self) -> Vec<UiAction> {
         self.read(|state| std::mem::take(&mut state.actions))
@@ -260,7 +215,7 @@ impl Ui {
         self.read(|state| state.screens.is_paused())
     }
 
-    /// Whether the player is in control of the mole.
+    /// Whether the player is in control of the game.
     pub fn is_playing(&self) -> bool {
         self.read(|state| state.screens.top() == Screen::Playing)
     }
@@ -332,7 +287,6 @@ impl Ui {
         self.on(window, "mousemove", State::mouse_move)?;
         self.on(window, "contextmenu", State::context_menu)?;
         self.on(window, "blur", |state, _| state.pause())?;
-        self.on(window, "resize", |state, _| state.hud.resized())?;
         self.on(&state.root, "click", State::click)?;
         self.on(&state.root, "input", State::slider_moved)?;
         self.on(&state.root, "change", |state, _| state.slider_released())?;
@@ -414,8 +368,6 @@ impl State {
                 self.apply_settings()?;
             }
             Some(UiAction::StartHouse(_) | UiAction::RestartHouse) => {
-                self.content.won = false;
-                self.hud.reset()?;
                 self.fight.reset();
                 self.refusal = None;
             }
@@ -445,8 +397,8 @@ impl State {
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
         self.content.listening = self.screens.listening();
-        let hud_visible = in_house && !matches!(top, Screen::Result(_));
-        self.hud.root.set_hidden(!hud_visible);
+        let fight_visible = in_house && !matches!(top, Screen::Result(_));
+        self.hud.set_hidden(!fight_visible);
         self.backdrop
             .toggle_attribute_with_force("hidden", in_house)?;
         self.root
@@ -604,7 +556,6 @@ impl State {
         let classes = self.root.class_list();
         classes.toggle_with_force("calm", settings.reduce_shake)?;
         classes.toggle_with_force("no-flash", settings.reduce_flashing)?;
-        self.hud.show_keys(&settings.controls, &self.content.layout);
         self.fight
             .show_keys(&settings.controls, &self.content.layout);
         self.guide.forget();
@@ -633,7 +584,7 @@ impl State {
         }
     }
 
-    /// Tells the player once. Repeating it after every purchase helps nobody.
+    /// Tells the player once. Repeating it after every fight helps nobody.
     fn tell(&mut self, notice: Notice) {
         if !self.told.contains(&notice) {
             self.told.push(notice);
@@ -684,7 +635,7 @@ impl State {
             _ => return Ok(()),
         };
         event.prevent_default();
-        // Holding a key may keep moving, but not keep buying or closing.
+        // Holding a key may keep moving, but not keep choosing or closing.
         let once = matches!(nav, Nav::Activate | Nav::Back);
         let same_escape =
             nav == Nav::Back && event.time_stamp() - self.mouse_lost_at < SAME_ESCAPE_MS;

@@ -1,6 +1,5 @@
 /* The display during a fight: small cards at the edges. The middle stays clear until there is
    something to aim, to use or to run from. */
-.mole-ui .hud.fighting > :not(.fight, .tip, .captions) { display: none; }
 .mole-ui .fight { position: absolute; inset: 0; }
 .mole-ui .sheet-card {
   position: absolute; display: flex; align-items: center; gap: .6em; line-height: 1.15;
@@ -98,14 +97,16 @@
 .mole-ui .stars .icon { animation: wobble .3s ease-in-out infinite alternate; }
 .mole-ui .stars .icon:nth-child(2) { margin-top: -.5em; animation-delay: -.15s; }
 .mole-ui .knock { position: absolute; inset: 0; border: 1.6em solid var(--yellow); opacity: 0; }
-.mole-ui .knock[data-kick=a] { animation: ouch-a .5s ease-out; }
-.mole-ui .knock[data-kick=b] { animation: ouch-b .5s ease-out; }
+.mole-ui .knock[data-kick=a] { animation: knock-a .5s ease-out; }
+.mole-ui .knock[data-kick=b] { animation: knock-b .5s ease-out; }
 .mole-ui.no-flash .knock { display: none; }
+@keyframes knock-a { from { opacity: .9; } }
+@keyframes knock-b { from { opacity: .9; } }
+@keyframes wobble { from { transform: translateX(-.25em); } to { transform: translateX(.25em); } }
 
 /* Small windows and large text. What matters less makes room for a moment. */
 @container (max-width: 66em) {
-  .mole-ui .hud.fighting .tip { top: 6.4em; }
-  .mole-ui .hud.fighting:has(.threat:not([hidden])) .tip { visibility: hidden; }
+  .mole-ui .hud:has(.threat:not([hidden])) .tip { visibility: hidden; }
 }
 @container (max-width: 56em) or (max-height: 34em) {
   .mole-ui .fight:has(.refusal:not([hidden])) :is(.prompt, .phone) { visibility: hidden; }
@@ -114,7 +115,7 @@
 }
 @container (max-height: 26em) {
   .mole-ui .home:not([data-cracking], [data-trouble]) .condition { display: none; }
-  .mole-ui .hud.fighting .tip { top: 5.2em; }
+  .mole-ui .hud .tip { top: 5.2em; }
   .mole-ui .threat { bottom: calc(50% + 2.7em); }
   .mole-ui :is(.prompt, .down) { top: calc(50% + 2.7em); }
   .mole-ui .prompt { padding-block: .15em .25em; }
