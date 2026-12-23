@@ -1,10 +1,10 @@
 //! Two houses with a real collapse, and everything else that a fight shows.
 
 use crate::level;
+use crate::rows;
 use crate::scenes::{self, ARMS, Scene};
 use glam::{Quat, Vec3};
 use mole_art::palette;
-use mole_art::tools::arms;
 use mole_core::{GRAVITY, Owner};
 use mole_levels::{House, Plot};
 use mole_render::{
@@ -40,6 +40,8 @@ pub struct Fight {
     action: (Action, f32),
     /// The same for the animals, if somebody told them.
     beasts: Option<(AnimalAction, f32)>,
+    /// What your hands show, and since when.
+    hold: Option<(&'static str, f32)>,
 }
 
 impl Fight {
@@ -109,6 +111,7 @@ impl Fight {
             calls: 0,
             action: (Action::Idle, 0.0),
             beasts: None,
+            hold: None,
         };
         fight.draw_soil(usize::MAX)?;
         Ok(fight)
@@ -151,6 +154,8 @@ impl Fight {
                     self.action = (action, self.clock);
                 }
                 self.beasts = beast_action(name).map(|a| (a, self.clock));
+                let known = scenes::HOLDS.iter().find(|one| **one == name);
+                self.hold = known.map(|one| (*one, self.clock));
             }
         }
     }
@@ -279,7 +284,10 @@ impl Fight {
             ]);
         }
         if scene.name == "arms" {
-            things.extend(armoury(self.clock));
+            things.extend(rows::arms(self.clock));
+        }
+        if scene.name == "yard" {
+            things.extend(rows::yard(self.clock));
         }
         if scene.name == "animals" {
             for (x, z) in HILLS {
@@ -373,7 +381,13 @@ impl Fight {
             self.beasts.map(|(a, since)| (a, self.clock - since)),
         );
         let hold = match scene.name {
-            "hands" => scenes::hold(self.clock),
+            "hands" => match self.hold {
+                Some((name, since)) => scenes::hold(name, self.clock - since),
+                None => {
+                    let turn = (self.clock / 4.0) as usize % scenes::HOLDS.len();
+                    scenes::hold(scenes::HOLDS[turn], self.clock % 4.0)
+                }
+            },
             "garden" => Hold::Rock { pull: 0.0 },
             _ => Hold::Empty,
         };
@@ -444,56 +458,6 @@ fn animals(clock: f32, asked: Option<(AnimalAction, f32)>) -> [Animal; 5] {
         animal(AnimalKind::Goat, -2.3, up, 0.0, 0.5, None),
         animal(AnimalKind::Bees, -0.6, 1.7, 0.8, 0.0, None),
     ]
-}
-
-/// The cannon, the laser and the shields in a row, with the machines turning.
-fn armoury(clock: f32) -> Vec<Thing> {
-    let thing = |kind, x: f32, y: f32, z: f32, turn: Quat| Thing {
-        kind,
-        position: (ARMS + Vec3::new(x, y, z)).to_array(),
-        rotation: turn.to_array(),
-        stretch: 1.0,
-    };
-    let still = Quat::IDENTITY;
-    let yaw = Quat::from_rotation_y(0.5 * (clock * 0.7).sin());
-    let turn = yaw * Quat::from_rotation_x(0.25 + 0.25 * (clock * 0.9).sin());
-    let mut all = vec![
-        thing(ThingKind::Cannon, 1.6, 0.0, 0.0, yaw),
-        thing(ThingKind::CannonBarrel, 1.6, arms::PIVOT, 0.0, turn),
-        thing(ThingKind::Laser, 0.2, 0.0, 0.0, still),
-        thing(ThingKind::LaserHead, 0.2, arms::EYE, 0.0, turn),
-        thing(ThingKind::Mattress, -1.4, 0.0, -0.2, still),
-        thing(ThingKind::Mirror, -3.1, 0.0, 0.0, still),
-        thing(ThingKind::MattressTorn, -1.4, 0.0, 1.3, still),
-        thing(ThingKind::MirrorBroken, -3.1, 0.0, 2.0, still),
-        thing(ThingKind::Potato, 1.0, 1.3, -1.0, turn),
-    ];
-    // It warms up, burns and cools.
-    let phase = clock % 6.0;
-    if phase < 4.0 {
-        let kind = if phase < 1.5 {
-            ThingKind::BeamLine
-        } else {
-            ThingKind::Beam
-        };
-        let from = Vec3::new(0.2, arms::EYE, 0.0) + turn * Vec3::NEG_Z * arms::LENS;
-        let to = from + turn * Vec3::NEG_Z * 3.0;
-        let along = turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
-        all.push(Thing {
-            stretch: 3.0,
-            ..thing(kind, from.x, from.y, from.z, along)
-        });
-        if kind == ThingKind::Beam {
-            all.push(thing(
-                ThingKind::Glare,
-                to.x,
-                to.y,
-                to.z,
-                Quat::from_rotation_z(clock * 9.0),
-            ));
-        }
-    }
-    all
 }
 
 fn stone_speed() -> Vec3 {

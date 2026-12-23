@@ -179,6 +179,8 @@ pub struct Shed {
     /// How far each catapult has fallen apart, from 0 to 1.
     broken: Vec<f32>,
     hold: Hold,
+    /// What lay on the palm last. It is still there when a throw begins.
+    threw: Option<ThingKind>,
     /// The hands when the hold last changed, and the seconds since then.
     before: Option<([Hand; 2], f32)>,
     last: Option<[Hand; 2]>,
@@ -203,10 +205,10 @@ impl Shed {
     /// Returns how many triangles it has.
     fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<usize, String> {
         let mesh = shape.mesh();
-        // Light is as thin as a wire, so its copy would be gone.
-        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
+        // Some of them are as thin as a wire, so their copy would be gone.
+        let thin = matches!(shape, Shape::Thing(kind) if !kind.throws_shadow());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
-        let cell = if light {
+        let cell = if thin {
             1e-3
         } else {
             (long * CELL).clamp(0.02, 0.2)
@@ -236,7 +238,7 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.coarse)
@@ -364,11 +366,17 @@ impl Shed {
     /// The hands with what they hold. `eye` is the place of the camera, looking along -Z.
     pub fn hands(&mut self, now: &Hands, eye: Mat4) -> Vec<Drawn> {
         use std::mem::discriminant;
-        let throws = matches!(
-            (self.hold, now.hold),
-            (Hold::Rock { .. }, Hold::Thrown { .. })
-        );
-        if discriminant(&self.hold) != discriminant(&now.hold) && !throws {
+        let kind = |hold| match hold {
+            Hold::Tool { kind, .. } => Some(kind),
+            hold => hold.throws(),
+        };
+        let throws = matches!(now.hold, Hold::Thrown { .. }) && self.hold.throws().is_some();
+        let same = discriminant(&self.hold) == discriminant(&now.hold)
+            && kind(self.hold) == kind(now.hold);
+        if let Some(kind) = now.hold.throws() {
+            self.threw = Some(kind);
+        }
+        if !same && !throws {
             self.before = self.last.map(|hands| (hands, 0.0));
         }
         self.hold = now.hold;
@@ -388,10 +396,13 @@ impl Shed {
             ball: (eye.w_axis.truncate(), 1.0),
         };
         let mut out = vec![near(Shape::Hands, hands::pose(&pair, eye))];
-        let rock = Shape::Thing(ThingKind::Rock);
+        let palm = |kind: Option<ThingKind>| {
+            kind.map(|kind| (Shape::Thing(kind), hands::held_thing(kind, &pair, eye)))
+        };
         let held = match now.hold {
-            Hold::Rock { .. } => Some((rock, hands::held_rock(&pair, eye))),
-            Hold::Thrown { since } if since < LET_GO => Some((rock, hands::held_rock(&pair, eye))),
+            Hold::Rock { .. } | Hold::Thing { .. } => palm(self.threw),
+            Hold::Thrown { since } if since < LET_GO => palm(self.threw),
+            Hold::Tool { kind, .. } => Some((Shape::Thing(kind), hands::held_tool(&pair, eye))),
             Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
             Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
             Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
