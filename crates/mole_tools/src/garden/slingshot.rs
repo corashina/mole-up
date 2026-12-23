@@ -269,14 +269,16 @@ impl Gadget for Slingshot {
         let mut fork = Part::new(Model::Slingshot, body.at, body.yaw);
         fork.roll = if body.broken() { 1.2 } else { 0.0 };
         out.push(fork);
-        let furniture = matches!(self.carried, Some(Load::Furniture(_)));
-        if body.broken() || !self.wait.over() || furniture {
+        if body.broken() || !self.wait.over() {
             return;
         }
         let at = self.pouch(body);
-        let mut pouch = Part::new(model(self.load()), at, body.yaw);
-        pouch.pitch = self.pitch;
-        out.push(pouch);
+        // The house draws its own furniture.
+        if !matches!(self.carried, Some(Load::Furniture(_))) {
+            let mut pouch = Part::new(model(self.load()), at, body.yaw);
+            pouch.pitch = self.pitch;
+            out.push(pouch);
+        }
         let right = direction(body.yaw, 0.0).cross(Vec3::Y);
         for side in [-1.0, 1.0] {
             let prong = body.at + Vec3::Y * PRONG.1 + right * PRONG.0 * side;
