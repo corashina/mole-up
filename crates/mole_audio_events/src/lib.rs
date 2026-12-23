@@ -12,18 +12,20 @@
 mod rubble;
 mod steps;
 mod tools;
+mod used;
 
 use mole_audio::{
-    Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side,
+    Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side, Sound,
 };
 use mole_core::Owner;
 use mole_rival::Event as Did;
 use mole_sim::{Event, MissileKind, STEP, Sim, Vector};
-use mole_tools::Tools;
+use mole_tools::{Item, Solid, Tools};
 
 use rubble::{Falling, Hits};
 use steps::Feet;
 use tools::Sky;
+use used::Used;
 
 /// Parts of a house that let go together are a room from this share of the house on. Less is a
 /// piece of wall, and more than [`HOUSE`] is most of the house.
@@ -35,6 +37,8 @@ const COMPLAINS: f32 = 3.0;
 const GREETS: f32 = 1.2;
 /// Softer hits, in joules, are a rock that rolls to a stop.
 const ROLLS: f32 = 6.0;
+/// Softer hits, in joules, are what is left of a potato that has burst already.
+const SPLIT: f32 = 150.0;
 
 /// Carries events from one fight to the [`Director`]. Make a new one for every fight.
 #[derive(Debug)]
@@ -45,6 +49,7 @@ pub struct SoundLink {
     falling: [Falling; 2],
     feet: Feet,
     sky: Sky,
+    used: Used,
     /// Seconds until the neighbour complains again.
     patience: f32,
     win_share: f32,
@@ -66,6 +71,7 @@ impl SoundLink {
             falling: Default::default(),
             feet: Feet::default(),
             sky: Sky::default(),
+            used: Used::default(),
             patience: 0.0,
             win_share,
             greets: GREETS,
@@ -76,11 +82,12 @@ impl SoundLink {
 
     /// Reports everything that happened in the last step. Call it after each step, also when one
     /// frame runs several, because the next step clears the events. `rival_feet` is where the
-    /// neighbour stands.
+    /// neighbour stands. Leave the tools out as soon as somebody has won: they rest then, and what
+    /// they report is old.
     pub fn step(
         &mut self,
         sim: &Sim,
-        tools: &Tools,
+        tools: Option<&Tools>,
         rival: &[Did],
         rival_feet: [f32; 3],
         director: &mut Director,
@@ -101,7 +108,8 @@ impl SoundLink {
         }
         // The tools come first, so that a shout is heard before what it warns about.
         self.sky.step(tools, there, director);
-        self.simulation(sim, there, director);
+        self.used.step(sim, tools, there, director);
+        self.simulation(sim, tools, there, director);
         for event in rival {
             director.event(match *event {
                 Did::Footstep { strength } => Heard::Fight(Fight::Step {
@@ -124,7 +132,13 @@ impl SoundLink {
         }
     }
 
-    fn simulation(&mut self, sim: &Sim, there: Neighbour, director: &mut Director) {
+    fn simulation(
+        &mut self,
+        sim: &Sim,
+        tools: Option<&Tools>,
+        there: Neighbour,
+        director: &mut Director,
+    ) {
         for owner in Owner::BOTH {
             self.falling[owner.index()].step(sim.damage_share(owner));
         }
@@ -142,7 +156,18 @@ impl SoundLink {
                     }
                 }
                 // The catapult and the plane are heard through the tools.
-                Event::Threw { .. } | Event::Stopped { .. } => {}
+                Event::Threw { .. } => {}
+                Event::Stopped { at, .. } => {
+                    let far = |solid: &Solid| solid.at.distance_squared(at);
+                    let solids = tools.into_iter().flat_map(Tools::solids);
+                    let shields = solids.map(|(_, solid)| solid);
+                    let hit = shields.min_by(|a, b| far(a).total_cmp(&far(b)));
+                    director.event(Heard::Fight(match hit.map(|solid| solid.item) {
+                        Some(Item::Mirror) => used::makes(Sound::MirrorMoves, at, 1.2),
+                        Some(Item::Mattress) => Fight::Stopped { at: at.into() },
+                        _ => Fight::MachineHit { at: at.into() },
+                    }));
+                }
                 Event::Hit {
                     kind,
                     owner,
@@ -151,7 +176,12 @@ impl SoundLink {
                     material,
                     ..
                 } => {
-                    if energy < ROLLS {
+                    let least = if kind == MissileKind::Potato {
+                        SPLIT
+                    } else {
+                        ROLLS
+                    };
+                    if energy < least {
                         continue;
                     }
                     director.event(Heard::Fight(Fight::Lands {
@@ -197,7 +227,10 @@ impl SoundLink {
                     }));
                 }
                 // What lets go in it is heard as falling.
-                Event::RoomFell { .. } | Event::BlownBack { .. } => {}
+                Event::RoomFell { .. } => {}
+                Event::BlownBack { at, .. } => {
+                    director.event(Heard::Fight(used::makes(Sound::Throw, at, 1.3)));
+                }
                 Event::Fell { at, owner, share } => self.fell(at, owner, share, there, director),
                 Event::Exploded { at, .. } => {
                     director.event(Heard::Explosion { at: at.into() });
@@ -268,11 +301,15 @@ struct Neighbour {
 
 impl Neighbour {
     fn says(self, line: Line) -> Heard {
-        Heard::Fight(Fight::Says {
+        Heard::Fight(self.fight(line))
+    }
+
+    fn fight(self, line: Line) -> Fight {
+        Fight::Says {
             line,
             at: self.at,
             voice: self.who.voice(),
-        })
+        }
     }
 
     fn greets(self) -> Heard {
@@ -299,17 +336,20 @@ fn side(owner: Owner) -> Side {
 
 fn missile(kind: MissileKind) -> Missile {
     match kind {
-        MissileKind::Rock | MissileKind::Potato | MissileKind::TennisBall => Missile::Rock,
-        MissileKind::Stone | MissileKind::Furniture(_) => Missile::Boulder,
+        MissileKind::Rock => Missile::Rock,
+        MissileKind::Potato => Missile::Potato,
+        MissileKind::Stone => Missile::Boulder,
+        MissileKind::TennisBall => Missile::TennisBall,
+        MissileKind::Furniture(_) => Missile::Furniture,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,
-        MissileKind::Gnome => Missile::Gnome,
+        // Both are clay.
+        MissileKind::Gnome | MissileKind::FlowerPot => Missile::Gnome,
         MissileKind::BowlingBall => Missile::BowlingBall,
         MissileKind::FryingPan => Missile::FryingPan,
         MissileKind::Rocket => Missile::Firework,
-        // These have no sounds of their own yet.
-        MissileKind::Shard | MissileKind::FlowerPot => Missile::Rock,
-        MissileKind::Mower => Missile::Boulder,
+        MissileKind::Shard => Missile::Rock,
+        MissileKind::Mower => Missile::Furniture,
     }
 }
 

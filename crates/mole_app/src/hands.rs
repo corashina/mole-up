@@ -35,7 +35,7 @@ pub struct Follow {
     walked: f32,
     walk: f32,
     before: Option<Vector>,
-    /// The hose or the leaf blower while it works.
+    /// The hose, the leaf blower or the vacuum cleaner while it works.
     runs: Option<Item>,
 }
 
@@ -59,12 +59,17 @@ impl Follow {
         for event in fight.tool_events() {
             if let Event::Used {
                 owner: Owner::You,
-                item: item @ (Item::Hose | Item::LeafBlower),
+                item: item @ (Item::Hose | Item::LeafBlower | Item::Vacuum),
                 moment,
                 ..
             } = *event
             {
-                self.runs = (moment == Moment::Fires).then_some(item);
+                // The vacuum cleaner howls before it shoots, and the others as long as they work.
+                let starts = match item {
+                    Item::Vacuum => Moment::Warns,
+                    _ => Moment::Fires,
+                };
+                self.runs = (moment == starts).then_some(item);
             }
         }
         self.worked = match fight.tools().work(Owner::You) {
@@ -89,10 +94,6 @@ impl Follow {
             Tool::Rocks => false,
         };
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
-        // The model of the vacuum cleaner has its own hands.
-        if tool == Tool::Item(Item::Vacuum) && tools.holds(you).is_none() && self.worked <= 0.0 {
-            return None;
-        }
         let hold = if tools.holds(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {
@@ -101,12 +102,12 @@ impl Follow {
             }
         } else if tool.is_phone() {
             Hold::Phone
-        } else if let Tool::Item(item @ (Item::Hose | Item::LeafBlower)) = tool {
+        } else if let Tool::Item(item @ (Item::Hose | Item::LeafBlower | Item::Vacuum)) = tool {
             Hold::Tool {
-                kind: if item == Item::Hose {
-                    ThingKind::Nozzle
-                } else {
-                    ThingKind::LeafBlower
+                kind: match item {
+                    Item::Hose => ThingKind::Nozzle,
+                    Item::LeafBlower => ThingKind::LeafBlower,
+                    _ => ThingKind::Vacuum,
                 },
                 on: f32::from(self.runs == Some(item)),
             }

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Plot, tools_with, yard};
+use common::{Plot, tools_with_kits, yard};
 use mole_core::Owner;
 use mole_rival::{Character, Event, Foe, Rival, Scene};
 use mole_tools::{
@@ -12,6 +12,21 @@ use mole_tools::{
 
 const ME: Owner = Owner::Neighbour;
 const TARGETS: [Vec3; 2] = [Vec3::new(-2.0, 1.5, 8.0), Vec3::new(2.0, 1.5, 8.0)];
+
+/// The pensioner, but fond of animals.
+fn keeper() -> Character {
+    Character {
+        likes: &[
+            ("catapult", 0.75),
+            ("plane", 0.7),
+            ("moles", 0.8),
+            ("dog", 0.8),
+            ("goats", 0.8),
+            ("bees", 0.8),
+        ],
+        ..Character::pensioner()
+    }
+}
 
 struct Garden {
     rival: Rival,
@@ -34,8 +49,8 @@ impl Garden {
     /// At the start of a fight.
     fn with(kits: [Kit; 2], seed: u64) -> Self {
         Self {
-            rival: Rival::new(ME, Character::pensioner(), yard(ME), seed),
-            tools: tools_with(kits, 1),
+            rival: Rival::new(ME, keeper(), yard(ME), seed),
+            tools: tools_with_kits(1, kits),
             player: Person {
                 eye: Vec3::new(0.0, 1.6, 4.0),
                 ..Person::default()
@@ -153,8 +168,9 @@ fn the_neighbour_runs_from_bees() {
 }
 
 /// Seconds until the neighbour has sent these animals, or `None` if they never do.
-fn sends(item: Item, seed: u64) -> Option<f32> {
+fn sends(who: Character, item: Item, seed: u64) -> Option<f32> {
     let mut garden = Garden::with([Kit::default(), Kit::new([item])], seed);
+    garden.rival = Rival::new(ME, who, yard(ME), seed);
     let mut seconds = 0.0;
     while seconds < 60.0 {
         garden.step();
@@ -173,9 +189,28 @@ fn sends(item: Item, seed: u64) -> Option<f32> {
 #[test]
 fn the_neighbour_sends_the_animals_they_have() {
     for item in [Item::Moles, Item::Dog, Item::Goats, Item::Bees] {
-        let times: Vec<f32> = (0..20).filter_map(|seed| sends(item, seed)).collect();
+        let times: Vec<f32> = (0..20)
+            .filter_map(|seed| sends(keeper(), item, seed))
+            .collect();
         assert!(times.len() >= 18, "{item:?} went out {} times", times.len());
         let first = times.iter().copied().fold(f32::INFINITY, f32::min);
         assert!(first > 10.0, "{item:?} after {first} s, before the attacks");
     }
+}
+
+#[test]
+fn the_people_who_own_animals_send_them() {
+    let owners = [
+        ("bungalow", Item::Dog),
+        ("farmhouse", Item::Moles),
+        ("farmhouse", Item::Goats),
+        ("grand_mansion", Item::Moles),
+        ("grand_mansion", Item::Bees),
+    ];
+    for (house, item) in owners {
+        let sent = (0..20).filter(|&seed| sends(Character::of(house), item, seed).is_some());
+        let sent = sent.count();
+        assert!(sent >= 18, "{house} sent {item:?} {sent} times of 20");
+    }
+    assert_eq!(sends(Character::homeowner(), Item::Dog, 1), None);
 }

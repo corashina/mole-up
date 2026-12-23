@@ -149,7 +149,7 @@ pub fn mesh() -> Mesh {
     let mut barrel = Mesh::new();
     // The angle starts at +X and runs through the belly after the turn below.
     // A dark saddle sits a little off centre on the back.
-    barrel.loft(&slices, 18, coat(BODY), |r, q| match (r, q) {
+    barrel.loft(&slices, 18, coat(BODY), &|r, q| match (r, q) {
         (9.., _) => fur,
         (_, 3..6) | (7.., 2..7) => pale,
         (3, 11..15) | (4, 10..16) | (5, 10..17) | (6, 12..16) => pal::HAIR_DARK,
@@ -376,7 +376,7 @@ pub fn mesh() -> Mesh {
             &r,
             10,
             Surface::new(c, Material::Fur).joint(EAR[i]),
-            |_, _| c,
+            &|_, _| c,
         );
         let hang = Quat::from_rotation_z(0.32 * side(i)) * Quat::from_rotation_x(0.12);
         m.append_at(
@@ -406,7 +406,7 @@ pub fn mesh() -> Mesh {
         let path: Vec<_> = haunch
             .chain([0.0f32, 0.35, 0.7, 1.0].map(|t| (h.lerp(p, t), r.0 + (r.1 - r.0) * t.sqrt())))
             .collect();
-        m.limb_painted(&path, 9, coat(LEG[i]), |k| if k == 3 { pale } else { fur });
+        m.limb_painted(&path, 9, coat(LEG[i]), &|k| if k == 3 { pale } else { fur });
         let at = p.with_y(0.0);
         let s = Surface::new(pale, Material::Fur).joint(PAW[i]);
         m.foot(
@@ -421,7 +421,7 @@ pub fn mesh() -> Mesh {
             ],
             9,
             s,
-            |_, _| pale,
+            &|_, _| pale,
         );
         for x in [-0.052f32, 0.0, 0.052] {
             m.dome(

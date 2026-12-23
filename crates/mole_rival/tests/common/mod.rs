@@ -70,16 +70,26 @@ pub fn yard(owner: Owner) -> Yard {
     }
 }
 
-#[allow(dead_code, reason = "not every test file uses it")]
-pub fn tools(seed: u32) -> Tools {
-    tools_with([Kit::default(); 2], seed)
-}
-
-pub fn tools_with(kits: [Kit; 2], seed: u32) -> Tools {
-    let yard = |owner| mole_tools::Yard {
+fn yards() -> [mole_tools::Yard; 2] {
+    Owner::BOTH.map(|owner| mole_tools::Yard {
         catapult: turned(owner, Vec3::new(-3.0, 0.0, 4.0)),
         planks: turned(owner, Vec3::new(8.0, 0.0, 6.0)),
         ..mole_tools::Yard::new(owner)
-    };
-    Tools::with_kits(Owner::BOTH.map(yard), kits, seed)
+    })
+}
+
+#[allow(dead_code)]
+pub fn tools(seed: u32) -> Tools {
+    Tools::new(yards(), seed)
+}
+
+/// The same for both sides.
+#[allow(dead_code)]
+pub fn tools_with(seed: u32, kit: Kit) -> Tools {
+    tools_with_kits(seed, [kit, kit])
+}
+
+#[allow(dead_code)]
+pub fn tools_with_kits(seed: u32, kits: [Kit; 2]) -> Tools {
+    Tools::with_kits(yards(), kits, seed)
 }

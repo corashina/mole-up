@@ -13,26 +13,32 @@ const THROW: f32 = 16.0;
 /// Bees this far behind are forgotten.
 const FAR_BEHIND: f32 = 5.0;
 
+/// All animals that can be sent.
+pub(crate) const ANIMALS: [Item; 4] = [Item::Moles, Item::Dog, Item::Goats, Item::Bees];
+
+/// Animals to send now.
+pub(crate) struct Outing {
+    pub item: Item,
+    /// Where to stand for that.
+    pub stand: Vec3,
+    /// The place to point at.
+    pub target: Vec3,
+}
+
 /// Whether a rock beside them sends these animals home.
 pub(crate) fn can_scare(item: Item) -> bool {
     matches!(item, Item::Moles | Item::Dog | Item::Goats)
 }
 
 impl Rival {
-    /// Animals to send now, where to stand for that, and the place to point at.
-    pub(crate) fn outing(
-        &mut self,
-        scene: &Scene,
-        world: &impl World,
-    ) -> Option<(Item, Vec3, Vec3)> {
+    /// All their animals that are at home and have something to do.
+    pub(crate) fn outings(&mut self, scene: &Scene, world: &impl World) -> Vec<Outing> {
         let owner = self.owner;
-        let ready = |item| {
-            scene.tools.kit(owner).has(item)
-                && scene.tools.readiness(owner, item) == Readiness::Ready
-        };
         let mut found = Vec::new();
-        for item in [Item::Moles, Item::Dog, Item::Goats, Item::Bees] {
-            if !ready(item) {
+        for item in ANIMALS {
+            let there = scene.tools.kit(owner).has(item)
+                && scene.tools.readiness(owner, item) == Readiness::Ready;
+            if !there || self.who.likes(item) <= 0.0 {
                 continue;
             }
             let Some(target) = self.prey(item, scene, world) else {
@@ -40,14 +46,14 @@ impl Rival {
             };
             let sees = |spot: &Vec3| sees_wall(world, *spot + EYES, target);
             if let Some(stand) = [self.at, self.start].into_iter().find(sees) {
-                found.push((item, stand, target));
+                found.push(Outing {
+                    item,
+                    stand,
+                    target,
+                });
             }
         }
-        // Without a choice there is nothing to leave to chance.
-        match found.len() {
-            0 | 1 => found.pop(),
-            many => Some(found[(self.rng.unit() * many as f32) as usize % many]),
-        }
+        found
     }
 
     /// What these animals should go for.

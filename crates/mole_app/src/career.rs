@@ -43,13 +43,17 @@ pub fn house_cards(campaign: &Campaign, progress: &Progress) -> Vec<HouseCard> {
 
 /// What you and the neighbour of this house bring into the fight.
 #[must_use]
-pub fn kits(shop: &Shop, progress: &Progress, _house: &House) -> [Kit; 2] {
+pub fn kits(campaign: &Campaign, shop: &Shop, progress: &Progress, house: &House) -> [Kit; 2] {
     let goods = shop.packed(progress).chain(shop.shields(progress));
     let yours = goods.filter_map(|one| {
         let better = shop.improvement(progress, &one.id);
         Some((Item::from_id(&one.id)?, tuning(better)))
     });
-    [Kit::tuned(yours), Kit::default()]
+    let neighbour = campaign.neighbour(&house.id);
+    let brings = neighbour.into_iter().flat_map(|one| &one.brings);
+    // The data names tools that are still to come.
+    let theirs = brings.filter_map(|id| Item::from_id(id));
+    [Kit::tuned(yours), Kit::new(theirs)]
 }
 
 fn tuning(better: Improvement) -> Tuning {
@@ -156,7 +160,7 @@ mod tests {
         let shop = shop(&campaign);
         let first = &campaign.houses[0];
         let mut progress = Progress::default();
-        let yours = |progress: &Progress| kits(&shop, progress, first)[0];
+        let yours = |progress: &Progress| kits(&campaign, &shop, progress, first)[0];
         assert_eq!(yours(&progress), Kit::new([Item::Catapult]));
 
         progress.money = 10_000;

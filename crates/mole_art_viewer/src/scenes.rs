@@ -44,13 +44,40 @@ const fn eye(name: &'static str, at: Vec3, yaw: f32) -> Scene {
 pub const ARMS: Vec3 = Vec3::new(5.5, 0.0, 4.5);
 
 /// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
-pub const SCENES: [Scene; 9] = [
+pub const SCENES: [Scene; 12] = [
     around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
     around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
-    around("arms", Vec3::new(ARMS.x, 0.9, ARMS.z), -2.9, 0.2, 5.0),
-    around("yard", Vec3::new(ARMS.x, 0.8, ARMS.z), -2.95, 0.2, 4.6),
-    around("animals", Vec3::new(ARMS.x, 0.6, ARMS.z), -2.7, 0.22, 4.6),
+    around("arms", Vec3::new(ARMS.x - 0.7, 0.9, ARMS.z), -2.9, 0.2, 3.3),
+    around(
+        "yard",
+        Vec3::new(ARMS.x + 0.2, 0.75, ARMS.z),
+        -2.95,
+        0.2,
+        2.9,
+    ),
+    around(
+        "home",
+        Vec3::new(ARMS.x - 0.4, 0.8, ARMS.z),
+        -2.85,
+        0.16,
+        3.2,
+    ),
+    around(
+        "calls",
+        Vec3::new(ARMS.x - 0.9, 1.7, ARMS.z),
+        -2.75,
+        0.14,
+        8.2,
+    ),
+    around(
+        "animals",
+        Vec3::new(ARMS.x - 0.6, 0.6, ARMS.z),
+        -2.75,
+        0.2,
+        3.1,
+    ),
     around("neighbour", Vec3::new(0.8, 0.95, -3.6), 0.35, 0.08, 2.6),
+    around("lineup", Vec3::new(3.0, 0.95, 1.2), 0.0, 0.06, 5.6),
     eye("hands", Vec3::new(2.5, 1.6, 5.0), 0.0),
     eye("garden", Vec3::new(2.5, 1.6, 6.5), 0.0),
     eye("room", Vec3::new(1.0, 1.6, 8.0), 2.6),
@@ -62,9 +89,9 @@ pub fn find(name: &str) -> Scene {
 }
 
 /// Every way to hold something.
-pub const HOLDS: [&str; 11] = [
+pub const HOLDS: [&str; 12] = [
     "empty", "rock", "gnome", "ball", "pan", "phone", "plank", "hammer", "machine", "hose",
-    "blower",
+    "blower", "vacuum",
 ];
 
 /// What the hands do, `s` seconds after somebody asked for it.
@@ -93,6 +120,7 @@ pub fn hold(name: &str, s: f32) -> Hold {
         "machine" => Hold::Machine,
         "hose" => tool(ThingKind::Nozzle),
         "blower" => tool(ThingKind::LeafBlower),
+        "vacuum" => tool(ThingKind::Vacuum),
         _ => Hold::Empty,
     }
 }

@@ -65,6 +65,10 @@ pub enum Doing {
     /// Crouches out of sight.
     Hiding,
     Gloating,
+    /// Lies on the lawn and enjoys the sun.
+    Resting,
+    /// Picks something up from the lawn.
+    Fetching,
     /// Knocked over.
     Down,
 }

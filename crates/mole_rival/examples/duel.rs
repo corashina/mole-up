@@ -1,8 +1,13 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house] [fights] [beginner | average] [the neighbour's tools...]
-//! For example `duel brick_cottage 8 average catapult moles`. The player has the usual tools.
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled] [here]
+//!
+//! The person who lives in the house plays it, with the tools that they bring. The player lives in
+//! the brick cottage and has the same number of tools, bought in the order of the shop. With `here`
+//! at the end everybody fights in the cottage, which compares the people without their houses.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use mole_core::Owner;
 use mole_levels::{Campaign, House, PartKind, Plot};
@@ -113,24 +118,34 @@ fn jobs(sim: &Sim, eyes: [Vec3; 2]) -> Vec<Job> {
 
 #[derive(Default)]
 struct Count {
-    shots: [u32; 4],
-    damage: [f32; 4],
+    /// How often each tool was used, and which share of the house it broke.
+    tools: BTreeMap<&'static str, (u32, f32)>,
     patched: u32,
     propped: u32,
     knocked: u32,
     rooms: u32,
 }
 
-/// The place of animals in [`Count`], after everything that flies.
-const ANIMALS: usize = 3;
+fn name(load: Load) -> &'static str {
+    match load {
+        Load::Rock => "rocks",
+        Load::Stone => "stones",
+        Load::Piano | Load::Bathtub => "planes",
+        Load::Potato => "potatoes",
+        Load::Gnome | Load::Shard => "gnomes",
+        Load::BowlingBall => "bowling balls",
+        Load::FlowerPot => "flower pots",
+        Load::FryingPan => "pans",
+        Load::Rocket => "rockets",
+        Load::Mower => "mowers",
+        Load::TennisBall => "tennis balls",
+        Load::Furniture(_) => "furniture",
+    }
+}
 
-fn which(kind: MissileKind) -> usize {
-    match kind {
-        MissileKind::Rock | MissileKind::Potato | MissileKind::TennisBall => 0,
-        MissileKind::Stone | MissileKind::Furniture(_) => 1,
-        MissileKind::Piano | MissileKind::Bathtub => 2,
-        // The neighbour does not use the other tools yet.
-        _ => 0,
+impl Count {
+    fn uses(&mut self, tool: &'static str) {
+        self.tools.entry(tool).or_default().0 += 1;
     }
 }
 
@@ -140,21 +155,21 @@ struct Outcome {
     counts: [Count; 2],
 }
 
-fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed: u64) -> Outcome {
-    let houses = [house; 2];
+fn fight(
+    campaign: &Campaign,
+    houses: [&House; 2],
+    people: [&Character; 2],
+    kits: [Kit; 2],
+    seed: u64,
+) -> Outcome {
     let plot = Plot::new(houses, &campaign.rules);
     let mut sim = Sim::new(houses, &campaign.rules);
     let on_side = |owner: Owner, x: f32, z: f32| Vec3::new(x * owner.sign(), 0.0, z * owner.sign());
-    let yard = |owner: Owner| mole_tools::Yard {
-        catapult: on_side(owner, -3.0, 4.0),
-        planks: on_side(owner, 6.5, 6.0),
-        ..mole_tools::Yard::new(owner)
-    };
-    let mut tools = Tools::with_kits(Owner::BOTH.map(yard), [Kit::default(), kit], seed as u32);
+    let mut tools = Tools::with_kits(Owner::BOTH.map(mole_tools::Yard::new), kits, seed as u32);
     let mut rivals = Owner::BOTH.map(|owner| {
         let [x, z] = plot.half;
         let (a, b) = (on_side(owner, -x, 0.5), on_side(owner, x, z));
-        let [west, back, east, front] = house.outline();
+        let [west, back, east, front] = houses[owner.index()].outline();
         let (min, max) = plot.place_box(owner, [west, 0.0, back], [east, 0.0, front]);
         let [sx, sz] = plot.start(owner);
         let yard = Yard {
@@ -162,10 +177,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
             walls: vec![(min.into(), max.into())],
             start: Vec3::new(sx, 0.0, sz),
         };
-        let who = match owner {
-            Owner::You => player.clone(),
-            Owner::Neighbour => Character::pensioner(),
-        };
+        let who = people[owner.index()].clone();
         Rival::new(owner, who, yard, seed * 2 + owner.index() as u64)
     });
 
@@ -173,7 +185,8 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
     let mut before = [0.0_f32; 2];
     let mut counts = [Count::default(), Count::default()];
     // What hit each house last, to say what the damage came from.
-    let mut last_hit = [0_usize; 2];
+    let mut last_hit = ["nothing"; 2];
+    let mut burnt = [-1_i32; 2];
     let mut spots = [Vec::new(), Vec::new()];
     let mut work = Vec::new();
     let mut step = 0;
@@ -211,7 +224,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     at,
                     velocity,
                 } => {
-                    counts[owner.index()].shots[which(kind(load))] += 1;
+                    counts[owner.index()].uses(name(load));
                     sim.launch(Missile {
                         kind: kind(load),
                         owner,
@@ -228,12 +241,16 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     owner,
                     at,
                     velocity,
-                } => sim.strike(Strike {
-                    kind: kind(load),
-                    owner,
-                    at,
-                    velocity,
-                }),
+                } => {
+                    counts[owner.index()].uses(name(load));
+                    last_hit[owner.other().index()] = name(load);
+                    sim.strike(Strike {
+                        kind: kind(load),
+                        owner,
+                        at,
+                        velocity,
+                    });
+                }
                 Order::Soak {
                     at,
                     radius,
@@ -256,13 +273,22 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
-                Order::Mud { at, radius } => sim.turn_to_mud(at, radius),
+                Order::Mud { at, radius } => {
+                    let foe = Owner::of_side(at.z);
+                    counts[foe.other().index()].uses("floods");
+                    last_hit[foe.index()] = "floods";
+                    sim.turn_to_mud(at, radius);
+                }
                 Order::Hit {
+                    owner,
                     at,
                     direction,
                     energy,
-                    ..
-                } => sim.swing(at, direction, energy),
+                } => {
+                    counts[owner.index()].uses("swings");
+                    last_hit[owner.other().index()] = "swings";
+                    sim.swing(at, direction, energy);
+                }
                 Order::KnockOver { who } => sim.knock_over(who),
                 Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
                 Order::Drop { object } => sim.drop_furniture(object.into()),
@@ -273,31 +299,38 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     coins[from.index()] -= handed as f32;
                     coins[from.other().index()] += handed as f32;
                 }
-                Order::Burn { from, to, .. } => sim.burn(from, to),
+                Order::Burn { owner, from, to } => {
+                    if step > burnt[owner.index()] + 1 {
+                        counts[owner.index()].uses("beams");
+                    }
+                    burnt[owner.index()] = step;
+                    last_hit[Owner::of_side(to.z).index()] = "beams";
+                    sim.burn(from, to);
+                }
                 Order::Undermine {
                     side,
                     corner,
                     from,
                     to,
                 } => {
+                    last_hit[side.index()] = Item::Moles.id();
                     sim.undermine(side, corner, from, to);
-                    last_hit[side.index()] = ANIMALS;
                 }
                 Order::Bite { at, direction } => {
+                    last_hit[Owner::of_side(at.z).index()] = Item::Goats.id();
                     sim.bite(at, direction);
-                    last_hit[Owner::of_side(at.z).index()] = ANIMALS;
                 }
             }
         }
         for seen in tools.events() {
             if let Event::Used {
                 owner,
-                item: Item::Moles | Item::Dog | Item::Goats | Item::Bees,
+                item: item @ (Item::Moles | Item::Dog | Item::Goats | Item::Bees),
                 moment: Moment::Fires,
                 ..
             } = *seen
             {
-                counts[owner.index()].shots[ANIMALS] += 1;
+                counts[owner.index()].uses(item.id());
             }
         }
         sim.step(&mole_sim::Intent::default());
@@ -318,9 +351,12 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     ..
                 } => {
                     tools.hit(load(kind), at);
+                    if owner != Owner::of_side(at.z) {
+                        rivals[owner.other().index()].landed(at);
+                    }
                     struck |= theirs(owner) && at.distance(you) < load(kind).reach();
                     if material.is_some() && Owner::of_side(at.z) != owner {
-                        last_hit[owner.other().index()] = which(kind);
+                        last_hit[owner.other().index()] = name(load(kind));
                     }
                 }
                 Seen::Cracking { room, .. } => {
@@ -341,7 +377,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
             let (i, foe) = (owner.index(), owner.other().index());
             let more = damage[foe] - before[foe];
             coins[i] += more * COINS_FOR_A_HOUSE;
-            counts[i].damage[last_hit[foe]] += more;
+            counts[i].tools.entry(last_hit[foe]).or_default().1 += more;
         }
         before = damage;
         step += 1;
@@ -356,34 +392,77 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
     }
 }
 
+/// What a player can have bought when they have beaten so many neighbours: of all that is in the
+/// shop, the five tools and two shields that they like best. Before the first fight there is only
+/// the catapult, because the rest costs coins.
+fn bought(campaign: &Campaign, beaten: usize) -> Kit {
+    let player = Character::average();
+    let goods = campaign.stock.goods.iter().filter(|one| {
+        let mut past = campaign.neighbours[..beaten].iter();
+        one.after.is_some_and(|after| after <= beaten) || past.any(|n| n.favourite == one.id)
+    });
+    let items = goods.filter_map(|one| Item::from_id(&one.id));
+    let mut liked: Vec<_> = items.filter(|item| player.likes(*item) > 0.0).collect();
+    liked.sort_by(|a, b| player.likes(*b).total_cmp(&player.likes(*a)));
+    Kit::new(
+        liked
+            .into_iter()
+            .filter(|item| beaten > 0 || *item == Item::Catapult),
+    )
+}
+
 fn main() {
-    let mut words = std::env::args().skip(1);
-    let id = words.next().unwrap_or("brick_cottage".into());
-    let fights: u64 = words.next().map_or(8, |n| n.parse().expect("a number"));
-    let player = match words.next().as_deref() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let word = |i: usize| words.get(i).map(String::as_str);
+    let id = word(0).unwrap_or("brick_cottage");
+    let fights: u64 = word(1).map_or(8, |n| n.parse().expect("a number"));
+    let player = match word(2) {
         Some("beginner") => Character::beginner(),
+        Some("skilled") => Character::skilled(),
         _ => Character::average(),
     };
-    let kit: Vec<Item> = words
-        .map(|id| Item::from_id(&id).expect("an item with this id"))
-        .collect();
-    let kit = if kit.is_empty() {
-        Kit::default()
-    } else {
-        Kit::new(kit)
-    };
     let campaign = mole_levels::campaign().expect("levels load");
-    let house = campaign.houses.iter().find(|h| h.id == id);
-    let house = house.expect("a house with this id");
+    for number in 0..campaign.houses.len() {
+        if id == "all" || campaign.houses[number].id == id {
+            let details = id != "all";
+            measure(
+                &campaign,
+                number,
+                fights,
+                &player,
+                word(3) == Some("here"),
+                details,
+            );
+        }
+    }
+}
+
+fn measure(
+    campaign: &Campaign,
+    number: usize,
+    fights: u64,
+    player: &Character,
+    here: bool,
+    details: bool,
+) {
+    let mut houses = campaign.pair(number);
+    let lives = &campaign.houses[number].id;
+    let neighbour = campaign.neighbour(lives).expect("somebody lives there");
+    let brings = neighbour.brings.iter().filter_map(|id| Item::from_id(id));
+    let kits = [bought(campaign, number), Kit::new(brings)];
+    if here {
+        houses[1] = houses[0];
+    }
+    let them = Character::of(lives);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
     let mut all: Vec<Outcome> = std::thread::scope(|scope| {
-        let (campaign, player) = (&campaign, &player);
+        let them = &them;
         let runs: Vec<_> = (0..threads)
             .map(|t| {
                 scope.spawn(move || {
                     let seeds = (0..fights).filter(|s| s % threads == t);
                     seeds
-                        .map(|seed| fight(campaign, house, player, kit, seed))
+                        .map(|seed| fight(campaign, houses, [player, them], kits, seed))
                         .collect::<Vec<_>>()
                 })
             })
@@ -395,10 +474,14 @@ fn main() {
     let won = all.iter().filter(wins).count();
     all.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
     println!(
-        "player wins {won} of {}, half of the fights take less than {:.0} s",
+        "{:15} player wins {won:3} of {}, half of the fights take less than {:.0} s",
+        neighbour.who,
         all.len(),
         all[all.len() / 2].seconds
     );
+    if !details {
+        return;
+    }
     for end in &all {
         let [you, them] = end.damage.map(|d| d * 100.0);
         println!(
@@ -411,12 +494,11 @@ fn main() {
             all.iter().map(|o| f(&o.counts[i])).sum::<f32>() / all.len() as f32
         };
         print!("{name:9}");
-        for (k, what) in ["rocks", "stones", "planes", "animals"]
-            .into_iter()
-            .enumerate()
-        {
-            let shots = mean(&|c| c.shots[k] as f32);
-            let each = mean(&|c| c.damage[k] * 100.0) / shots.max(0.01);
+        let used: BTreeSet<_> = all.iter().flat_map(|o| o.counts[i].tools.keys()).collect();
+        for what in used {
+            let of = |c: &Count| c.tools.get(what).copied().unwrap_or_default();
+            let shots = mean(&|c| of(c).0 as f32);
+            let each = mean(&|c| of(c).1 * 100.0) / shots.max(0.01);
             print!(" {shots:.0} {what} at {each:.2}% each,");
         }
         println!(

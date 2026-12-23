@@ -225,8 +225,21 @@ pub fn held_thing(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
     }
 }
 
+/// Where the grip of [`super::house::vacuum`] is, seen from the eye. Its foot ends 1.3 m ahead and
+/// 0.45 m to the right, where the rules hold what it sucks in.
+pub(super) fn vacuum_rest() -> Mat4 {
+    let turn = Quat::from_rotation_y(-0.32) * Quat::from_rotation_x(-0.04);
+    Mat4::from_rotation_translation(turn, VACUUM)
+}
+const VACUUM: Vec3 = v(0.180, -0.365, -0.500);
+
 /// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead.
-pub fn held_tool(hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+    if kind == ThingKind::Vacuum {
+        // The model starts at the eye, and only follows how the hand moves.
+        let hand = Hand::of(Hold::Tool { kind, on: 0.0 }, 1, 0.0, 0.0, 0.0);
+        return eye * Mat4::from_translation(hands[1].wrist - hand.wrist);
+    }
     let grip = held(hands, 1, eye).w_axis.truncate();
     let (_, eye, _) = eye.to_scale_rotation_translation();
     let turn = eye * Quat::from_rotation_y(0.10) * Quat::from_rotation_x(0.06);
@@ -304,6 +317,27 @@ impl Hand {
                 kind: ThingKind::Nozzle,
                 ..
             } if !right => Self::of(Hold::Empty, side, t, 0.0, 0.0),
+            Hold::Tool {
+                kind: ThingKind::Vacuum,
+                on,
+            } => {
+                let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.004 * on);
+                let mut hand = if right {
+                    Self::new(
+                        v(0.200, -0.370, -0.410),
+                        (0.05, -0.28, -1.45),
+                        [1.05, 1.3, 0.45, 1.2, 1.4, 0.8],
+                    )
+                } else {
+                    Self::new(
+                        v(-0.155, -0.410, -0.66),
+                        (0.30, 0.55, 2.90),
+                        [0.75, 0.75, 0.30, 0.9, 0.9, 0.5],
+                    )
+                };
+                hand.wrist += shake + Vec3::Z * 0.03 * on;
+                hand
+            }
             Hold::Tool { kind, on } => {
                 let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.0025 * on);
                 let mut hand = if right {
@@ -321,7 +355,7 @@ impl Hand {
                 } else {
                     // This one carries from below.
                     Self::new(
-                        v(-0.015, -0.315, -0.53),
+                        v(-0.065, -0.315, -0.53),
                         (0.30, 0.55, 2.90),
                         [0.75, 0.75, 0.30, 0.9, 0.9, 0.5],
                     )
