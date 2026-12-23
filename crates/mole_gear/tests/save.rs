@@ -36,6 +36,8 @@ fn first_visit_finds_nothing() {
 #[test]
 fn everything_comes_back_after_a_reload() {
     let mut before = progress(500);
+    before.tools.insert("plane".to_owned(), 2);
+    before.at_home.insert("plane".to_owned());
     before.finish_house(HouseResult {
         house_id: "brick_cottage",
         completed: true,
@@ -159,6 +161,7 @@ fn backup_key_is_stable() {
 fn released_saves_still_load() {
     let released = [
         r#"{"version":1,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}}}}"#,
+        r#"{"version":2,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"plane":2},"at_home":["plane"]}}"#,
     ];
     for text in released {
         let mut store = MemoryStore::default();

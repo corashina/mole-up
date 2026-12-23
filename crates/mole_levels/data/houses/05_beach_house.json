@@ -1,7 +1,7 @@
 {
   "id": "beach_house",
   "name": "Beach house",
-  "payout": 420,
+  "payout": 640,
   "blocks": [
     { "id": "house", "at": [0, 0], "size": [10.8, 8.4], "storeys": 2, "storey_height": 2.5,
       "walls": "wood", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [2.4, 6.0],

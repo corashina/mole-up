@@ -3,6 +3,7 @@
 //! Shapes carry classes instead of colours; the stylesheet fills them in.
 
 use super::build::{add_shape, add_svg};
+pub(super) use super::tools::picture as tool;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -49,15 +50,6 @@ pub(super) const PIANO: Icon = &[
     ("n", "M12 29v6M19 29v6M26 29v6M33 29v6M39 29v6"),
 ];
 pub(super) const STAR: Icon = &[("y", "M24 3l6 14 15 1-12 10 4 16-13-9-14 9 5-16L3 18l15-1z")];
-
-/// The picture of an item, by the id that it has in saves.
-pub(super) fn tool(id: &str) -> Icon {
-    match id {
-        "catapult" => CATAPULT,
-        "plane" => PIANO,
-        _ => ROCK,
-    }
-}
 
 /// Adds an icon.
 pub(super) fn icon(parent: &Element, class: &str, icon: Icon) -> Result<Element, JsValue> {

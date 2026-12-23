@@ -232,10 +232,12 @@ impl Shed {
                 let turn = Quat::from_array(t.rotation);
                 let size = Vec3::new(1.0, t.stretch, 1.0);
                 let at = t.position.into();
-                stiff(
+                let mut drawn = stiff(
                     t.kind,
                     Mat4::from_scale_rotation_translation(size, turn, at),
-                )
+                );
+                drawn.ball.1 *= t.stretch.max(1.0);
+                drawn
             })
             .collect();
         self.broken.resize(catapults.len(), 0.0);

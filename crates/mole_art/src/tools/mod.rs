@@ -5,6 +5,7 @@
 //! in their middle.
 
 pub mod arms;
+pub mod calls;
 pub mod catapult;
 pub mod drops;
 pub mod hands;
@@ -134,6 +135,13 @@ mod tests {
             ("torn mattress", arms::mattress_torn(), 650),
             ("mirror", arms::mirror(), 450),
             ("broken mirror", arms::mirror_broken(), 450),
+            ("water truck", calls::water_truck(), 1_650),
+            ("splash", calls::water(), 200),
+            ("crane", calls::crane(), 1_600),
+            ("crane arm", calls::crane_arm(), 500),
+            ("cable", calls::cable(), 30),
+            ("wrecking ball", calls::wrecking_ball(), 600),
+            ("courier", calls::courier(), 1_500),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

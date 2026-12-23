@@ -1,7 +1,7 @@
 //! One fight while it is played: the simulation, the tools and the neighbour, and everything that
 //! joins them. It decides who wins. It knows nothing about the browser.
 
-use mole_levels::{House, Plot, Rules};
+use mole_levels::{House, Plot, Rules, Side};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector,
@@ -48,15 +48,22 @@ fn threw(event: &Used) -> bool {
 }
 
 /// What the tools may ask about the houses.
-struct Houses<'a>(&'a Sim);
+struct Houses<'a> {
+    sim: &'a Sim,
+    doors: [Vector; 2],
+}
 
 impl World for Houses<'_> {
     fn ray(&self, from: Vector, to: Vector) -> Option<Vector> {
         let way = to - from;
         let reach = way.length();
         (reach > 0.0)
-            .then(|| self.0.look_at(from, way / reach, reach))?
+            .then(|| self.sim.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
+    }
+
+    fn door(&self, owner: Owner) -> Vector {
+        self.doors[owner.index()]
     }
 }
 
@@ -65,12 +72,14 @@ impl World for Houses<'_> {
 struct Purse {
     /// For the damage to the other house so far.
     earned: u32,
+    /// From the other person, for example for a pizza that nobody wanted.
+    given: u32,
     spent: u32,
 }
 
 impl Purse {
     fn coins(self) -> u32 {
-        self.earned.saturating_sub(self.spent)
+        (self.earned + self.given).saturating_sub(self.spent)
     }
 }
 
@@ -86,6 +95,8 @@ pub struct Fight {
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
+    /// Where visitors ring, by [`Owner::index`].
+    doors: [Vector; 2],
     /// Somebody has nailed planks over a hole since the last picture.
     nailed: bool,
     steps: u32,
@@ -118,6 +129,7 @@ impl Fight {
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
+            doors: Owner::BOTH.map(|owner| door(&plot, owner, houses[owner.index()])),
             nailed: false,
             steps: 0,
             win_share: rules.win_share,
@@ -209,18 +221,21 @@ impl Fight {
             targets: &self.targets,
             tools: &self.tools,
         };
-        let world = Houses(&self.sim);
+        let world = Houses {
+            sim: &self.sim,
+            doors: self.doors,
+        };
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
         self.sim.set_neighbour(Some(self.rival.view().at));
-        let boards = self.tools.solids().map(|(id, solid)| Board {
-            id,
-            owner: solid.owner,
-            at: solid.at,
-            yaw: solid.yaw,
-            half: solid.half,
-        });
-        self.sim.set_boards(boards);
+        self.sim
+            .set_boards(self.tools.solids().map(|(id, solid)| Board {
+                id,
+                owner: solid.owner,
+                at: solid.at,
+                half: solid.half,
+                yaw: solid.yaw,
+            }));
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {
@@ -245,6 +260,18 @@ impl Fight {
                     self.dust.burn(to);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
+                Order::Give { from, coins } => {
+                    self.purses[from.index()].spent += coins;
+                    self.purses[from.other().index()].given += coins;
+                }
+                Order::Soak { at, radius } => self.sim.soak(at, radius),
+                Order::Strike {
+                    at,
+                    direction,
+                    energy,
+                    ..
+                } => _ = self.sim.hit(at, direction, energy),
+                Order::KnockOver { who } => self.sim.knock_over(who),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
                     if let Some(place) = self.jobs.iter().position(this) {
@@ -438,6 +465,21 @@ fn support(sim: &Sim, id: usize, eye: Vector) -> Option<Vector> {
         .chain(others)
         .filter(|&at| sim.can_prop(id, at))
         .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
+}
+
+/// Where visitors ring: on the lawn, in front of the door that leads to the fence.
+fn door(plot: &Plot, owner: Owner, house: &House) -> Vector {
+    /// From the wall to a visitor, in metres.
+    const APART: f32 = 1.1;
+    let front = house.outline()[3];
+    let doors = house.blocks.iter().flat_map(|block| {
+        let [x, _] = block.at;
+        let south = block.garden_doors().filter(|door| door.side == Side::South);
+        south.map(move |door| x + door.at)
+    });
+    let x = doors.min_by(|a, b| a.abs().total_cmp(&b.abs()));
+    plot.place(owner, [x.unwrap_or(0.0), 0.0, front + APART])
+        .into()
 }
 
 /// Where the neighbour walks.

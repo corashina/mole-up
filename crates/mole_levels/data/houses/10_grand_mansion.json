@@ -1,7 +1,7 @@
 {
   "id": "grand_mansion",
   "name": "Grand mansion",
-  "payout": 1600,
+  "payout": 1990,
   "blocks": [
     { "id": "hall", "at": [0, 0], "size": [12.0, 12.0], "storeys": 3, "storey_height": 3.0,
       "walls": "stone", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.0, 8.0],

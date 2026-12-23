@@ -16,6 +16,7 @@ use mole_core::Owner;
 
 pub mod aim;
 mod arms;
+mod calls;
 mod catapult;
 mod event;
 mod gadget;

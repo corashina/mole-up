@@ -1,5 +1,3 @@
-use std::f32::consts::FRAC_PI_2;
-
 use glam::Vec3;
 use mole_core::Owner;
 
@@ -233,14 +231,7 @@ impl Gadget for Laser {
             Model::BeamLine
         };
         for pair in self.beam.windows(2) {
-            let way = pair[1] - pair[0];
-            let rise = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
-            out.push(Part {
-                // The model stands upright and is one metre long.
-                pitch: rise - FRAC_PI_2,
-                stretch: way.length(),
-                ..Part::new(model, pair[0], libm::atan2f(way.x, -way.z))
-            });
+            out.push(Part::between(model, pair[0], pair[1]));
         }
         if let (State::Burning { left }, Some(end)) = (self.state, self.beam.last()) {
             out.push(Part {
