@@ -1,6 +1,7 @@
 //! The tools that came after the catapult and the plane. Each group has its own file. It says what
 //! a tool sounds like at each moment, and what keeps sounding while something is there.
 
+mod animals;
 mod arms;
 mod calls;
 mod garden;
@@ -35,9 +36,11 @@ pub enum Hum {
     Vacuum,
     Washer,
     Magnet,
+    Dog,
+    Bees,
 }
 
-const HUMS: usize = Hum::Magnet as usize + 1;
+const HUMS: usize = Hum::Bees as usize + 1;
 
 impl Hum {
     fn id(self, owner: Owner) -> usize {
@@ -150,6 +153,7 @@ impl Used {
                 calls::moment(owner, item, moment, at, cx);
                 garden::moment(owner, item, moment, at, cx);
                 house::moment(owner, item, moment, at, cx);
+                animals::moment(owner, item, moment, at, cx);
                 match (item, moment) {
                     (Item::Lawnmower, Moment::Fires) => self.starts(Hum::Mower, owner, at),
                     (Item::FryingPan, Moment::Fires) => self.starts(Hum::Pan, owner, at),
@@ -158,12 +162,14 @@ impl Used {
                 }
             }
         }
+        let there = cx.tools.animals();
         for owner in Owner::BOTH {
             arms::beam(self, owner, cx);
             calls::vehicles(self, owner, cx);
             calls::courier(self, owner, cx);
             garden::hums(self, owner, cx);
             house::hums(self, owner, cx);
+            animals::hums(self, &there, owner);
         }
     }
 
