@@ -17,10 +17,17 @@ A house is described around x = 0, z = 0 with its front to the south (+z), and i
 
 ## Houses with rooms
 
-`garden_shed` and `brick_cottage` are 10 x 8 m with two floors. The other eight still have to change. Such a house has a `plan` in its block, with one entry for each floor:
+All ten houses are 10 x 8 m with two floors and ten rooms. Each has a `plan` in its block, with one entry for each floor:
 
-- `rooms`: an `id`, an `area` as `[west, north, east, south]`, and the sides that have a `windows` entry. A side can come twice for two windows. The rooms of a floor must fill the block without gaps. They meet in the middle of the wall between them.
+- `rooms`: an `id`, an `area` as `[west, north, east, south]`, and the sides that have a `windows` entry. A side can come twice for two windows. Its outer walls can have a material of their own in `walls`, such as the glass rooms of the glass villa. The rooms of a floor must fill the block without gaps. They meet in the middle of the wall between them.
 - `doors`: the `room`, one of its sides, and the place `at` along the wall. A door on an outer side leads to the garden. One on an inner side is an open passage.
 - `stairs`: their place in x, where the `foot` and the `top` are in z, and the number of `steps`.
 
 `House::rooms` gives each room as a box. Its ids, such as `cottage.s0.living`, are the start of the ids of its walls and its floor. `tests/rooms.rs` checks that a person can walk to every room, also up the stairs. Furniture and wallpaper for the rooms are in `mole_homes/src/looks`.
+
+Long walls without a window break in one piece, so put a window into a stretch of 5 m. After a change, compare the house with the others:
+
+```sh
+cargo run --release -p mole_sim --example hits farmhouse
+cargo run --release -p mole_rival --example duel farmhouse 16
+```

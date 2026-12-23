@@ -30,15 +30,15 @@ Each house must be recognisable from its outline and from its main colour alone.
 | House | Outline | Colours | Garden | Light |
 |---|---|---|---|---|
 | Garden shed | crooked box, weather cock | teal, rust red | vegetables, scarecrow | fresh morning |
-| Holiday cabin | log ends, deep eaves, stilts | honey, moss green | pines, canoe, campfire | golden afternoon |
+| Holiday cabin | gable to the front, log ends, antlers | honey, moss green | pines, picnic table, campfire | golden afternoon |
 | Brick cottage | big chimney, dormers | brick, plum | well, rose arch, beehives | golden afternoon |
-| Bungalow | long and low, flat garage with a star | mint, coral | flamingos, paddling pool | hot noon |
-| Beach house | high stilts, balcony | sky blue, sea green | sand, palms, boat, sea all around | pink sunset |
-| Garden villa | three dormers, glasshouse | lilac, slate | clipped hedges, pond, hedge snail | spring morning |
-| Town house | tall and narrow, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | dusk |
-| Farmhouse | thatched house beside a barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | autumn gold |
-| Glass villa | flat slabs, wooden slats | white, dark metal | long pool, sculpture, light globes | violet twilight |
-| Grand mansion | four towers, two wings | grey stone, rose, slate | fountain, statues, lamps | moonlight |
+| Bungalow | flat roof line, carport, garage with a star | mint, coral | flamingo, paddling pool, parasol | hot noon |
+| Beach house | balcony on posts, two dormers | sky blue, sea green | sand, palms, boat, sea all around | pink sunset |
+| Garden villa | three dormers, climbing roses, glass room | lilac, slate | clipped hedges, fountain, hedge snail | spring morning |
+| Town house | stepped gable, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | dusk |
+| Farmhouse | thatched house that ends in a red barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | autumn gold |
+| Glass villa | flat slabs, wooden slats, two glass rooms | white, dark metal | long pool, sculpture, light globes | violet twilight |
+| Grand mansion | two towers, balcony, crest | plum brick, grey stone, slate | fountain, statue, lamps | moonlight |
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
