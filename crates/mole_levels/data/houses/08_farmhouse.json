@@ -12,8 +12,8 @@
             { "id": "kitchen", "area": [-5, -1, 0, 4], "windows": ["south", "south"] },
             { "id": "scullery", "area": [-5, -4, 0, -1], "windows": ["north", "west"] },
             { "id": "hall", "area": [0, -4, 2.4, 4] },
-            { "id": "stable", "area": [2.4, 0, 5, 4], "windows": ["south"] },
-            { "id": "store", "area": [2.4, -4, 5, 0], "windows": ["north"] } ],
+            { "id": "stable", "area": [2.4, 0, 5, 4], "walls": "wood", "windows": ["south"] },
+            { "id": "store", "area": [2.4, -4, 5, 0], "walls": "wood", "windows": ["north"] } ],
           "doors": [
             { "room": "hall", "side": "south", "at": 1.2 },
             { "room": "hall", "side": "north", "at": 1.2 },
@@ -28,8 +28,8 @@
             { "id": "bedroom", "area": [-5, 0, 0, 4], "windows": ["south", "south", "west"] },
             { "id": "children", "area": [-5, -4, 0, 0], "windows": ["north", "west"] },
             { "id": "landing", "area": [0, -4, 2.4, 4], "windows": ["south", "north"] },
-            { "id": "bathroom", "area": [2.4, 0, 5, 4], "windows": ["south"] },
-            { "id": "spinning", "area": [2.4, -4, 5, 0], "windows": ["north", "east"] } ],
+            { "id": "bathroom", "area": [2.4, 0, 5, 4], "walls": "wood", "windows": ["south"] },
+            { "id": "spinning", "area": [2.4, -4, 5, 0], "walls": "wood", "windows": ["north", "east"] } ],
           "doors": [
             { "room": "bedroom", "side": "east", "at": 2 },
             { "room": "children", "side": "east", "at": -2 },
