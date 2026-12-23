@@ -1,4 +1,4 @@
-import { FIRST, budgets, expect, report, startFight, state, test } from "./fixtures.js";
+import { budgets, drawNothing, expect, FIRST, report, startFight, state, test } from "./fixtures.js";
 
 const BEFORE_THE_MANSION = [
   "garden_shed",
@@ -55,6 +55,7 @@ test("the largest houses load quickly, and faster the second time", async ({ pag
 });
 
 test("the player can leave a fight while it loads", async ({ page }) => {
+  await drawNothing(page);
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).click();
   // All in one go, because a house loads in less time than a test needs for a click.
