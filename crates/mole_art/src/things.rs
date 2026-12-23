@@ -1,6 +1,7 @@
 //! Stiff things that fly through a fight or stand in the gardens for it. The machines and the hands
 //! have joints and stay in [`crate::tools`].
 
+use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
 use crate::tools::{arms, calls, drops, repair, rock};
@@ -75,6 +76,10 @@ things! {
     MirrorBroken: ([0.0, 0.9, 0.0], 1.35), arms::mirror_broken();
 
     // ---- Animals.
+    /// A heap of soil, 1 m across. A mole of [`animals::AnimalKind::Mole`] fits into it.
+    Molehill: ([0.0, 0.1, 0.0], 0.75), animals::hill();
+    /// What a dog tears off a machine: a wheel on a broken board.
+    MachinePart: ([0.0, 0.0, 0.0], 0.6), repair::machine_part();
 
     // ---- Garden tools.
 
