@@ -36,11 +36,13 @@ impl Playing {
         seed: u64,
         lessons: Lessons,
     ) -> Self {
+        let mut sound = SoundLink::new(&sim, rules.win_share);
+        sound.person = mole_audio_events::who_lives_in(&houses[1].id);
         Self {
             feel: Feel::default(),
             hands: Follow::default(),
             guide: Guide::new(&sim, lessons),
-            sound: SoundLink::new(&sim, rules.win_share),
+            sound,
             refusal: None,
             fight: Fight::new(sim, houses, rules, kits, seed),
         }
