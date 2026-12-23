@@ -211,6 +211,13 @@ pub fn held_rock(hands: &[Hand; 2], eye: Mat4) -> Mat4 {
     held(hands, 1, eye) * Mat4::from_scale(Vec3::splat(IN_HAND))
 }
 
+/// The matrix for [`super::repair::plank`] in both hands.
+pub fn held_plank(hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+    let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
+    let turn = Quat::from_mat4(&eye) * Quat::from_rotation_x(-0.5);
+    Mat4::from_rotation_translation(turn, (left + right) * 0.5)
+}
+
 /// What a hand does.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Hold {

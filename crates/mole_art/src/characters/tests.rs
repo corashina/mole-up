@@ -1,14 +1,13 @@
 use super::*;
 use crate::mesh::Vertex;
 
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 6] = [
     Kind::Homeowner,
     Kind::Dog,
     Kind::Gardener,
     Kind::PestController,
     Kind::ResidentTall,
     Kind::ResidentSmall,
-    Kind::MolePaws,
 ];
 const ACTIONS: [Action; 9] = [
     Action::Idle,

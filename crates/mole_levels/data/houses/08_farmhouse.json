@@ -1,37 +1,20 @@
 {
   "id": "farmhouse",
   "name": "Farmhouse",
-  "teaches": "The pest controller scans the ground and smokes tunnels. A blackout stops the scanner.",
   "payout": 920,
-  "claws_needed": 3,
-  "ground": { "plot": [50, 42], "layers": [ { "soil": "topsoil", "to": 0.7 }, { "soil": "clay", "to": 1.8 }, { "soil": "gravel", "to": 6 } ],
-    "pockets": [
-      { "soil": "rock", "min": [-15, -3, -6], "max": [-9, -0.7, -2] },
-      { "soil": "gravel", "min": [-15, -1.8, -2], "max": [2, -0.7, 6] }
-    ] },
   "blocks": [
     { "id": "house", "at": [-6, 0], "size": [14.4, 8.4], "storeys": 2, "storey_height": 2.8,
       "walls": "stone", "floors": "wood", "span": "z", "bays": 6, "inner_walls": [2.8, 5.6],
       "foundation": { "kind": "strip", "depth": 1.0 },
       "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
-      "doors": [ { "side": "south", "bay": 2 } ] },
+      "doors": [{ "side": "south", "bay": 2 }] },
     { "id": "barn", "at": [10, 0], "size": [8.0, 9.6], "storeys": 1, "storey_height": 4.8,
       "walls": "wood", "floors": "wood", "span": "x", "bays": 4,
       "foundation": { "kind": "pads", "size": 0.8, "depth": 0.8 },
       "roof": { "shape": "gable", "height": 2.6, "material": "metal" },
-      "doors": [ { "side": "west", "bay": 1 }, { "side": "west", "bay": 2 } ] }
+      "doors": [{ "side": "west", "bay": 1 }, { "side": "west", "bay": 2 }] }
   ],
-  "chimneys": [ { "id": "chimney", "at": [-13.8, 0], "size": [1.2, 1.2], "height": 9.8, "depth": 1.0, "material": "stone" } ],
-  "utilities": [
-    { "id": "yard_cable", "kind": "power_cable", "path": [ [3.5, -1.0, 20], [3.5, -1.0, -8], [-12, -1.0, -8] ] },
-    { "id": "well_pipe", "kind": "water_pipe", "path": [ [3.5, -1.5, -14], [-4, -1.5, -14], [-4, -1.5, -5] ] }
-  ],
-  "guards": [
-    { "kind": "homeowner", "spawn": [-6, 6.5], "patrol": [ [3.5, 7], [3.5, -7], [-16, -7], [-16, 7] ] },
-    { "kind": "dog", "spawn": [3.5, 0], "patrol": [ [3.5, 8], [16, 8], [16, -8], [3.5, -8] ] },
-    { "kind": "pest_controller", "spawn": [20, 16], "patrol": [ [16, 10], [-4, 9], [-17, 9], [-4, 9] ] }
-  ],
-  "obstacles": [ [-9, -18, -4, -15.5] ],
-  "start": [18, -18],
-  "viewpoints": [ [2, 16], [-20, 14] ]
+  "chimneys": [
+    { "id": "chimney", "at": [-13.8, 0], "size": [1.2, 1.2], "height": 9.8, "depth": 1.0, "material": "stone" }
+  ]
 }

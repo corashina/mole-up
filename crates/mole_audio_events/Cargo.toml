@@ -8,8 +8,6 @@ publish.workspace = true
 
 [dependencies]
 mole_audio = { path = "../mole_audio" }
-mole_guards = { path = "../mole_guards" }
-mole_residents = { path = "../mole_residents" }
 mole_sim = { path = "../mole_sim" }
 
 [dev-dependencies]

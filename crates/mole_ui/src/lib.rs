@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod controls;
+pub mod fight;
 pub mod guide;
 pub mod hud;
 pub mod navigation;
@@ -20,6 +21,7 @@ pub mod text;
 pub mod dom;
 
 pub use controls::GameAction;
+pub use fight::FightView;
 pub use hud::{AlertStage, Hint, HudView};
 pub use screens::UiAction;
 pub use settings::Settings;

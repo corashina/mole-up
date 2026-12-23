@@ -36,6 +36,9 @@ mat4 joint() {
         vec4(p.xyz, 1.0));
 }";
 
+/// This in place of the cracks turns a piece into rough planks.
+pub const PATCHED: f32 = 2.0;
+
 /// Texels across the pose texture: two for each of 128 pieces.
 pub const POSE_WIDTH: u32 = 256;
 
@@ -98,16 +101,23 @@ void main() {
     bool gx = a_info.z < 0.5, gz = a_info.z > 1.5;
     v_local = gx ? a_pos.yxz : gz ? a_pos.xzy : a_pos;
     vec3 a = abs(gx ? a_normal.yxz : gz ? a_normal.xzy : a_normal.xyz);
+    v_color = a_color;
+    v_material = a_info.x;
+    v_crack = crack();
+    if (v_crack > 1.5) {
+        // Somebody nailed planks here.
+        float tone = fract(sin(a_info.y * 12.99 + a_info.w * 78.23) * 43758.5);
+        v_color.rgb = mix(vec3(0.80, 0.58, 0.34), vec3(0.93, 0.74, 0.47), tone);
+        v_material = 6.0;
+        v_crack = 0.0;
+    }
     // Bricks, tiles and boards lie level on all but the flattest roofs, and along Z on floors.
-    bool rows = a_info.x > 5.5 && a_info.x < 8.5;
+    bool rows = v_material > 5.5 && v_material < 8.5;
     v_side = a.y > (rows ? 0.85 : max(a.x, a.z)) ? (rows ? 3 : 1) : a.x > a.z ? 0 : 2;
     vec3 across = v_side == 0 || v_side == 3 ? vec3(0, 0, 1) : vec3(1, 0, 0);
     vec3 up = v_side == 1 ? vec3(0, 0, 1) : v_side == 3 ? vec3(1, 0, 0) : vec3(0, 1, 0);
     v_across = mat3(m) * (gx ? across.yxz : gz ? across.xzy : across);
     v_up = mat3(m) * (gx ? up.yxz : gz ? up.xzy : up);
-    v_color = a_color;
-    v_material = a_info.x;
-    v_crack = crack();
     vec4 s = u_shadow_proj * w;
     v_shadow = s.xyz * 0.5 + 0.5;
     gl_Position = u_view_proj * w;
@@ -168,41 +178,12 @@ uniform vec3 u_ground;
 uniform vec4 u_fog;
 uniform vec3 u_lamp_dir;
 uniform vec4 u_lamp;
-uniform vec4 u_sonar;
-uniform vec3 u_sonar_color;
 uniform vec4 u_deep;
-// Up to four clouds: middle and radius in each column. Strength is above 0 for smoke and below 0
-// for water.
-uniform mat4 u_clouds;
-uniform vec4 u_cloud_strength;
-uniform vec3 u_smoke;
-uniform vec3 u_water;
-uniform vec3 u_drift;
+// Where something is about to land, one in each column: x, z, radius, strength.
+uniform mat4 u_marks;
 out vec4 frag;
 
 const int GRIT = 2, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
-
-// Colour, and how much of it lies between the eye and a point.
-vec3 clouded(vec3 base, vec3 ray, float dist) {
-    for (int i = 0; i < 4; i++) {
-        float strength = u_cloud_strength[i];
-        vec4 c = u_clouds[i];
-        vec3 m = u_eye - c.xyz;
-        float b = dot(m, ray), h = b * b - dot(m, m) + c.w * c.w;
-        if (strength == 0.0 || h <= 0.0) continue;
-        h = sqrt(h);
-        float near = max(-b - h, 0.0), length = min(h - b, dist) - near;
-        if (length <= 0.0) continue;
-        // Wisps, looked up where the ray ends, so that they lie on the walls and move.
-        vec3 p = u_eye + ray * (near + length);
-        float wisp = texture(u_pattern, p.xz * 0.19 + p.y * vec2(0.13, 0.17) + u_drift.xy).r
-                   + texture(u_pattern, p.zx * 0.31 - p.y * vec2(0.23, 0.11) - u_drift.yx).r;
-        float amount = 1.0 - exp(-length * (h / c.w) * abs(strength) * max(wisp - 0.35, 0.1) * 2.2);
-        vec3 color = (strength > 0.0 ? u_smoke : u_water) * (0.55 + 0.45 * wisp);
-        base = mix(base, color, amount * 0.92);
-    }
-    return base;
-}
 
 vec2 cell_point(vec2 i) {
     vec2 h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
@@ -306,12 +287,16 @@ void main() {
         glint += shiny * (u_sun * lit * key * pow(max(dot(n, h), 0.0), tight) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
         base = base * light + glint * 0.6;
+
+        float top = smoothstep(0.1, 0.4, v_normal.y);
+        for (int i = 0; i < 4 && u_marks[i].w > 0.0; i++) {
+            vec4 mark = u_marks[i];
+            float r = length(v_world.xz - mark.xy) / mark.z;
+            base *= 1.0 - 0.8 * mark.w * (1.0 - smoothstep(0.55, 1.0, r));
+            float ring = 1.0 - smoothstep(0.02, 0.05, abs(r - 1.0));
+            base = mix(base, vec3(0.85, 0.10, 0.04), ring * top * mark.w);
+        }
     }
-
-    float ring = abs(distance(v_world, u_sonar.xyz) - u_sonar.w);
-    base += u_sonar_color * smoothstep(0.45, 0.0, ring);
-
-    if (u_cloud_strength != vec4(0.0)) base = clouded(base, -v, dist);
 
     base = mix(u_fog.rgb, base, exp(-dist * u_fog.w));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;

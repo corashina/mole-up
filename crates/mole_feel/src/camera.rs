@@ -14,7 +14,7 @@ const MOST_NOD: f32 = 0.07;
 /// The springs come to rest about a quarter of a second after a kick.
 const STIFFNESS: f32 = 26.0;
 
-/// How the view differs from where the mole really looks from.
+/// How the view differs from where you really look from.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sway {
     /// Metres to the right, up and forward.
@@ -83,7 +83,7 @@ impl Camera {
         self.nod.kick(far);
     }
 
-    /// Bobs with the steps of the mole. `height` is in metres, for the pace it moves at now.
+    /// Bobs with the steps you take. `height` is in metres, for the pace it moves at now.
     pub fn walk(&mut self, metres: f32, height: f32) {
         self.walked += metres;
         self.bob += (height - self.bob) * 0.15;

@@ -23,7 +23,7 @@ pub struct Sprite {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Burst {
-    /// Claws scooping soil; the direction points back at the mole.
+    /// Soil thrown out of a hole.
     Dig(Soil),
     /// Thin stream from a ceiling: the warning before a collapse.
     Trickle,
@@ -35,7 +35,7 @@ pub enum Burst {
     Sparks,
     /// A burning fuse. Call it about 20 times a second.
     Fuse,
-    /// Water from a cut pipe or the gardener's hose.
+    /// Water from a hose or a broken pipe.
     Splash,
 }
 
