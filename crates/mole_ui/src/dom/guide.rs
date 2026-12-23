@@ -1,4 +1,4 @@
-//! The card for new players and the lines for sounds. Like the HUD, it writes to the page only
+//! The card for new players and the lines for sounds. Like the fight display, it writes to the page only
 //! what changed.
 
 use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
