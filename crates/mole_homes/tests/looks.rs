@@ -80,8 +80,7 @@ fn every_model_is_sound() {
 fn things_leave_room_for_the_fight() {
     let rules = mole_levels::campaign().expect("the levels load").rules;
     let mut wrong = Vec::new();
-    // The eight houses that wait for a room plan have gardens for larger plots.
-    for (house, home) in all().iter().filter(|(h, _)| !h.blocks[0].plan.is_empty()) {
+    for (house, home) in &all() {
         let plot = Plot::new([house, house], &rules);
         // Where the person starts, the catapult and the pile of planks, on your side of the plot.
         let [x, z] = plot.start(Owner::You);

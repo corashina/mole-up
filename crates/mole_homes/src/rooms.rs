@@ -105,6 +105,8 @@ impl Den {
 /// A rail around the opening above the stairs, open where the last step arrives.
 pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
     let block = &house.blocks[0];
+    let rules = mole_levels::rules().expect("the rules load");
+    let thick = rules.materials[&block.walls].wall_thickness;
     let mut all = Vec::new();
     for (i, storey) in block.plan.iter().enumerate() {
         let Some(stairs) = &storey.stairs else {
@@ -130,8 +132,19 @@ pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
         let end = stairs.foot + away * 0.06;
         let open = [stairs.x[0] - west > 0.6, east - stairs.x[1] > 0.6];
         let edge = [0, 1].map(|k| {
-            let out = if open[k] { 0.06 } else { 0.0 };
-            stairs.x[k] + if k == 0 { -out } else { out }
+            let way = if k == 0 { -1.0 } else { 1.0 };
+            if open[k] {
+                return stairs.x[k] + way * 0.06;
+            }
+            // It starts at the wall and not in it.
+            let wall = [west, east][k];
+            let outer = wall.abs() > block.size[0] * 0.5 - 0.01;
+            let face = wall - way * (thick * if outer { 1.0 } else { 0.5 } + 0.045);
+            if k == 0 {
+                stairs.x[k].max(face)
+            } else {
+                stairs.x[k].min(face)
+            }
         });
         let mut rails = vec![([edge[0], end], [edge[1], end], v(0.0, 0.0, away * 0.1))];
         for k in 0..2 {

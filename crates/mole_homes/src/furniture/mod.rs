@@ -3,6 +3,7 @@
 
 mod bathroom;
 mod beds;
+mod hobbies;
 mod kitchen;
 mod parlour;
 mod seats;
@@ -11,6 +12,10 @@ mod stores;
 
 pub use bathroom::{bath, toilet, washstand};
 pub use beds::{bed, bunk, curtain, desk, dresser, four_poster, nightstand, toys, wardrobe};
+pub use hobbies::{
+    arcade, clothes_rail, cradle, easel, hot_tub, manger, ping_pong, punchbag, railway, rods,
+    sewing, spinning_wheel, surf_rack, trophies, weights,
+};
 pub use kitchen::{counter, fridge, stove, washer};
 pub use parlour::{
     armour, chandelier, clock, fireplace, lamp, pendant, piano, picture, plant, shelf, television,
@@ -34,16 +39,22 @@ pub enum Spot {
 pub struct Item {
     pub mesh: Mesh,
     pub spot: Spot,
-    /// Room it takes along the wall and into the room.
-    pub width: f32,
+    /// Room it takes from the wall into the room.
     pub depth: f32,
+}
+
+impl Item {
+    /// The same piece a little smaller, for a low window or a narrow place.
+    #[must_use]
+    pub fn scale(self, k: f32) -> Self {
+        item(Shape(self.mesh).scale(k), self.spot)
+    }
 }
 
 fn item(shape: Shape, spot: Spot) -> Item {
     let mesh = shape.done();
     let (lo, hi) = mesh.bounds().unwrap_or_default();
     Item {
-        width: 2.0 * hi.x.max(-lo.x),
         depth: 2.0 * hi.z.max(-lo.z),
         mesh,
         spot,
@@ -114,6 +125,21 @@ mod tests {
             ("washer", 600, washer()),
             ("washstand", 800, washstand()),
             ("workbench", 1200, workbench(1.8)),
+            ("arcade", 300, arcade(c)),
+            ("surfboards", 500, surf_rack()),
+            ("clothes rail", 500, clothes_rail()),
+            ("cradle", 400, cradle(c)),
+            ("easel", 400, easel(c)),
+            ("hot tub", 700, hot_tub(c)),
+            ("manger", 500, manger()),
+            ("ping-pong table", 300, ping_pong(c)),
+            ("punchbag", 200, punchbag(c)),
+            ("railway", 700, railway()),
+            ("fishing rods", 500, rods()),
+            ("sewing table", 500, sewing(c)),
+            ("spinning wheel", 500, spinning_wheel()),
+            ("trophies", 1000, trophies()),
+            ("weights", 500, weights(c)),
         ]
     }
 

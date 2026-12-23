@@ -1,6 +1,10 @@
+use mole_levels::Side::{East, North, South, West};
+
+use std::f32::consts::FRAC_PI_2;
+
 use super::*;
 
-/// Sky blue on stilts with a sea-green roof. Sand all around, and the sea behind it at sunset.
+/// Sky blue boards behind a deck and a balcony on posts. Sand all around, and the sea at sunset.
 pub fn beach_house(house: &House) -> Home {
     let sand = p::SOIL_SAND;
     let grounds = Grounds {
@@ -48,10 +52,12 @@ pub fn beach_house(house: &House) -> Home {
         },
     );
     let w = s.wing("house");
-    let door = w.doors()[0];
-    s.fit(w.eaves(0.75, sea, p::CLOUD));
+    s.fit(w.eaves(0.8, sea, p::CLOUD));
     s.fit(w.corners(0.2, paint(p::CLOUD), false));
-    s.fit(w.gable_timbers(p::CLOUD));
+    for end in [1.0, -1.0] {
+        s.fit(w.gable(end, boards(p::CLOUD)));
+    }
+    s.fit(w.gable_timbers(p::WALL_CORAL));
     let dormer = Style {
         wall: boards(p::CLOUD),
         roof: sea,
@@ -60,108 +66,189 @@ pub fn beach_house(house: &House) -> Home {
     s.fit([
         w.dormer(1.0, 2.6, 0.2, &dormer, true),
         w.dormer(1.0, -2.6, 0.2, &dormer, false),
+        w.porch(w.doors()[1], 1.8, &dormer),
     ]);
-    // A balcony along the front, one length for each bay.
-    let y = w.base + w.block.storey_height;
-    for bay in 0..w.block.bays {
-        let c = w.bay(bay);
-        let half = w.c / w.block.bays as f32;
-        let mut deck = Shape::new().slab(
-            w.at(w.s + 0.6, y + 0.1, c),
-            v(half * 2.0, 0.12, 1.2),
-            wood(p::WOOD_LIGHT),
-        );
-        for h in [0.62, 1.0] {
-            deck = deck.slab(
-                w.at(w.s + 1.16, y + h, c),
-                v(half * 2.0, 0.07, 0.07),
-                paint(p::CLOUD),
-            );
-        }
-        for x in [-0.98, -0.33, 0.33, 0.98] {
-            deck = deck.slab(
-                w.at(w.s + 1.16, y + 0.55, c + x * half),
-                v(0.07, 0.9, 0.07),
-                paint(p::CLOUD),
-            );
-        }
-        deck = deck.stick(
-            w.at(w.s, y - 0.7, c),
-            w.at(w.s + 1.0, y + 0.02, c),
-            0.1,
-            1.0,
-            paint(p::CLOUD),
-        );
-        if bay % 2 == 0 {
-            // Towels hung out to dry.
-            let tone = cloth([p::DOOR_RED, p::WALL_BUTTER, p::BLOSSOM][bay as usize / 2 % 3]);
-            let q = [(-0.3, 0.42), (0.3, 0.42), (0.3, 1.04), (-0.3, 1.04)]
-                .map(|(x, h)| w.at(w.s + 1.22, y + h, c + x));
-            deck = deck.sheet(q, tone);
-        }
-        s.fit([fitting(deck.done(), w.at(w.s - 0.05, y + 0.1, c))]);
+    for door in w.doors() {
+        s.fit([w.lantern(door, 0.85)]);
     }
-    s.rooms(
-        "house",
-        &[
-            (p::CLOUD, BOARDS),
-            (p::WALL_SKY.mix(p::CLOUD, 0.5), BOARDS),
-            (p::WALL_BUTTER.mix(p::CLOUD, 0.45), BOARDS),
-        ],
+    s.fit(balcony());
+    s.fit(railing(house, p::CLOUD));
+    let white = (p::CLOUD, BOARDS);
+    let sky = (p::WALL_SKY.mix(p::CLOUD, 0.45), BOARDS);
+    let sun = (p::WALL_BUTTER.mix(p::CLOUD, 0.45), BOARDS);
+    s.dens(
+        0.1,
         vec![
-            vec![
-                counter(2.2, p::ROOF_SEA),
-                fridge(p::CLOUD),
-                stove(),
-                shelf(1.2, true),
-                washer(),
-            ],
-            vec![
-                table(1.8),
-                rug(3.0, 1.9, p::ROOF_SEA),
-                sofa(2.0, p::WALL_CORAL),
-                hammock(p::DOOR_RED),
-                picture(p::ROOF_SEA),
-                plant(1.2),
-            ],
-            vec![
-                sofa(1.8, p::WALL_SKY),
-                lamp(p::WALL_CORAL),
-                plant(1.1),
-                television(),
-            ],
-            vec![bath(), toilet(), wardrobe(p::WALL_SKY), washer()],
-            vec![
-                bed(1.6, p::ROOF_SEA),
-                bunk(p::WALL_CORAL, p::WALL_BUTTER),
-                wardrobe(p::CLOUD),
-                rug(2.6, 1.6, p::WALL_CORAL),
-                pendant(p::WALL_BUTTER),
-            ],
-            vec![
-                bed(1.2, p::WALL_CORAL),
-                shelf(1.1, false),
-                armchair(p::WALL_BUTTER),
-                plant(1.0),
-            ],
+            ("house.s0.games", sun, |d| {
+                d.stand(-1.95, 1.8, 0.0, ping_pong(p::ROOF_SEA))
+                    .wall(North, -1.75, arcade(p::WALL_CORAL))
+                    .wall(East, 0.55, armchair(p::WALL_CORAL))
+                    .wall(East, 3.2, shelf(0.9, false))
+                    .ceiling(-1.95, 1.8, pendant(p::WALL_CORAL))
+            }),
+            ("house.s0.galley", sky, |d| {
+                d.wall(South, -4.25, counter(1.2, p::ROOF_SEA))
+                    .wall(North, -2.17, fridge(p::CLOUD))
+                    .wall(West, -3.41, stove())
+                    .wall(East, -1.2, picture(p::WALL_CORAL))
+                    .stand(-3.2, -2.6, 0.0, table(1.0).scale(0.88))
+                    .ceiling(-3.2, -2.4, pendant(p::WALL_BUTTER))
+            }),
+            ("house.s0.lobby", white, |d| {
+                d.wall(East, -3.4, plant(0.9))
+                    .wall(West, -3.35, picture(p::ROOF_SEA))
+                    .wall(West, -1.2, lamp(p::WALL_CORAL))
+                    .stand(-0.5, -2.3, 0.0, rug(1.7, 1.2, p::ROOF_SEA))
+                    .ceiling(-0.5, -2.3, pendant(p::WALL_CORAL))
+            }),
+            ("house.s0.surf", white, |d| {
+                d.wall(North, 1.75, surf_rack())
+                    .wall(North, 3.85, workbench(1.7))
+                    .wall(South, 2.85, sofa(1.8, p::WALL_CORAL))
+                    .wall(East, 1.65, crates())
+                    .wall(South, 4.4, plant(1.1))
+                    .stand(2.7, 1.6, 0.0, rug(2.2, 1.4, p::WALL_BUTTER))
+                    .ceiling(2.8, 1.6, pendant(p::ROOF_SEA))
+            }),
+            ("house.s0.washroom", sky, |d| {
+                d.wall(North, 2.85, bath())
+                    .wall(East, -2.2, toilet())
+                    .wall(South, 2.0, washstand())
+                    .wall(South, 3.3, washer())
+                    .stand(2.8, -2.2, 0.0, rug(1.4, 0.9, p::WALL_CORAL))
+                    .ceiling(2.8, -2.2, pendant(p::CLOUD))
+            }),
+            ("house.s1.lounge", white, |d| {
+                d.wall(South, -1.4, sofa(2.0, p::ROOF_SEA))
+                    .wall(North, -1.7, television())
+                    .wall(East, 0.6, armchair(p::WALL_BUTTER))
+                    .wall(East, 3.3, plant(0.7))
+                    .stand(-1.5, 1.7, 0.0, rug(2.4, 1.7, p::WALL_CORAL))
+                    .stand(-1.5, 2.1, 0.0, coffee_table(p::WALL_BUTTER))
+                    .ceiling(-1.5, 1.7, pendant(p::ROOF_SEA))
+            }),
+            ("house.s1.bathroom", sky, |d| {
+                d.wall(North, -3.35, bath())
+                    .wall(West, -1.6, toilet())
+                    .wall(East, -2.2, washstand())
+                    .stand(-3.2, -2.1, 0.0, rug(1.4, 0.9, p::ROOF_SEA))
+                    .ceiling(-3.2, -2.1, pendant(p::CLOUD))
+            }),
+            ("house.s1.snug", sun, |d| {
+                d.wall(West, -2.3, shelf(1.4, false))
+                    .wall(North, -0.4, armchair(p::WALL_CORAL))
+                    .wall(West, -1.05, lamp(p::ROOF_SEA))
+                    .stand(-0.4, -2.0, FRAC_PI_2, rug(1.6, 1.2, p::WALL_NAVY))
+                    .ceiling(-0.5, -2.2, pendant(p::WALL_BUTTER))
+            }),
+            ("house.s1.bedroom", sky, |d| {
+                d.wall(North, 3.2, bed(1.6, p::ROOF_SEA))
+                    .wall(North, 1.42, wardrobe(p::CLOUD))
+                    .wall(North, 4.45, nightstand(p::WALL_CORAL))
+                    .wall(West, 3.2, dresser(p::WALL_CORAL))
+                    .stand(2.9, 2.4, 0.0, rug(2.0, 1.2, p::WALL_CORAL))
+                    .ceiling(2.8, 2.2, pendant(p::WALL_CORAL))
+            }),
+            ("house.s1.guest", sun, |d| {
+                d.wall(South, 4.0, bed(1.2, p::WALL_CORAL).scale(0.94))
+                    .wall(South, 3.05, nightstand(p::ROOF_SEA))
+                    .wall(South, 1.7, wardrobe(p::WALL_SKY))
+                    .wall(North, 2.6, armchair(p::ROOF_SEA))
+                    .stand(2.6, -2.2, 0.0, rug(1.6, 1.1, p::ROOF_SEA))
+                    .ceiling(2.6, -2.3, pendant(p::WALL_BUTTER))
+            }),
         ],
     );
-    s.put(
-        steps(w.floor(), 1.5, p::WOOD_LIGHT),
-        door.1,
-        w.s + 0.05,
-        0.0,
-    );
-    s.put(boat(3.4, p::WALL_CORAL), 11.5, 11.5, 0.5);
-    s.put(parasol(p::DOOR_RED), -11.4, 4.0, 0.0);
-    s.put(deck_chair(p::ROOF_SEA), -12.4, 5.6, 0.2);
-    s.put(deck_chair(p::WALL_BUTTER), -10.8, 5.6, -0.2);
-    s.put(surfboard(p::WALL_BUTTER), 11.2, -4.6, -0.3);
-    s.put(surfboard(p::WALL_CORAL), 12.0, -4.3, 0.2);
-    s.put(surfboard(p::ROOF_SEA), 12.8, -4.7, 0.0);
-    s.put(sandcastle(), -7.4, 12.6, 0.3);
-    s.put(life_ring(), 6.0, 15.4, 0.0);
-    s.put(campfire(), 13.0, 3.4, 0.9);
-    s.put(fairy_lights(5.0), -15.4, 8.4, 1.4);
+    s.finish(|room| {
+        let windows = match room {
+            "house.s0.games" => Hanging::Blind(p::WALL_CORAL),
+            "house.s0.galley" => Hanging::Blind(p::WALL_BUTTER),
+            "house.s0.washroom" | "house.s1.bathroom" => Hanging::Blind(p::ROOF_SEA),
+            "house.s1.lounge" | "house.s1.bedroom" => Hanging::Curtains(p::WALL_CORAL),
+            "house.s1.guest" | "house.s1.snug" => Hanging::Curtains(p::ROOF_SEA),
+            _ => Hanging::Nothing,
+        };
+        Finish {
+            trim: p::CLOUD,
+            windows,
+            ..Finish::default()
+        }
+    });
+    s.put(deck(8.7, 1.5), 0.85, 4.85, 0.0);
+    s.put(boat(3.2, p::WALL_CORAL), 9.2, 7.4, 0.6);
+    s.put(parasol(p::DOOR_RED), -8.8, 3.6, 0.0);
+    s.put(deck_chair(p::ROOF_SEA), -9.8, 5.7, 0.2);
+    s.put(deck_chair(p::WALL_BUTTER), -8.0, 5.7, -0.2);
+    s.put(surfboard(p::WALL_BUTTER), 7.0, 2.9, -0.3);
+    s.put(surfboard(p::WALL_CORAL), 7.9, 3.2, 0.2);
+    s.put(surfboard(p::ROOF_SEA), 8.8, 2.9, 0.0);
+    s.put(sandcastle(), -8.4, 9.4, 0.3);
+    s.put(life_ring(), 5.6, 10.6, 0.0);
     s.home
+}
+
+/// A balcony along the whole front, on posts like a pier. Towels hang over its rail.
+fn balcony() -> Vec<Fitting> {
+    let (white, plank) = (paint(p::CLOUD), wood(p::WOOD_LIGHT));
+    let (y, far) = (2.7, 5.25);
+    let edges = [-5.2, -3.1, -1.25, 0.6, 1.75, 3.9, 5.2];
+    let part = |i: usize| {
+        let (a, b) = (edges[i], edges[i + 1]);
+        let (x, w) = ((a + b) * 0.5, b - a);
+        let mut s = Shape::new()
+            .slab(
+                v(x, y + 0.02, (4.0 + far) * 0.5),
+                v(w, 0.12, far - 3.96),
+                plank,
+            )
+            .slab(
+                v(x, y + 0.92, far - 0.05),
+                v(w, 0.09, 0.1),
+                wood(p::WOOD_DARK),
+            )
+            .slab(v(x, y + 0.24, far - 0.05), v(w, 0.06, 0.06), white);
+        let n = (w / 0.42).round();
+        for k in 0..n as i32 {
+            let x = a + w * (k as f32 + 0.5) / n;
+            s = s.slab(v(x, y + 0.57, far - 0.05), v(0.05, 0.66, 0.04), white);
+        }
+        // The posts end in the sand. In front of the windows there is none.
+        if i != 3 {
+            let x = if i == 0 { a + 0.15 } else { a };
+            s = s
+                .stick(
+                    v(x, 0.0, far - 0.1),
+                    v(x, y, far - 0.1),
+                    0.19,
+                    0.85,
+                    wood(p::WOOD_DARK),
+                )
+                .stick(
+                    v(x, y - 0.7, far - 0.1),
+                    v(x + 0.6, y, far - 0.1),
+                    0.1,
+                    1.0,
+                    white,
+                );
+        }
+        if i % 2 == 1 {
+            let tone = cloth([p::DOOR_RED, p::WALL_BUTTER, p::BLOSSOM][i / 2]);
+            let z = far + 0.03;
+            for (x, w) in [(x - 0.1, 0.34), (x - 0.1, 0.12)] {
+                let look = if w > 0.2 { tone } else { cloth(p::EYE_WHITE) };
+                let z = if w > 0.2 { z } else { z + 0.01 };
+                s = s.sheet(
+                    [
+                        v(x - w, y + 0.3, z),
+                        v(x + w, y + 0.26, z),
+                        v(x + w, y + 0.99, z),
+                        v(x - w, y + 0.99, z),
+                    ],
+                    look,
+                );
+            }
+        }
+        fitting(s.done(), v(x, y - 0.1, 3.95))
+    };
+    (0..6).map(part).collect()
 }
