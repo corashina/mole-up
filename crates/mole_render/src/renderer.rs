@@ -9,9 +9,10 @@ use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
 use mole_art::things::{self, ThingKind};
-use mole_art::{ao, coarse};
+use mole_art::ao;
 
 use crate::cast::Cast;
+use crate::coarse::{self, Furnished};
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
@@ -200,6 +201,7 @@ struct House {
     shadow: u32,
     /// The triangles that show while the house is whole.
     outside: u32,
+    rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
     /// Middle and radius of a ball around the whole house on the plot.
@@ -508,7 +510,7 @@ impl Renderer {
                     let poses = Poses::new(gl, self.props.len())?;
                     self.garden = Some(Garden {
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
                     });
@@ -531,8 +533,8 @@ impl Renderer {
             let character = characters::build(kind);
             self.models.push(Actor {
                 model: Model::new(&self.gl, &character.mesh)?,
-                coarse: Model::new(&self.gl, &coarse::far(&character))?,
-                shadow: Model::new(&self.gl, &coarse::coarse(&character.mesh, 0.15))?,
+                coarse: Model::new(&self.gl, &mole_art::coarse::far(&character))?,
+                shadow: Model::new(&self.gl, &mole_art::coarse::coarse(&character.mesh, 0.15))?,
                 character,
             });
         }
@@ -642,15 +644,14 @@ impl Renderer {
                 if !house.open && !ball_seen(&camera, house.ball.0, house.ball.1) {
                     continue;
                 }
-                let inside = house.open || site.home.holds(site.inside(eye));
-                let triangles = if inside {
-                    house.model.triangles()
-                } else {
-                    house.outside
-                };
+                let eye = site.inside(eye);
+                let inside = house.open || site.home.holds(eye);
+                let rooms = if inside { &house.rooms[..] } else { &[] };
                 house.poses.bind(gl);
-                self.stats.add((1, triangles));
-                house.model.draw_first(gl, triangles);
+                for range in coarse::visible(rooms, house.outside, eye) {
+                    self.stats.add((1, range.len() as u32));
+                    house.model.draw_range(gl, range);
+                }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
@@ -808,17 +809,20 @@ impl House {
             mut mesh,
             shadow,
             outside,
+            mut rooms,
         } = dress::pieces(&own, home);
         ao::bake(&mut mesh, 0.25, 1.2, 0.55);
         if let Some(crook) = &home.crook {
             crook.bend(&mut mesh);
         }
         let (middle, radius) = ball(&mesh);
+        coarse::add(&mut mesh, &mut rooms);
         let poses = Poses::new(gl, pieces.len())?;
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             shadow,
             outside,
+            rooms,
             open: false,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
