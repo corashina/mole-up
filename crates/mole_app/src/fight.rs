@@ -141,7 +141,7 @@ impl Fight {
         } else {
             self.over += STEP;
         }
-        self.sim.step(&intent.walk());
+        self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
@@ -156,6 +156,28 @@ impl Fight {
         let used = if playing { self.tools.events() } else { &[] };
         self.dust.step(&self.sim, used);
         self.count();
+    }
+
+    /// The way you walk. With the catapult in your hands you go to the place behind it by yourself,
+    /// unless you walk away from it.
+    fn walk(&self, intent: &Intent) -> mole_sim::Intent {
+        let walk = intent.walk();
+        let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
+        if free || self.winner.is_some() || !self.tools.on_catapult(Owner::You) {
+            return walk;
+        }
+        let way = self.tools.catapult(Owner::You).stand() - self.sim.person().feet;
+        let ahead = mole_sim::Intent { pitch: 0.0, ..walk }.look();
+        let aside = Vector::new(-ahead.z, 0.0, ahead.x);
+        // Full speed from half a metre away, and slower on the last bit.
+        let [forward, right] = [ahead, aside]
+            .map(|side| way.dot(side))
+            .map(|metres| (metres * 2.0).clamp(-1.0, 1.0));
+        mole_sim::Intent {
+            forward,
+            right,
+            ..walk
+        }
     }
 
     /// Both people use their tools, and the simulation does what comes of it.
@@ -466,6 +488,46 @@ mod tests {
         assert_eq!(fight.damage(Owner::You), 0.0);
         run(&mut fight, 60.0, Intent::default());
         assert!(fight.damage(Owner::You) > 0.0);
+    }
+
+    #[test]
+    fn you_stand_behind_the_catapult_that_you_hold() {
+        let mut fight = cottage();
+        let at = fight.tools.catapult(Owner::You).at;
+        while fight.sim.person().feet.x > at.x + 0.5 {
+            let right = -1.0;
+            fight.step(&Intent {
+                right,
+                ..Intent::default()
+            });
+        }
+        let act = true;
+        fight.step(&Intent {
+            act,
+            ..Intent::default()
+        });
+        for yaw in [0.0, 0.9, -0.9] {
+            let aim = Intent {
+                yaw,
+                ..Intent::default()
+            };
+            run(&mut fight, 2.0, aim);
+            assert!(fight.tools.on_catapult(Owner::You), "turned to {yaw}");
+            let way = at - fight.sim.person().feet;
+            let ahead = way.dot(aim.walk().look());
+            assert!((ahead - 2.1).abs() < 0.1, "turned to {yaw}: {way}");
+            assert!((way.length() - 2.28).abs() < 0.1, "turned to {yaw}: {way}");
+        }
+        let forward = -1.0;
+        run(
+            &mut fight,
+            1.0,
+            Intent {
+                forward,
+                ..Intent::default()
+            },
+        );
+        assert!(!fight.tools.on_catapult(Owner::You), "walking away lets go");
     }
 
     #[test]

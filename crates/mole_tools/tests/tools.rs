@@ -1,5 +1,7 @@
 //! Plays with the tools on a lawn with two boxes for houses.
 
+use std::f32::consts::PI;
+
 use mole_core::{GRAVITY, Owner};
 use mole_tools::{
     Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Job, JobKind, Load, MOST_PLANKS,
@@ -321,7 +323,7 @@ fn a_call_can_be_refused() {
     };
     call(&mut fight);
     // The own house is behind.
-    (fight.want().pitch, fight.want().yaw) = (0.0, std::f32::consts::PI);
+    (fight.want().pitch, fight.want().yaw) = (0.0, PI);
     call(&mut fight);
     fight.want().yaw = 0.0;
     fight.you().coins = CALL_PRICE - 1;
@@ -356,6 +358,7 @@ fn planks_close_holes_until_none_are_left() {
     let mut fight = Fight::new();
     let hole = Vec3::new(0.0, 1.5, 8.0);
     fight.you().eye = Vec3::new(0.0, 1.6, 6.0);
+    fight.want().yaw = PI;
     fight.want().act = true;
     for id in 0..5 {
         fight.jobs = vec![job(JobKind::Hole, id, hole)];
@@ -379,6 +382,22 @@ fn planks_close_holes_until_none_are_left() {
     fight.jobs.clear();
     fight.press();
     assert_eq!(fight.tools.planks(Owner::You), MOST_PLANKS);
+}
+
+#[test]
+fn a_hole_behind_your_back_does_not_get_in_the_way() {
+    let mut fight = Fight::new();
+    fight.you().eye = YARD.catapult + Vec3::new(0.0, 1.6, 1.5);
+    let hole = fight.people[0].eye + Vec3::Z;
+    fight.jobs = vec![job(JobKind::Hole, 1, hole)];
+    fight.run(STEP);
+    assert_eq!(fight.tools.offer(Owner::You), Some(Use::TakeHold));
+    fight.want().yaw = PI;
+    fight.run(STEP);
+    assert!(matches!(
+        fight.tools.offer(Owner::You),
+        Some(Use::Repair(_))
+    ));
 }
 
 #[test]
@@ -416,6 +435,23 @@ fn letting_go_of_the_key_starts_a_repair_again() {
         fight.run(STEP);
     }
     assert_eq!(fight.orders, []);
+}
+
+#[test]
+fn a_closer_hole_does_not_interrupt_a_repair() {
+    let mut fight = Fight::new();
+    fight.want().yaw = PI;
+    fight.want().act = true;
+    let eye = fight.people[0].eye;
+    fight.jobs = vec![job(JobKind::Hole, 1, eye + Vec3::Z * 2.0)];
+    fight.run(1.0);
+    fight.jobs.push(job(JobKind::Hole, 2, eye + Vec3::Z));
+    fight.run(1.0);
+    let patch = Order::Patch {
+        owner: Owner::You,
+        job: 1,
+    };
+    assert_eq!(fight.orders, [patch]);
 }
 
 #[test]
@@ -476,7 +512,7 @@ fn both_sides_play_by_the_same_rules() {
     let eye = YARD.catapult + Vec3::new(0.8, 1.6, 0.8);
     (fight.people[0].eye, fight.people[1].eye) = (eye, turned(eye));
     for step in 0..200 {
-        for (person, back) in fight.people.iter_mut().zip([0.0, std::f32::consts::PI]) {
+        for (person, back) in fight.people.iter_mut().zip([0.0, PI]) {
             person.intent = Intent {
                 yaw: back + 0.2,
                 act: step == 0,
