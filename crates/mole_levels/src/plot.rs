@@ -1,79 +1,54 @@
-//! Puts two equal houses on one plot, front to front, with a fence between the gardens.
-//!
-//! The fence runs along x at z = 0. Your side is the one with positive z, so at the start you look
-//! along -z, at the neighbour's front door.
+//! Puts two houses on one plot, front to front, with a fence between the gardens. See [`Owner`] for
+//! which side is which.
+
+use mole_core::Owner;
 
 use crate::{House, Part, Rules};
-
-/// Whose house, garden or tool something is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Owner {
-    You,
-    Neighbour,
-}
-
-impl Owner {
-    pub const BOTH: [Self; 2] = [Self::You, Self::Neighbour];
-
-    #[must_use]
-    pub fn other(self) -> Self {
-        match self {
-            Self::You => Self::Neighbour,
-            Self::Neighbour => Self::You,
-        }
-    }
-
-    /// Whose garden a point is in, by its z.
-    #[must_use]
-    pub fn of_side(z: f32) -> Self {
-        if z > 0.0 { Self::You } else { Self::Neighbour }
-    }
-
-    /// 1 on your side of the fence, -1 on the other.
-    #[must_use]
-    pub fn sign(self) -> f32 {
-        match self {
-            Self::You => 1.0,
-            Self::Neighbour => -1.0,
-        }
-    }
-}
 
 /// Where both houses stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plot {
     /// From the middle of the fence to the edge of the plot, along x and z.
     pub half: [f32; 2],
-    /// From the fence to the middle of each house, along z.
-    pub middle: f32,
+    /// From the fence to the middle of each house along z, by [`Owner::index`].
+    pub middle: [f32; 2],
+    /// From the fence to the front of each house.
+    pub garden: f32,
     pub soil_depth: f32,
     pub fence_height: f32,
 }
 
 impl Plot {
+    /// `houses` are yours and the neighbour's, as by [`Owner::index`].
     #[must_use]
-    pub fn new(house: &House, rules: &Rules) -> Self {
-        let [west, back, east, front] = house.outline();
+    pub fn new(houses: [&House; 2], rules: &Rules) -> Self {
         let sizes = &rules.plot;
-        let middle = sizes.between_houses / 2.0 + front;
+        let garden = sizes.between_houses / 2.0;
+        let outlines = houses.map(House::outline);
+        let middle = outlines.map(|[_, _, _, front]| garden + front);
+        let most = |sides: [f32; 2]| sides[0].max(sides[1]);
+        let wide = most(outlines.map(|[west, _, east, _]| east.max(-west)));
+        let deep = most([0, 1].map(|i| middle[i] - outlines[i][1]));
         Self {
             // Whole metres suit the grid of the soil.
             half: [
-                (east.max(-west) + sizes.beside_house).ceil(),
-                (middle - back + sizes.behind_house).ceil(),
+                (wide + sizes.beside_house).ceil(),
+                (deep + sizes.behind_house).ceil(),
             ],
             middle,
+            garden,
             soil_depth: sizes.soil_depth,
             fence_height: sizes.fence_height,
         }
     }
 
-    /// Moves a point from the space of the house to the plot. Your house is turned by half a turn.
+    /// Moves a point from the space of a house to the plot. Your house is turned by half a turn.
     #[must_use]
     pub fn place(&self, owner: Owner, [x, y, z]: [f32; 3]) -> [f32; 3] {
+        let middle = self.middle[owner.index()];
         match owner {
-            Owner::Neighbour => [x, y, z - self.middle],
-            Owner::You => [-x, y, self.middle - z],
+            Owner::Neighbour => [x, y, z - middle],
+            Owner::You => [-x, y, middle - z],
         }
     }
 
@@ -87,34 +62,20 @@ impl Plot {
         )
     }
 
-    /// Every box of both houses: yours, then the neighbour's. Both have the same order as
-    /// [`House::parts`].
+    /// Every box of a house in the order of [`House::parts`], but where it stands on the plot.
     #[must_use]
-    pub fn parts(&self, house: &House, rules: &Rules) -> Vec<(Owner, Part)> {
-        let parts = house.parts(rules);
-        let placed = |owner| {
-            parts.iter().map(move |part| {
-                let (min, max) = self.place_box(owner, part.min, part.max);
-                let part = Part {
-                    min,
-                    max,
-                    ..part.clone()
-                };
-                (owner, part)
-            })
-        };
-        Owner::BOTH.into_iter().flat_map(placed).collect()
+    pub fn parts(&self, owner: Owner, house: &House, rules: &Rules) -> Vec<Part> {
+        let mut parts = house.parts(rules);
+        for part in &mut parts {
+            (part.min, part.max) = self.place_box(owner, part.min, part.max);
+        }
+        parts
     }
 
-    /// Where a person starts: on the lawn, halfway between the fence and the house.
+    /// Where a person starts: x and z on the lawn, halfway between the fence and the house.
     #[must_use]
-    pub fn start(&self, owner: Owner, house: &House, rules: &Rules) -> [f32; 2] {
-        let [west, _, east, _] = house.outline();
+    pub fn start(&self, owner: Owner) -> [f32; 2] {
         // A little to the side, so that nothing in front of the door is in the way.
-        let x = (east - west) * 0.25;
-        [
-            owner.sign() * x,
-            owner.sign() * rules.plot.between_houses / 4.0,
-        ]
+        [owner.sign() * 2.5, owner.sign() * self.garden / 2.0]
     }
 }

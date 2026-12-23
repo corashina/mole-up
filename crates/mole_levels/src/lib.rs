@@ -9,10 +9,12 @@ mod parts;
 mod plot;
 mod support;
 
+pub use mole_core::Owner;
+
 pub use check::{house_problems, problems};
 pub use model::*;
 pub use parts::{Opening, Part, PartKind};
-pub use plot::{Owner, Plot};
+pub use plot::Plot;
 pub use support::{Support, WeakPoint};
 
 const HOUSES: [&str; 10] = [

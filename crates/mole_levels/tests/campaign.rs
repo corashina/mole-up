@@ -51,21 +51,18 @@ fn two_houses_cannot_share_a_saved_game_id() {
 fn both_houses_are_equal_and_face_each_other_across_the_fence() {
     let Campaign { rules, houses } = load();
     for house in &houses {
-        let plot = Plot::new(house, &rules);
-        let parts = plot.parts(house, &rules);
-        let (yours, theirs) = parts.split_at(parts.len() / 2);
-        assert!(yours.iter().all(|(owner, _)| *owner == Owner::You));
-        for ((_, a), (_, b)) in yours.iter().zip(theirs) {
+        let plot = Plot::new([house, house], &rules);
+        let [yours, theirs] = Owner::BOTH.map(|owner| plot.parts(owner, house, &rules));
+        for (a, b) in yours.iter().zip(&theirs) {
             for axis in [0, 2] {
                 assert!((a.min[axis] + b.max[axis]).abs() < 1e-3, "{}", a.id);
             }
             assert_eq!((a.min[1], a.max[1], &a.id), (b.min[1], b.max[1], &b.id));
         }
-        // Chimney footings and eaves may stand out a little.
-        let front = yours.iter().map(|(_, p)| p.min[2]).fold(f32::MAX, f32::min);
-        let half = rules.plot.between_houses / 2.0;
-        assert!((front - half).abs() < 0.2, "{}: {front}", house.id);
-        for (_, part) in &parts {
+        // Footings and posts may stand out a little.
+        let front = yours.iter().map(|p| p.min[2]).fold(f32::MAX, f32::min);
+        assert!((front - plot.garden).abs() < 0.2, "{}: {front}", house.id);
+        for part in &yours {
             assert!(part.max[0] < plot.half[0] - 3.0, "{}", part.id);
             assert!(part.max[2] < plot.half[1] - 3.0, "{}", part.id);
         }
@@ -73,15 +70,24 @@ fn both_houses_are_equal_and_face_each_other_across_the_fence() {
 }
 
 #[test]
+fn different_houses_have_their_fronts_as_far_from_the_fence() {
+    let Campaign { rules, houses } = load();
+    let plot = Plot::new([&houses[0], &houses[3]], &rules);
+    for (owner, house) in Owner::BOTH.into_iter().zip([&houses[0], &houses[3]]) {
+        let [_, _, _, front] = house.outline();
+        let [_, _, z] = plot.place(owner, [0.0, 0.0, front]);
+        assert!((z - owner.sign() * plot.garden).abs() < 1e-4);
+    }
+}
+
+#[test]
 fn a_person_starts_on_the_lawn_of_their_own_side() {
     let Campaign { rules, houses } = load();
-    for house in &houses {
-        let plot = Plot::new(house, &rules);
-        for owner in Owner::BOTH {
-            let [x, z] = plot.start(owner, house, &rules);
-            assert_eq!(Owner::of_side(z), owner);
-            assert!(x.abs() < plot.half[0] && z.abs() < rules.plot.between_houses / 2.0 - 2.0);
-        }
+    let plot = Plot::new([&houses[0]; 2], &rules);
+    for owner in Owner::BOTH {
+        let [x, z] = plot.start(owner);
+        assert_eq!(Owner::of_side(z), owner);
+        assert!(x.abs() < plot.half[0] && z.abs() < plot.garden - 2.0);
     }
 }
 
