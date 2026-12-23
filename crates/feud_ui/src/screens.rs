@@ -33,6 +33,16 @@ pub enum Screen {
     Notice(Notice),
 }
 
+/// Which of the two games the player is in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Beat the neighbours one after another, and buy tools with the coins.
+    #[default]
+    Street,
+    /// Every house is open and every tool is there. Nothing counts.
+    Free,
+}
+
 /// What a [`Screen::Confirm`] asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Question {
@@ -97,6 +107,8 @@ impl From<&SaveError> for Notice {
 /// What the interface asks the game to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UiAction {
+    /// What follows belongs to this mode.
+    Play(Mode),
     /// Load the house with this id and start playing.
     StartHouse(String),
     /// Put both houses back up and start over.
@@ -122,7 +134,7 @@ pub enum UiAction {
 #[expect(missing_docs, reason = "the names say it all")]
 pub enum Command {
     Back,
-    OpenHouses,
+    OpenHouses(Mode),
     OpenShop,
     OpenSettings,
     /// Get ready for a house, by its place in the list.
@@ -160,6 +172,7 @@ pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
     last_met: usize,
+    mode: Mode,
 }
 
 impl Default for Screens {
@@ -173,6 +186,7 @@ impl Default for Screens {
             stack: vec![title],
             listening: None,
             last_met: 0,
+            mode: Mode::default(),
         }
     }
 }
@@ -181,6 +195,11 @@ impl Screens {
     /// The screen that takes input.
     pub fn top(&self) -> Screen {
         self.stack.last().map_or(Screen::Title, |open| open.screen)
+    }
+
+    /// The mode that the player chose last.
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -249,7 +268,11 @@ impl Screens {
         let button = command.clone();
         match command {
             Command::Back => return self.back(),
-            Command::OpenHouses => self.open(Screen::Houses, button),
+            Command::OpenHouses(mode) => {
+                self.mode = mode;
+                self.open(Screen::Houses, button);
+                return Some(UiAction::Play(mode));
+            }
             Command::OpenShop => self.open(Screen::Shop, button),
             Command::OpenSettings => self.open(Screen::Settings, button),
             Command::Meet(house) => {
@@ -446,7 +469,7 @@ mod tests {
 
     fn in_house() -> Player {
         let mut player = at_title();
-        player.does(Command::OpenHouses);
+        player.does(Command::OpenHouses(Mode::Street));
         player.does(Command::Start("cottage".to_owned()));
         player
     }
@@ -454,12 +477,24 @@ mod tests {
     #[test]
     fn picking_a_house_starts_it() {
         let mut player = at_title();
-        player.does(Command::OpenHouses);
+        player.does(Command::OpenHouses(Mode::Street));
         assert_eq!(
             player.does(Command::Start("cottage".to_owned())),
             Some(UiAction::StartHouse("cottage".to_owned()))
         );
         assert_eq!(player.screens.top(), Screen::Playing);
+    }
+
+    #[test]
+    fn the_title_leads_to_both_modes() {
+        let mut player = at_title();
+        for mode in [Mode::Free, Mode::Street] {
+            let action = player.does(Command::OpenHouses(mode));
+            assert_eq!(action, Some(UiAction::Play(mode)));
+            assert_eq!(player.screens.top(), Screen::Houses);
+            assert_eq!(player.screens.mode(), mode);
+            player.does(Command::Back);
+        }
     }
 
     #[test]
@@ -548,7 +583,7 @@ mod tests {
     #[test]
     fn getting_ready_comes_before_a_fight_and_not_after_it() {
         let mut player = at_title();
-        player.does(Command::OpenHouses);
+        player.does(Command::OpenHouses(Mode::Street));
         player.does(Command::Meet(2));
         player.does(Command::OpenShop);
         player.does(Command::Back);
@@ -563,7 +598,7 @@ mod tests {
     #[test]
     fn a_lost_fight_can_be_prepared_again() {
         let mut player = at_title();
-        player.does(Command::OpenHouses);
+        player.does(Command::OpenHouses(Mode::Street));
         player.does(Command::Meet(2));
         player.does(Command::Start("cottage".to_owned()));
         player.screens.show_result(Ending::Lost);

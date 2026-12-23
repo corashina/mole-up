@@ -157,6 +157,8 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 - An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
 
+**Free play** is a second mode on the title screen **[T]**. Every house is open, and every tool is there with all its improvements. You choose any five for each fight, both shields come along, and calls cost nothing **[C]**. It earns no coins and unlocks nothing, so it never touches the real progress **[C]**.
+
 The goods and prices are in `crates/feud_levels/data/shop.json`. A new tool goes in there with the same name as in `feud_tools`.
 
 A test must prove that each neighbour can be beaten with the tools that a player can own by then.

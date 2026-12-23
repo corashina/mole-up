@@ -1,14 +1,15 @@
 //! Joins the menus, the display and the saves to the game.
 
 use feud_core::Owner;
+use feud_gear::save::SaveDocument;
 use feud_gear::save::{self, Loaded};
-use feud_gear::{Progress, Shop};
+use feud_gear::{FreePlay, Progress, Shop};
 use feud_guide::Lessons;
 use feud_levels::{Campaign, House, Rules};
 use feud_tools::Kit;
 use feud_ui::dom::{LocalStore, Ui};
 use feud_ui::guide::GuideView;
-use feud_ui::screens::{Ending, HouseReport};
+use feud_ui::screens::{Ending, HouseReport, Mode};
 use feud_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
@@ -34,6 +35,8 @@ pub struct Menus {
     campaign: Campaign,
     shop: Shop,
     progress: Progress,
+    free: FreePlay,
+    mode: Mode,
     lessons: Lessons,
     /// The house being fought at, as its place in the campaign.
     house: Option<usize>,
@@ -51,12 +54,16 @@ impl Menus {
         ui.fill_shop(shop.clone());
         let progress = ui.load::<Progress>().unwrap_or_default();
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
+        let free: FreePlay = load_quietly();
+        ui.show_free_play(&free.player(&shop), career::free_cards(&campaign));
         Ok(Self {
             ui,
             campaign,
             shop,
             progress,
-            lessons: load_lessons(),
+            free,
+            mode: Mode::default(),
+            lessons: load_quietly(),
             house: None,
             finished: false,
         })
@@ -68,12 +75,12 @@ impl Menus {
 
     /// What you and the neighbour bring into a fight at this place in the campaign.
     pub fn kits(&self, number: usize) -> [Kit; 2] {
-        career::kits(
-            &self.campaign,
-            &self.shop,
-            &self.progress,
-            &self.campaign.houses[number],
-        )
+        let (campaign, shop) = (&self.campaign, &self.shop);
+        let house = &campaign.houses[number];
+        match self.mode {
+            Mode::Street => career::kits(campaign, shop, &self.progress, house, self.mode),
+            Mode::Free => career::kits(campaign, shop, &self.free.player(shop), house, self.mode),
+        }
     }
 
     /// Yours and then the neighbour's.
@@ -139,6 +146,10 @@ impl Menus {
 
     fn react(&mut self, action: UiAction) -> Option<Request> {
         match action {
+            UiAction::Play(mode) => {
+                self.mode = mode;
+                None
+            }
             UiAction::StartHouse(id) => {
                 let number = self.campaign.houses.iter().position(|h| h.id == id)?;
                 Some(self.start(number))
@@ -155,6 +166,16 @@ impl Menus {
                 // The button only works when it can be bought.
                 if self.shop.buy(&mut self.progress, &id).is_ok() {
                     self.progress_changed();
+                }
+                None
+            }
+            UiAction::Pack(id) if self.mode == Mode::Free => {
+                let mut player = self.free.player(&self.shop);
+                if self.shop.pack(&mut player, &id).is_ok() {
+                    self.free.remember(&self.shop, &player);
+                    self.ui.save(&self.free);
+                    let cards = career::free_cards(&self.campaign);
+                    self.ui.show_free_play(&player, cards);
                 }
                 None
             }
@@ -224,21 +245,29 @@ impl Menus {
         let house = &self.campaign.houses[number];
         let theirs = fight.damage(Owner::Neighbour);
         let won = winner == Owner::You;
-        let left = fight.coins(Owner::You);
-        let before = self.progress.clone();
-        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
-        let news = self.shop.news(&before, &self.progress);
-        let report = HouseReport {
+        let mut report = HouseReport {
             house: house.name.clone(),
             ending: if won { Ending::Won } else { Ending::Lost },
             theirs,
             yours: fight.damage(Owner::You),
-            kept: pay.kept,
-            prize: pay.prize,
-            last: career::beat_everybody(&self.campaign, &self.progress)
-                && !career::beat_everybody(&self.campaign, &before),
-            news: news.map(|one| one.name.clone()).collect(),
+            kept: 0,
+            prize: 0,
+            last: false,
+            news: Vec::new(),
         };
+        if self.mode == Mode::Free {
+            self.ui.show_result(report);
+            return;
+        }
+        let left = fight.coins(Owner::You);
+        let before = self.progress.clone();
+        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
+        let news = self.shop.news(&before, &self.progress);
+        report.kept = pay.kept;
+        report.prize = pay.prize;
+        report.last = career::beat_everybody(&self.campaign, &self.progress)
+            && !career::beat_everybody(&self.campaign, &before);
+        report.news = news.map(|one| one.name.clone()).collect();
         self.progress_changed();
         self.ui.show_result(report);
     }
@@ -250,10 +279,11 @@ impl Menus {
     }
 }
 
-/// Losing these only means hearing the hints again, so trouble is not worth a message.
-fn load_lessons() -> Lessons {
+/// For what is not worth a message when it is lost: the hints already seen, and the tools packed in
+/// free play.
+fn load_quietly<T: SaveDocument + Default>() -> T {
     match save::load(&LocalStore) {
-        Ok(Loaded::Latest(lessons) | Loaded::Backup(lessons)) => lessons,
-        _ => Lessons::default(),
+        Ok(Loaded::Latest(document) | Loaded::Backup(document)) => document,
+        _ => T::default(),
     }
 }

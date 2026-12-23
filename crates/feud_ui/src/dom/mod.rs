@@ -17,7 +17,7 @@ use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
 use crate::guide::GuideView;
 use crate::navigation::{Area, Nav, next_focus};
-use crate::screens::{Command, HouseCard, HouseReport, Notice, Screen, Screens, UiAction};
+use crate::screens::{Command, HouseCard, HouseReport, Mode, Notice, Screen, Screens, UiAction};
 use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
@@ -27,7 +27,7 @@ use fight::FightDisplay;
 use guide::GuideCards;
 use js_sys::{Function, Promise, Reflect};
 use loading::Loading;
-use menus::Content;
+use menus::{Content, Player};
 use std::cell::RefCell;
 use std::rc::Rc;
 pub use store::LocalStore;
@@ -121,10 +121,11 @@ impl Ui {
             guide,
             screens: Screens::default(),
             content: Content {
-                progress: Progress::default(),
+                mode: Mode::default(),
+                street: Player::default(),
+                free: Player::default(),
                 shop: Shop::default(),
                 just_bought: None,
-                houses: Vec::new(),
                 report: None,
                 settings: Settings::default(),
                 layout: KeyLayout::new(),
@@ -158,8 +159,22 @@ impl Ui {
     /// whenever the progress changes.
     pub fn show_progress(&self, progress: &Progress, houses: Vec<HouseCard>) {
         self.with(|state| {
-            state.content.progress = progress.clone();
-            state.content.houses = houses;
+            state.content.street = Player {
+                progress: progress.clone(),
+                houses,
+            };
+            state.draw(false)
+        });
+    }
+
+    /// Shows the tools and houses of free play. Call it at the start and whenever the player packs
+    /// other tools there.
+    pub fn show_free_play(&self, progress: &Progress, houses: Vec<HouseCard>) {
+        self.with(|state| {
+            state.content.free = Player {
+                progress: progress.clone(),
+                houses,
+            };
             state.draw(false)
         });
     }
@@ -409,6 +424,7 @@ impl State {
         let top = self.screens.top();
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
+        self.content.mode = self.screens.mode();
         self.content.listening = self.screens.listening();
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);

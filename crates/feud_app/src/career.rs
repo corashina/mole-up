@@ -5,7 +5,7 @@ use feud_gear::progress::HouseResult;
 use feud_gear::{Progress, Shop};
 use feud_levels::{Campaign, House, Improvement, Pay};
 use feud_tools::{Item, Kit, Tuning};
-use feud_ui::screens::HouseCard;
+use feud_ui::screens::{HouseCard, Mode};
 
 /// The shop with the tools that the game has.
 #[must_use]
@@ -41,13 +41,33 @@ pub fn house_cards(campaign: &Campaign, progress: &Progress) -> Vec<HouseCard> {
         .collect()
 }
 
-/// What you and the neighbour of this house bring into the fight.
+/// The same cards for free play, where all of them are open.
 #[must_use]
-pub fn kits(campaign: &Campaign, shop: &Shop, progress: &Progress, house: &House) -> [Kit; 2] {
+pub fn free_cards(campaign: &Campaign) -> Vec<HouseCard> {
+    let mut cards = house_cards(campaign, &Progress::default());
+    for card in &mut cards {
+        card.locked = false;
+    }
+    cards
+}
+
+/// What you and the neighbour of this house bring into the fight. In free play your calls cost
+/// nothing, because the fight starts without coins.
+#[must_use]
+pub fn kits(
+    campaign: &Campaign,
+    shop: &Shop,
+    progress: &Progress,
+    house: &House,
+    mode: Mode,
+) -> [Kit; 2] {
     let goods = shop.packed(progress).chain(shop.shields(progress));
     let yours = goods.filter_map(|one| {
-        let better = shop.improvement(progress, &one.id);
-        Some((Item::from_id(&one.id)?, tuning(better)))
+        let mut tuning = tuning(shop.improvement(progress, &one.id));
+        if mode == Mode::Free {
+            tuning.price = 0.0;
+        }
+        Some((Item::from_id(&one.id)?, tuning))
     });
     let neighbour = campaign.neighbour(&house.id);
     let brings = neighbour.into_iter().flat_map(|one| &one.brings);
@@ -107,6 +127,8 @@ pub fn beat_everybody(campaign: &Campaign, progress: &Progress) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use feud_gear::FreePlay;
+
     use super::*;
 
     fn campaign() -> Campaign {
@@ -181,7 +203,7 @@ mod tests {
         let shop = shop(&campaign);
         let first = &campaign.houses[0];
         let mut progress = Progress::default();
-        let yours = |progress: &Progress| kits(&campaign, &shop, progress, first)[0];
+        let yours = |progress: &Progress| kits(&campaign, &shop, progress, first, Mode::Street)[0];
         assert_eq!(yours(&progress), Kit::new([Item::Catapult]));
 
         progress.money = 10_000;
@@ -193,6 +215,26 @@ mod tests {
         assert!(kit.tuning(Item::Catapult).wait < 1.0);
         shop.pack(&mut progress, "catapult").expect("packed");
         assert!(!yours(&progress).has(Item::Catapult));
+    }
+
+    #[test]
+    fn free_play_opens_every_house_and_brings_every_tool() {
+        let campaign = campaign();
+        let shop = shop(&campaign);
+        assert!(free_cards(&campaign).iter().all(|card| !card.locked));
+        for house in &campaign.houses {
+            for item in Item::ALL {
+                let free = FreePlay {
+                    along: Some([item.id().to_owned()].into()),
+                };
+                let player = free.player(&shop);
+                let [yours, theirs] = kits(&campaign, &shop, &player, house, Mode::Free);
+                assert!(yours.has(*item), "{}", item.name());
+                assert_eq!(yours.tuning(*item).price(*item), 0);
+                let [_, usual] = kits(&campaign, &shop, &player, house, Mode::Street);
+                assert_eq!(theirs, usual, "the neighbour gets no help");
+            }
+        }
     }
 
     #[test]
