@@ -13,6 +13,8 @@ pub enum Lesson {
     Dodge,
     /// The player was knocked over.
     Hit,
+    /// Rubble holds the player.
+    Stuck,
     /// A room of the player's house is about to fall.
     Prop,
     /// The player holds on to the catapult.
@@ -33,9 +35,10 @@ pub enum Lesson {
 }
 
 impl Lesson {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Dodge,
         Self::Hit,
+        Self::Stuck,
         Self::Prop,
         Self::Shoot,
         Self::LetGo,
@@ -54,6 +57,7 @@ impl Lesson {
         match self {
             Self::Dodge => "dodge",
             Self::Hit => "hit",
+            Self::Stuck => "stuck",
             Self::Prop => "prop",
             Self::Shoot => "shoot",
             Self::LetGo => "let_go",
