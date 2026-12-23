@@ -12,6 +12,8 @@ use crate::{
 
 /// The band leaves at this height above the lawn, in metres.
 pub(crate) const MUZZLE: f32 = 1.5;
+/// Where the rubber starts: this far to each side, and this high, in metres.
+const PRONG: (f32, f32) = (0.46, 1.55);
 /// How far it turns to each side, and its lowest and highest aim, in radians.
 const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [-0.1, 1.0];
@@ -229,6 +231,12 @@ impl Gadget for Slingshot {
         let mut pouch = Part::new(model(self.load()), at, body.yaw);
         pouch.pitch = self.pitch;
         out.push(pouch);
+        let right = direction(body.yaw, 0.0).cross(Vec3::Y);
+        for side in [-1.0, 1.0] {
+            let prong = body.at + Vec3::Y * PRONG.1 + right * PRONG.0 * side;
+            let end = at + right * HALF * 0.8 * side;
+            out.push(Part::between(Model::Band, prong, end));
+        }
     }
 }
 
