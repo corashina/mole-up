@@ -72,6 +72,19 @@ pub fn warn_plane(rng: &mut Rng) -> Vec<f32> {
     say(rng, 1.1, 0.12, &words)
 }
 
+/// Has an idea, and is far too pleased with it: "heh-heh... hmm-HMMM!" The tool itself says what it is.
+pub fn warn_any(rng: &mut Rng) -> Vec<f32> {
+    let words = [
+        syllable(0.1, EH, EH, (1.3, 1.05)),
+        syllable(0.13, EH, EH, (1.4, 1.1)),
+        syllable(0.16, EE, EE, (1.2, 1.5)),
+        syllable(0.36, EE, AH, (1.7, 2.3)),
+    ];
+    let mut b = say(rng, 1.12, 0.14, &words);
+    b.iter_mut().for_each(|s| *s = soft(*s * 1.4));
+    b
+}
+
 /// Their wall was hit: "hey! wah-dah-BAH!"
 pub fn angry(rng: &mut Rng) -> Vec<f32> {
     let words = [
