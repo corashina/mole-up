@@ -6,7 +6,7 @@
 //! |---|---|
 //! | `moles` | Dig the ground away below one corner of the house |
 //! | `dog` | Steals the planks or a part of a machine |
-//! | `goats` | Eat wooden walls |
+//! | `goats` | Eat wooden walls, or the planks at a brick house |
 //! | `bees` | Follow a person, who has no free hands inside the swarm |
 //!
 //! What they report as [`Moment`]: `Fires` when they are let go, `Warns` at the fence and for every
@@ -165,7 +165,14 @@ impl Animals {
         let mut loot = None;
         let goal = match self.item {
             Item::Moles => cx.world.corner(side, mark).ok_or(Refusal::NothingToMark)?,
-            Item::Goats => goats::place(cx.world, side, mark).ok_or(Refusal::NoWood)?,
+            Item::Goats => match goats::place(cx.world, side, mark) {
+                Some(place) => place,
+                None => {
+                    let pile = goats::pile(input.loot, side).ok_or(Refusal::NoWood)?;
+                    loot = Some(pile);
+                    goats::place_at(&pile)
+                }
+            },
             Item::Dog => {
                 let near = dog::nearest(input.loot, side, mark).ok_or(Refusal::NothingToMark)?;
                 loot = Some(near);
@@ -344,7 +351,7 @@ impl Pack {
             Doing::Working => match self.item {
                 Item::Moles => moles::work(self, cx),
                 Item::Dog => dog::work(self, input.loot, cx),
-                Item::Goats => goats::work(self, cx),
+                Item::Goats => goats::work(self, input.loot, cx),
                 _ => bees::work(self, input.foe, cx),
             },
             Doing::Startled => {

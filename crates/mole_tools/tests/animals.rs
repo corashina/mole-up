@@ -237,10 +237,42 @@ fn a_scared_dog_drops_what_it_has() {
 }
 
 #[test]
-fn goats_eat_wood_and_refuse_brick() {
+fn goats_eat_the_planks_at_a_brick_house() {
     let mut fight = Fight::against(COTTAGE);
     fight.send(YOU, Item::Goats, wall(3.0));
+    while fight.saw(Moment::Works) == 0 {
+        fight.step();
+    }
+    fight.run(4.0);
+    assert!(fight.tools.has_pile(THEM), "there is time to scare them");
+    fight.run(4.0);
+    assert!(!fight.tools.has_pile(THEM));
+    assert_eq!(fight.sim.damage_share(THEM), 0.0, "brick is safe");
+    fight.run(8.0);
+    assert_eq!(fight.saw(Moment::Ends), 1);
+
+    fight.run(26.0);
+    fight.send(YOU, Item::Goats, wall(3.0));
     assert_eq!(fight.refused(), Some(Refusal::NoWood));
+    fight.run(15.0);
+    assert!(fight.tools.has_pile(THEM), "there are new planks");
+}
+
+#[test]
+fn scared_goats_leave_the_planks() {
+    let mut fight = Fight::against(COTTAGE);
+    fight.send(YOU, Item::Goats, wall(3.0));
+    while fight.saw(Moment::Works) < 3 {
+        fight.step();
+    }
+    fight.hit_beside(Load::Rock);
+    fight.run(12.0);
+    assert_eq!(fight.saw(Moment::Ends), 1);
+    assert!(fight.tools.has_pile(THEM));
+}
+
+#[test]
+fn goats_eat_wooden_walls() {
     std::thread::scope(|all| {
         for x in [-4.0, -2.5, 3.0, 4.5] {
             all.spawn(move || {

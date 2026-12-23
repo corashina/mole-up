@@ -126,7 +126,7 @@ Machines stand in your garden. You walk up to one and aim it. The neighbour can 
 | | Water truck | Floods the garden. Soft ground lets the house sink |
 | | Pizza delivery | The neighbour goes to the door for 8 seconds |
 | Animals | Dog | Steals a tool or a repair plank |
-| | Goats | Eat wooden walls. Brick is safe |
+| | Goats | Eat wooden walls. Brick is safe, so at a brick house they eat the pile of planks |
 | | Bees | Chase the neighbour out of one room |
 
 **Rules for every tool [C]**

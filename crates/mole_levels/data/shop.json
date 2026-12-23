@@ -65,7 +65,7 @@
       "about": "Dig away the ground under one corner of their house.",
       "improvements": [{ "price": 400, "wait": 0.75 }] },
     { "id": "goats", "name": "Goats", "kind": "animal", "price": 350, "after": 5,
-      "about": "Eat wooden walls. They don't care for brick.",
+      "about": "Eat wooden walls. At a brick house they eat the planks.",
       "improvements": [{ "price": 300, "amount": 1 }] },
     { "id": "bees", "name": "Bees", "kind": "animal", "price": 350, "after": 6,
       "about": "Chase the neighbour out of a room.",

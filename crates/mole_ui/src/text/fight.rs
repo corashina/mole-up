@@ -186,7 +186,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NoMetal => "Nothing there sticks to a magnet.",
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
-        Refusal::NoWood => "Goats only eat wooden walls.",
+        Refusal::NoWood => "No wooden wall there, and no planks.",
     }
 }
 
