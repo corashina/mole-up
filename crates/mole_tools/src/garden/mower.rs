@@ -161,13 +161,13 @@ impl Drive {
 impl Gadget for Mower {
     fn step(&mut self, input: &Input, cx: &mut Context) {
         self.wait.pass();
-        if let Some(drive) = &mut self.drive {
-            if !drive.go_on(input, cx) {
-                let at = drive.at;
-                self.drive = None;
-                self.wait.begin(LOAD * cx.tuning.wait);
-                cx.happens(Item::Lawnmower, Moment::Stopped, at);
-            }
+        if let Some(drive) = &mut self.drive
+            && !drive.go_on(input, cx)
+        {
+            let at = drive.at;
+            self.drive = None;
+            self.wait.begin(LOAD * cx.tuning.wait);
+            cx.happens(Item::Lawnmower, Moment::Stopped, at);
         }
         let away = self.drive.is_some() || !self.wait.over();
         let owner = cx.owner;
