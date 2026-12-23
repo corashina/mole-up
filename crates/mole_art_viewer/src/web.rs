@@ -162,7 +162,6 @@ impl Viewer {
         };
         if let Some(play) = &mut self.play {
             play.tricks = name == "tricks";
-            play.blackout = name == "blackout";
             play.act(self.action);
         }
     }

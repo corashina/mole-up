@@ -41,7 +41,7 @@ import init, { Viewer } from "./mole_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
   const scenes = { level1: "Level 1", level3: "Level 3", level7: "Level 7", cottage: "Cottage", shed: "Shed", tunnel: "Tunnel", cast: "Characters", soils: "Soils" };
-  const acts = { idle: "Idle", walk: "Walk", alert: "Alert", work: "Work", panic: "Panic", strike: "Strike", point: "Point", dazed: "Dazed", tricks: "Trap, bomb and smoke", blackout: "Cut the power" };
+  const acts = { idle: "Idle", walk: "Walk", alert: "Alert", work: "Work", panic: "Panic", strike: "Strike", point: "Point", dazed: "Dazed", tricks: "Trap, bomb and smoke" };
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
@@ -66,10 +66,8 @@ import init, { Viewer } from "./mole_art_viewer.js";
       press($("acts"), null);
       down = false; label(false);
       fall.hidden = !v.can_collapse();
-      // The shed and the soil samples have no characters. Only level 1 shows a trap in its tunnel, and
-      // only level 7 has lights in its windows.
-      const only = { [acts.tricks]: "level1", [acts.blackout]: "level7" };
-      for (const x of $("acts").children) if (x !== fall) x.hidden = ["soils", "shed"].includes(key) || (only[x.textContent] ?? key) !== key;
+      // The shed and the soil samples have no characters. Only level 1 shows a trap in its tunnel.
+      for (const x of $("acts").children) if (x !== fall) x.hidden = ["soils", "shed"].includes(key) || (x.textContent === acts.tricks && key !== "level1");
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, (b) => show(k, b))]);

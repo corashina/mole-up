@@ -141,8 +141,6 @@ pub struct Frame<'a> {
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
     pub sonar: Option<Sonar>,
-    /// Turns off everything that glows in the house: windows, lanterns and lamps.
-    pub blackout: bool,
     pub traps: &'a [Trap],
     pub charges: &'a [Charge],
     /// Only the four nearest show.
@@ -164,7 +162,6 @@ impl Default for Frame<'_> {
             places: &[],
             people: &[],
             sonar: None,
-            blackout: false,
             traps: &[],
             charges: &[],
             clouds: &[],
@@ -265,6 +262,8 @@ pub struct Renderer {
     garden_due: Option<Mesh>,
     /// Whether the things in the garden lie where the soil of a new level leaves them.
     garden_settled: bool,
+    /// All close-up detail is there.
+    detailed: bool,
     props: Props,
     pipes: Pipes,
     ground: Ground,
@@ -274,7 +273,6 @@ pub struct Renderer {
     paws: Option<(Character, Model)>,
     trap: Option<Model>,
     charge: Option<Model>,
-    lights: Lights,
     /// Seconds until the fuses throw their next spark.
     spark_due: f32,
     effects: Effects,
@@ -297,7 +295,7 @@ impl Renderer {
         let solid = Program::start(
             &gl,
             &shader::solid_vertex(Placing::Joints),
-            shader::SOLID_FRAGMENT,
+            &shader::solid_fragment(),
         )?;
         let sky = Program::start(&gl, shader::SKY_VERTEX, shader::SKY_FRAGMENT)?;
         Ok(Self {
@@ -317,6 +315,7 @@ impl Renderer {
             garden: None,
             garden_due: None,
             garden_settled: true,
+            detailed: false,
             props: Props::default(),
             pipes: Pipes::default(),
             house: None,
@@ -325,7 +324,6 @@ impl Renderer {
             paws: None,
             trap: None,
             charge: None,
-            lights: Lights::default(),
             spark_due: 0.0,
             effects: Effects::default(),
             clock: 0.0,
@@ -367,7 +365,6 @@ impl Renderer {
         self.garden_settled = false;
         self.pipes.set(&[]);
         self.effects = Effects::default();
-        self.lights = Lights::default();
         self.shadows.changed = true;
     }
 
@@ -479,7 +476,7 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_settled
+        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed
     }
 
     /// Draws one picture into the current framebuffer.
@@ -511,7 +508,6 @@ impl Renderer {
         if self.charge.is_none() && !frame.charges.is_empty() {
             self.charge = Some(Model::new(&self.gl, &charge::build())?);
         }
-        self.lights.follow(!frame.blackout, frame.dt);
         self.spark_due -= frame.dt;
         if self.spark_due <= 0.0 {
             self.spark_due = FUSE_SPARK;
@@ -555,6 +551,7 @@ impl Renderer {
     /// One step of the loading work.
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
+        self.detailed = self.fixed.detail.make(gl, 2);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
@@ -564,7 +561,7 @@ impl Renderer {
                     Program::start(
                         gl,
                         &shader::solid_vertex(Placing::Pieces),
-                        shader::SOLID_FRAGMENT,
+                        &shader::solid_fragment(),
                     )?,
                     shadow(Placing::Pieces)?,
                     Program::start(gl, shader::SPRITE_VERTEX, shader::SPRITE_FRAGMENT)?,
@@ -705,7 +702,12 @@ impl Renderer {
         let drift = [self.clock * 0.021 % 1.0, self.clock * 0.013 % 1.0, 0.0];
 
         let light = |p: &Program| {
-            let samplers = [("u_pattern", 0), ("u_shadow", 1), ("u_poses", 2)];
+            let samplers = [
+                ("u_pattern", 0),
+                ("u_shadow", 1),
+                ("u_poses", 2),
+                ("u_detail", 3),
+            ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
             p.set(gl, "u_shadow_proj", &self.shadow_view.to_cols_array());
@@ -718,7 +720,6 @@ impl Renderer {
             p.set(gl, "u_lamp_dir", &forward.to_array());
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
-            p.set(gl, "u_glow", &shader::GLOW);
             p.set(gl, "u_sonar", &ring);
             p.set(gl, "u_sonar_color", &ring_color);
             p.set(gl, "u_clouds", &clouds);
@@ -740,10 +741,8 @@ impl Renderer {
                     house.outside
                 };
                 house.poses.bind(gl);
-                later.piece.set(gl, "u_glow", &self.lights.glow());
                 self.stats.add((1, triangles));
                 house.model.draw_first(gl, triangles);
-                later.piece.set(gl, "u_glow", &shader::GLOW);
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
@@ -845,40 +844,6 @@ impl Renderer {
             count(&mut self.stats, model).draw(gl);
         }
         Ok(())
-    }
-}
-
-/// The lamps in the house. They blink once before they go out or come back.
-struct Lights {
-    on: bool,
-    /// Seconds since that changed.
-    since: f32,
-}
-
-impl Default for Lights {
-    fn default() -> Self {
-        Self {
-            on: true,
-            since: f32::INFINITY,
-        }
-    }
-}
-
-impl Lights {
-    fn follow(&mut self, on: bool, dt: f32) {
-        self.since += dt;
-        if self.on != on {
-            (self.on, self.since) = (on, 0.0);
-        }
-    }
-
-    fn glow(&self) -> [f32; 3] {
-        let blink = (0.08..0.22).contains(&self.since);
-        if self.on != blink {
-            shader::GLOW
-        } else {
-            shader::NO_GLOW
-        }
     }
 }
 
@@ -993,19 +958,5 @@ mod tests {
         let (places, strengths) = nearest_clouds(&all, Vec3::ZERO);
         assert_eq!(strengths, [-0.5, 1.0, 1.0, 1.0]);
         assert_eq!([places[0], places[4], places[12]], [2.0, 6.0, 8.0]);
-    }
-    #[test]
-    fn lamps_blink_once_and_go_out() {
-        let mut lights = Lights::default();
-        lights.follow(true, 0.02);
-        assert_eq!(lights.glow(), shader::GLOW);
-        let mut turns = 0;
-        let mut before = lights.glow();
-        for _ in 0..60 {
-            lights.follow(false, 0.02);
-            turns += u32::from(before != lights.glow());
-            before = lights.glow();
-        }
-        assert_eq!((before, turns), (shader::NO_GLOW, 3));
     }
 }

@@ -260,7 +260,6 @@ impl View {
             charges: &self.charges,
             clouds: &self.clouds,
             sonar: level.gear().pulse(),
-            blackout: sim.blackout() > 0.0,
         })
     }
 

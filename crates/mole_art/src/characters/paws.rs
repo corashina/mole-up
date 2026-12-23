@@ -95,7 +95,7 @@ pub fn joints() -> Vec<Joint> {
 pub fn mesh() -> Mesh {
     let mut m = Mesh::new();
     let pink = pal::MOLE_PINK;
-    let fur = Surface::new(pal::MOLE_FUR, Material::Soft);
+    let fur = Surface::new(pal::MOLE_FUR, Material::Fur);
     for i in 0..2 {
         let j = ARM[i];
         let skin = Surface::paint(pink).joint(j + HAND);

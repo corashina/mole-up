@@ -11,6 +11,7 @@ pub mod ao;
 pub mod characters;
 pub mod charge;
 pub mod coarse;
+pub mod detail;
 pub mod effects;
 pub mod garden;
 pub mod home;

@@ -46,7 +46,7 @@ pub fn grand_mansion(house: &House) -> Home {
     s.coat(
         "hall",
         Coat {
-            wall: (stone, Material::Grit),
+            wall: (stone, Material::Stone),
             door: p::WALL_NAVY,
             ..wing
         },

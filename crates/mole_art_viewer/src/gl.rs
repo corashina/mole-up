@@ -8,6 +8,7 @@ use mole_art::effects::{MAX_SPRITES, Sprite};
 use mole_art::mesh::{Mesh, Vertex};
 use mole_art::shader::{self as sh, MAX_JOINTS, Mood, Placing};
 use mole_art::{palette, texture};
+use mole_render::Detail;
 use std::collections::HashMap;
 
 type Gl = glow::Context;
@@ -80,6 +81,7 @@ pub struct Renderer {
     sky: Program,
     sprite: Program,
     pattern: glow::Texture,
+    detail: Detail,
     shadow_map: glow::Texture,
     shadow_target: glow::Framebuffer,
     empty: glow::VertexArray,
@@ -107,7 +109,11 @@ fn floats(m: &[Mat4]) -> &[f32] {
 
 impl Renderer {
     pub fn new(gl: Gl) -> Result<Self, String> {
-        let solid = Program::new(&gl, &sh::solid_vertex(Placing::Joints), sh::SOLID_FRAGMENT)?;
+        let solid = Program::new(
+            &gl,
+            &sh::solid_vertex(Placing::Joints),
+            &sh::solid_fragment(),
+        )?;
         let shadow = Program::new(
             &gl,
             &sh::shadow_vertex(Placing::Joints),
@@ -135,6 +141,10 @@ impl Renderer {
             );
             gl.generate_mipmap(TEXTURE_2D);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
+
+            let mut detail = Detail::new(&gl)?;
+            detail.make(&gl, usize::MAX);
+            gl.active_texture(TEXTURE0);
 
             let shadow_map = gl.create_texture()?;
             gl.bind_texture(TEXTURE_2D, Some(shadow_map));
@@ -193,6 +203,7 @@ impl Renderer {
                 sky,
                 sprite,
                 pattern,
+                detail,
                 shadow_map,
                 shadow_target,
                 empty,
@@ -318,6 +329,7 @@ impl Renderer {
             gl.enable(DEPTH_TEST);
             gl.enable(CULL_FACE);
             gl.disable(BLEND);
+            self.detail.bind(gl);
             gl.active_texture(TEXTURE1);
             gl.bind_texture(TEXTURE_2D, Some(self.shadow_map));
             gl.active_texture(TEXTURE0);
@@ -325,6 +337,7 @@ impl Renderer {
             gl.use_program(Some(self.solid.id));
             gl.uniform_1_i32(self.solid.at.get("u_pattern"), 0);
             gl.uniform_1_i32(self.solid.at.get("u_shadow"), 1);
+            gl.uniform_1_i32(self.solid.at.get("u_detail"), 3);
         }
         let lamp_dir = cam.forward;
         for (name, v) in [
@@ -339,7 +352,6 @@ impl Renderer {
             ("u_lamp_dir", &lamp_dir.to_array()),
             ("u_lamp", &mood.lamp),
             ("u_sonar", &sonar),
-            ("u_glow", &sh::GLOW),
             ("u_sonar_color", &sonar_color),
         ] {
             self.solid.set(&self.gl, name, v);
