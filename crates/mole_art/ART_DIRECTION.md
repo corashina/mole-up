@@ -4,9 +4,9 @@ A harmless cartoon in a sunny, slightly wrong suburb. Tomasz asked for a style s
 
 **Keep it original.** Do not copy the Neighbor (moustache, argyle jumper, long gloves), his house, its red basement door, the crow-man, or any logo, name or layout.
 
-![The cottage](../../docs/art/cottage.jpg)
+![The fight](../../docs/art/fight.jpg)
 
-More pictures: [the first fight](../../docs/art/first-fight.jpg), [characters](../../docs/art/characters.jpg), [falling cottage](../../docs/art/collapse.jpg). They come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`.
+The pictures come from `mole_art_viewer`: run `cargo xtask web mole_art_viewer`, then `cargo xtask serve mole_art_viewer`. It shows a real fight between two houses, without the rules for winning.
 
 ## Rules
 
@@ -16,18 +16,14 @@ More pictures: [the first fight](../../docs/art/first-fight.jpg), [characters](.
 | Edges | Always soft. Use `Mesh::hexa` and `Mesh::block` with a visible bevel: 2 to 4 cm on furniture and trim, 4 to 8 cm on beams and stones. |
 | Detail | Put it where players look: faces, hands, doors, windows, tools. Large walls get theirs from a [surface](#surfaces), never from triangles. Nothing comes from image files. |
 | Colour | Only from `palette.rs`. One leading wall colour per house, cream trim, one red accent. Vary planks and tiles by `shade(0.9..1.1)`. |
-| Value | It must still read in black and white. People are the darkest or brightest thing near them. |
-| Light | One sun per house, coloured shade, never black (see "The ten houses"). Tunnels have a warm lamp and cool gloom, never pure black. |
-| Danger | `HAZARD` orange and `ALERT` red are for warnings and alarms only. |
+| Value | It must still read in black and white. The neighbour is the darkest or brightest thing near them. |
+| Light | One sun per house, coloured shade, never black (see "The ten houses"). Each room has a warm lamp. |
+| Danger | `HAZARD` orange and `ALERT` red are for threats only, like the ring where a piano will land. |
 | Motion | Snappy and elastic: anticipate, overshoot, settle. Nobody is ever hurt, only dizzy, dusty or running in pyjamas. |
 
 ## The ten houses
 
 ![All ten houses](../../docs/art/houses.jpg)
-
-The garden shed and the brick cottage are now 10 x 8 m with two floors and ten rooms each. They keep their colours and marks:
-
-![Both houses of the first fight, their rooms, and one after two pianos](../../docs/art/two-houses.jpg)
 
 Each house must be recognisable from its outline and from its main colour alone. `mole_homes::home` describes the look of a level and `mole_render` draws it.
 
@@ -47,18 +43,30 @@ Each house must be recognisable from its outline and from its main colour alone.
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
 - Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show a copy without small things (`mole_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `mole_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
-- Garden things stay clear of the start, the viewpoints and the walks of both neighbours. `cargo test -p mole_homes` checks this.
+- Garden things stay clear of the paths and of the places for the tools. `cargo test -p mole_homes` checks this.
 - A house without a look of its own gets a plain one.
 
 ## Characters
 
-Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each neighbour must be recognisable from its outline alone.
+Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each neighbour must be recognisable from their outline alone.
 
-- **Homeowner:** wide and top-heavy, dressing gown, one slipper missing, shovel.
-- **Dog:** barrel chest on short legs, enormous nose, ears that swing.
-- **Gardener:** tall and thin, huge straw hat, hose coiled over one shoulder.
-- **Pest controller:** round hazard-orange suit, tank on the back, glowing scanner.
-- **Residents:** pyjamas and nightcaps.
+The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one bunny slipper, curlers. The dog, the gardener, the pest controller and the residents are from the old game. They wait to become other neighbours or tools.
+
+### Moves
+
+| Action | Use it for |
+|---|---|
+| `Idle`, `Walk`, `Run` | what it says |
+| `Aim`, then `Throw` | a rock; it leaves the hand after 0.07 s |
+| `Phone` | dials for a second, then shouts and waves the plane in |
+| `Operate` | cranks the catapult |
+| `Repair` | hammers at a wall |
+| `Hide`, `Gloat` | crouches with both hands over the head; dances after a good hit |
+| `Fall` | topples over and gets up again, 3 s in all |
+
+- A change of action takes 0.15 s. The renderer does this by itself.
+- The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
+- A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies.
 
 ## Surfaces
 
@@ -93,6 +101,12 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
 - The test `models_stay_small` has a triangle limit for each tool.
 
+## Light in a house
+
+- The highest lamp of a room lights that room only. A box around the room keeps the light off the other side of the wall. The lamp goes out when the piece that holds it falls.
+- So every room needs one thing with `Glow` near its ceiling. `mole_render/src/lamps.rs` finds it.
+- Glass throws no shadow, so the sun falls into the rooms. From inside one sees through the windows. From outside they are painted, because the rooms behind them would cost too much.
+
 ## Limits
 
 These are ceilings for the whole screen, chosen for a 2018 laptop without a graphics card. They are targets until measured on one.
@@ -108,18 +122,19 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Sprites (dust, dirt, sparks) | 256 |
 | Downloaded art files | none |
 
-The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. While someone digs, it is drawn again at most ten times a second. Such a single frame may pass 150,000 triangles: the mansion then has about 200,000. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
+The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
 
-People have a coarse copy (about a third of the triangles) for shadows and from 22 m on. Everybody but the nearest two gets it from 7 m on, because up to ten people can be in sight at once.
+Measured with the brick cottage and the garden shed on 2026-12-23, from eight places in twelve directions each, in thousands of triangles:
 
-### In the garden
+| | Usual | Most | Most draw calls |
+|---|---|---|---|
+| Both houses whole | 76 | 123 | 38 |
+| After one piano and one stone | 94 | 137 | 44 |
+| After three planes and three stones | 87 | 130 | 39 |
 
-A change of action takes 0.15 s. The renderer does this by itself.
-
-Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`.
-
-People far away are drawn with fewer triangles, and in a crowd already from 7 m. Their heads keep more of them, because faces matter most.
-
-Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
+- The garden is cut into zones, and the ones behind the eye are left out (`mole_render/src/zones.rs`).
+- People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
+- Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
+- Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`.
 
 Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
