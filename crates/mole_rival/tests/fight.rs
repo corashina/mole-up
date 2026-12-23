@@ -1,8 +1,9 @@
 //! Whole fights between two computer players with the real tools, to see that nobody gets stuck
 //! and that a fight has the length we want.
 //!
-//! The houses are only a list of spots that break one by one. The real ones fall in `mole_sim`,
-//! so the shares below are estimates until the game itself measures them.
+//! The houses are only a list of spots that break one by one. The real ones fall in `mole_sim`.
+//! The shares below are what a fight of about 4 minutes needs, not what the real houses lose today:
+//! `cargo run --release -p mole_sim --example bombard` shows that.
 
 mod common;
 
