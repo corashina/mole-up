@@ -24,6 +24,9 @@ const RUIN: f32 = 0.35;
 /// share of their width.
 const MARGIN: f32 = 0.4;
 const NARROW: f32 = 0.12;
+/// A room with moles below its corner falls when less than this share of its footings has soil, also
+/// if the rest, or the room above, could still balance it.
+const CORNER_LOST: f32 = 0.5;
 /// A footing with less than this share of its soil holds nothing up.
 const LEAST_FOOTING: f32 = 0.2;
 /// While a room stands or creaks without anything breaking, it is looked at once in this many
@@ -72,6 +75,8 @@ pub struct RoomState {
     later: f32,
     /// Seconds that it hangs on for because other rooms fell first.
     waits: f32,
+    /// Moles took ground below its corner.
+    undermined: bool,
     /// The post that holds it up.
     pub post: Option<Vector>,
 }
@@ -129,6 +134,7 @@ impl Collapse {
                 leans: false,
                 later: random(i as i32, 0, 7) * CHANCE_LATER,
                 waits: 0.0,
+                undermined: false,
                 post: None,
             })
             .collect();
@@ -326,6 +332,9 @@ impl Collapse {
         if section.main && self.rooms[section.room].post.is_some() {
             return true;
         }
+        if section.main && self.lost_its_corner(section) {
+            return false;
+        }
         if held_force(sections, supports) < section.mass * GRAVITY {
             return false;
         }
@@ -342,6 +351,25 @@ impl Collapse {
             && balanced(section.centre, margin, || {
                 supports.iter().filter(good).map(|x| x.at)
             })
+    }
+
+    fn lost_its_corner(&self, section: &Section) -> bool {
+        let (mut left, mut all) = (0.0, 0.0);
+        for &i in &section.pieces {
+            left += self.pieces[i].footing;
+            all += self.structure.pieces[i].foot_area;
+        }
+        self.rooms[section.room].undermined && left < all * CORNER_LOST
+    }
+
+    /// Notes that moles dig below this corner of a house.
+    pub fn undermine(&mut self, owner: Owner, corner: Vector) {
+        let near = |at: f32, min: f32, max: f32| at > min - 0.3 && at < max + 0.3;
+        for room in self.rooms.iter_mut().filter(|room| room.owner == owner) {
+            room.undermined |= room.storey == 0
+                && near(corner.x, room.min.x, room.max.x)
+                && near(corner.z, room.min.z, room.max.z);
+        }
     }
 
     /// Cracks the joints between a creaking room and those that stay.

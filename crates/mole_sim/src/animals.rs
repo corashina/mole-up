@@ -52,6 +52,7 @@ impl Sim {
             .footings(owner)
             .filter(|foot| (from..to).contains(&(*foot - corner).with_y(0.0).length()))
             .collect();
+        self.house.undermine(owner, corner);
         for foot in feet {
             self.dig_at(foot - Vector::Y * BELOW, HOLE);
         }

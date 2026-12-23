@@ -153,6 +153,27 @@ fn stones_at_one_place_bring_a_house_down_in_steps() {
     }
 }
 
+/// Wide rooms keep ground beyond the reach of the moles, and may hang from the room above.
+#[test]
+fn moles_bring_a_room_down_at_most_corners_of_every_house() {
+    for id in HOUSES {
+        let corners = [(-9.0, -9.0), (-9.0, 9.0), (9.0, -9.0), (9.0, 9.0)];
+        let falls = |(x, z): &(f32, f32)| {
+            let mut sim = fight(id);
+            let feet: Vec<Vector> = sim.footings(THEM).collect();
+            let middle = feet.iter().sum::<Vector>() / feet.len() as f32;
+            let corner = sim.corner(THEM, middle + Vector::new(*x, 0.0, *z));
+            sim.undermine(THEM, corner.expect("a corner"), 0.0, 4.0);
+            let events = wait(&mut sim, 8.0);
+            events
+                .iter()
+                .any(|(_, e)| matches!(e, Event::RoomFell { .. }))
+        };
+        let down = corners.iter().filter(|corner| falls(corner)).count();
+        assert!(down >= 2, "{id}: {down} of 4 corners");
+    }
+}
+
 #[test]
 fn a_post_saves_a_room_until_the_ground_below_it_goes() {
     for id in CORNERS {
