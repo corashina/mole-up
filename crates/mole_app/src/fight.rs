@@ -17,6 +17,9 @@ const PLANKS: [f32; 2] = [5.0, 6.0];
 const LOOK_STEPS: u32 = 15;
 /// Places on your house that the neighbour chooses from.
 const TARGETS: usize = 60;
+/// When your house is down and the other one is falling too, it gets this many seconds to follow.
+/// Both houses in the same fall are a win for you.
+const LAST_CHANCE: f32 = 2.0;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -77,6 +80,8 @@ pub struct Fight {
     targets: Vec<Vector>,
     steps: u32,
     win_share: f32,
+    /// Seconds since your house was down.
+    lost_for: f32,
     winner: Option<Owner>,
     /// Seconds since the end.
     over: f32,
@@ -111,6 +116,7 @@ impl Fight {
             targets: Vec::new(),
             steps: 0,
             win_share: rules.win_share,
+            lost_for: 0.0,
             winner: None,
             over: 0.0,
             sim,
@@ -141,7 +147,9 @@ impl Fight {
                 _ => {}
             }
         }
-        self.dust.step(&self.sim, self.tool_events());
+        // The tools rest after the end, so what they report is old.
+        let used = if playing { self.tools.events() } else { &[] };
+        self.dust.step(&self.sim, used);
         self.count();
     }
 
@@ -225,10 +233,15 @@ impl Fight {
             purse.earned = purse.earned.max(earned);
         }
         if self.winner.is_none() {
-            // When both houses go in the same moment, you win.
-            let down = |owner: &Owner| self.damage(*owner) >= self.win_share;
-            let lost = [Owner::Neighbour, Owner::You].into_iter().find(down);
-            self.winner = lost.map(Owner::other);
+            let down = |owner| self.damage(owner) >= self.win_share;
+            if down(Owner::Neighbour) {
+                self.winner = Some(Owner::You);
+            } else if down(Owner::You) {
+                self.lost_for += STEP;
+                if self.lost_for > LAST_CHANCE {
+                    self.winner = Some(Owner::Neighbour);
+                }
+            }
         }
     }
 
@@ -269,7 +282,6 @@ impl Fight {
     /// What the tools did in the last step.
     #[must_use]
     pub fn tool_events(&self) -> &[mole_tools::Event] {
-        // The tools rest after the end, so what they report is old.
         if self.over > 0.0 {
             &[]
         } else {
@@ -376,7 +388,8 @@ mod tests {
         let mut fight = cottage();
         fight.purses[0].earned = 150;
         let eye = fight.sim.person().eye();
-        let roof = Vector::new(0.0, 6.0, -11.0);
+        // Over the edge of the roof, not at the wall below it.
+        let roof = Vector::new(0.0, 7.4, -10.5);
         let aim = aim(Weapon::Phone, eye, roof).expect("in sight");
         let call = |fire| Intent {
             yaw: aim.yaw,
@@ -388,7 +401,7 @@ mod tests {
         fight.step(&call(false));
         fight.step(&call(true));
         assert_eq!(fight.coins(Owner::You), 50);
-        run(&mut fight, 11.0, call(false));
+        run(&mut fight, 13.0, call(false));
         let earned = (fight.damage(Owner::Neighbour) * COINS) as u32;
         assert!(earned > 10, "{earned}");
         assert_eq!(fight.purses[0].earned, earned.max(150));
