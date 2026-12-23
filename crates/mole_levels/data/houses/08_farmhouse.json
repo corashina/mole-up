@@ -37,6 +37,6 @@
             { "room": "spinning", "side": "west", "at": -2.8 } ] } ] }
   ],
   "chimneys": [
-    { "id": "chimney", "at": [-5.6, 0], "size": [1.2, 1.2], "height": 9.4, "depth": 0.6, "material": "stone" }
+    { "id": "chimney", "at": [-5.5, 0], "size": [1.0, 1.0], "height": 9.4, "depth": 0.6, "material": "stone" }
   ]
 }
