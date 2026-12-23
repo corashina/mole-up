@@ -165,8 +165,14 @@ impl Shed {
 
     fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
         let mesh = shape.mesh();
+        // Light is as thin as a wire, so its copy would be gone.
+        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
-        let cell = (long * CELL).clamp(0.02, 0.2);
+        let cell = if light {
+            1e-3
+        } else {
+            (long * CELL).clamp(0.02, 0.2)
+        };
         self.stock.push(Stock {
             shape,
             model: Model::new(gl, &mesh)?,
@@ -188,6 +194,9 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
+        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+            return None;
+        }
         self.find(shape).map(|s| &s.coarse)
     }
 
@@ -209,10 +218,12 @@ impl Shed {
     ) -> Vec<Drawn> {
         let stiff = |kind: ThingKind, place: Mat4| {
             let (middle, radius) = kind.ball();
+            // A crane's arm or a beam is much longer than its model.
+            let stretch = place.y_axis.truncate().length().max(1.0);
             Drawn {
                 shape: Shape::Thing(kind),
                 joints: [place; MAX_JOINTS],
-                ball: (place.transform_point3(middle), radius),
+                ball: (place.transform_point3(middle), radius * stretch),
             }
         };
         let mut out: Vec<Drawn> = things
