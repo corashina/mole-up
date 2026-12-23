@@ -35,6 +35,13 @@ fn planned() -> (Vec<(House, Home)>, Rules) {
     (all, campaign.rules)
 }
 
+/// Rooms for people. A chimney counts as a room too, because it falls by itself.
+fn living(house: &House) -> Vec<Room> {
+    let mut rooms = house.rooms();
+    rooms.retain(|r| !r.id.ends_with(".stack"));
+    rooms
+}
+
 /// Furniture of a room, without the rail around the stairs.
 fn furniture(home: &Home, room: &Room) -> Vec<Box3> {
     let (lo, hi) = (Vec3::from(room.min), Vec3::from(room.max));
@@ -71,7 +78,7 @@ fn furniture_stands_apart_and_inside_its_room() {
     let mut wrong = Vec::new();
     for (house, home) in &all {
         let parts = house.parts(&rules);
-        for room in house.rooms() {
+        for room in living(house) {
             let items = furniture(home, &room);
             assert!(items.len() >= 3, "{} is almost empty", room.id);
             for (i, a) in items.iter().enumerate() {
@@ -104,7 +111,7 @@ fn nothing_high_stands_in_front_of_a_window() {
     let mut wrong = Vec::new();
     for (house, home) in &all {
         let parts = house.parts(&rules);
-        for room in house.rooms() {
+        for room in living(house) {
             for window in holes(&parts, &room, &[Opening::Window]) {
                 for b in furniture(home, &room) {
                     let sill = room.min[1] + FLOOR + 0.85;
@@ -124,7 +131,7 @@ fn a_person_gets_through_every_room_from_door_to_door() {
     let mut wrong = Vec::new();
     for (house, home) in &all {
         let parts = house.parts(&rules);
-        for room in house.rooms() {
+        for room in living(house) {
             // Pictures and lamps on the ceiling are in nobody's way.
             let floor = room.min[1] + FLOOR;
             let mut blocks = furniture(home, &room);
