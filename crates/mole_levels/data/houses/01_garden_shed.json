@@ -12,7 +12,7 @@
             { "id": "kitchen", "area": [-5, 0, -1.2, 4], "windows": ["south"] },
             { "id": "potting", "area": [-5, -4, -1.2, 0], "windows": ["north", "west"] },
             { "id": "hall", "area": [-1.2, -4, 1.2, 4] },
-            { "id": "workshop", "area": [1.2, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "workshop", "area": [1.2, 0, 5, 4], "windows": ["south", "south"] },
             { "id": "store", "area": [1.2, -4, 5, 0], "windows": ["north"] } ],
           "doors": [
             { "room": "hall", "side": "south", "at": 0 },
