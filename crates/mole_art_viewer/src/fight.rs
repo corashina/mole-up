@@ -122,8 +122,8 @@ impl Fight {
             }
             "break" => self.broken = !self.broken,
             "repair" => {
-                for hole in 0..self.sim.holes().len().min(6) {
-                    self.sim.patch(hole);
+                for hole in self.sim.holes().iter().take(6) {
+                    self.sim.patch(hole.id);
                 }
                 for piece in 0..self.sim.pieces().len() {
                     if self.sim.piece_patched(piece) {
