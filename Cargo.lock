@@ -408,8 +408,11 @@ name = "mole_audio_events"
 version = "0.1.0"
 dependencies = [
  "mole_audio",
+ "mole_core",
  "mole_levels",
+ "mole_rival",
  "mole_sim",
+ "mole_tools",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{digging, fight, gear, guards, house, neighbour, residents};
+use crate::synth::{fight, house, menu, neighbour};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -77,174 +77,6 @@ macro_rules! sounds {
 }
 
 sounds! {
-    /// Claws in topsoil.
-    DigTopsoil = "Dig topsoil", spec(-23.0, 5, 5.0, 1, 0.05, 0.06), digging::topsoil;
-    /// Claws in clay.
-    DigClay = "Dig clay", spec(-23.0, 5, 5.0, 1, 0.05, 0.06), digging::clay;
-    /// Claws in mud, which is flooded soil.
-    DigMud = "Dig mud", spec(-23.0, 5, 5.0, 1, 0.05, 0.06), digging::mud;
-    /// Claws in sand.
-    DigSand = "Dig sand", spec(-25.0, 5, 5.0, 1, 0.05, 0.06), digging::sand;
-    /// Claws in gravel.
-    DigGravel = "Dig gravel", spec(-22.0, 5, 6.0, 1, 0.05, 0.06), digging::gravel;
-    /// Claws in rock.
-    DigRock = "Dig rock", spec(-21.0, 5, 7.0, 1, 0.05, 0.05), digging::rock;
-    /// The claws are too weak for this.
-    DigBlocked = "Too hard to dig", spec(-21.0, 2, 6.0, 1, 0.12, 0.03), digging::blocked;
-    /// Dirt falls from a tunnel roof.
-    DirtFall = "Dirt falls", spec(-26.0, 3, 4.0, 0, 0.15, 0.08), digging::dirt_fall;
-    /// The mole crawls.
-    Crawl = "Crawl", spec(-32.0, 5, 3.0, 0, 0.12, 0.08), digging::crawl;
-    /// The mole breaks through the lawn.
-    Surface = "Pop out of the lawn", spec(-20.0, 2, 6.0, 1, 0.3, 0.04), digging::surface;
-    /// The mole is hit.
-    MoleHurt = "Mole is hit", spec(-18.0, 3, 6.0, 2, 0.3, 0.04), digging::mole_hurt;
-    /// The mole is pleased.
-    MoleHappy = "Mole is pleased", spec(-22.0, 2, 6.0, 1, 0.3, 0.04), digging::mole_happy;
-
-    /// First warning: the house shifts a little.
-    CreakSoft = "Creak, mild", spec(-23.0, 3, 14.0, 2, 0.4, 0.06), |r| house::creak(r, 0.1);
-    /// Second warning.
-    CreakLoud = "Creak, strained", spec(-19.0, 3, 16.0, 2, 0.4, 0.06), |r| house::creak(r, 0.55);
-    /// Third warning.
-    CreakUrgent = "Creak, about to go", spec(-16.0, 3, 20.0, 2, 0.3, 0.06), |r| house::creak(r, 1.0);
-    /// Last warning: the whole house moans.
-    Groan = "House groans", spec(-15.0, 2, 24.0, 2, 2.5, 0.05), house::groan;
-    /// Plaster dust trickles.
-    Dust = "Dust trickles", spec(-34.0, 3, 6.0, 0, 0.4, 0.08), house::dust;
-    /// Timber breaks.
-    WoodBreak = "Beam snaps", spec(-15.0, 5, 12.0, 2, 0.03, 0.12), house::wood_break;
-    /// Timber lands.
-    WoodHit = "Wood lands", spec(-18.0, 5, 10.0, 0, 0.02, 0.15), house::wood_hit;
-    /// Brick breaks or lands.
-    Brick = "Brick", spec(-17.0, 4, 10.0, 0, 0.02, 0.12), |r| house::masonry(r, 0.0);
-    /// Foundation stone breaks or lands.
-    Stone = "Stone", spec(-16.0, 4, 11.0, 0, 0.02, 0.1), house::stone;
-    /// Concrete breaks or lands.
-    Concrete = "Concrete", spec(-15.0, 4, 12.0, 0, 0.03, 0.1), |r| house::masonry(r, 1.0);
-    /// A window breaks.
-    Glass = "Glass", spec(-19.0, 4, 11.0, 1, 0.05, 0.08), house::glass;
-    /// Metal lands.
-    Metal = "Metal", spec(-20.0, 3, 11.0, 0, 0.05, 0.1), house::metal;
-    /// A roof tile breaks.
-    RoofTile = "Roof tile", spec(-19.0, 5, 9.0, 0, 0.02, 0.12), house::tile;
-    /// A wall or a room comes down.
-    CollapseSmall = "Part of the house falls", spec(-11.0, 3, 26.0, 2, 0.35, 0.06), |r| house::collapse(r, 0.2);
-    /// The house comes down.
-    CollapseBig = "The house falls", spec(-8.0, 2, 40.0, 2, 0.6, 0.04), |r| house::collapse(r, 1.0);
-    /// Everything that is still moving.
-    Rumble = "Rumble", endless(-15.0, 40.0, 2), house::rumble;
-    /// A water pipe bursts.
-    PipeBurst = "Water pipe bursts", spec(-16.0, 1, 12.0, 2, 0.3, 0.03), house::pipe_burst;
-    /// Water runs into a tunnel.
-    Water = "Water runs", endless(-25.0, 6.0, 1), house::water;
-    /// A power cable is cut.
-    CableSnap = "Power cable is cut", spec(-16.0, 2, 12.0, 2, 0.3, 0.03), house::cable_snap;
-    /// The cut cable sparks.
-    CableArc = "Cable sparks", endless(-27.0, 5.0, 1), house::cable_arc;
-    /// The lights go out.
-    PowerDown = "Lights go out", spec(-20.0, 1, 30.0, 2, 1.0, 0.0), house::power_down;
-
-    /// The homeowner walks.
-    StepHomeowner = "Homeowner walks", spec(-19.0, 5, 9.0, 2, 0.08, 0.05), guards::step_homeowner;
-    /// The dog walks.
-    StepDog = "Dog runs", spec(-22.0, 5, 8.0, 2, 0.05, 0.06), guards::step_dog;
-    /// The gardener walks.
-    StepGardener = "Gardener walks", spec(-20.0, 5, 9.0, 2, 0.08, 0.05), guards::step_gardener;
-    /// The pest controller walks.
-    StepPestController = "Pest controller walks", spec(-19.0, 5, 9.0, 2, 0.08, 0.05), guards::step_pest_controller;
-    /// A stamp or a heavy blow lands.
-    Stomp = "Stomp", spec(-13.0, 3, 14.0, 2, 0.15, 0.05), guards::stomp;
-    /// A blow misses.
-    Swing = "Swing", spec(-22.0, 2, 7.0, 1, 0.1, 0.08), guards::swing;
-    /// The homeowner wonders.
-    HomeownerHm = "Homeowner: hm?", spec(-22.0, 2, 13.0, 2, 0.5, 0.04), |r| guards::voice_homeowner(r, 0);
-    /// The homeowner shouts.
-    HomeownerHey = "Homeowner: hey!", spec(-17.0, 2, 16.0, 2, 0.5, 0.04), |r| guards::voice_homeowner(r, 1);
-    /// The homeowner sees the house fall.
-    HomeownerDespair = "Homeowner: my house!", spec(-15.0, 2, 22.0, 2, 2.0, 0.04), |r| guards::voice_homeowner(r, 2);
-    /// The gardener wonders.
-    GardenerHm = "Gardener: oh?", spec(-22.0, 2, 13.0, 2, 0.5, 0.04), |r| guards::voice_gardener(r, 0);
-    /// The gardener shouts.
-    GardenerHey = "Gardener: there!", spec(-17.0, 2, 16.0, 2, 0.5, 0.04), |r| guards::voice_gardener(r, 1);
-    /// The pest controller wonders.
-    PestHm = "Pest controller: hmm", spec(-22.0, 2, 13.0, 2, 0.5, 0.04), |r| guards::voice_pest_controller(r, 0);
-    /// The pest controller has found the mole.
-    PestHey = "Pest controller: target!", spec(-17.0, 2, 16.0, 2, 0.5, 0.04), |r| guards::voice_pest_controller(r, 1);
-    /// The dog suspects something.
-    DogWuf = "Dog: wuf", spec(-22.0, 2, 13.0, 2, 0.4, 0.04), |r| guards::bark(r, false);
-    /// The dog barks.
-    DogBark = "Dog barks", spec(-15.0, 3, 18.0, 2, 0.4, 0.04), |r| guards::bark(r, true);
-    /// The homeowner is about to strike.
-    WindupHomeowner = "Homeowner about to swing", spec(-15.0, 1, 13.0, 2, 0.2, 0.0), guards::windup_homeowner;
-    /// The dog is about to lunge.
-    WindupDog = "Dog about to lunge", spec(-15.0, 1, 13.0, 2, 0.2, 0.0), guards::windup_dog;
-    /// The gardener is about to spray.
-    WindupGardener = "Gardener about to spray", spec(-15.0, 1, 13.0, 2, 0.2, 0.0), guards::windup_gardener;
-    /// The pest controller is about to pump smoke.
-    WindupPest = "Pest controller about to spray", spec(-15.0, 1, 13.0, 2, 0.2, 0.0), guards::windup_pest_controller;
-    /// A guard sees stars.
-    Dazed = "Guard is dazed", spec(-23.0, 1, 9.0, 1, 0.5, 0.03), guards::dazed;
-    /// The dog has a scent.
-    Sniff = "Dog sniffs", endless(-23.0, 7.0, 2), guards::sniff;
-    /// Somebody digs down to you.
-    DigFromAbove = "Digging from above", endless(-18.0, 8.0, 2), guards::dig_from_above;
-    /// The hose runs.
-    Hose = "Hose", endless(-23.0, 8.0, 1), guards::hose;
-    /// The scanner searches.
-    Scanner = "Scanner", endless(-22.0, 10.0, 2), guards::scanner;
-    /// Smoke is pumped in.
-    Smoke = "Smoke", endless(-23.0, 8.0, 1), guards::smoke;
-    /// A trap is set.
-    TrapPlaced = "Trap is set", spec(-22.0, 1, 8.0, 2, 0.2, 0.03), guards::trap_placed;
-    /// A trap snaps shut.
-    TrapSnap = "Trap snaps", spec(-15.0, 2, 10.0, 2, 0.2, 0.03), guards::trap;
-
-    /// Somebody in the house wakes up.
-    ResidentHuh = "Resident: huh?", spec(-24.0, 2, 11.0, 1, 0.25, 0.04), residents::huh;
-    /// Somebody screams and runs.
-    ResidentScream = "Resident: waaah!", spec(-18.0, 3, 15.0, 1, 0.22, 0.04), residents::scream;
-    /// Somebody sees a part of the house fall.
-    ResidentGasp = "Resident: ooooh!", spec(-19.0, 2, 14.0, 1, 0.3, 0.04), residents::gasp;
-    /// Somebody sees the mole.
-    ResidentEek = "Resident: a mole!", spec(-19.0, 2, 14.0, 1, 0.4, 0.04), residents::eek;
-    /// Somebody is out and safe.
-    ResidentPhew = "Resident: phew", spec(-24.0, 2, 10.0, 1, 0.3, 0.04), residents::phew;
-    /// Somebody hops out of the way.
-    ResidentHup = "Resident: hup!", spec(-22.0, 3, 10.0, 1, 0.2, 0.05), residents::hup;
-    /// A door flies open.
-    DoorBurst = "Door flies open", spec(-18.0, 2, 13.0, 1, 0.15, 0.06), residents::door;
-
-    /// The sonar goes out.
-    SonarPing = "Sonar", spec(-18.0, 1, 20.0, 2, 0.2, 0.0), gear::sonar_ping;
-    /// The sonar finds a foundation.
-    EchoFoundation = "Echo: foundation", spec(-24.0, 1, 20.0, 1, 0.03, 0.02), |r| gear::sonar_echo(r, 0);
-    /// The sonar finds a pipe or a cable.
-    EchoPipe = "Echo: pipe", spec(-25.0, 1, 20.0, 1, 0.03, 0.02), |r| gear::sonar_echo(r, 1);
-    /// The sonar finds a guard.
-    EchoGuard = "Echo: guard", spec(-23.0, 1, 20.0, 2, 0.03, 0.02), |r| gear::sonar_echo(r, 2);
-    /// The vibration sensor feels a step.
-    SensorTick = "Vibration sensor", spec(-27.0, 1, 20.0, 1, 0.07, 0.02), gear::sensor_tick;
-    /// The map opens or closes.
-    MapPaper = "Map", spec(-27.0, 2, 5.0, 1, 0.1, 0.05), gear::map_paper;
-    /// A fuse burns.
-    Fuse = "Fuse", endless(-24.0, 6.0, 2), gear::fuse;
-    /// A charge goes off.
-    Explosion = "Explosion", spec(-9.0, 2, 26.0, 2, 0.1, 0.04), gear::explosion;
-
-    /// Moving through a menu.
-    UiMove = "Menu: move", spec(-31.0, 1, 1.0, 1, 0.03, 0.02), gear::ui_move;
-    /// Choosing.
-    UiSelect = "Menu: choose", spec(-26.0, 1, 1.0, 2, 0.05, 0.0), gear::ui_select;
-    /// Going back.
-    UiBack = "Menu: back", spec(-27.0, 1, 1.0, 2, 0.05, 0.0), gear::ui_back;
-    /// Not allowed.
-    UiDenied = "Menu: no", spec(-24.0, 1, 1.0, 2, 0.1, 0.0), gear::ui_denied;
-    /// One coin of a payout.
-    Coin = "Coin", spec(-27.0, 2, 1.0, 1, 0.04, 0.03), gear::coin;
-    /// An upgrade is bought.
-    Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), gear::buy;
-
     /// Somebody throws something.
     Throw = "Throw", spec(-23.0, 3, 9.0, 1, 0.08, 0.08), fight::throw;
     /// A rock hits a wall.
@@ -285,6 +117,10 @@ sounds! {
     StepGrass = "Step on the lawn", spec(-29.0, 5, 8.0, 0, 0.1, 0.07), fight::step_grass;
     /// A shoe on a wooden floor.
     StepFloor = "Step on a floor", spec(-27.0, 5, 9.0, 0, 0.1, 0.07), fight::step_floor;
+    /// Somebody sees stars.
+    Dazed = "Seeing stars", spec(-23.0, 1, 9.0, 1, 0.5, 0.03), fight::dazed;
+    /// Something goes off.
+    Explosion = "Explosion", spec(-9.0, 2, 26.0, 2, 0.1, 0.04), fight::explosion;
 
     /// The neighbour is busy.
     NeighbourGrumble = "Neighbour: grumbles", spec(-24.0, 3, 14.0, 1, 1.0, 0.04), neighbour::grumble;
@@ -304,18 +140,74 @@ sounds! {
     NeighbourOof = "Neighbour: woah, oof", spec(-17.0, 2, 18.0, 2, 0.3, 0.04), neighbour::oof;
     /// The neighbour has lost.
     NeighbourBeaten = "Neighbour gives up", spec(-18.0, 1, 24.0, 2, 1.0, 0.0), neighbour::beaten;
+    /// The neighbour sees something big come down.
+    NeighbourStartled = "Neighbour: eek, oh-oh!", spec(-17.0, 2, 20.0, 1, 0.5, 0.04), neighbour::startled;
+
+    /// First warning: the house shifts a little.
+    CreakSoft = "Creak, mild", spec(-23.0, 3, 14.0, 2, 0.4, 0.06), |r| house::creak(r, 0.1);
+    /// Second warning.
+    CreakLoud = "Creak, strained", spec(-19.0, 3, 16.0, 2, 0.4, 0.06), |r| house::creak(r, 0.55);
+    /// Third warning.
+    CreakUrgent = "Creak, about to go", spec(-16.0, 3, 20.0, 2, 0.3, 0.06), |r| house::creak(r, 1.0);
+    /// Last warning: the whole house moans.
+    Groan = "House groans", spec(-15.0, 2, 24.0, 2, 2.5, 0.05), house::groan;
+    /// Plaster dust trickles.
+    Dust = "Dust trickles", spec(-34.0, 3, 6.0, 0, 0.4, 0.08), house::dust;
+    /// Timber breaks.
+    WoodBreak = "Beam snaps", spec(-15.0, 5, 12.0, 2, 0.03, 0.12), house::wood_break;
+    /// Timber lands.
+    WoodHit = "Wood lands", spec(-18.0, 5, 10.0, 0, 0.02, 0.15), house::wood_hit;
+    /// Brick breaks or lands.
+    Brick = "Brick", spec(-17.0, 4, 10.0, 0, 0.02, 0.12), |r| house::masonry(r, 0.0);
+    /// Foundation stone breaks or lands.
+    Stone = "Stone", spec(-16.0, 4, 11.0, 0, 0.02, 0.1), house::stone;
+    /// Concrete breaks or lands.
+    Concrete = "Concrete", spec(-15.0, 4, 12.0, 0, 0.03, 0.1), |r| house::masonry(r, 1.0);
+    /// A window breaks.
+    Glass = "Glass", spec(-19.0, 4, 11.0, 1, 0.05, 0.08), house::glass;
+    /// Metal lands.
+    Metal = "Metal", spec(-20.0, 3, 11.0, 0, 0.05, 0.1), house::metal;
+    /// A roof tile breaks.
+    RoofTile = "Roof tile", spec(-19.0, 5, 9.0, 0, 0.02, 0.12), house::tile;
+    /// A wall or a room comes down.
+    CollapseSmall = "Part of the house falls", spec(-11.0, 3, 26.0, 2, 0.35, 0.06), |r| house::collapse(r, 0.2);
+    /// The house comes down.
+    CollapseBig = "The house falls", spec(-8.0, 2, 40.0, 2, 0.6, 0.04), |r| house::collapse(r, 1.0);
+    /// Everything that is still moving.
+    Rumble = "Rumble", endless(-15.0, 40.0, 2), house::rumble;
+
+    /// Moving through a menu.
+    UiMove = "Menu: move", spec(-31.0, 1, 1.0, 1, 0.03, 0.02), menu::ui_move;
+    /// Choosing.
+    UiSelect = "Menu: choose", spec(-26.0, 1, 1.0, 2, 0.05, 0.0), menu::ui_select;
+    /// Going back.
+    UiBack = "Menu: back", spec(-27.0, 1, 1.0, 2, 0.05, 0.0), menu::ui_back;
+    /// Not allowed.
+    UiDenied = "Menu: no", spec(-24.0, 1, 1.0, 2, 0.1, 0.0), menu::ui_denied;
+    /// One coin of a payout.
+    Coin = "Coin", spec(-27.0, 2, 1.0, 1, 0.04, 0.03), menu::coin;
+    /// An upgrade is bought.
+    Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), menu::buy;
 }
 
 /// Loudest a sample may be. Leaves room for pitch changes and resampling to overshoot.
 const CEILING: f32 = 0.92;
 
 impl Sound {
+    /// Comes from the name and not from the place in the list. So a new sound never changes the
+    /// ones that somebody has already listened to and approved.
+    fn seed(self) -> u32 {
+        format!("{self:?}").bytes().fold(0x811C_9DC5, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        })
+    }
+
     /// Generates one version, mono at [`crate::dsp::SAMPLE_RATE`], ready to play at gain 1.
     ///
     /// The same sound and take always give the same samples.
     #[must_use]
     pub fn render(self, take: u8) -> Vec<f32> {
-        let mut rng = Rng::new((self as u32) << 8 | u32::from(take));
+        let mut rng = Rng::new(self.seed() ^ u32::from(take));
         let mut buffer = self.generate(&mut rng);
         // Anything below this is only pressure on the speaker, and it eats headroom.
         Biquad::high_pass(38.0, 0.707).run(&mut buffer);
