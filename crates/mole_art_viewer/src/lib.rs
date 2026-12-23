@@ -1,12 +1,10 @@
-//! Shows every model, light mood and effect in a browser.
+//! Shows a fight in a browser: two houses that really break, the tools, the hands and the
+//! neighbour. It draws with `mole_render`, as the game does.
 
 pub mod level;
 pub mod scenes;
-pub mod terrain;
 
 #[cfg(target_arch = "wasm32")]
-mod gl;
-#[cfg(target_arch = "wasm32")]
-mod play;
+mod fight;
 #[cfg(target_arch = "wasm32")]
 mod web;

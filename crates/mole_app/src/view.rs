@@ -7,12 +7,12 @@ use mole_core::Owner;
 use mole_feel::Sway;
 use mole_levels::{House, PartKind, Plot, Rules};
 use mole_render::{
-    Action, Frame, Kind, Level, Person, Piece, PieceKind, PieceMaterial, PieceVertex, Place,
-    Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
+    Action, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind, PieceMaterial,
+    PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, MissileKind, Pose, Rotation, Sim, SoilMesh, Vector};
-use mole_tools::{Catapult, CatapultState, Load, Plane};
+use mole_tools::{Catapult as Machine, CatapultState, Load, Plane as Called};
 
 use crate::Fight;
 
@@ -20,11 +20,10 @@ use crate::Fight;
 const CHUNKS_PER_FRAME: usize = 4;
 /// While a fight loads, the page looks at the time after this many.
 const CHUNKS_PER_LOAD: usize = 32;
-/// How far the arm of a catapult is back while it waits with a stone in it, and at full power, in
-/// radians. It hangs after a hit.
-const ARM_READY: f32 = 0.7;
-const ARM_FULL: f32 = 1.25;
-const ARM_BROKEN: f32 = 1.7;
+/// The models of rooms' supports are this high, in metres.
+const SUPPORT: f32 = 2.4;
+/// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
+const LONG_AGO: f32 = 100.0;
 
 /// What a picture needs to know besides the fight.
 #[derive(Clone, Copy, Debug)]
@@ -39,6 +38,7 @@ pub struct Moment {
     /// Seconds in the world since the last picture.
     pub seconds: f32,
     pub sway: Sway,
+    pub hands: Option<Hands>,
 }
 
 impl Moment {
@@ -232,6 +232,9 @@ impl View {
         for (burst, at, direction) in fight.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
         }
+        for piece in fight.take_patched() {
+            self.renderer.patch(piece);
+        }
         let sim = fight.sim();
         self.places.clear();
         self.places.extend((0..sim.pieces().len()).map(|piece| {
@@ -246,6 +249,19 @@ impl View {
         );
         self.things.clear();
         self.things.extend(things(fight, blend));
+        let marks: Vec<Mark> = Owner::BOTH
+            .iter()
+            .flat_map(|side| fight.tools().threats(*side))
+            .map(|threat| Mark {
+                position: threat.at.to_array(),
+                radius: threat.radius,
+                left: threat.left,
+            })
+            .collect();
+        let planes: Vec<Plane> = Owner::BOTH
+            .iter()
+            .filter_map(|owner| plane(fight.tools().plane(*owner)?))
+            .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: moment.eye(sim.person().eye_between(blend)).to_array(),
@@ -255,6 +271,10 @@ impl View {
             places: &self.places,
             people: &[neighbour(fight, blend)],
             things: &self.things,
+            catapults: &Owner::BOTH.map(|owner| catapult(fight.tools().catapult(owner))),
+            planes: &planes,
+            marks: &marks,
+            hands: moment.hands,
         })
     }
 
@@ -292,10 +312,10 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
     }
 }
 
-/// Everything that flies or stands in the gardens for the fight.
+/// Everything stiff that flies or stands on the plot for the fight.
 fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
-    let tools = fight.tools();
-    let flying = fight.sim().flying().iter().map(move |one| Thing {
+    let sim = fight.sim();
+    let flying = sim.flying().iter().map(move |one| Thing {
         kind: match one.missile.kind {
             MissileKind::Rock => ThingKind::Rock,
             MissileKind::Stone => ThingKind::Stone,
@@ -304,56 +324,53 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
         },
         position: one.at_between(blend).to_array(),
         rotation: one.rotation().to_array(),
-        bend: 0.0,
+        stretch: 1.0,
     });
-    let standing = Owner::BOTH.into_iter().flat_map(move |owner| {
-        let catapult = tools.catapult(owner);
-        [
-            Thing {
-                kind: ThingKind::Catapult,
-                position: catapult.at.to_array(),
-                rotation: turned(catapult.yaw),
-                bend: arm(catapult),
-            },
-            Thing {
-                kind: ThingKind::Planks,
-                position: tools.pile(owner).to_array(),
-                rotation: turned(0.3),
-                bend: 0.0,
-            },
-        ]
+    let piles = Owner::BOTH.into_iter().map(|owner| Thing {
+        kind: ThingKind::Planks,
+        position: fight.tools().pile(owner).to_array(),
+        rotation: turned(0.3),
+        stretch: 1.0,
     });
-    let planes = Owner::BOTH
-        .into_iter()
-        .filter_map(|owner| tools.plane(owner));
-    flying.chain(standing).chain(planes.flat_map(plane))
+    let supports = sim.rooms().iter().filter_map(move |room| {
+        let at = room.post?;
+        // It stands in the room below, or in the room itself if there is none.
+        let below = sim.room_at(at - Vector::Y);
+        let stands = below.map_or(room, |below| &sim.rooms()[below]);
+        Some(Thing {
+            kind: ThingKind::Support,
+            position: at.with_y(stands.min.y).to_array(),
+            rotation: turned(0.0),
+            stretch: (stands.max.y - stands.min.y) / SUPPORT,
+        })
+    });
+    flying.chain(piles).chain(supports)
 }
 
-/// The plane, and what hangs below it until the drop.
-fn plane(plane: &Plane) -> impl Iterator<Item = Thing> + use<> {
-    let rotation = turned(plane.heading.x.atan2(-plane.heading.z));
-    let load = match plane.load {
-        Load::Bathtub => ThingKind::Bathtub,
-        _ => ThingKind::Piano,
-    };
-    let hangs = plane.left > 0.0;
-    plane.position().into_iter().flat_map(move |at| {
-        let thing = |kind, below: f32| Thing {
-            kind,
-            position: (at - mole_tools::Vec3::Y * below).to_array(),
-            rotation,
-            bend: 0.0,
-        };
-        std::iter::once(thing(ThingKind::Plane, 0.0)).chain(hangs.then(|| thing(load, 1.2)))
+/// The plane while it is in sight.
+fn plane(called: &Called) -> Option<Plane> {
+    Some(Plane {
+        position: called.position()?.to_array(),
+        yaw: called.heading.x.atan2(-called.heading.z),
+        left: called.left,
+        load: match called.load {
+            Load::Bathtub => ThingKind::Bathtub,
+            _ => ThingKind::Piano,
+        },
     })
 }
 
-fn arm(catapult: &Catapult) -> f32 {
-    match catapult.state {
-        CatapultState::Ready => ARM_READY + (ARM_FULL - ARM_READY) * catapult.power,
-        CatapultState::WindingUp { .. } => ARM_FULL,
-        CatapultState::Loading { .. } => ARM_READY * (1.0 - catapult.wait()),
-        CatapultState::Broken => ARM_BROKEN,
+fn catapult(machine: &Machine) -> Catapult {
+    Catapult {
+        position: machine.at.to_array(),
+        yaw: machine.yaw,
+        power: machine.power,
+        since: match machine.state {
+            CatapultState::WindingUp { left } => -left,
+            CatapultState::Loading { left } => Machine::LOAD - left,
+            CatapultState::Ready | CatapultState::Broken => LONG_AGO,
+        },
+        broken: machine.state == CatapultState::Broken,
     }
 }
 

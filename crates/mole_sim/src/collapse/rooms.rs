@@ -68,7 +68,7 @@ pub struct RoomState {
     /// Extra seconds before it falls.
     later: f32,
     /// The post that holds it up.
-    pub(super) post: Option<Vector>,
+    pub post: Option<Vector>,
 }
 
 /// Pieces of one room that still hang together.

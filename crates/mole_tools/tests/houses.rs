@@ -1,7 +1,7 @@
 //! Uses the tools on two real houses that really break.
 
 use mole_core::Owner;
-use mole_sim::{Event as Seen, Missile, MissileKind, Sim};
+use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
 use mole_tools::{
     Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Job, JobKind, Load, Order, Person,
     STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
@@ -83,21 +83,35 @@ impl Fight {
         &mut self.people[who.index()].intent
     }
 
+    fn holes_and_rooms(&self) -> Vec<Job> {
+        let holes = self.sim.holes().into_iter().map(|hole| Job {
+            id: hole.id as u32,
+            owner: hole.owner,
+            kind: JobKind::Hole,
+            at: hole.at,
+            out: hole.out,
+        });
+        let rooms = self.sim.rooms().iter().enumerate();
+        let cracking = rooms.filter(|(_, r)| matches!(r.status, RoomStatus::Cracking { .. }));
+        let cracking = cracking.map(|(id, room)| {
+            // The place in the room that is closest to the person, so that they can reach it.
+            let eye = self.people[room.owner.index()].eye;
+            let inside = Vec3::splat(0.6);
+            Job {
+                id: id as u32,
+                owner: room.owner,
+                kind: JobKind::Cracking,
+                at: eye.clamp(room.min + inside, room.max - inside),
+                out: Vec3::Y,
+            }
+        });
+        holes.chain(cracking).collect()
+    }
+
     fn run(&mut self, seconds: f32) {
         for _ in 0..(seconds / STEP).round().max(1.0) as u32 {
             if self.steps.is_multiple_of(15) {
-                self.jobs = self
-                    .sim
-                    .holes()
-                    .iter()
-                    .map(|hole| Job {
-                        id: hole.id as u32,
-                        owner: hole.owner,
-                        kind: JobKind::Hole,
-                        at: hole.at,
-                        out: hole.out,
-                    })
-                    .collect();
+                self.jobs = self.holes_and_rooms();
             }
             self.steps += 1;
             self.tools
@@ -118,9 +132,14 @@ impl Fight {
                     }),
                     Order::Patch { job, .. } => {
                         assert!(self.sim.patch(job as usize));
-                        self.jobs.retain(|j| j.id != job);
+                        self.jobs.retain(|j| j.kind != JobKind::Hole || j.id != job);
                     }
-                    Order::Prop { .. } | Order::Pay { .. } => {}
+                    Order::Prop { job, .. } => {
+                        let is_it = |j: &&Job| j.kind == JobKind::Cracking && j.id == job;
+                        let at = self.jobs.iter().find(is_it).expect("known").at;
+                        assert!(self.sim.prop(job as usize, at));
+                    }
+                    Order::Pay { .. } => {}
                 }
             }
             self.sim.step(&mole_sim::Intent::default());
@@ -286,4 +305,40 @@ fn a_person_nails_planks_over_a_real_hole() {
     assert!(fight.events.iter().filter(nailed).count() > 0);
     let pieces = 0..fight.sim.pieces().len();
     assert!(pieces.filter(|i| fight.sim.piece_patched(*i)).count() > 0);
+}
+
+#[test]
+fn a_support_saves_a_cracking_room() {
+    let cracking = |sim: &Sim| {
+        let cracks = |r: &mole_sim::RoomState| matches!(r.status, RoomStatus::Cracking { .. });
+        sim.rooms().iter().position(cracks)
+    };
+    // Digs below the footings of one corner, the farthest first, until a room gives way.
+    let undermined = || {
+        let mut fight = Fight::new();
+        let corner = Vec3::new(5.0, 0.0, 8.0);
+        let mut feet: Vec<Vec3> = fight.sim.footings(Owner::You).collect();
+        feet.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+        for foot in feet {
+            fight.sim.dig_at(foot - Vec3::Y * 0.4, 0.8);
+            fight.run(STEP);
+            if let Some(room) = cracking(&fight.sim) {
+                return (fight, room);
+            }
+        }
+        panic!("no room gives way")
+    };
+    let (mut left, room) = undermined();
+    left.run(8.0);
+    assert_eq!(left.sim.rooms()[room].status, RoomStatus::Fallen);
+
+    let (mut fight, room) = undermined();
+    let middle = (fight.sim.rooms()[room].min + fight.sim.rooms()[room].max) / 2.0;
+    fight.people[0].eye = middle;
+    fight.steps = 0;
+    fight.want(Owner::You).act = true;
+    fight.run(8.0);
+    let propped = |e: &Event| matches!(e, Event::Propped { .. });
+    assert!(fight.events.iter().any(propped));
+    assert_ne!(fight.sim.rooms()[room].status, RoomStatus::Fallen);
 }

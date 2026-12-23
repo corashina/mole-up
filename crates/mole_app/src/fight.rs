@@ -20,6 +20,8 @@ const TARGETS: usize = 60;
 /// When your house is down and the other one is falling too, it gets this many seconds to follow.
 /// Both houses in the same fall are a win for you.
 const LAST_CHANCE: f32 = 2.0;
+/// From the neighbour's feet to their eyes.
+const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -78,6 +80,8 @@ pub struct Fight {
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
+    /// Somebody has nailed planks over a hole since the last picture.
+    nailed: bool,
     steps: u32,
     win_share: f32,
     /// Seconds since your house was down.
@@ -114,6 +118,7 @@ impl Fight {
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
+            nailed: false,
             steps: 0,
             win_share: rules.win_share,
             lost_for: 0.0,
@@ -191,15 +196,17 @@ impl Fight {
                 }),
                 Order::Patch { job, .. } => {
                     self.sim.patch(job as usize);
+                    self.nailed = true;
                     self.jobs
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
                 Order::Prop { job, .. } => {
-                    let room = job as usize;
-                    self.sim.prop(room, support(&self.sim.rooms()[room]));
-                    self.jobs
-                        .retain(|one| one.kind != JobKind::Cracking || one.id != job);
+                    let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
+                    if let Some(place) = self.jobs.iter().position(this) {
+                        let at = self.jobs.swap_remove(place).at;
+                        self.sim.prop(job as usize, at);
+                    }
                 }
             }
         }
@@ -214,6 +221,7 @@ impl Fight {
             at: hole.at,
             out: hole.out,
         }));
+        let eyes = [self.sim.person().eye(), self.rival.view().at + EYE];
         let rooms = self.sim.rooms().iter().enumerate();
         let cracking = rooms
             .filter(|(_, room)| cracks(room))
@@ -221,7 +229,7 @@ impl Fight {
                 id: id as u32,
                 owner: room.owner,
                 kind: JobKind::Cracking,
-                at: support(room),
+                at: support(room, eyes[room.owner.index()]),
                 out: Vector::Y,
             });
         self.jobs.extend(cracking);
@@ -268,6 +276,15 @@ impl Fight {
     /// Soil chunks to draw again, at most `limit` of them.
     pub fn take_changed_chunks(&mut self, limit: usize) -> Vec<usize> {
         self.sim.take_changed_chunks(limit)
+    }
+
+    /// Pieces to draw as planks, if there are new ones. They may have been in an earlier list too.
+    pub fn take_patched(&mut self) -> Vec<usize> {
+        if !std::mem::take(&mut self.nailed) {
+            return Vec::new();
+        }
+        let pieces = 0..self.sim.pieces().len();
+        pieces.filter(|&i| self.sim.piece_patched(i)).collect()
     }
 
     pub fn dust_mut(&mut self) -> &mut Dust {
@@ -351,9 +368,11 @@ fn cracks(room: &RoomState) -> bool {
     matches!(room.status, RoomStatus::Cracking { .. })
 }
 
-/// Where a support goes under a room. Hands reach it from inside and from the room below.
-fn support(room: &RoomState) -> Vector {
-    ((room.min + room.max) / 2.0).with_y(room.min.y + 0.3)
+/// Where a support goes: the place in the room that is closest to the person, so that they can reach
+/// it.
+fn support(room: &RoomState, eye: Vector) -> Vector {
+    let inside = Vector::splat(0.6);
+    eye.clamp(room.min + inside, room.max - inside)
 }
 
 /// Where the neighbour walks.

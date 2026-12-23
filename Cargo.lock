@@ -393,6 +393,7 @@ dependencies = [
  "glam 0.34.4",
  "glow",
  "mole_art",
+ "mole_core",
  "mole_homes",
  "mole_levels",
  "mole_render",

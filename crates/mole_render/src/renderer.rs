@@ -8,8 +8,7 @@ use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Lot, Turf};
 use mole_art::home::Home;
 use mole_art::mesh::Mesh;
-use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::things::{self, ThingKind};
+use mole_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
 
 use crate::cast::Cast;
 use crate::coarse::{self, Furnished};
@@ -18,6 +17,7 @@ use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
 use crate::props::Props;
 use crate::shadows::Shadows;
+use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, marks};
 
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
@@ -101,17 +101,6 @@ pub struct Person {
     pub yaw: f32,
 }
 
-/// Something that flies or stands in a garden.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Thing {
-    pub kind: ThingKind,
-    pub position: [f32; 3],
-    /// x, y, z, w.
-    pub rotation: [f32; 4],
-    /// How far its arm is pulled back, in radians.
-    pub bend: f32,
-}
-
 /// Everything that changes from one frame to the next.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
@@ -132,6 +121,13 @@ pub struct Frame<'a> {
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
     pub things: &'a [Thing],
+    /// Keep the same order here too.
+    pub catapults: &'a [Catapult],
+    pub planes: &'a [Plane],
+    /// Where large things are about to land. The four nearest ones show.
+    pub marks: &'a [Mark],
+    /// The player's own hands, on top of the picture.
+    pub hands: Option<Hands>,
 }
 
 impl Default for Frame<'_> {
@@ -145,6 +141,10 @@ impl Default for Frame<'_> {
             places: &[],
             people: &[],
             things: &[],
+            catapults: &[],
+            planes: &[],
+            marks: &[],
+            hands: None,
         }
     }
 }
@@ -178,12 +178,6 @@ struct Actor {
     /// From [`DISTANT`] or [`CROWD_DISTANT`] metres on.
     coarse: Model,
     shadow: Model,
-}
-
-/// One kind of thing.
-struct Prop {
-    kind: ThingKind,
-    model: Model,
 }
 
 struct Garden {
@@ -220,7 +214,9 @@ struct House {
     /// How many of them are pieces.
     pieces: usize,
     texels: Vec<f32>,
-    /// The same when the last shadow was drawn.
+    /// Nailed planks took the place of these pieces.
+    patched: Vec<bool>,
+    /// `texels` when the last shadow was drawn.
     cast: Vec<f32>,
 }
 
@@ -263,7 +259,10 @@ pub struct Renderer {
     ground: Ground,
     houses: Vec<House>,
     models: Vec<Actor>,
-    things: Vec<Prop>,
+    /// The tools of the fight.
+    shed: Shed,
+    /// All of them are there.
+    tooled: bool,
     cast: Cast,
     effects: Effects,
     shadows: Shadows,
@@ -300,7 +299,8 @@ impl Renderer {
             props: Props::default(),
             houses: Vec::new(),
             models: Vec::new(),
-            things: Vec::new(),
+            shed: Shed::default(),
+            tooled: false,
             cast: Cast::default(),
             effects: Effects::default(),
             shadows: Shadows::default(),
@@ -351,6 +351,7 @@ impl Renderer {
         self.cast = Cast::default();
         for house in &mut self.houses {
             house.open = false;
+            house.patched.fill(false);
         }
         self.effects = Effects::default();
         self.shadows = Shadows::default();
@@ -380,8 +381,8 @@ impl Renderer {
     pub fn set_pieces(&mut self, houses: [&[Piece]; 2]) -> Result<(), String> {
         self.remove_houses();
         self.shadows.changed = true;
-        for number in 0..houses.len() {
-            self.set_house(number, houses[number])?;
+        for (number, pieces) in houses.into_iter().enumerate() {
+            self.set_house(number, pieces)?;
         }
         Ok(())
     }
@@ -399,6 +400,15 @@ impl Renderer {
         Ok(())
     }
 
+    /// Shows a piece as rough planks from the next frame with places on, until [`Self::restart`].
+    /// The number counts over both houses, like [`Frame::places`].
+    pub fn patch(&mut self, piece: usize) {
+        let all = self.houses.iter_mut().flat_map(|h| &mut h.patched);
+        if let Some(patched) = all.into_iter().nth(piece) {
+            *patched = true;
+        }
+    }
+
     /// Makes dust, chips, sparks or water at a point, thrown along `direction`.
     pub fn burst(&mut self, what: Burst, at: [f32; 3], direction: [f32; 3]) {
         self.effects.burst(what, at.into(), direction.into());
@@ -412,7 +422,7 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed
+        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed && self.tooled
     }
 
     /// Draws one picture into the current framebuffer.
@@ -445,14 +455,11 @@ impl Renderer {
         for person in frame.people {
             self.invite(person.kind)?;
         }
-        for thing in frame.things {
-            if !self.things.iter().any(|t| t.kind == thing.kind) {
-                self.things.push(Prop {
-                    kind: thing.kind,
-                    model: Model::new(&self.gl, &things::mesh(thing.kind))?,
-                });
-            }
-        }
+        self.tooled = self.tooled || self.shed.make(&self.gl)?;
+        self.shed.pass(frame.dt);
+        let tools = self
+            .shed
+            .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         self.cast.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
             .people
@@ -471,9 +478,12 @@ impl Renderer {
             })
             .collect();
         if self.later.is_some() {
-            self.draw_shadows(&people, frame.things, frame.dt);
+            self.draw_shadows(&people, &tools, frame.dt);
         }
-        self.draw_picture(frame, &people)?;
+        self.draw_picture(frame, &people, &tools);
+        if let Some(hands) = &frame.hands {
+            self.draw_hands(frame, hands);
+        }
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
     }
@@ -556,11 +566,11 @@ impl Renderer {
         Ok(())
     }
 
-    fn draw_shadows(&mut self, people: &[Posed], things: &[Thing], dt: f32) {
+    fn draw_shadows(&mut self, people: &[Posed], tools: &[Drawn], dt: f32) {
         let Some(later) = &self.later else { return };
         let (still, moving) = self
             .shadows
-            .due(!people.is_empty() || !things.is_empty(), dt);
+            .due(!people.is_empty() || !tools.is_empty(), dt);
         let gl = &self.gl;
         let matrix = self.shadow_view.to_cols_array();
         let begin = |p: &Program| {
@@ -602,22 +612,27 @@ impl Renderer {
                 later.shadow.set(gl, "u_joints", floats(&p.joints));
                 count(&mut self.stats, &self.models[p.model].shadow).draw(gl);
             }
-            draw_things(&self.things, things, &self.shadow_view, |joints, model| {
-                later.shadow.set(gl, "u_joints", joints);
-                count(&mut self.stats, model).draw(gl);
-            });
+            for t in tools {
+                if let Some(model) = self.shed.shadow(t.shape)
+                    && ball_seen(&self.shadow_view, t.ball.0, t.ball.1)
+                {
+                    later.shadow.set(gl, "u_joints", floats(&t.joints));
+                    count(&mut self.stats, model).draw(gl);
+                }
+            }
             self.fixed.end_shadows(gl);
         }
     }
 
-    fn draw_picture(&mut self, frame: &Frame, people: &[Posed]) -> Result<(), String> {
+    fn draw_picture(&mut self, frame: &Frame, people: &[Posed], tools: &[Drawn]) {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
-        let turn = Quat::from_euler(EulerRot::YXZ, -frame.yaw, frame.pitch, 0.0);
+        let turn = look(frame);
         let forward = turn * Vec3::NEG_Z;
         let aspect = frame.size.0 as f32 / frame.size.1.max(1) as f32;
-        let look = view::look_to_mat4(eye, forward, turn * Vec3::Y);
-        let camera = opengl::perspective(FIELD_OF_VIEW, aspect, NEAR, FAR) * look;
+        let camera = opengl::perspective(FIELD_OF_VIEW, aspect, NEAR, FAR)
+            * view::look_to_mat4(eye, forward, turn * Vec3::Y);
+        let marks = marks(frame.marks, eye).to_cols_array();
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0);
@@ -649,6 +664,7 @@ impl Renderer {
             p.set(gl, "u_lamp_dir", &forward.to_array());
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
+            p.set(gl, "u_marks", &marks);
         };
 
         self.fixed
@@ -694,10 +710,14 @@ impl Renderer {
             .draw(gl);
         }
 
-        draw_things(&self.things, frame.things, &camera, |joints, model| {
-            self.solid.set(gl, "u_joints", joints);
-            count(&mut self.stats, model).draw(gl);
-        });
+        for t in tools {
+            if let Some(model) = self.shed.model(t.shape)
+                && ball_seen(&camera, t.ball.0, t.ball.1)
+            {
+                self.solid.set(gl, "u_joints", floats(&t.joints));
+                count(&mut self.stats, model).draw(gl);
+            }
+        }
 
         self.sky.bind(gl, &[]);
         self.sky
@@ -728,9 +748,26 @@ impl Renderer {
             self.fixed.draw_sprites(gl, sprites);
             self.stats.draws += 1;
         }
-
-        Ok(())
     }
+
+    /// Comes last. The program keeps its light from [`Self::draw_picture`].
+    fn draw_hands(&mut self, frame: &Frame, hands: &Hands) {
+        let gl = &self.gl;
+        let eye = Mat4::from_rotation_translation(look(frame), frame.eye.into());
+        self.fixed.begin_hands(gl);
+        self.solid.bind(gl, &[]);
+        for t in self.shed.hands(hands, eye) {
+            if let Some(model) = self.shed.model(t.shape) {
+                self.solid.set(gl, "u_joints", floats(&t.joints));
+                count(&mut self.stats, model).draw(gl);
+            }
+        }
+    }
+}
+
+/// Turns the eye, which looks along -Z.
+fn look(frame: &Frame) -> Quat {
+    Quat::from_euler(EulerRot::YXZ, -frame.yaw, frame.pitch, 0.0)
 }
 
 /// One person in this frame.
@@ -745,28 +782,6 @@ impl Posed {
     fn seen(&self, view_proj: &Mat4) -> bool {
         // Wide enough for a raised shovel.
         ball_seen(view_proj, self.middle, 1.9)
-    }
-}
-
-/// Draws each thing that shows up in a view.
-fn draw_things(
-    models: &[Prop],
-    things: &[Thing],
-    view: &Mat4,
-    mut draw: impl FnMut(&[f32], &Model),
-) {
-    for thing in things {
-        let root = Mat4::from_rotation_translation(
-            Quat::from_array(thing.rotation),
-            thing.position.into(),
-        );
-        let (middle, radius) = thing.kind.ball();
-        let model = models.iter().find(|m| m.kind == thing.kind);
-        if let Some(prop) = model
-            && ball_seen(view, root.transform_point3(middle), radius)
-        {
-            draw(floats(&things::pose(thing.bend, root)), &prop.model);
-        }
     }
 }
 
@@ -852,6 +867,7 @@ impl House {
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
             cast: vec![0.0; poses.len()],
+            patched: vec![false; pieces.len()],
             poses,
             pieces: pieces.len(),
             rest: pieces
@@ -902,7 +918,9 @@ impl House {
             let shift = place_at + bent - rotation * rest.drawn;
             let [x, y, z] = shift.to_array();
             let [i, j, k, w] = rotation.to_array();
-            let new = [x, y, z, place.crack, i, j, k, w];
+            let patched = self.patched.get(number) == Some(&true);
+            let crack = if patched { PATCHED } else { place.crack };
+            let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
             self.open |= place_at.distance(rest.at) > 0.05;

@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `fight` | One fight: the simulation, the tools and the neighbour, step by step, and who wins |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
+//! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
 //! | `loading` | Builds a fight in small parts, behind a sign |
@@ -20,6 +21,7 @@ mod controls;
 mod display;
 mod dust;
 mod fight;
+mod hands;
 mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
