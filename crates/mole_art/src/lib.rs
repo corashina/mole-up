@@ -9,9 +9,11 @@
 
 pub mod ao;
 pub mod characters;
+pub mod charge;
 pub mod coarse;
 pub mod effects;
 pub mod garden;
+pub mod home;
 pub mod house;
 pub mod mesh;
 pub mod palette;

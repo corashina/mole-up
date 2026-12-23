@@ -1,7 +1,7 @@
 //! Hands `mole_sim`'s soil and house pieces to `mole_render`.
 
-use mole_art::soil::Soil;
-use mole_levels::PartKind;
+use mole_art::soil::{Service, Soil};
+use mole_levels::{PartKind, UtilityKind};
 use mole_render::{PieceKind, PieceMaterial, PieceVertex, Place, SoilVertex};
 use mole_sim::{Pose, Sim, SoilMesh};
 
@@ -93,6 +93,13 @@ fn kind(kind: PartKind) -> PieceKind {
         PartKind::Wall => PieceKind::Wall,
         PartKind::Roof => PieceKind::Roof,
         PartKind::Chimney => PieceKind::Chimney,
+    }
+}
+
+pub fn service(kind: UtilityKind) -> Service {
+    match kind {
+        UtilityKind::WaterPipe => Service::Water,
+        UtilityKind::PowerCable => Service::PowerCable,
     }
 }
 

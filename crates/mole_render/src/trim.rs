@@ -2,6 +2,8 @@
 //! it breaks off together with that piece.
 
 use glam::{Quat, Vec3};
+use mole_art::home::Coat;
+use mole_art::house::kit::blossom;
 use mole_art::mesh::{Material, Mesh, Surface};
 use mole_art::palette;
 
@@ -21,16 +23,19 @@ pub enum Filling {
 }
 
 /// A piece as it stands in the house.
-struct Standing {
+pub struct Standing {
     lo: Vec3,
     hi: Vec3,
     /// Normal and distance of every face.
     planes: Vec<(Vec3, f32)>,
     wall: bool,
-    filling: Option<Filling>,
 }
 
 impl Standing {
+    pub fn all(pieces: &[Piece]) -> Vec<Self> {
+        pieces.iter().map(Self::new).collect()
+    }
+
     fn new(piece: &Piece) -> Self {
         let turn = Quat::from_array(piece.rotation);
         let at = Vec3::from(piece.position);
@@ -51,7 +56,6 @@ impl Standing {
             hi,
             planes,
             wall: piece.kind == PieceKind::Wall,
-            filling: filling(piece),
         }
     }
 
@@ -78,38 +82,108 @@ pub fn filling(piece: &Piece) -> Option<Filling> {
     }
 }
 
-/// Calls `add` with a piece number and the trim that belongs to it.
-pub fn trim(pieces: &[Piece], mut add: impl FnMut(usize, &Mesh)) {
-    let all: Vec<Standing> = pieces.iter().map(Standing::new).collect();
-    let mut open: Vec<usize> = (0..all.len())
-        .filter(|&i| all[i].filling.is_some())
-        .collect();
-    while let Some(first) = open.pop() {
-        let what = all[first].filling;
-        let (mut lo, mut hi) = (all[first].lo, all[first].hi);
-        let mut group = vec![first];
-        while let Some(k) = open
+/// The piece that a point is in or closest to.
+pub fn nearest(all: &[Standing], p: Vec3) -> Option<usize> {
+    let gap = |s: &Standing| {
+        s.planes
             .iter()
-            .position(|&i| all[i].filling == what && all[i].touches(lo, hi))
-        {
-            let i = open.swap_remove(k);
-            (lo, hi) = (lo.min(all[i].lo), hi.max(all[i].hi));
-            group.push(i);
-        }
-        let near: Vec<usize> = (0..all.len())
-            .filter(|&i| all[i].wall && all[i].filling.is_none() && all[i].touches(lo, hi))
+            .map(|(n, d)| n.dot(p) - d)
+            .fold(f32::MIN, f32::max)
+    };
+    (0..all.len()).min_by(|&a, &b| gap(&all[a]).total_cmp(&gap(&all[b])))
+}
+
+/// One door or window: the pieces that fill it and the hole they fill.
+pub struct Opening {
+    pub what: Filling,
+    pub number: usize,
+    pub lo: Vec3,
+    pub hi: Vec3,
+    pieces: Vec<usize>,
+}
+
+pub struct Openings {
+    all: Vec<Opening>,
+    /// For each piece, the opening that it fills.
+    owner: Vec<Option<usize>>,
+}
+
+impl Openings {
+    pub fn find(pieces: &[Piece]) -> Self {
+        let mut open: Vec<(usize, Standing, Filling)> = pieces
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, Standing::new(p), filling(p)?)))
             .collect();
-        let hole = Hole {
-            all: &all,
-            lo,
-            hi,
-            across: if hi.x - lo.x < hi.z - lo.z { 0 } else { 2 },
-        };
-        match what {
-            Some(Filling::Door) => hole.door(&group, &near, &mut add),
-            _ => hole.window(&group, &near, &mut add),
+        let mut all = Vec::new();
+        let mut owner = vec![None; pieces.len()];
+        while let Some((first, piece, what)) = open.pop() {
+            let (mut lo, mut hi) = (piece.lo, piece.hi);
+            let mut group = vec![first];
+            while let Some(k) = open
+                .iter()
+                .position(|(_, s, w)| *w == what && s.touches(lo, hi) && in_line(s, lo, hi))
+            {
+                let (i, s, _) = open.swap_remove(k);
+                (lo, hi) = (lo.min(s.lo), hi.max(s.hi));
+                group.push(i);
+            }
+            for &i in &group {
+                owner[i] = Some(all.len());
+            }
+            all.push(Opening {
+                what,
+                number: all.len(),
+                lo,
+                hi,
+                pieces: group,
+            });
+        }
+        Self { all, owner }
+    }
+
+    pub fn of(&self, piece: usize) -> Option<&Opening> {
+        self.owner[piece].map(|i| &self.all[i])
+    }
+
+    /// Calls `add` with a piece number and the trim that belongs to it.
+    pub fn trim(
+        &self,
+        all: &[Standing],
+        coat: impl Fn(Vec3) -> Coat,
+        mut add: impl FnMut(usize, &Mesh),
+    ) {
+        for o in &self.all {
+            let near: Vec<usize> = (0..all.len())
+                .filter(|&i| all[i].wall && self.owner[i].is_none() && all[i].touches(o.lo, o.hi))
+                .collect();
+            let hole = Hole {
+                all,
+                lo: o.lo,
+                hi: o.hi,
+                across: if o.hi.x - o.lo.x < o.hi.z - o.lo.z {
+                    0
+                } else {
+                    2
+                },
+                coat: coat((o.lo + o.hi) * 0.5),
+            };
+            match o.what {
+                Filling::Door => hole.door(&o.pieces, &near, &mut add),
+                Filling::Pane => {
+                    hole.window(&o.pieces, &near, &mut add);
+                    hole.outside(&mut add);
+                }
+            }
         }
     }
+}
+
+/// Whether a pane lies in the same wall as the others. Two glass walls that meet at a corner are
+/// two windows.
+fn in_line(s: &Standing, lo: Vec3, hi: Vec3) -> bool {
+    let (lo, hi) = (lo.min(s.lo), hi.max(s.hi));
+    (hi.x - lo.x).min(hi.z - lo.z) < 0.3
 }
 
 struct Hole<'a> {
@@ -118,6 +192,7 @@ struct Hole<'a> {
     hi: Vec3,
     /// The axis through the wall: 0 for x, 2 for z.
     across: usize,
+    coat: Coat,
 }
 
 impl Hole<'_> {
@@ -167,12 +242,15 @@ impl Hole<'_> {
                 let deep = (self.all[i].hi - self.all[i].lo)[self.across] * 0.5 + lip;
                 let w = width * 0.5;
                 let (du, dy) = if upright { (w, 0.0) } else { (0.0, w) };
+                // The ends of glazing bars are inside the frame.
+                let along = if upright { 1 } else { 2 - self.across };
                 add(
                     i,
-                    &plain_box(
+                    &open_box(
                         self.point(p.0 - du, p.1 - dy, -deep),
                         self.point(q.0 + du, q.1 + dy, deep),
-                        Surface::paint(palette::TRIM_CREAM),
+                        Surface::paint(self.coat.trim),
+                        (width < FRAME).then_some(along),
                     ),
                 );
             }
@@ -188,9 +266,88 @@ impl Hole<'_> {
         self.bar(walls, [(l - w, u + h), (r + w, u + h)], w, 0.05, add);
         // The sill stands out more.
         self.bar(walls, [(l - w, d - h), (r + w, d - h)], w, 0.12, add);
-        let (x, y) = ((l + r) * 0.5, (d + u) * 0.5);
-        self.bar(panes, [(x, d), (x, u)], 0.05, 0.02, add);
+        // One bar each way in a small window, more in a glass wall.
+        let across = ((r - l) / 1.3).ceil().max(2.0);
+        for k in 1..across as u32 {
+            let x = l + (r - l) * k as f32 / across;
+            self.bar(panes, [(x, d), (x, u)], 0.05, 0.02, add);
+        }
+        let y = d + (u - d) * if across > 2.0 { 0.62 } else { 0.5 };
         self.bar(panes, [(l, y), (r, y)], 0.05, 0.02, add);
+    }
+
+    /// Shutters and a flower box, on the outer side only.
+    fn outside(&self, add: &mut impl FnMut(usize, &Mesh)) {
+        let ((l, r), (d, u)) = (self.sides(), (self.lo.y, self.hi.y));
+        if r - l > 1.9 {
+            return;
+        }
+        let axis = self.across / 2;
+        let middle = (self.lo[self.across] + self.hi[self.across]) * 0.5;
+        let [near, far] = [self.coat.min[axis], self.coat.max[axis]];
+        if !near.is_finite() || !far.is_finite() {
+            return;
+        }
+        let (face, side) = if middle - near < far - middle {
+            (near - middle, -1.0)
+        } else {
+            (far - middle, 1.0)
+        };
+        let mut put = |x: f32, y: f32, mesh: &Mesh| {
+            let p = self.point(x, y, face - side * 0.05);
+            // Only where there is wall behind it.
+            if let Some(i) = (0..self.all.len()).find(|&i| self.all[i].wall && self.all[i].holds(p))
+            {
+                add(i, mesh);
+            }
+        };
+        let boxed = |[x0, x1]: [f32; 2], [y0, y1]: [f32; 2], out: [f32; 2], look| {
+            plain_box(
+                self.point(x0, y0, face + side * out[0]),
+                self.point(x1, y1, face + side * out[1]),
+                look,
+            )
+        };
+        if let Some(color) = self.coat.shutters {
+            let w = (r - l) * 0.42;
+            for (x0, x1) in [(l - FRAME - w, l - FRAME), (r + FRAME, r + FRAME + w)] {
+                let paint = Surface::paint(color);
+                let mut m = boxed([x0, x1], [d - 0.08, u + 0.08], [0.0, 0.06], paint);
+                let dark = Surface::paint(color.shade(0.78));
+                for y in [d + (u - d) * 0.28, d + (u - d) * 0.72] {
+                    let half = (u - d) * 0.17;
+                    m.append(&boxed(
+                        [x0 + 0.07, x1 - 0.07],
+                        [y - half, y + half],
+                        [0.05, 0.075],
+                        dark,
+                    ));
+                }
+                put((x0 + x1) * 0.5, (d + u) * 0.5, &m);
+            }
+        }
+        if self.coat.flowers {
+            let wood = Surface::paint(self.coat.door);
+            let mut m = boxed(
+                [l - 0.06, r + 0.06],
+                [d - 0.34, d - 0.1],
+                [0.02, 0.28],
+                wood,
+            );
+            let leaf = Surface::new(palette::HEDGE.mix(palette::GRASS, 0.4), Material::Soft);
+            m.append(&boxed([l, r], [d - 0.12, d + 0.02], [0.04, 0.25], leaf));
+            let petals = [palette::BLOSSOM, palette::CLOUD, palette::WALL_BUTTER];
+            let count = ((r - l) / 0.27).round().max(2.0) as usize;
+            for k in 0..count {
+                let x = l + (r - l) * (k as f32 + 0.5) / count as f32;
+                let at = self.point(x, d + 0.07 + 0.05 * (k % 2) as f32, face + side * 0.17);
+                let out = self.point(0.0, 0.0, side) - self.point(0.0, 0.0, 0.0);
+                let look = Surface::new(petals[k % 3], Material::Soft);
+                let heart = Surface::paint(palette::MONEY);
+                blossom(&mut m, at, Vec3::Y + out, 0.12, look, heart);
+            }
+            put((l + r) * 0.5, d - 0.25, &m);
+        }
     }
 
     fn door(&self, leaves: &[usize], walls: &[usize], add: &mut impl FnMut(usize, &Mesh)) {
@@ -215,9 +372,14 @@ impl Hole<'_> {
 
 /// A box of twelve triangles between two opposite corners.
 fn plain_box(a: Vec3, b: Vec3, look: Surface) -> Mesh {
+    open_box(a, b, look, None)
+}
+
+/// The same, without the two ends along one axis.
+fn open_box(a: Vec3, b: Vec3, look: Surface, open: Option<usize>) -> Mesh {
     let (lo, hi) = (a.min(b), a.max(b));
     let mut m = Mesh::new();
-    for axis in 0..3 {
+    for axis in (0..3).filter(|&axis| Some(axis) != open) {
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
         for (side, sign) in [(lo, -1.0), (hi, 1.0)] {
             let mut n = Vec3::ZERO;
@@ -283,8 +445,14 @@ mod tests {
             piece(glass, 0.0, 1.5, PieceMaterial::Glass),
         ];
         let mut found = [0; 5];
-        trim(&all, |i, m| found[i] += m.triangle_count());
+        let openings = Openings::find(&all);
+        let standing = Standing::all(&all);
+        openings.trim(
+            &standing,
+            |_| Coat::default(),
+            |i, m| found[i] += m.triangle_count(),
+        );
         assert!(found.iter().all(|&n| n >= 12), "{found:?}");
-        assert_eq!(found[4], 24, "two bars");
+        assert_eq!(found[4], 16, "two bars");
     }
 }

@@ -12,6 +12,8 @@ const MARGIN: f32 = 0.9;
 /// Digging in a soil that takes 1 second for each cubic metre lowers the density this much
 /// each second. It is set so that a 1 m tunnel keeps the promised time per cubic metre.
 const DIG_RATE: f32 = 1.35;
+/// Share of a load that soil still carries once water has turned it to mud.
+const MUD_HOLDS: f32 = 0.35;
 
 /// What the mole's claws can do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +33,12 @@ pub struct Kind {
     pub hardness: u32,
     pub seconds_per_m3: f32,
     pub noise: f32,
+    /// Seconds before a tunnel in it fills in again. `None` means never.
+    pub caves_in_after: Option<f32>,
+    /// What water turns it into, as an index in [`Soil::kinds`].
+    pub flooded: Option<usize>,
+    /// Water makes other soils into this one, so it carries less.
+    pub soaked: bool,
 }
 
 /// Result of one bite of soil.
@@ -49,10 +57,17 @@ pub struct Soil {
     origin: Vector,
     density: Vec<f32>,
     kind: Vec<u8>,
+    /// Soil that slid back into a hole. It fills the hole, but carries nothing.
+    loose: Vec<bool>,
     kinds: Vec<Kind>,
+    /// Cells that opened in soil that caves in, since [`Soil::take_unstable`].
+    unstable: Vec<Cell>,
     chunks: [usize; 3],
     changed: Vec<bool>,
 }
+
+/// Place of a cell in the grid.
+pub type Cell = [usize; 3];
 
 /// A box in the ground without soil: a footing or a cellar room.
 pub type Hollow = (Vector, Vector);
@@ -83,6 +98,15 @@ impl Soil {
                 hardness: s.hardness,
                 seconds_per_m3: s.seconds_per_m3,
                 noise: s.noise,
+                caves_in_after: s.caves_in_after,
+                flooded: s.flooded.as_ref().map(|to| {
+                    let known = rules.soils.keys().position(|k| k == to);
+                    known.expect("known soil")
+                }),
+                soaked: rules
+                    .soils
+                    .values()
+                    .any(|other| other.flooded.as_ref() == Some(name)),
             })
             .collect();
         let find = |name: &str| {
@@ -111,9 +135,11 @@ impl Soil {
         let mut soil = Self {
             size,
             origin,
+            loose: vec![false; density.len()],
             density,
             kind,
             kinds,
+            unstable: Vec::new(),
             chunks,
             changed,
         };
@@ -207,7 +233,8 @@ impl Soil {
     }
 
     pub(crate) fn solid_cells(&self) -> Vec<IVector> {
-        let mut cells = Vec::new();
+        let solid = self.density.iter().filter(|density| **density > 0.0);
+        let mut cells = Vec::with_capacity(solid.count());
         let mut i = 0;
         for z in 0..self.size[2] as i32 {
             for y in 0..self.size[1] as i32 {
@@ -273,6 +300,109 @@ impl Soil {
         self.remove(at, claws.radius, &rates, opened)
     }
 
+    /// Blows a hole into every kind of soil. Calls `opened` for each cell that turned to air.
+    pub(crate) fn blast(&mut self, at: Vector, radius: f32, opened: impl FnMut(IVector)) {
+        const EVERYTHING: f32 = 3.0;
+        let rates = vec![Some(EVERYTHING); self.kinds.len()];
+        self.remove(at, radius, &rates, opened);
+    }
+
+    /// Turns the soil in a ball into what water makes of it. Returns whether anything changed.
+    pub(crate) fn soak(&mut self, at: Vector, radius: f32) -> bool {
+        let (from, to) = self.range(at - Vector::splat(radius), at + Vector::splat(radius));
+        let mut changed = false;
+        for z in from[2]..=to[2] {
+            for y in from[1]..=to[1] {
+                for x in from[0]..=to[0] {
+                    let i = self.index([x, y, z]);
+                    let Some(wet) = self.kinds[usize::from(self.kind[i])].flooded else {
+                        continue;
+                    };
+                    if self.point([x, y, z]).distance(at) <= radius {
+                        self.kind[i] = wet as u8;
+                        self.mark([x, y, z]);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    /// Cells that opened in soil that caves in, since the last call.
+    pub(crate) fn take_unstable(&mut self) -> Vec<Cell> {
+        std::mem::take(&mut self.unstable)
+    }
+
+    /// Where the soil from above an opened cell comes to lie: the lowest open cell below it, or
+    /// the first one above if soil already slid in here. `None` if the hole is full.
+    pub(crate) fn landing_place(&self, [x, mut y, z]: Cell) -> Option<Cell> {
+        // A cell that is just filling up counts as full.
+        let open = |y| {
+            let i = self.index([x, y, z]);
+            self.density[i] <= 0.0 && !self.loose[i]
+        };
+        if open(y) {
+            while y > 0 && open(y - 1) {
+                y -= 1;
+            }
+        } else {
+            while !open(y) {
+                if !self.loose[self.index([x, y, z])] {
+                    return None;
+                }
+                y += 1;
+            }
+        }
+        (self.point([x, y, z]).y < 0.0).then_some([x, y, z])
+    }
+
+    /// Marks an open cell as filling up with loose soil. [`Soil::fill`] then raises it.
+    pub(crate) fn start_filling(&mut self, cell: Cell, kind: usize) {
+        let i = self.index(cell);
+        self.kind[i] = kind as u8;
+        self.loose[i] = true;
+    }
+
+    /// Lets loose soil rise in a cell. Returns whether it just became solid, and whether it is
+    /// full now.
+    pub(crate) fn fill(&mut self, cell: Cell, amount: f32) -> (bool, bool) {
+        let i = self.index(cell);
+        let full = (-self.point(cell).y / CELL).clamp(0.0, 1.0);
+        let old = self.density[i];
+        let new = (old + amount).min(full);
+        self.density[i] = new;
+        self.mark(cell);
+        (old <= 0.0 && new > 0.0, new >= full)
+    }
+
+    /// Index of the grid point closest to `p`.
+    fn nearest(&self, p: Vector) -> usize {
+        let g = (p - self.origin) / CELL;
+        self.index([0, 1, 2].map(|i| (g[i].round().max(0.0) as usize).min(self.size[i] - 1)))
+    }
+
+    /// The soil at a point, as an index in [`Soil::kinds`]. In a tunnel it is what was there.
+    #[must_use]
+    pub fn kind_near(&self, p: Vector) -> usize {
+        usize::from(self.kind[self.nearest(p)])
+    }
+
+    /// Share of a load that the soil at a point can carry, from 0 to 1.
+    pub(crate) fn hold(&self, p: Vector) -> f32 {
+        if self.sample(p) < 0.0 {
+            return 0.0;
+        }
+        let i = self.nearest(p);
+        if self.loose[i] {
+            0.0
+        } else if self.kinds[usize::from(self.kind[i])].soaked {
+            MUD_HOLDS
+        } else {
+            1.0
+        }
+    }
+
     fn remove(
         &mut self,
         at: Vector,
@@ -310,7 +440,11 @@ impl Soil {
                     self.density[i] = new;
                     taken[kind] += old.max(0.0) - new.max(0.0);
                     if old > 0.0 && new <= 0.0 {
+                        self.loose[i] = false;
                         opened(IVector::new(x as i32, y as i32, z as i32));
+                        if self.kinds[kind].caves_in_after.is_some() {
+                            self.unstable.push([x, y, z]);
+                        }
                     }
                     self.mark([x, y, z]);
                 }
@@ -356,11 +490,7 @@ impl Soil {
     /// It searches the tunnels, so call it a few times a second, not in every step.
     #[must_use]
     pub fn tunnels_connect(&self, from: Vector, to: Vector) -> bool {
-        let cell = |p: Vector| {
-            let g = (p - self.origin) / CELL;
-            [0, 1, 2].map(|i| (g[i].round().max(0.0) as usize).min(self.size[i] - 1))
-        };
-        let (start, goal) = (self.index(cell(from)), self.index(cell(to)));
+        let (start, goal) = (self.nearest(from), self.nearest(to));
         let open = |i: usize| {
             let y = i / self.size[0] % self.size[1];
             self.density[i] <= 0.0 && self.origin.y + y as f32 * CELL < 0.0

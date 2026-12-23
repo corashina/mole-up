@@ -365,10 +365,14 @@ dependencies = [
  "mole_audio_events",
  "mole_audio_web",
  "mole_core",
+ "mole_feel",
  "mole_gear",
  "mole_guards",
+ "mole_guide",
+ "mole_homes",
  "mole_levels",
  "mole_render",
+ "mole_residents",
  "mole_sim",
  "mole_ui",
  "wasm-bindgen",
@@ -389,6 +393,7 @@ dependencies = [
  "glam 0.34.4",
  "glow",
  "mole_art",
+ "mole_homes",
  "mole_levels",
  "mole_render",
  "mole_sim",
@@ -407,6 +412,7 @@ dependencies = [
  "mole_audio",
  "mole_guards",
  "mole_levels",
+ "mole_residents",
  "mole_sim",
 ]
 
@@ -437,6 +443,14 @@ name = "mole_core"
 version = "0.1.0"
 
 [[package]]
+name = "mole_feel"
+version = "0.1.0"
+dependencies = [
+ "mole_levels",
+ "mole_sim",
+]
+
+[[package]]
 name = "mole_gear"
 version = "0.1.0"
 dependencies = [
@@ -450,9 +464,33 @@ name = "mole_guards"
 version = "0.1.0"
 
 [[package]]
+name = "mole_guide"
+version = "0.1.0"
+dependencies = [
+ "mole_gear",
+ "mole_guards",
+ "mole_levels",
+ "mole_sim",
+ "mole_ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mole_homes"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "mole_art",
+ "mole_levels",
+ "mole_residents",
+]
+
+[[package]]
 name = "mole_levels"
 version = "0.1.0"
 dependencies = [
+ "mole_core",
  "serde",
  "serde_json",
 ]
@@ -467,12 +505,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "mole_residents"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "mole_levels",
+ "mole_sim",
+]
+
+[[package]]
 name = "mole_sim"
 version = "0.1.0"
 dependencies = [
  "libm",
  "mole_levels",
  "rapier3d",
+]
+
+[[package]]
+name = "mole_tools"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "mole_core",
 ]
 
 [[package]]

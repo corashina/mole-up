@@ -6,12 +6,14 @@ use mole_audio::{Ear, Scene};
 use mole_core::{AutoResolution, FixedStep};
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
-    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext, Window,
+    Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext,
+    WebGlContextAttributes, WebGlPowerPreference, Window,
 };
 
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
-use crate::{Controls, Intent, Playing, Situation, View};
+use crate::view::Moment;
+use crate::{Controls, Loading, Playing, Progress, Situation, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -22,6 +24,12 @@ const MAX_PIXELS: f64 = 1920.0 * 1200.0;
 /// Right after opening, the page is busy making its sounds. Slow frames then say nothing about
 /// drawing, and changing the resolution costs a slow frame of its own.
 const WARM_UP_MS: f64 = 3000.0;
+
+/// While a house loads, a frame starts no more work after this. A single part can still take longer.
+const LOAD_MS: f64 = 10.0;
+/// The simulation gets this much of each frame, which leaves enough for 30 FPS. A PC that needs more
+/// shows a large fall in slow motion. Catching up instead would make each frame slower still.
+const STEPS_MS: f64 = 26.0;
 
 type FrameCallback = Closure<dyn FnMut(f64)>;
 
@@ -34,9 +42,15 @@ pub(crate) struct Page {
     pub resolution: AutoResolution,
     pub controls: Controls,
     pub menus: Menus,
-    pub playing: Option<Playing>,
+    pub playing: Option<Box<Playing>>,
+    /// The house being built or played, as its place in the campaign.
+    pub house: usize,
+    /// Set until the house can be seen.
+    pub loading: Option<Loading>,
     pub speaker: Speaker,
     pub last_time_ms: Option<f64>,
+    /// How long the simulation took in the last frame.
+    pub steps_ms: f64,
     pub steps_run: u64,
 }
 
@@ -65,8 +79,13 @@ fn start() -> Result<(), JsValue> {
         .get_element_by_id("game")
         .ok_or("the page has no #game canvas")?
         .dyn_into()?;
+    // Otherwise the page behind the canvas shines through every cloud of dust.
+    let options = WebGlContextAttributes::new();
+    options.set_alpha(false);
+    // Laptops with two graphics cards should use the fast one.
+    options.set_power_preference(WebGlPowerPreference::HighPerformance);
     let context: WebGl2RenderingContext = canvas
-        .get_context("webgl2")?
+        .get_context_with_context_options("webgl2", &options)?
         .ok_or("This browser has no WebGL2, which the game needs.")?
         .dyn_into()?;
 
@@ -84,9 +103,12 @@ fn start() -> Result<(), JsValue> {
         resolution: AutoResolution::default(),
         controls: Controls::default(),
         playing: None,
+        house: 0,
+        loading: None,
         menus: Menus::new(&overlay)?,
         speaker: Speaker::default(),
         last_time_ms: None,
+        steps_ms: 0.0,
         steps_run: 0,
     };
     PAGE.set(Some(page));
@@ -146,23 +168,29 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
-        if time_ms > WARM_UP_MS {
-            self.resolution.frame(elapsed_ms / 1000.0);
+        if time_ms > WARM_UP_MS && self.loading.is_none() {
+            self.resolution
+                .frame(elapsed_ms / 1000.0, self.steps_ms / 1000.0);
         }
         self.follow_menus();
         self.menus.steer(&mut self.controls);
-        if !self.menus.is_paused() {
-            let intent = self.controls.intent();
-            for _ in 0..self.clock.advance(elapsed_ms / 1000.0) {
-                self.steps_run += 1;
-                self.step(&intent);
+        self.steps_ms = 0.0;
+        if self.loading.is_some() {
+            self.load();
+        } else if !self.menus.is_paused() {
+            if let Some(playing) = &mut self.playing {
+                self.menus.use_equipment(&mut playing.level);
             }
+            self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
-        if self.playing.is_some() {
-            let situation = self.situation();
-            self.menus.show(&situation, self.controls.intent().yaw);
+        self.finish_loading();
+        if let Some(playing) = &self.playing {
+            let yaw = self.controls.intent().yaw;
+            let kit = playing.level.gear().kit();
+            self.menus.show(&playing.situation(), yaw, kit);
+            self.show_help();
         }
 
         if first_frame {
@@ -176,16 +204,53 @@ impl Page {
         }
     }
 
-    fn step(&mut self, intent: &Intent) {
-        if let Some(playing) = &mut self.playing {
-            playing.step(intent, self.speaker.director());
+    fn now(&self) -> f64 {
+        self.window.performance().map_or(0.0, |clock| clock.now())
+    }
+
+    fn run_steps(&mut self, seconds: f64) {
+        let start = self.now();
+        let mut before = start;
+        for _ in 0..self.clock.advance(seconds) {
+            self.steps_run += 1;
+            self.step();
+            let now = self.now();
+            self.steps_ms = now - start;
+            // Leave the rest out if another step like this one would take too long.
+            if self.steps_ms + (now - before) > STEPS_MS {
+                break;
+            }
+            before = now;
         }
+    }
+
+    fn step(&mut self) {
+        if let Some(playing) = &mut self.playing {
+            playing.step(&mut self.controls, self.speaker.director());
+        }
+    }
+
+    /// Speed of the world, where 1 is normal.
+    fn pace(&self) -> f32 {
+        let feel = self.playing.as_ref().map(|p| p.handling.feel());
+        feel.map_or(1.0, |feel| feel.pace())
     }
 
     fn situation(&self) -> Situation {
         self.playing
             .as_ref()
-            .map_or_else(Situation::default, Playing::situation)
+            .map_or_else(Situation::default, |playing| playing.situation())
+    }
+
+    fn show_help(&mut self) {
+        let Some(playing) = &mut self.playing else {
+            return;
+        };
+        if let Some(lessons) = playing.guide.take_learnt() {
+            self.menus.learnt(lessons);
+        }
+        let yaw = self.controls.intent().yaw;
+        self.menus.show_guide(&playing.help(yaw));
     }
 
     fn follow_menus(&mut self) {
@@ -193,21 +258,75 @@ impl Page {
         for request in self.menus.take_requests(&situation) {
             match request {
                 Request::Start(number) => self.start_house(number),
-                Request::Leave => self.playing = None,
+                Request::Leave => {
+                    self.playing = None;
+                    self.loading = None;
+                    self.menus.show_loading(None);
+                    self.speaker.leave_house();
+                }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
         }
     }
 
-    /// Builds a house afresh and looks at it.
+    /// Starts to build a house afresh, behind a sign.
     fn start_house(&mut self, number: usize) {
-        let house = self.menus.house(number);
-        let mut playing = Playing::new(house, self.menus.rules(), self.steps_run);
-        let [x, z] = house.start;
-        self.controls = Controls::default();
-        self.controls.turn([(-x).atan2(z), 0.0]);
-        report(self.view.load(house, &mut playing.level));
-        self.playing = Some(playing);
+        let old = self.playing.take().filter(|_| number == self.house);
+        self.house = number;
+        self.speaker.leave_house();
+        self.loading = Some(Loading::new(
+            old.map(|playing| playing.level.into_sim()),
+            self.menus.kit(self.menus.house(number)),
+            self.steps_run,
+            self.menus.lessons(),
+        ));
+        self.menus.show_loading(Some(number));
+    }
+
+    /// Builds as much of the house as fits into this frame.
+    fn load(&mut self) {
+        let Some(loading) = &mut self.loading else {
+            return;
+        };
+        let house = self.menus.house(self.house);
+        let clock = self.window.performance();
+        let now = || clock.as_ref().map_or(f64::MAX, web_sys::Performance::now);
+        let end = now() + LOAD_MS;
+        loop {
+            match loading.step(house, self.menus.rules(), &mut self.view) {
+                Ok(Progress::More) => {}
+                Ok(Progress::Wait) => return,
+                Ok(Progress::Ready(playing)) => {
+                    let [x, z] = house.start;
+                    self.controls = Controls::default();
+                    self.controls.turn([(-x).atan2(z), 0.0]);
+                    self.playing = Some(playing);
+                    return;
+                }
+                Err(error) => report(Err(error)),
+            }
+            if now() >= end {
+                return;
+            }
+        }
+    }
+
+    /// Takes the sign away once the picture behind it is complete.
+    fn finish_loading(&mut self) {
+        let drawing = self.loading.as_ref().is_some_and(Loading::only_draws);
+        if drawing && self.view.ready() {
+            self.loading = None;
+            self.menus.forget_equipment();
+            self.menus.show_loading(None);
+            if let Some(performance) = self.window.performance() {
+                let _ = performance.mark("mole:house-ready");
+            }
+        }
+    }
+
+    /// Whether the player is in a house and can see it.
+    pub fn house_is_ready(&self) -> bool {
+        self.menus.in_house() && self.loading.is_none()
     }
 
     fn play_sound(&mut self, seconds: f32) {
@@ -237,9 +356,10 @@ impl Page {
 
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
-        let Some(Playing { level, .. }) = &mut self.playing else {
-            // The title hides the canvas, so draw only as long as that loads shaders and models.
-            if !self.view.ready() {
+        let Some(playing) = &mut self.playing else {
+            // The title hides the canvas, so draw only as long as that loads shaders and models. A
+            // house that loads does so itself.
+            if self.loading.is_none() && !self.view.ready() {
                 report(self.view.prepare(size));
             }
             return;
@@ -247,10 +367,20 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
-        let dig = f32::from(u8::from(intent.dig));
-        let look = [intent.yaw, intent.pitch];
-        let blend = self.clock.blend();
-        report(self.view.frame(level, look, blend, size, seconds, dig));
+        let Playing {
+            level, handling, ..
+        } = &mut **playing;
+        let feel = handling.feel_mut();
+        feel.frame(seconds);
+        let moment = Moment {
+            size,
+            look: [intent.yaw, intent.pitch],
+            blend: self.clock.blend(),
+            seconds: seconds * feel.pace(),
+            sway: feel.sway(self.menus.settings().reduce_shake),
+            paws: feel.paws(),
+        };
+        report(self.view.frame(level, &moment));
     }
 }
 

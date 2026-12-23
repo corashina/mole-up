@@ -11,7 +11,7 @@ use glam::Vec3;
 pub mod build;
 mod cottage;
 pub mod furniture;
-pub(crate) mod kit;
+pub mod kit;
 mod shed;
 
 pub use build::*;

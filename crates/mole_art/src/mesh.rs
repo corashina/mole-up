@@ -235,10 +235,10 @@ impl Mesh {
         self.indices.extend([a, b, c, a, c, d]);
     }
 
-    /// Flat four-cornered panel, counter-clockwise from the front.
+    /// Flat four-cornered panel, counter-clockwise from the front. Two corners may be the same.
     #[inline(never)]
     pub fn panel(&mut self, p: [Vec3; 4], s: Surface) {
-        let n = (p[1] - p[0]).cross(p[2] - p[0]);
+        let n = (p[2] - p[0]).cross(p[3] - p[1]);
         let [a, b, c, d] = p.map(|p| self.vertex(p, n, s));
         self.quad(a, b, c, d);
     }

@@ -69,6 +69,18 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   await expect(page.locator("#problem")).toBeHidden();
 });
 
+test("the page never shines through the picture", async ({ page }) => {
+  await page.goto("./");
+  // It did in clouds of dust, and made them glow white.
+  const opaque = () => {
+    const canvas = document.getElementById("game");
+    return canvas.getContext("webgl2").getContextAttributes().alpha === false;
+  };
+  // The first to ask for the context decides how it is, so wait for the game.
+  await page.waitForFunction(() => performance.getEntriesByName("mole:first-frame").length > 0);
+  expect(await page.evaluate(opaque)).toBe(true);
+});
+
 test("a browser without WebGL2 gets a clear message", async ({ page, problems }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
@@ -110,6 +122,24 @@ test("a browser without sound still runs the game", async ({ page }) => {
   const before = await steps();
   await expect.poll(steps).toBeGreaterThan(before);
   await expect(page.locator("#problem")).toBeHidden();
+});
+
+test("a browser that cannot start the sound is not asked again in every frame", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.asked = 0;
+    // Firefox behaves like this on a computer without a sound device.
+    AudioContext.prototype.resume = () => {
+      window.asked += 1;
+      return new Promise(() => {});
+    };
+  });
+  await page.goto("./");
+  await firstFrame(page);
+  await page.mouse.click(5, 5);
+  await page.waitForTimeout(1000);
+  const asked = await page.evaluate(() => window.asked);
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThan(5);
 });
 
 test("a very sharp screen does not multiply the drawing work", async ({ browser }) => {

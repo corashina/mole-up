@@ -1,3 +1,4 @@
+use mole_levels::UtilityKind;
 use rapier3d::math::Vector;
 
 /// Something that happened in the last step, for sound, dust, guards and the interface.
@@ -11,7 +12,8 @@ pub enum Event {
         volume: f32,
         strength: f32,
     },
-    /// The claws are too weak for this soil.
+    /// The claws are too weak for the soil straight ahead. Softer soil beside it can still give way,
+    /// so `Dug` may come in the same step.
     TooHard { at: Vector, soil: usize },
     /// Bonds of one material broke.
     Cracked {
@@ -27,6 +29,22 @@ pub enum Event {
     },
     /// A section let go. `share` is its part of the weight of the whole house.
     Fell { at: Vector, share: f32 },
+    /// Sand slid into a tunnel, a few times a second while it does. `volume` is in cubic metres.
+    CavedIn {
+        at: Vector,
+        soil: usize,
+        volume: f32,
+    },
+    /// A charge went off. `radius` is the size of the hole, and `power` is 1 for the first charge.
+    Exploded { at: Vector, radius: f32, power: f32 },
+    /// A pipe burst or a cable was cut. `utility` is its index in [`crate::Sim::utilities`].
+    UtilityBroke {
+        at: Vector,
+        utility: usize,
+        kind: UtilityKind,
+    },
+    /// The water of a pipe stopped, or the power is back.
+    UtilityEnded { utility: usize, kind: UtilityKind },
 }
 
 /// How close a large part of the house is to falling. Rises at once and fades within a second.

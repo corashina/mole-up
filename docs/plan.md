@@ -77,7 +77,9 @@ Change this choice only if the drawing on a real PC is too slow and the cause is
 | `mole_sim` (new) | Soil, digging, house support, collapse, mole movement | This thread |
 | `mole_levels` | Ten houses, soils, prices and rules as data | Houses and levels |
 | `mole_guards` | Homeowner, dog, gardener, pest controller | Guards |
+| `mole_residents` | The people in the house: they wake, run out and watch from the garden | Residents |
 | `mole_art` | Palette, models, characters | Graphics |
+| `mole_homes` | Look of each level: colours, roofs, rooms, garden, light | Graphics |
 | `mole_render` (new) | WebGL2 drawing of soil, houses, characters, dust | Graphics |
 | Equipment and interface crates | Upgrades, shop, map, sonar, menus, saves | Equipment and interface |
 | Audio crates | Generated sounds, warning creaks, music | Audio |
@@ -222,7 +224,7 @@ Each milestone ends with a version that Tomasz can play. The next one is not fin
 ### Milestone 5: finish
 - [ ] Balance all ten levels with people who have not seen the game
 - [ ] Settings: volume, mouse speed, key choice, reduced camera shake
-- [ ] Text subtitles for warning sounds
+- [x] Text subtitles for warning sounds
 - [ ] Test in Chrome, Edge, Firefox and Safari
 - [ ] Put the game online. Tomasz chooses the place
 - **Done when:** a stranger can open a link and play to the end.

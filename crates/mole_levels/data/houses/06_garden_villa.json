@@ -1,31 +1,19 @@
 {
   "id": "garden_villa",
   "name": "Garden villa",
-  "teaches": "The gardener floods tunnels with a hose and sets traps on the lawn.",
   "payout": 540,
-  "ground": { "plot": [42, 38], "layers": [ { "soil": "topsoil", "to": 1.2 }, { "soil": "clay", "to": 4 }, { "soil": "gravel", "to": 6 } ],
-    "pockets": [ { "soil": "gravel", "min": [-13, -1.6, -12], "max": [-9, 0.1, -7] } ] },
   "blocks": [
     { "id": "villa", "at": [-2, 0], "size": [12.0, 9.0], "storeys": 2, "storey_height": 2.8,
       "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.5],
       "foundation": { "kind": "strip", "depth": 0.9 },
       "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
-      "doors": [ { "side": "south", "bay": 2 } ] },
+      "doors": [{ "side": "south", "bay": 2 }] },
     { "id": "conservatory", "at": [6.5, 0], "size": [5.0, 6.0], "storeys": 1, "storey_height": 2.6,
       "walls": "glass", "floors": "wood", "span": "x", "bays": 3,
       "foundation": { "kind": "slab" },
       "roof": { "shape": "flat", "height": 0.3, "material": "glass" } }
   ],
-  "chimneys": [ { "id": "chimney", "at": [-8.5, 0], "size": [1.0, 1.0], "height": 9.6, "depth": 0.9, "material": "brick" } ],
-  "utilities": [
-    { "id": "irrigation", "kind": "water_pipe", "path": [ [-20, -0.8, 7.5], [12, -0.8, 7.5], [12, -0.8, -7.5] ] },
-    { "id": "main_pipe", "kind": "water_pipe", "path": [ [-20, -1.8, -3], [-4, -1.8, -3] ] }
-  ],
-  "guards": [
-    { "kind": "gardener", "spawn": [12, 8], "patrol": [ [12, 9], [12, -8], [-12, -8], [12, -8] ] },
-    { "kind": "homeowner", "spawn": [-2, 7], "patrol": [ [4, 7.5], [-11, 7.5], [-11, -7], [-11, 7.5] ], "joins_at": 0.25 }
-  ],
-  "obstacles": [ [-16, 9, -11, 13], [15, -10, 16, 6] ],
-  "start": [-17, -15],
-  "viewpoints": [ [14, 14], [-15, -9] ]
+  "chimneys": [
+    { "id": "chimney", "at": [-8.5, 0], "size": [1.0, 1.0], "height": 9.6, "depth": 0.9, "material": "brick" }
+  ]
 }

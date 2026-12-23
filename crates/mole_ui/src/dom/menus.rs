@@ -217,6 +217,10 @@ fn settings(parent: &Element, content: &Content, controls: &mut Controls) -> Dra
     ] {
         toggle_row(&left, toggle, content, controls)?;
     }
+    add_text(&left, "h2", "", heading::HELP)?;
+    for toggle in [Toggle::Hints, Toggle::Captions] {
+        toggle_row(&left, toggle, content, controls)?;
+    }
 
     let right = add(&sheets, "div", "sheet")?;
     add_text(&right, "h2", "", heading::CONTROLS)?;

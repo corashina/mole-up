@@ -26,6 +26,10 @@ undocumented_unsafe_blocks = "warn"
 dbg_macro = "warn"
 todo = "warn"
 
+# Many tests play whole houses, which takes far longer than a slightly slower build.
+[profile.dev]
+opt-level = 1
+
 # Physics is unusably slow without optimisation, so dependencies are optimised in dev builds too.
 [profile.dev.package."*"]
 opt-level = 2

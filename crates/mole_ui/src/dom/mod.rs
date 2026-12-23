@@ -6,20 +6,25 @@
 
 mod build;
 mod displays;
+mod guide;
 mod hud;
+mod loading;
 mod menus;
 mod pictures;
 mod store;
 
 use crate::controls::{Binding, GameAction, PlayInput};
+use crate::guide::GuideView;
 use crate::hud::{Hint, HudValues, HudView};
 use crate::navigation::{Area, Nav, next_focus};
 use crate::screens::{Command, HouseCard, HouseReport, Notice, Screen, Screens, UiAction};
 use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
+use guide::GuideCards;
 use hud::Hud;
 use js_sys::{Function, Promise, Reflect};
+use loading::Loading;
 use menus::Content;
 use mole_gear::save::{self, Loaded, SaveDocument};
 use mole_gear::{Equipment, GearBalance, Progress};
@@ -33,7 +38,7 @@ use web_sys::{
     MouseEvent, Window, console,
 };
 
-const STYLE: &str = include_str!("ui.css");
+const STYLE: &str = concat!(include_str!("ui.css"), include_str!("guide.css"));
 /// How long a one-off hint stays.
 const FLASH_MS: f64 = 2600.0;
 /// Escape both releases the mouse, which pauses, and may arrive as a key. Within
@@ -52,8 +57,10 @@ struct State {
     document: Document,
     root: HtmlElement,
     backdrop: Element,
+    loading: Loading,
     menus: HtmlElement,
     hud: Hud,
+    guide: GuideCards,
     screens: Screens,
     content: Content,
     controls: Controls,
@@ -79,7 +86,10 @@ impl Ui {
         let root = add_html(parent, "div", "mole-ui")?;
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = Hud::new(&root)?;
+        let guide = GuideCards::new(&hud.root)?;
         let backdrop = pictures::backdrop(&root)?;
+        // Below the menus, so that the player can still pause or leave.
+        let loading = Loading::new(&root)?;
         let menus = add_html(&root, "div", "menus")?;
         let calm = window
             .match_media("(prefers-reduced-motion: reduce)")?
@@ -89,8 +99,10 @@ impl Ui {
             document,
             root,
             backdrop,
+            loading,
             menus,
             hud,
+            guide,
             screens: Screens::default(),
             content: Content {
                 balance,
@@ -155,6 +167,11 @@ impl Ui {
         });
     }
 
+    /// Covers the picture with a sign while a house is built. `None` takes it away.
+    pub fn show_loading(&self, house: Option<&str>) {
+        self.with(|state| state.loading.show(house));
+    }
+
     /// Shows this frame on the HUD. Cheap when nothing visible changed.
     pub fn update(&self, view: &HudView<'_>) {
         self.with(|state| {
@@ -173,6 +190,20 @@ impl Ui {
             state.flash = state.flash.filter(|(_, until)| now < *until);
             let flash = state.flash.map(|(hint, _)| hint);
             state.hud.update(view, HudValues::new(view, flash))
+        });
+    }
+
+    /// Shows this frame's help for new players and its sounds in words, as far as the player wants
+    /// them. Cheap when nothing changed.
+    pub fn show_guide(&self, view: &GuideView) {
+        self.with(|state| {
+            let settings = &state.content.settings;
+            let view = GuideView {
+                tip: view.tip.filter(|_| settings.hints),
+                captions: view.captions.map(|line| line.filter(|_| settings.captions)),
+            };
+            let layout = &state.content.layout;
+            state.guide.show(view, &settings.controls, layout)
         });
     }
 
@@ -324,6 +355,12 @@ impl Ui {
     }
 }
 
+/// Which control of the top screen an element belongs to.
+fn control_of(element: &Element) -> Option<usize> {
+    let control = element.closest(".menus [data-c]").ok()??;
+    control.get_attribute("data-c")?.parse().ok()
+}
+
 impl State {
     fn now(&self) -> f64 {
         self.window.performance().map_or(0.0, |clock| clock.now())
@@ -417,6 +454,10 @@ impl State {
                 Ok(())
             };
         }
+        // The mouse and screen readers move the browser's focus without telling the screens.
+        if let Some(index) = self.document.active_element().and_then(|e| control_of(&e)) {
+            self.screens.remember_focus(index);
+        }
         let current = self.screens.focus().unwrap_or(0);
         match nav {
             Nav::Back => return self.run(Command::Back),
@@ -465,17 +506,15 @@ impl State {
     }
 
     /// Which control of the top screen an event happened on.
-    fn control_at(&self, event: &Event) -> Option<usize> {
-        let target: Element = event.target()?.dyn_into().ok()?;
-        let control = target.closest(".menus [data-c]").ok()??;
-        control.get_attribute("data-c")?.parse().ok()
+    fn control_at(event: &Event) -> Option<usize> {
+        control_of(&event.target()?.dyn_into().ok()?)
     }
 
     fn click(&mut self, event: &Event) -> Result<(), JsValue> {
         if std::mem::take(&mut self.swallow_click) {
             return Ok(());
         }
-        let Some(index) = self.control_at(event) else {
+        let Some(index) = Self::control_at(event) else {
             return Ok(());
         };
         self.screens.remember_focus(index);
@@ -485,7 +524,7 @@ impl State {
     /// While a slider is dragged only its number changes. Drawing the screen
     /// again would take the slider out of the player's hand.
     fn slider_moved(&mut self, event: &Event) -> Result<(), JsValue> {
-        let Some(index) = self.control_at(event) else {
+        let Some(index) = Self::control_at(event) else {
             return Ok(());
         };
         let Some((element, Control::Slide(slider))) = self.controls.list.get(index) else {
@@ -529,6 +568,7 @@ impl State {
         classes.toggle_with_force("calm", settings.reduce_shake)?;
         classes.toggle_with_force("no-flash", settings.reduce_flashing)?;
         self.hud.show_keys(&settings.controls, &self.content.layout);
+        self.guide.forget();
         Ok(())
     }
 
@@ -678,7 +718,7 @@ impl State {
                 event.prevent_default();
                 self.input.press(action);
             }
-        } else if self.control_at(event).is_none() {
+        } else if Self::control_at(event).is_none() {
             // A click beside the buttons must not take the focus away.
             event.prevent_default();
         }

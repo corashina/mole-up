@@ -2,11 +2,12 @@
 
 use glam::{Quat, Vec2, Vec3};
 use mole_art::garden::Turf;
+use mole_art::home::{Coat, Home};
 use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self, Rgb};
 use mole_art::soil::{self, Soil};
 
-use crate::trim::{self, Filling};
+use crate::trim::{self, Filling, Openings};
 
 /// One corner of the soil surface. Normals point out of the soil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,99 +60,280 @@ pub struct Piece<'a> {
     pub kind: PieceKind,
 }
 
-/// Metres between the corners of lawn that nobody has dug yet.
-const LAWN_STEP: f32 = 0.5;
+/// Metres between the corners of the simulation's soil.
+const CELL: f32 = 0.25;
 
 /// Lawn on top, bare soil inside.
 pub fn soil(vertices: &[SoilVertex], indices: &[u32], turf: Option<&Turf>) -> Mesh {
     let mut m = Mesh::new();
-    if let (Some(turf), Some((min, max))) = (turf, untouched(vertices, indices)) {
-        // Most of a large garden is flat, so this saves three quarters of its triangles.
-        let steps = ((max - min) / LAWN_STEP).round().max(Vec2::ONE);
-        let across = steps.x as u32 + 1;
-        for j in 0..=steps.y as u32 {
-            for i in 0..across {
-                let p = min + (max - min) * Vec2::new(i as f32, j as f32) / steps;
-                m.vertex(Vec3::new(p.x, 0.0, p.y), Vec3::Y, turf.look(p.x, p.y));
-                if i > 0 && j > 0 {
-                    let d = j * across + i;
-                    m.quad(d - across - 1, d - 1, d, d - across);
-                }
-            }
-        }
-        return m;
-    }
-    for v in vertices {
-        let (p, n) = (Vec3::from(v.position), Vec3::from(v.normal));
-        let look = match turf {
-            Some(turf) if p.y > -0.12 && n.y > 0.45 => turf.look(p.x, p.z),
+    let look = |v: &SoilVertex| {
+        let p = Vec3::from(v.position);
+        match turf {
+            Some(turf) if p.y > -0.12 && v.normal[1] > 0.45 => turf.look(p.x, p.z),
             _ => soil::surface(v.soil, p),
-        };
-        m.vertex(p, n, look);
+        }
+    };
+    let joined = turf.map(|turf| join_flat(vertices, indices, turf.step()));
+    // Corners that joining left without a triangle stay out.
+    let mut place = vec![u32::MAX; vertices.len()];
+    for &i in joined.as_deref().unwrap_or(indices) {
+        let v = &vertices[i as usize];
+        let to = &mut place[i as usize];
+        if *to == u32::MAX {
+            *to = m.vertex(v.position.into(), v.normal.into(), look(v));
+        }
+        m.indices.push(*to);
     }
-    m.indices.extend_from_slice(indices);
     m
 }
 
-/// The rectangle that a chunk covers, if it is all flat lawn without holes.
-fn untouched(vertices: &[SoilVertex], indices: &[u32]) -> Option<(Vec2, Vec2)> {
-    let at = |v: &SoilVertex| Vec2::new(v.position[0], v.position[2]);
-    let first = at(vertices.first()?);
-    if vertices.iter().any(|v| v.position[1].abs() > 1e-3) {
-        return None;
-    }
-    let (min, max) = vertices
-        .iter()
-        .fold((first, first), |(lo, hi), v| (lo.min(at(v)), hi.max(at(v))));
-    let covered: f32 = indices
+/// Joins flat lawn into squares of up to `step` metres. Most of a large garden is flat, so this
+/// saves three quarters of its triangles or more. Around a hole the small ones stay.
+fn join_flat(vertices: &[SoilVertex], indices: &[u32], step: f32) -> Vec<u32> {
+    let flat = |i: u32| {
+        let v = &vertices[i as usize];
+        v.position[1].abs() < 1e-3 && v.normal[1] > 0.999
+    };
+    let (lawn, mut out): (Vec<[u32; 3]>, Vec<[u32; 3]>) = indices
         .chunks_exact(3)
-        .map(|t| {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| at(&vertices[i as usize]));
-            (b - a).perp_dot(c - a).abs() * 0.5
-        })
-        .sum();
-    let whole = (max - min).element_product();
-    ((covered - whole).abs() < whole * 1e-3).then_some((min, max))
+        .map(|t| [t[0], t[1], t[2]])
+        .partition(|t| t.iter().all(|&i| flat(i)));
+    let at = |i: u32| {
+        Vec2::new(
+            vertices[i as usize].position[0],
+            vertices[i as usize].position[2],
+        )
+    };
+    let corners = || lawn.iter().flatten().map(|&i| at(i));
+    let (Some(min), Some(max)) = (corners().reduce(Vec2::min), corners().reduce(Vec2::max)) else {
+        return indices.to_vec();
+    };
+    let cells = |p: Vec2| ((p - min) / CELL).round().as_uvec2();
+    let across = cells(max).x as usize + 1;
+    let number = |x: u32, z: u32| z as usize * across + x as usize;
+    // The corner at each crossing of the grid, and the area of lawn in each cell.
+    let mut grid = vec![None; across * (cells(max).y as usize + 1)];
+    let mut filled = vec![0.0f32; grid.len()];
+    let cell_of = |t: &[u32; 3]| {
+        let [a, b, c] = t.map(at);
+        let low = cells(a.min(b).min(c));
+        number(low.x, low.y)
+    };
+    for t in &lawn {
+        let [a, b, c] = t.map(at);
+        filled[cell_of(t)] += (b - a).perp_dot(c - a).abs() * 0.5;
+        for &i in t {
+            let p = cells(at(i));
+            grid[number(p.x, p.y)] = Some(i);
+        }
+    }
+    let end = cells(max);
+    let mut side = (step / CELL).round() as u32;
+    while side > 1 {
+        for z in (0..(end.y + 1).saturating_sub(side)).step_by(side as usize) {
+            for x in (0..(end.x + 1).saturating_sub(side)).step_by(side as usize) {
+                let all = || (0..side * side).map(|k| number(x + k % side, z + k / side));
+                let whole = all().all(|c| filled[c] > CELL * CELL * 0.99);
+                let square = [(0, 0), (0, side), (side, side), (side, 0)]
+                    .map(|(i, j)| grid[number(x + i, z + j)]);
+                if let (true, [Some(a), Some(b), Some(c), Some(d)]) = (whole, square) {
+                    out.extend([[a, b, c], [a, c, d]]);
+                    // Done, also for the smaller squares and the loose triangles below.
+                    all().for_each(|c| filled[c] = -1.0);
+                }
+            }
+        }
+        side /= 2;
+    }
+    out.extend(lawn.iter().filter(|t| filled[cell_of(t)] >= 0.0));
+    out.concat()
+}
+
+/// A house as one mesh. The parts that are not always needed come last.
+pub struct Dressed {
+    pub mesh: Mesh,
+    /// Triangles that throw a shadow, first in the mesh. They need no back.
+    pub shadow: u32,
+    /// Triangles that show while the house is whole. The rest is inside.
+    pub outside: u32,
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
 /// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte).
-/// Also returns the number of triangles before the trim starts: enough for a shadow.
-pub fn pieces(pieces: &[Piece]) -> (Mesh, u32) {
+pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut m = Mesh::new();
+    let openings = Openings::find(pieces);
+    let plain = [Coat::default()];
+    let coats = if home.coats.is_empty() {
+        &plain[..]
+    } else {
+        &home.coats
+    };
     let middle = middle(pieces);
+    // Triangles that add nothing to the shadow.
+    let mut dark = Vec::new();
     for (number, piece) in pieces.iter().enumerate() {
         let turn = Quat::from_array(piece.rotation);
         let at = Vec3::from(piece.position);
-        let base = m.vertices.len() as u32;
+        let coat = coat(coats, at);
+        let base = m.vertices.len();
         let along = along(piece, turn);
-        let filling = trim::filling(piece);
+        // The upright end of a gable roof is a wall.
+        let kind = match piece.kind {
+            PieceKind::Roof if upright(piece, turn) => PieceKind::Wall,
+            kind => kind,
+        };
+        let opening = openings.of(number);
         for v in piece.vertices {
             let n = turn * Vec3::from(v.normal);
             let p = at + turn * Vec3::from(v.position);
-            let outside = n.dot((at - middle) * Vec3::new(1.0, 0.0, 1.0)) > 0.0;
-            let surface = if filling == Some(Filling::Door) && !v.edge {
-                Surface::wood(palette::DOOR_RED, Grain::Y)
+            let outside = if home.coats.is_empty() {
+                n.dot((at - middle) * Vec3::new(1.0, 0.0, 1.0)) > 0.0
             } else {
-                // The upright end of a gable roof is a wall.
-                let kind = match piece.kind {
-                    PieceKind::Roof if upright(piece, turn) => PieceKind::Wall,
-                    kind => kind,
-                };
-                look(piece.material, kind, v.edge, outside, along)
+                outside(coat, p, n)
+            };
+            let surface = match opening {
+                Some(o) if o.what == Filling::Door && !v.edge => Surface::wood(coat.door, Grain::Y),
+                Some(o) if o.what == Filling::Pane => {
+                    pane(coat, o.number, (p.y - o.lo.y) / (o.hi.y - o.lo.y))
+                }
+                _ => match (piece.material, kind) {
+                    (PieceMaterial::Glass, _) => pane(coat, usize::MAX, 0.6),
+                    (_, PieceKind::Floor) if v.edge && outside && p.y > 0.0 => {
+                        // A band around the house at each floor.
+                        Surface::paint(coat.trim.shade(0.94))
+                    }
+                    // The narrow end of a wall that shows at a corner of the house.
+                    (_, PieceKind::Wall) if v.edge && outside && !home.coats.is_empty() => {
+                        Surface::new(coat.wall.0, coat.wall.1)
+                    }
+                    (material, _) if v.edge => broken(material, along),
+                    (_, PieceKind::Floor) if n.y < -0.5 => {
+                        Surface::paint(palette::PLASTER.shade(0.92))
+                    }
+                    (_, PieceKind::Wall) if !outside => paper(home, p + n * 0.25),
+                    (material, kind) => look(coat, material, kind, along),
+                },
             };
             m.vertex(p, n, surface);
         }
-        m.indices.extend(piece.indices.iter().map(|i| i + base));
-        set_number(&mut m, base as usize, number);
+        let sheet = sheet(piece);
+        for t in piece.indices.chunks_exact(3) {
+            let casts = sheet.is_none_or(|face| {
+                let on = |i: &u32| {
+                    let v = &piece.vertices[*i as usize];
+                    !v.edge && Vec3::from(v.normal).dot(face) > 0.5
+                };
+                t.iter().all(on)
+            });
+            let list = if casts { &mut m.indices } else { &mut dark };
+            list.extend(t.iter().map(|i| i + base as u32));
+        }
+        set_number(&mut m, base, number);
     }
-    let plain = m.triangle_count() as u32;
-    trim::trim(pieces, |number, bit| {
+    let standing = trim::Standing::all(pieces);
+    let add = |m: &mut Mesh, number: usize, bit: &Mesh| {
         let base = m.vertices.len();
         m.append(bit);
-        set_number(&mut m, base, number);
-    });
-    (m, plain)
+        set_number(m, base, number);
+    };
+    let fit = |m: &mut Mesh, inside: bool| {
+        for fitting in home.fittings.iter().filter(|f| f.inside == inside) {
+            if let Some(number) = trim::nearest(&standing, fitting.hold) {
+                add(m, number, &fitting.mesh);
+            }
+        }
+    };
+    fit(&mut m, false);
+    let shadow = m.triangle_count() as u32;
+    m.indices.append(&mut dark);
+    openings.trim(
+        &standing,
+        |at| *coat(coats, at),
+        |number, bit| add(&mut m, number, bit),
+    );
+    let outside = m.triangle_count() as u32;
+    fit(&mut m, true);
+    Dressed {
+        mesh: m,
+        shadow,
+        outside,
+    }
+}
+
+/// The side of a thin piece that is enough for its shadow. The other side and the narrow edges
+/// make up three quarters of the triangles. Thick pieces need them all, so they have no such side.
+fn sheet(piece: &Piece) -> Option<Vec3> {
+    let face = Vec3::from(piece.vertices.iter().find(|v| !v.edge)?.normal);
+    let depths = piece.vertices.iter().map(|v| face.dot(v.position.into()));
+    let (lo, hi) = depths.fold((f32::MAX, f32::MIN), |(lo, hi), d| (lo.min(d), hi.max(d)));
+    (hi - lo < 0.35).then_some(face)
+}
+
+/// The coat of the wing that a point belongs to.
+fn coat(coats: &[Coat], at: Vec3) -> &Coat {
+    let gap = |c: &Coat| {
+        let away = |i: usize, p: f32| (c.min[i] - p).max(p - c.max[i]).max(0.0);
+        away(0, at.x).hypot(away(1, at.z))
+    };
+    coats
+        .iter()
+        .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        .expect("there is always a coat")
+}
+
+/// Whether a face at `p` looks out of the wing.
+fn outside(coat: &Coat, p: Vec3, n: Vec3) -> bool {
+    let (i, side) = if n.x.abs() > n.z.abs() {
+        (0, n.x)
+    } else {
+        (1, n.z)
+    };
+    let at = [p.x, p.z][i];
+    if side > 0.0 {
+        at > coat.max[i] - 0.06
+    } else {
+        at < coat.min[i] + 0.06
+    }
+}
+
+/// Wallpaper of the room around a point.
+fn paper(home: &Home, at: Vec3) -> Surface {
+    let room = home
+        .rooms
+        .iter()
+        .find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all());
+    room.map_or(Surface::paint(palette::INTERIOR_PAPER), |r| {
+        Surface::new(r.paper.0, r.paper.1)
+    })
+}
+
+/// Glass, brighter at the top. Some windows have a lamp behind them.
+fn pane(coat: &Coat, number: usize, up: f32) -> Surface {
+    // Spreads the lit windows over the house without a pattern.
+    let lit = number != usize::MAX && (number as f32 * 0.618_034).fract() < coat.lit;
+    if lit {
+        let low = palette::WINDOW_GLOW.mix(palette::PIPE_COPPER, 0.7);
+        Surface::new(low.mix(palette::WINDOW_GLOW, up), Material::Glow)
+    } else {
+        let low = palette::WINDOW_GLASS.shade(0.68);
+        let top = palette::WINDOW_GLASS.mix(palette::CLOUD, 0.35);
+        Surface::new(low.mix(top, up), Material::Shiny)
+    }
+}
+
+/// Raw material on the narrow side of a piece.
+fn broken(material: PieceMaterial, along: Grain) -> Surface {
+    let raw = |c: Rgb| Surface::new(c, Material::Grit);
+    match material {
+        PieceMaterial::Wood => Surface::wood(palette::WOOD_LIGHT.shade(1.12), along),
+        PieceMaterial::Brick => raw(palette::BRICK.shade(1.15)),
+        PieceMaterial::RoofTile => raw(palette::ROOF_BRICK.shade(1.1)),
+        PieceMaterial::Stone => raw(palette::PATH_STONE.shade(0.9)),
+        PieceMaterial::Concrete => raw(palette::CONCRETE),
+        PieceMaterial::Glass => Surface::new(palette::WINDOW_GLASS, Material::Shiny),
+        PieceMaterial::Metal => Surface::new(palette::METAL, Material::Shiny),
+    }
 }
 
 fn set_number(m: &mut Mesh, from: usize, number: usize) {
@@ -189,38 +371,24 @@ fn along(piece: &Piece, turn: Quat) -> Grain {
     }
 }
 
-fn look(
-    material: PieceMaterial,
-    kind: PieceKind,
-    edge: bool,
-    outside: bool,
-    along: Grain,
-) -> Surface {
-    use PieceKind::{Chimney, Floor, Footing, Post, Roof, Wall};
-    use PieceMaterial::{Brick, Concrete, Glass, Metal, RoofTile, Stone, Wood};
-    let raw = |c: Rgb| Surface::new(c, Material::Grit);
-    match (material, kind) {
-        (Wood, _) if edge => Surface::wood(palette::WOOD_LIGHT.shade(1.12), along),
-        (Wood, Wall) if outside => Surface::new(palette::WALL_TEAL, Material::Boards),
-        (Wood, Wall) => Surface::new(palette::WOOD_LIGHT, Material::Boards),
-        (Wood, Roof) => Surface::new(palette::ROOF_BRICK, Material::Tiles),
-        (Wood, Floor) => Surface::new(palette::WOOD_LIGHT.shade(0.9), Material::Boards),
-        (Wood, Footing | Post | Chimney) => Surface::wood(palette::WOOD_DARK, along),
-        (Brick, _) if edge => raw(palette::BRICK.shade(1.15)),
-        (Brick, Wall) if !outside => Surface::paint(palette::INTERIOR_PAPER),
-        (Brick, _) => Surface::new(palette::BRICK, Material::Bricks),
-        (RoofTile, _) if edge => raw(palette::ROOF_BRICK.shade(1.1)),
-        (RoofTile, _) => Surface::new(palette::ROOF_PLUM, Material::Tiles),
-        (Stone, _) => raw(palette::PATH_STONE.shade(0.9)),
-        (Concrete, _) => raw(palette::CONCRETE),
-        (Glass, _) => Surface::new(palette::WINDOW_GLASS, Material::Shiny),
-        (Metal, _) => Surface::new(palette::METAL, Material::Shiny),
+fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> Surface {
+    let of = |(color, material)| Surface::new(color, material);
+    match kind {
+        PieceKind::Wall => of(coat.wall),
+        PieceKind::Roof => of(coat.roof),
+        PieceKind::Chimney => of(coat.chimney),
+        PieceKind::Floor if material == PieceMaterial::Wood => {
+            Surface::new(coat.floor, Material::Boards)
+        }
+        PieceKind::Post => Surface::wood(palette::WOOD_DARK, along),
+        PieceKind::Floor | PieceKind::Footing => broken(material, along),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mole_art::garden::Grounds;
 
     #[test]
     fn piece_numbers_pass_255() {
@@ -238,7 +406,7 @@ mod tests {
             material: PieceMaterial::Brick,
             kind: PieceKind::Wall,
         };
-        let (m, _) = pieces(&vec![piece; 700]);
+        let m = pieces(&vec![piece; 700], &Home::default()).mesh;
         let last = m.vertices.last().unwrap();
         assert_eq!(
             usize::from(last.info[1]) + 256 * usize::from(last.info[3]),
@@ -252,7 +420,7 @@ mod tests {
 
     #[test]
     fn grass_grows_only_on_top() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0));
+        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
         let v = |y, up| SoilVertex {
             position: [6.0, y, 0.0],
             normal: [0.0, up, 0.0],
@@ -270,7 +438,7 @@ mod tests {
 
     #[test]
     fn untouched_lawn_gets_fewer_triangles_that_face_up() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0));
+        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
         let (n, step) = (16u32, 0.25);
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
@@ -294,8 +462,16 @@ mod tests {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.vertices[i as usize].position());
             assert!((b - a).cross(c - a).y > 0.0);
         }
-        // A hole keeps every triangle of the simulation.
+        // Around a hole the small triangles stay: one square of four cells lost one of them.
         let dug = soil(&vertices, &indices[6..], Some(&turf));
-        assert_eq!(dug.triangle_count(), indices.len() / 3 - 2);
+        assert_eq!(dug.triangle_count(), m.triangle_count() - 2 + 6);
+        // The lawn still covers the same ground, without gaps or overlaps.
+        let area = |m: &Mesh| -> f32 {
+            let corner = |i: u32| m.vertices[i as usize].position();
+            let one = |t: &[u32]| (corner(t[1]) - corner(t[0])).cross(corner(t[2]) - corner(t[0]));
+            m.indices.chunks(3).map(|t| one(t).y * 0.5).sum()
+        };
+        assert!((area(&m) - 16.0).abs() < 1e-3);
+        assert!((area(&dug) - 16.0 + step * step).abs() < 1e-3);
     }
 }

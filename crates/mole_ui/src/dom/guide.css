@@ -1,0 +1,43 @@
+
+/* The card for new players: a sheet of paper between the two panels at the top. In a small window or
+   with large text it hangs below them. */
+.mole-ui .hud { position: absolute; inset: 0; container-type: size; }
+@container (max-width: 66em) {
+  .mole-ui .hud .tip { top: 5em; max-width: min(32em, 100% - 2.4em); }
+}
+/* Too low for the card and a warning together: the warning is short and more urgent, so the card waits. */
+@container (max-height: 22em) {
+  .mole-ui .hud:has(.caption:not([hidden])) .tip { visibility: hidden; }
+  .mole-ui .hud .captions { bottom: 6.8em; }
+}
+.mole-ui .tip {
+  position: absolute; top: 1.1em; left: 50%; translate: -50% 0; rotate: -.5deg;
+  display: flex; align-items: center; gap: .8em;
+  width: max-content; max-width: 32em;
+  padding: .55em 1em .65em; background: var(--paper);
+  border: var(--line); border-radius: .5em 1em .6em .9em / .9em .5em 1em .6em;
+  box-shadow: .2em .26em 0 var(--ink);
+}
+.mole-ui .tip .says > b { display: block; font-weight: 900; font-size: 1.1em; line-height: 1.15; }
+.mole-ui .tip .keys { white-space: nowrap; }
+.mole-ui .tip .way { display: none; flex-direction: column; align-items: center; flex: none; min-width: 4em; }
+.mole-ui .tip .way b { font-weight: 800; font-size: .9em; white-space: nowrap; }
+.mole-ui .tip .arrow { width: 2.6em; height: 2.6em; }
+.mole-ui .tip[data-way]:not([data-done]) .way { display: flex; }
+.mole-ui .tip .tick { display: none; width: 2.2em; height: 2.2em; flex: none; }
+.mole-ui .tip .tick path { stroke: var(--grass-dark); stroke-width: 8; }
+.mole-ui .tip[data-done] .tick { display: block; }
+.mole-ui .tip[data-kick=a] { animation: tip-a .25s cubic-bezier(.3, 1.5, .6, 1); }
+.mole-ui .tip[data-kick=b] { animation: tip-b .25s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes tip-a { from { opacity: 0; translate: -50% -1em; } }
+@keyframes tip-b { from { opacity: 0; translate: -50% -1em; } }
+
+/* Sounds in words, above the hint at the bottom */
+.mole-ui .captions { position: absolute; bottom: 4.6em; left: 50%; translate: -50% 0; display: flex; flex-direction: column-reverse; align-items: center; gap: .3em; }
+.mole-ui .caption { display: flex; align-items: center; gap: .45em; padding: .15em .8em .2em; background: rgb(42 32 48 / .88); color: var(--paper); border-radius: .4em .7em; width: max-content; max-width: 94cqw; font-weight: 700; }
+.mole-ui .caption .arrow { width: 1.1em; height: 1.1em; flex: none; }
+.mole-ui .caption .side:empty { display: none; }
+.mole-ui .caption .side { font-size: .9em; opacity: .9; }
+.mole-ui .caption[data-urgent] { background: var(--accent); color: var(--ink); border: var(--line); font-weight: 900; font-size: 1.15em; }
+.mole-ui .caption[data-urgent][data-kick=a] { animation: pop-a .25s ease-out; }
+.mole-ui .caption[data-urgent][data-kick=b] { animation: pop-b .25s ease-out; }

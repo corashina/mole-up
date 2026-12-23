@@ -33,6 +33,12 @@ impl Props {
         Self(feet.iter().map(prop).collect())
     }
 
+    /// Puts everything back on an untouched lawn.
+    pub fn reset(&mut self) {
+        let feet: Vec<Vec2> = self.0.iter().map(|prop| prop.foot).collect();
+        *self = Self::new(&feet);
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
