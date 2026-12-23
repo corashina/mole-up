@@ -9,7 +9,7 @@ const ROOF_THICKNESS: f32 = 0.15;
 const PANE_THICKNESS: f32 = 0.04;
 /// Width of the box that stands in for a piece, against a box of the same area.
 const SNUG: f32 = 0.9;
-const DOOR_THICKNESS: f32 = 0.06;
+pub const DOOR_THICKNESS: f32 = 0.06;
 
 /// A flat plate with a convex outline, lying in the local XY plane of `pose`.
 #[derive(Clone, Debug)]
