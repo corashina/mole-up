@@ -234,7 +234,7 @@ sounds! {
     /// Something sticks to the magnet.
     MagnetCatches = "Giant magnet: clang", spec(-14.0, 2, 22.0, 2, 0.1, 0.05), machines::magnet_catches;
     /// A truck: the water truck or the crane.
-    TruckRuns = "Truck", endless(-17.0, 26.0, 2), machines::truck_runs;
+    TruckRuns = "Truck", endless(-20.5, 26.0, 2), machines::truck_runs;
     /// The truck stops.
     TruckBrakes = "Truck stops", spec(-17.0, 1, 26.0, 2, 0.5, 0.03), machines::truck_brakes;
     /// The crane turns its arm.
