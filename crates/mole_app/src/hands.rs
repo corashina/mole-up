@@ -60,13 +60,13 @@ impl Follow {
     pub fn hands(&self, fight: &Fight, tool: Tool) -> Option<Hands> {
         let (tools, you) = (fight.tools(), Owner::You);
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
-        let hold = if tools.on_catapult(you) {
+        let hold = if tools.holds(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {
             Hold::Hammer {
                 beat: self.worked / BLOW,
             }
-        } else if tool == Tool::Phone {
+        } else if tool.is_phone() {
             Hold::Phone
         } else if self.thrown < THROW {
             Hold::Thrown { since: self.thrown }
@@ -88,6 +88,7 @@ impl Follow {
 #[cfg(test)]
 mod tests {
     use mole_sim::Sim;
+    use mole_tools::Kit;
 
     use super::*;
     use crate::Intent;
@@ -97,7 +98,7 @@ mod tests {
         let campaign = mole_levels::campaign().expect("the levels load");
         let houses = [&campaign.houses[0]; 2];
         let sim = Sim::new(houses, &campaign.rules);
-        let mut fight = Fight::new(sim, houses, &campaign.rules, 1);
+        let mut fight = Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], 1);
         let mut follow = Follow::default();
         let mut hold = |fire, steps| {
             for _ in 0..steps {

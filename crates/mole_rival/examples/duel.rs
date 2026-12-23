@@ -113,6 +113,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
     let yard = |owner: Owner| mole_tools::Yard {
         catapult: on_side(owner, -3.0, 4.0),
         planks: on_side(owner, 6.5, 6.0),
+        ..mole_tools::Yard::new(owner)
     };
     let mut tools = Tools::new(Owner::BOTH.map(yard), seed as u32);
     let mut rivals = Owner::BOTH.map(|owner| {
