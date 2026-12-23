@@ -3,7 +3,7 @@ import { FIRST, PROGRESS, attack, checkFrameWork, expect, startFight, startTimin
 test("a player who throws rocks and calls planes wins, and the win is saved", async ({ page }) => {
   test.setTimeout(900_000);
   await steadyFrames(page);
-  await startFight(page);
+  await startFight(page, { tools: { plane: 1 } });
   await page.waitForFunction(() => window.gameState().drawn);
   await startTiming(page);
   await attack(page);

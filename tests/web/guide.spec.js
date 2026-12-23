@@ -20,6 +20,7 @@ test("a new player learns to walk and then to throw, and is not told twice", asy
   await page.reload();
   await page.getByRole("button", { name: "Pick a house" }).click();
   await page.getByRole("button", { name: FIRST }).click();
+  await page.getByRole("button", { name: "Start the fight" }).click();
   await expect(card(page)).toBeVisible();
   await expect(card(page)).not.toContainText(/Walk with|Throw a rock/);
 });
@@ -34,6 +35,7 @@ test("the card names the keys that the player chose, and the settings turn it of
   await page.evaluate(() => (Element.prototype.requestPointerLock = () => {}));
   await page.getByRole("button", { name: "Pick a house" }).click();
   await page.getByRole("button", { name: FIRST }).click();
+  await page.getByRole("button", { name: "Start the fight" }).click();
   await expect(card(page)).toContainText("Walk with T A S D");
 
   await page.keyboard.press("Escape");

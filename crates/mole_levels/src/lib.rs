@@ -9,6 +9,7 @@ mod parts;
 mod plan;
 mod plot;
 mod rooms;
+mod shop;
 mod support;
 
 pub use mole_core::Owner;
@@ -18,6 +19,7 @@ pub use model::*;
 pub use parts::{Opening, Part, PartKind};
 pub use plot::Plot;
 pub use rooms::Room;
+pub use shop::{Goods, GoodsKind, Improvement, Neighbour, Stock};
 pub use support::{Support, WeakPoint};
 
 const HOUSES: [&str; 10] = [
@@ -39,6 +41,8 @@ pub struct Campaign {
     pub rules: Rules,
     /// In the order the neighbours are fought.
     pub houses: Vec<House>,
+    pub neighbours: Vec<Neighbour>,
+    pub stock: Stock,
 }
 
 impl Campaign {
@@ -48,6 +52,12 @@ impl Campaign {
         let theirs = &self.houses[number];
         let own = self.houses.iter().find(|h| h.id == "brick_cottage");
         [own.unwrap_or(theirs), theirs]
+    }
+
+    /// Who lives in this house.
+    #[must_use]
+    pub fn neighbour(&self, house_id: &str) -> Option<&Neighbour> {
+        self.neighbours.iter().find(|n| n.house == house_id)
     }
 }
 
@@ -59,7 +69,7 @@ pub fn rules() -> Result<Rules, serde_json::Error> {
     serde_json::from_str(include_str!("../data/rules.json"))
 }
 
-/// Loads the built-in houses.
+/// Loads the built-in houses, neighbours and the shop.
 ///
 /// # Errors
 /// If a data file does not match the format. The tests load every file.
@@ -70,10 +80,45 @@ pub fn campaign() -> Result<Campaign, serde_json::Error> {
             .iter()
             .map(|text| serde_json::from_str(text))
             .collect::<Result<_, _>>()?,
+        neighbours: serde_json::from_str(include_str!("../data/neighbours.json"))?,
+        stock: serde_json::from_str(include_str!("../data/shop.json"))?,
     })
 }
 
+/// The coins that a player takes home from a fight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pay {
+    /// What is left of the coins from the damage.
+    pub kept: u32,
+    /// For the win.
+    pub prize: u32,
+}
+
+impl Pay {
+    #[must_use]
+    pub fn total(self) -> u32 {
+        self.kept + self.prize
+    }
+}
+
 impl Rules {
+    /// Coins for a fight that brought down `share` of the house, with `left` coins in the purse at
+    /// the end. `best` is the best share from earlier wins of the same house, which then pays only
+    /// a part.
+    #[must_use]
+    pub fn pay(&self, house: &House, won: bool, share: f32, left: u32, best: Option<f32>) -> Pay {
+        let kept = match best {
+            None => left,
+            Some(_) => (left as f32 * self.repeat_share).round() as u32,
+        };
+        let prize = if won {
+            self.payout(house, share, best)
+        } else {
+            0
+        };
+        Pay { kept, prize }
+    }
+
     /// Coins for a win that brought down `share` of the house.
     ///
     /// `best` is the best share from earlier wins of the same house. A replay pays

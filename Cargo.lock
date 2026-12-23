@@ -411,6 +411,7 @@ dependencies = [
 name = "mole_gear"
 version = "0.1.0"
 dependencies = [
+ "mole_levels",
  "serde",
  "serde_json",
 ]
@@ -495,6 +496,7 @@ version = "0.1.0"
 dependencies = [
  "js-sys",
  "mole_gear",
+ "mole_levels",
  "mole_tools",
  "serde",
  "serde_json",
@@ -507,6 +509,7 @@ name = "mole_ui_viewer"
 version = "0.1.0"
 dependencies = [
  "mole_gear",
+ "mole_levels",
  "mole_tools",
  "mole_ui",
  "wasm-bindgen",
