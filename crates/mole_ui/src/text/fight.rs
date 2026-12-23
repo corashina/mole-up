@@ -124,6 +124,14 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Crane => "Wrecking ball",
         Item::WaterTruck => "Water truck",
         Item::Pizza => "Pizza at your door",
+        Item::Gnomes => "Garden gnome",
+        Item::BowlingBall => "Bowling ball",
+        Item::FryingPan => "Flying pan",
+        Item::Slingshot => "Flower pot",
+        Item::Fireworks => "Fireworks",
+        Item::Lawnmower => "Runaway lawnmower",
+        Item::Hose => "Water",
+        Item::LeafBlower => "Wind",
     }
 }
 

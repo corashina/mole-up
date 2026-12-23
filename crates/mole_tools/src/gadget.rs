@@ -31,6 +31,10 @@ pub trait Gadget: Debug + Send + Sync {
     /// The machine broke just now.
     fn broke(&mut self) {}
 
+    /// The other side has a leaf blower on. `in_wind` says whether a place is in its wind, which
+    /// blows along `look`.
+    fn blown(&mut self, _in_wind: &dyn Fn(Vec3) -> bool, _look: Vec3) {}
+
     /// For the tool bar.
     fn readiness(&self) -> Readiness {
         Readiness::Ready
@@ -61,12 +65,20 @@ pub trait Gadget: Debug + Send + Sync {
 /// runs them itself.
 ///
 /// [`Tools`]: crate::Tools
-pub(crate) fn build(item: Item, _owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
+pub(crate) fn build(item: Item, owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
+        Item::Gnomes
+        | Item::BowlingBall
+        | Item::FryingPan
+        | Item::Slingshot
+        | Item::Fireworks
+        | Item::Lawnmower
+        | Item::Hose
+        | Item::LeafBlower => crate::garden::build(item, owner),
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -102,6 +114,10 @@ pub struct Context<'a> {
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
+    /// Where the plane of the other side is, while it still has its load.
+    pub foe_plane: Option<Vec3>,
+    /// Where the machines of the other side stand that are not broken.
+    pub foe_machines: &'a [Vec3],
     /// The same in every run of the same fight.
     pub seed: u32,
     pub(crate) next_id: &'a mut u32,
@@ -119,6 +135,15 @@ pub enum Effect {
     TakePlanks { owner: Owner },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
+    /// The plane of this person loses its load where it is now.
+    ScarePlane { owner: Owner },
+    /// The leaf blower of a person sends light things of the other side back.
+    Wind {
+        owner: Owner,
+        from: Vec3,
+        look: Vec3,
+        reach: f32,
+    },
 }
 
 impl Context<'_> {
@@ -276,6 +301,18 @@ impl Part {
 pub enum Model {
     /// The pile that repairs start from.
     Planks,
+    FryingPan,
+    Slingshot,
+    FlowerPot,
+    /// What the other side has shot, and what lies in the garden now.
+    LyingStone,
+    LyingPiano,
+    LyingBathtub,
+    FireworkBox,
+    Rocket,
+    Lawnmower,
+    /// Where the jet of a hose lands.
+    Splash,
     /// Vehicles stand on their origin.
     WaterTruck,
     /// A splash in the jet of the water truck. The origin is the middle.

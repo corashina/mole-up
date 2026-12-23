@@ -19,6 +19,7 @@ mod calls;
 mod catapult;
 mod event;
 mod gadget;
+mod garden;
 mod intent;
 mod kit;
 mod load;

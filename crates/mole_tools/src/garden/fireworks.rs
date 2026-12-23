@@ -1,0 +1,224 @@
+//! The firework box. One match sends up six rockets, one after the other. They make many small
+//! bangs, and they are the only thing that reaches a plane.
+
+use glam::Vec3;
+
+use super::{Wait, pass, touches};
+use crate::{
+    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
+    Refusal, STEP, Threat, intent::direction, over,
+};
+
+pub(crate) const MUZZLE: f32 = 0.9;
+/// How far it turns to each side, and its lowest and highest aim, in radians.
+const TURN: f32 = 1.2;
+const PITCH: [f32; 2] = [0.0, 1.4];
+/// Seconds of burning fuse, which warn the other side, and until the box is full again.
+const FUSE: f32 = 1.5;
+const LOAD: f32 = 14.0;
+const ROCKETS: u32 = 6;
+/// Seconds between two rockets.
+const PAUSE: f32 = 0.3;
+/// Metres per second, and seconds until a rocket goes off by itself.
+pub(crate) const SPEED: f32 = 20.0;
+pub(crate) const LASTS: f32 = 1.9;
+/// How far the rockets fly apart, in radians.
+const APART: f32 = 0.09;
+/// How close a rocket must come to a person to go off, in metres.
+const TOUCH: f32 = 0.4;
+/// Radius of the place where they come down, for the warning, in metres.
+const WIDE: f32 = 2.2;
+/// A rocket turns towards a plane that is this close and not farther to the side than this cosine.
+const SEES: f32 = 45.0;
+const AHEAD: f32 = 0.5;
+const STEER: f32 = 0.15;
+/// Close enough to scare a pilot, in metres. Rockets that are lit when the plane comes into sight
+/// must be in time.
+const SCARES: f32 = 6.0;
+
+#[derive(Clone, Copy, Debug)]
+struct Rocket {
+    at: Vec3,
+    velocity: Vec3,
+    /// Seconds until it goes off by itself.
+    left: f32,
+    /// The other side has blown it back, so it fights against its owner.
+    turned: bool,
+}
+
+impl Rocket {
+    /// Flies for one step. Returns false when it has gone off.
+    fn fly(&mut self, input: &Input, cx: &mut Context) -> bool {
+        self.left -= STEP;
+        let plane = cx.foe_plane.filter(|_| !self.turned);
+        if let Some(plane) = plane {
+            let way = plane - self.at;
+            let ahead = self.velocity.normalize_or(Vec3::Y);
+            let wanted = way.normalize_or(ahead);
+            if way.length() < SCARES {
+                cx.effects.push(Effect::ScarePlane {
+                    owner: cx.owner.other(),
+                });
+                cx.happens(Item::Fireworks, Moment::Stopped, self.at);
+                return false;
+            }
+            if way.length() < SEES && ahead.dot(wanted) > AHEAD {
+                self.velocity = ahead.lerp(wanted, STEER).normalize_or(ahead) * SPEED;
+            }
+        }
+        let (owner, target, person) = if self.turned {
+            (cx.owner.other(), cx.owner, input.person)
+        } else {
+            (cx.owner, cx.owner.other(), input.foe)
+        };
+        let end = self.at + self.velocity * STEP;
+        let wall = cx.world.ray(self.at, end);
+        let near = touches(person, self.at, TOUCH);
+        if let Some(at) = wall {
+            cx.orders.push(Order::Strike {
+                load: Load::Rocket,
+                owner,
+                at,
+                velocity: self.velocity,
+            });
+        }
+        if near {
+            cx.orders.push(Order::KnockOver { who: target });
+        }
+        self.at = wall.unwrap_or(end);
+        let goes_off = wall.is_some() || near || over(self.left);
+        if goes_off {
+            cx.happens(Item::Fireworks, Moment::Works, self.at);
+        }
+        !goes_off
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Fireworks {
+    pitch: f32,
+    /// Seconds until the first rocket leaves.
+    fuse: Option<f32>,
+    /// Rockets that still wait for their turn.
+    waiting: u32,
+    pause: Wait,
+    wait: Wait,
+    rockets: Vec<Rocket>,
+    danger: Option<Threat>,
+}
+
+impl Fireworks {
+    fn shoot(&mut self, from: Vec3, yaw: f32, cx: &mut Context) {
+        self.waiting -= 1;
+        self.pause.begin(PAUSE);
+        let n = cx.new_id();
+        let aside = [0, 8].map(|bits| ((cx.chance(n) >> bits) & 255) as f32 / 127.5 - 1.0);
+        let look = direction(yaw + aside[0] * APART, self.pitch + aside[1] * APART);
+        self.rockets.push(Rocket {
+            at: from,
+            velocity: look * SPEED,
+            left: LASTS,
+            turned: false,
+        });
+        cx.happens(Item::Fireworks, Moment::Fires, from);
+        if self.waiting == 0 {
+            self.wait.begin(LOAD * cx.tuning.wait);
+        }
+    }
+
+    fn light(&mut self, from: Vec3, yaw: f32, rockets: u32, cx: &mut Context) {
+        self.fuse = Some(FUSE);
+        cx.happens(Item::Fireworks, Moment::Warns, from);
+        let far = from + direction(yaw, self.pitch) * SPEED * LASTS;
+        let Some(at) = cx.world.ray(from, far) else {
+            return;
+        };
+        // The last rocket comes much later than the first.
+        let last = PAUSE * (rockets - 1) as f32;
+        self.danger = Some(Threat {
+            id: cx.new_id(),
+            item: Item::Fireworks,
+            at,
+            radius: WIDE,
+            left: FUSE + at.distance(from) / SPEED + last,
+        });
+    }
+}
+
+impl Gadget for Fireworks {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        pass(&mut self.danger);
+        self.wait.pass();
+        self.pause.pass();
+        self.rockets.retain_mut(|rocket| rocket.fly(input, cx));
+        let Some(body) = cx.body.as_mut().filter(|body| !body.broken()) else {
+            return;
+        };
+        let rockets = ROCKETS + cx.tuning.amount;
+        let busy = self.fuse.is_some() || self.waiting > 0;
+        if input.used && !busy {
+            body.turn(input.person.intent.yaw, TURN);
+            let [low, high] = PITCH;
+            self.pitch = input.person.intent.pitch.clamp(low, high);
+        }
+        let (from, yaw) = (body.at + Vec3::Y * MUZZLE, body.yaw);
+        if let Some(left) = &mut self.fuse {
+            *left -= STEP;
+            if over(*left) {
+                self.fuse = None;
+                self.waiting = rockets;
+            }
+        }
+        if self.waiting > 0 && self.pause.over() {
+            self.shoot(from, yaw, cx);
+        } else if input.pressed && !busy {
+            if self.wait.over() {
+                self.light(from, yaw, rockets, cx);
+            } else {
+                cx.refuse(Refusal::Loading);
+            }
+        }
+    }
+
+    fn broke(&mut self) {
+        if self.fuse.take().is_some() {
+            self.danger = None;
+        }
+        self.waiting = 0;
+    }
+
+    fn blown(&mut self, in_wind: &dyn Fn(Vec3) -> bool, look: Vec3) {
+        for rocket in self.rockets.iter_mut().filter(|rocket| in_wind(rocket.at)) {
+            rocket.turned = true;
+            rocket.velocity = look * SPEED;
+        }
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.fuse.is_some() || self.waiting > 0 {
+            Readiness::Waiting(1.0)
+        } else if self.wait.over() {
+            Readiness::Ready
+        } else {
+            Readiness::Waiting(self.wait.share())
+        }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        out.extend(self.danger);
+    }
+
+    fn show(&self, body: Option<&Body>, out: &mut Vec<Part>) {
+        if let Some(body) = body {
+            let mut tubes = Part::new(Model::FireworkBox, body.at, body.yaw);
+            tubes.roll = if body.broken() { 1.2 } else { 0.0 };
+            out.push(tubes);
+        }
+        for rocket in &self.rockets {
+            let way = rocket.velocity;
+            let mut part = Part::new(Model::Rocket, rocket.at, libm::atan2f(way.x, -way.z));
+            part.pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
+            out.push(part);
+        }
+    }
+}

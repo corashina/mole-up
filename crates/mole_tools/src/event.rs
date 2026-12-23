@@ -16,12 +16,28 @@ pub enum Order {
     Patch { owner: Owner, job: u32 },
     /// Put a support under the cracking room of a [`crate::Job`].
     Prop { owner: Owner, job: u32 },
+    /// Something that finds its own way runs into a house or the lawn.
+    Strike {
+        load: Load,
+        owner: Owner,
+        at: Vec3,
+        velocity: Vec3,
+    },
+    /// Make the walls around a place soft for some seconds.
+    Soak { at: Vec3, radius: f32, seconds: f32 },
+    /// Send back light things of the other side that fly in the wind of this person.
+    Blow {
+        owner: Owner,
+        from: Vec3,
+        look: Vec3,
+        reach: f32,
+    },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
     /// Turn the ground within `radius` metres to mud.
-    Soak { at: Vec3, radius: f32 },
+    Mud { at: Vec3, radius: f32 },
     /// Hit whatever stands at this place. `energy` is in joules.
-    Strike {
+    Hit {
         owner: Owner,
         at: Vec3,
         direction: Vec3,

@@ -26,6 +26,13 @@ fn kind(load: Load) -> MissileKind {
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
         Load::Potato => MissileKind::Potato,
+        Load::Gnome => MissileKind::Gnome,
+        Load::Shard => MissileKind::Shard,
+        Load::BowlingBall => MissileKind::BowlingBall,
+        Load::FlowerPot => MissileKind::FlowerPot,
+        Load::FryingPan => MissileKind::FryingPan,
+        Load::Rocket => MissileKind::Rocket,
+        Load::Mower => MissileKind::Mower,
     }
 }
 
@@ -36,6 +43,13 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
         MissileKind::Potato => Load::Potato,
+        MissileKind::Gnome => Load::Gnome,
+        MissileKind::Shard => Load::Shard,
+        MissileKind::BowlingBall => Load::BowlingBall,
+        MissileKind::FlowerPot => Load::FlowerPot,
+        MissileKind::FryingPan => Load::FryingPan,
+        MissileKind::Rocket => Load::Rocket,
+        MissileKind::Mower => Load::Mower,
     }
 }
 

@@ -104,7 +104,7 @@ impl Crane {
         if let Some(share) = touch.filter(|_| self.spin > 0.0) {
             let speed = self.spin * self.cable();
             let at = front + way * share;
-            cx.orders.push(Order::Strike {
+            cx.orders.push(Order::Hit {
                 owner: self.owner,
                 at,
                 direction,

@@ -15,6 +15,7 @@ mod repair;
 mod rooms;
 #[cfg(test)]
 mod tests;
+mod wet;
 
 pub use furniture::Furniture;
 pub use repair::Hole;
@@ -328,6 +329,8 @@ pub struct Collapse {
     pub rooms: Vec<RoomState>,
     /// The room each piece belongs to now. A wall goes to the room that keeps it standing.
     room_of: Vec<usize>,
+    /// Seconds for which a piece stays soft from water. Empty when everything is dry.
+    wet: Vec<f32>,
     room_turn: u32,
     /// Too many bodies are moving to add more.
     crowded: bool,
@@ -503,6 +506,7 @@ impl Collapse {
             furniture_material: None,
             rooms: Vec::new(),
             room_of,
+            wet: Vec::new(),
             room_turn: 0,
             crowded: false,
             before: vec![Before {
@@ -644,6 +648,7 @@ impl Collapse {
 
     /// One step: loads, breaks, falling and landing.
     pub fn step(&mut self, soil: &Soil, events: &mut Vec<Event>) {
+        self.dry();
         self.solve(SWEEPS);
         self.crowded = self.moving_bodies() >= MOST_MOVING;
         let broken = self.wear_bonds();

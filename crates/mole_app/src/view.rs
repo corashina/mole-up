@@ -11,11 +11,11 @@ use mole_render::{
     PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
-use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
+use mole_sim::{Furniture, Pose, SoilMesh, Vector};
 use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
 
 use crate::Fight;
-use crate::things::thing;
+use crate::things::{flies, thing};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -300,8 +300,12 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
-        Doing::Using(Weapon::Rocks) => Action::Aim,
-        Doing::Using(Weapon::Catapult) => Action::Operate,
+        Doing::Using(
+            Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
+        ) => Action::Aim,
+        Doing::Using(
+            Weapon::Catapult | Weapon::Slingshot | Weapon::Fireworks | Weapon::Lawnmower,
+        ) => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
@@ -328,12 +332,7 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
 fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
     let flying = sim.flying().iter().map(move |one| Thing {
-        kind: match one.missile.kind {
-            MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
-            MissileKind::Stone => ThingKind::Stone,
-            MissileKind::Piano => ThingKind::Piano,
-            MissileKind::Bathtub => ThingKind::Bathtub,
-        },
+        kind: flies(one.missile.kind),
         position: one.at_between(blend).to_array(),
         rotation: one.rotation().to_array(),
         stretch: 1.0,
