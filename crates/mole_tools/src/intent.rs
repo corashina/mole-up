@@ -1,11 +1,15 @@
 use glam::Vec3;
 
+use crate::AnimalKind;
+
 /// What a person holds in the hand. Machines stand in the garden and need no place here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     #[default]
     Rocks,
     Phone,
+    /// Lets animals go to the place the person looks at.
+    Animals(AnimalKind),
 }
 
 /// What one person wants to do with tools in one step.

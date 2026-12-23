@@ -139,7 +139,7 @@ impl Fight {
                         let at = self.jobs.iter().find(is_it).expect("known").at;
                         assert!(self.sim.prop(job as usize, at));
                     }
-                    Order::Pay { .. } => {}
+                    _ => {}
                 }
             }
             self.sim.step(&mole_sim::Intent::default());

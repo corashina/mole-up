@@ -2,9 +2,10 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    CALL_PRICE, Catapult, CatapultState, Event, HOLD_REACH, Job, JobKind, Load, MOST_PLANKS, Order,
-    Person, Plane, Refusal, STEP, Threat, ThreatKind, Tool, Use,
+    AnimalKind, Animals, CALL_PRICE, Catapult, CatapultState, Event, HOLD_REACH, Job, JobKind,
+    Load, MOST_PLANKS, Order, Person, Plane, Refusal, STEP, Threat, ThreatKind, Tool, Use,
     aim::{self, Landing},
+    animals::{Loot, Moment, Pack, Turn},
     catapult::{self, Done, LET_GO_REACH},
     over,
     repair::{Progress, Work},
@@ -20,7 +21,29 @@ const STONE: f32 = 0.26;
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3>;
+
+    /// The corner of the house on this side that is closest to a point and still stands, at the
+    /// height of the lawn.
+    fn corner(&self, _side: Owner, _near: Vec3) -> Option<Vec3> {
+        None
+    }
+
+    /// The closest piece of a wooden wall that somebody on the lawn can reach.
+    fn wood(&self, _side: Owner, _near: Vec3) -> Option<Wall> {
+        None
+    }
 }
+
+/// A piece of a wall.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wall {
+    pub at: Vec3,
+    /// Level direction out of the house.
+    pub out: Vec3,
+}
+
+/// Seconds until there are new planks after the dog took them.
+const NEW_PLANKS: f32 = 45.0;
 
 /// How rocks are thrown.
 pub(crate) struct Rock;
@@ -81,6 +104,9 @@ pub struct Tools {
     planes: [Option<Plane>; 2],
     stones: Vec<Stone>,
     jobs: Vec<Job>,
+    animals: Pack,
+    /// Seconds until each side has its pile of planks again.
+    no_pile: [f32; 2],
     seed: u32,
     next_id: u32,
     orders: Vec<Order>,
@@ -102,6 +128,8 @@ impl Tools {
             planes: [None; 2],
             stones: Vec::new(),
             jobs: Vec::new(),
+            animals: Pack::default(),
+            no_pile: [0.0; 2],
             seed,
             next_id: 0,
             orders: Vec::new(),
@@ -119,27 +147,34 @@ impl Tools {
         self.jobs.extend_from_slice(jobs);
         self.jobs.extend(self.catapults.iter().filter_map(broken));
         self.fly_planes(world);
+        self.run_animals(people, world);
         self.stones.retain_mut(|stone| {
             stone.left -= STEP;
             !over(stone.left)
         });
         for owner in Owner::BOTH {
             self.run_catapult(owner, world);
-            let person = &people[owner.index()];
+            let mut person = people[owner.index()];
+            if self.animals.busy(owner, person.eye) {
+                // Waves the bees away and lets go of everything.
+                person.down = true;
+            }
+            let person = &person;
             self.use_key(owner, person);
-            self.fire(owner, person, world);
+            self.fire(owner, person, people, world);
             let offer = self.offer_at(owner, person);
-            let phones = person.intent.tool == Tool::Phone && !person.down;
+            let marks = person.intent.tool != Tool::Rocks && !person.down;
             let hands = &mut self.hands[owner.index()];
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
             hands.offer = offer;
-            hands.can_mark = phones && mark(owner, person, world).is_some();
+            hands.can_mark = marks && mark(owner, person, world).is_some();
         }
     }
 
     /// Tells the machines that something landed.
     pub fn hit(&mut self, load: Load, at: Vec3) {
+        self.animals.hit(load, at, &mut self.events);
         for i in 0..self.catapults.len() {
             let machine = &mut self.catapults[i];
             let near = machine.middle().distance(at) <= load.reach();
@@ -152,11 +187,107 @@ impl Tools {
                 self.events.push(Event::MachineHit { owner, at: place });
                 continue;
             }
-            machine.state = CatapultState::Broken;
-            machine.power = 0.0;
-            self.stones.retain(|s| s.owner != owner || !s.waits);
+            self.break_machine(owner);
             self.events.push(Event::MachineBroke { owner, at: place });
-            self.let_go(owner);
+        }
+    }
+
+    fn break_machine(&mut self, owner: Owner) {
+        let machine = &mut self.catapults[owner.index()];
+        machine.state = CatapultState::Broken;
+        machine.power = 0.0;
+        self.stones.retain(|s| s.owner != owner || !s.waits);
+        self.let_go(owner);
+    }
+
+    /// Sends every animal home that is within `radius` metres of a place, with water for example.
+    pub fn scare(&mut self, at: Vec3, radius: f32) {
+        self.animals.scare(at, radius, &mut self.events);
+    }
+
+    /// The animals that this person has let go, until they are home again.
+    #[must_use]
+    pub fn animals(&self, owner: Owner) -> Option<&Animals> {
+        self.animals.of(owner)
+    }
+
+    /// Seconds until these animals of a person have rested. They can go out at 0 if no others are
+    /// out.
+    #[must_use]
+    pub fn animals_rest(&self, owner: Owner, kind: AnimalKind) -> f32 {
+        self.animals.wait(owner, kind)
+    }
+
+    /// Whether bees keep this person's hands busy.
+    #[must_use]
+    pub fn stung(&self, owner: Owner, eye: Vec3) -> bool {
+        self.animals.busy(owner, eye)
+    }
+
+    /// Whether the pile of planks is there. The dog may have it.
+    #[must_use]
+    pub fn has_pile(&self, owner: Owner) -> bool {
+        over(self.no_pile[owner.index()])
+    }
+
+    fn run_animals(&mut self, people: &[Person; 2], world: &impl World) {
+        for wait in &mut self.no_pile {
+            *wait = (*wait - STEP).max(0.0);
+        }
+        let mut taken = Vec::new();
+        let mut turn = Turn {
+            people,
+            world,
+            orders: &mut self.orders,
+            events: &mut self.events,
+        };
+        self.animals
+            .step(&mut turn, |side, loot, what| taken.push((side, loot, what)));
+        for (side, loot, what) in taken {
+            let back = matches!(what, Moment::Drops(_));
+            match loot {
+                Loot::Planks => {
+                    self.no_pile[side.index()] = if back { 0.0 } else { NEW_PLANKS };
+                }
+                Loot::Part(_) if back => {
+                    // Its owner may have made a new part already.
+                    if self.catapult(side).state == CatapultState::Broken {
+                        self.fix_machine(side);
+                    }
+                }
+                Loot::Part(_) => self.break_machine(side),
+            }
+        }
+    }
+
+    fn send_animals(
+        &mut self,
+        owner: Owner,
+        kind: AnimalKind,
+        people: &[Person; 2],
+        world: &impl World,
+    ) {
+        let Some(mark) = mark(owner, &people[owner.index()], world) else {
+            return self.refuse(owner, Refusal::NothingToMark);
+        };
+        let side = owner.other();
+        let machine = self.catapult(side);
+        let mut loot = Vec::new();
+        if machine.state != CatapultState::Broken {
+            loot.push((Loot::Part(0), machine.at));
+        }
+        if self.has_pile(side) {
+            loot.push((Loot::Planks, self.pile(side)));
+        }
+        let id = self.new_id();
+        let mut turn = Turn {
+            people,
+            world,
+            orders: &mut self.orders,
+            events: &mut self.events,
+        };
+        if let Err(why) = self.animals.send(owner, kind, id, mark, &loot, &mut turn) {
+            self.refuse(owner, why);
         }
     }
 
@@ -189,7 +320,7 @@ impl Tools {
         self.planes[owner.index()].as_ref()
     }
 
-    /// Whether the person points the phone at a place that the plane can hit.
+    /// Whether the person points the phone or an animal at a place on the other side.
     #[must_use]
     pub fn can_mark(&self, owner: Owner) -> bool {
         self.hands[owner.index()].can_mark
@@ -257,6 +388,7 @@ impl Tools {
         stones
             .chain(planes)
             .filter(move |t| Owner::of_side(t.at.z) == side)
+            .chain(self.animals.threats(side))
     }
 
     fn new_id(&mut self) -> u32 {
@@ -363,7 +495,7 @@ impl Tools {
             .filter(|_| machine.state != CatapultState::Broken)
             .map(|far| (far, Use::TakeHold));
         let pile = within(self.pile(owner), HOLD_REACH)
-            .filter(|_| self.planks(owner) < MOST_PLANKS)
+            .filter(|_| self.planks(owner) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
         let begun = self.hands[owner.index()].work;
         // The smaller number comes first.
@@ -430,11 +562,7 @@ impl Tools {
                 self.events.push(Event::Propped { owner, at });
             }
             JobKind::Machine => {
-                let machine = &mut self.catapults[owner.index()];
-                machine.health = Catapult::HEALTH;
-                machine.state = CatapultState::Loading {
-                    left: Catapult::LOAD,
-                };
+                self.fix_machine(owner);
                 self.events.push(Event::MachineFixed { owner, at });
             }
         }
@@ -442,7 +570,15 @@ impl Tools {
         self.jobs.retain(|j| *j != job);
     }
 
-    fn fire(&mut self, owner: Owner, person: &Person, world: &impl World) {
+    fn fix_machine(&mut self, owner: Owner) {
+        let machine = &mut self.catapults[owner.index()];
+        machine.health = Catapult::HEALTH;
+        machine.state = CatapultState::Loading {
+            left: Catapult::LOAD,
+        };
+    }
+
+    fn fire(&mut self, owner: Owner, person: &Person, people: &[Person; 2], world: &impl World) {
         let intent = person.intent;
         if self.hands[owner.index()].tool != intent.tool {
             // Nobody can hold the catapult and something else.
@@ -462,7 +598,10 @@ impl Tools {
         } else if intent.tool == Tool::Rocks {
             self.throw_rock(owner, person);
         } else if intent.fire && !hands.fired {
-            self.call(owner, person, world);
+            match intent.tool {
+                Tool::Animals(kind) => self.send_animals(owner, kind, people, world),
+                _ => self.call(owner, person, world),
+            }
         }
     }
 

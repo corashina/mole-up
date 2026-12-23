@@ -1,0 +1,90 @@
+//! What moles and goats do to a house, and what they look for.
+
+use mole_core::Owner;
+use mole_levels::PartKind;
+use rapier3d::math::Vector;
+
+use crate::{Piece, RoomStatus, Sim};
+
+/// A mole digs a hole of this radius, this far below a footing, in metres.
+const HOLE: f32 = 0.9;
+const BELOW: f32 = 0.4;
+/// A goat's bite takes about as much as a hard throw, in joules.
+const BITE: f32 = 300.0;
+/// Goats reach pieces with a middle lower than this, in metres.
+const NECK: f32 = 1.9;
+
+impl Sim {
+    /// The corner of a house that is closest to a point, at the height of the lawn. Corners whose
+    /// room has fallen don't count.
+    #[must_use]
+    pub fn corner(&self, owner: Owner, near: Vector) -> Option<Vector> {
+        let rooms = || {
+            let own = self.rooms().iter().filter(move |room| room.owner == owner);
+            own.filter(|room| room.min.y < 1.0)
+        };
+        let low = rooms().map(|room| room.min).reduce(Vector::min)?;
+        let high = rooms().map(|room| room.max).reduce(Vector::max)?;
+        let far = |at: &Vector| (*at - near).with_y(0.0).length();
+        rooms()
+            .filter(|room| room.status != RoomStatus::Fallen)
+            .flat_map(|room| {
+                let corners = [
+                    (room.min.x, room.min.z),
+                    (room.min.x, room.max.z),
+                    (room.max.x, room.min.z),
+                    (room.max.x, room.max.z),
+                ];
+                corners.map(|(x, z)| Vector::new(x, 0.0, z))
+            })
+            .filter(|at| {
+                let on = |x: f32, a: f32, b: f32| (x - a).abs().min((x - b).abs()) < 0.3;
+                on(at.x, low.x, high.x) && on(at.z, low.z, high.z)
+            })
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
+    /// Digs the ground away below the footings that are between `from` and `to` metres from
+    /// `corner`, seen from above.
+    pub fn undermine(&mut self, owner: Owner, corner: Vector, from: f32, to: f32) {
+        let feet: Vec<Vector> = self
+            .footings(owner)
+            .filter(|foot| (from..to).contains(&(*foot - corner).with_y(0.0).length()))
+            .collect();
+        for foot in feet {
+            self.dig_at(foot - Vector::Y * BELOW, HOLE);
+        }
+    }
+
+    /// The closest piece of a wooden outer wall that a goat can reach: its middle, and the level
+    /// direction out of the house.
+    #[must_use]
+    pub fn wooden_wall(&self, owner: Owner, near: Vector) -> Option<(Vector, Vector)> {
+        let wood = self.materials().position(|name| name == "wood")?;
+        let far = |piece: &Piece| (piece.centre() - near).length_squared();
+        let walls = self.pieces().iter().enumerate().filter(|(i, piece)| {
+            piece.owner == owner
+                && piece.material == wood
+                && piece.kind == PartKind::Wall
+                && piece.shared.is_empty()
+                && !piece.door
+                && piece.centre().y < NECK
+                && self.piece_stands(*i)
+        });
+        let (_, piece) = walls.min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        let across = (piece.slab.pose.rotation * Vector::Z).with_y(0.0);
+        let room = &self.rooms()[piece.room];
+        let outside = piece.centre() - (room.min + room.max) / 2.0;
+        let out = if across.dot(outside) < 0.0 {
+            -across
+        } else {
+            across
+        };
+        Some((piece.centre(), out.normalize_or(Vector::Z)))
+    }
+
+    /// A goat bites into a wall.
+    pub fn bite(&mut self, at: Vector, direction: Vector) {
+        self.hit(at, direction, BITE);
+    }
+}

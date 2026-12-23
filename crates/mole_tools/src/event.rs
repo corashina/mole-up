@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::Load;
+use crate::{AnimalKind, Load, Moment};
 
 /// A request to the simulation or to the purse. The caller carries it out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +18,16 @@ pub enum Order {
     Prop { owner: Owner, job: u32 },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
+    /// Dig the ground away below the footings of the house on this side that are between `from` and
+    /// `to` metres from the corner.
+    Undermine {
+        side: Owner,
+        corner: Vec3,
+        from: f32,
+        to: f32,
+    },
+    /// Take one piece of a wooden wall away.
+    Bite { at: Vec3, direction: Vec3 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -94,6 +104,13 @@ pub enum Event {
         owner: Owner,
         why: Refusal,
     },
+    /// The owner sent these animals.
+    Animal {
+        owner: Owner,
+        kind: AnimalKind,
+        what: Moment,
+        at: Vec3,
+    },
 }
 
 /// Why nothing happened when a person pressed a button.
@@ -105,6 +122,12 @@ pub enum Refusal {
     NothingToMark,
     PlaneOnItsWay,
     NoPlanks,
+    /// Other animals of this person are still out.
+    AnimalsOut,
+    /// They came home a short time ago.
+    AnimalsRest,
+    /// Goats eat nothing but wood.
+    NoWood,
 }
 
 /// Something large that is about to land.
@@ -114,7 +137,7 @@ pub struct Threat {
     pub id: u32,
     pub kind: ThreatKind,
     pub at: Vec3,
-    /// A person who is farther away than this is safe.
+    /// A person who is farther away than this is safe. 0 for something that does nothing to people.
     pub radius: f32,
     /// Seconds until it lands.
     pub left: f32,
@@ -124,4 +147,5 @@ pub struct Threat {
 pub enum ThreatKind {
     Catapult,
     Plane,
+    Animal(AnimalKind),
 }
