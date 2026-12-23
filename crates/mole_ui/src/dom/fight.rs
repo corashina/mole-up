@@ -6,8 +6,8 @@ use super::guide::{ARROW, turn};
 use super::pictures::{self, Icon};
 use crate::controls::{Controls, GameAction};
 use crate::fight::{
-    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS, PhoneLine,
-    PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
+    AimValue, Animal, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS,
+    PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
 };
 use crate::text::{self, KeyLayout, fight as words};
 use wasm_bindgen::JsValue;
@@ -33,6 +33,12 @@ fn tool_icon(tool: Tool) -> Icon {
         Tool::Rocks => pictures::ROCK,
         Tool::Catapult => pictures::CATAPULT,
         Tool::Phone => pictures::PHONE,
+        Tool::Animals(animal) => match animal {
+            Animal::Moles => pictures::MOLE,
+            Animal::Dog => pictures::DOG,
+            Animal::Goats => pictures::GOAT,
+            Animal::Bees => pictures::BEE,
+        },
     }
 }
 

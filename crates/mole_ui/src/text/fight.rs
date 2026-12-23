@@ -1,8 +1,8 @@
 //! The words on the display during a fight.
 
 use crate::fight::{
-    Attack, Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool,
-    ToolValues,
+    Animal, Attack, Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues,
+    Tool, ToolValues,
 };
 
 /// Over the player's own house.
@@ -26,6 +26,12 @@ pub fn tool(tool: Tool) -> &'static str {
         Tool::Rocks => "Rocks",
         Tool::Catapult => "Catapult",
         Tool::Phone => "Phone",
+        Tool::Animals(animal) => match animal {
+            Animal::Moles => "Moles",
+            Animal::Dog => "Dog",
+            Animal::Goats => "Goats",
+            Animal::Bees => "Bees",
+        },
     }
 }
 
@@ -102,15 +108,23 @@ pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
         Attack::Catapult => "Catapult stone",
         Attack::Plane => "Falling piano",
+        Attack::Animals(animal) => match animal {
+            Animal::Moles => "Moles",
+            Animal::Dog => "Thieving dog",
+            Animal::Goats => "Hungry goats",
+            Animal::Bees => "Bees",
+        },
     }
 }
 
 /// What to do about it.
 pub fn threat_advice(threat: ThreatValues) -> &'static str {
-    if threat.on_you {
-        RUN
-    } else {
-        "It will hit there"
+    match threat.attack {
+        Attack::Animals(Animal::Moles) => "Throw a rock at the newest molehill",
+        Attack::Animals(Animal::Dog | Animal::Goats) => "Throw a rock beside them",
+        Attack::Animals(Animal::Bees) => "Run, or put a wall in between",
+        Attack::Catapult | Attack::Plane if threat.on_you => RUN,
+        Attack::Catapult | Attack::Plane => "It will hit there",
     }
 }
 
@@ -125,9 +139,12 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NotEnoughCoins => "Not enough coins. Damage to their house earns more.",
         Refusal::StillLoading => "Still loading.",
         Refusal::Broken => "It is broken. Repair it first.",
-        Refusal::CannotMarkThere => "The pilot only drops things on their side of the fence.",
+        Refusal::CannotMarkThere => "Point at something on their side of the fence.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
+        Refusal::AnimalsOut => "Your animals are still out. Wait until they are home.",
+        Refusal::AnimalsRest => "They are tired. Give them a moment.",
+        Refusal::NoWood => "Goats only eat wooden walls.",
     }
 }
 

@@ -13,7 +13,7 @@ use crate::mind::{Facts, Wish, choose};
 use crate::nav::PathFinder;
 use crate::{Character, Doing, Event, NavGrid, Scene, Yard};
 
-const EYES: Vec3 = Vec3::new(0.0, 1.6, 0.0);
+pub(crate) const EYES: Vec3 = Vec3::new(0.0, 1.6, 0.0);
 const CHEST: Vec3 = Vec3::new(0.0, 0.9, 0.0);
 /// Height at which they aim at a wall to bring down what is above.
 const WAIST: f32 = 1.2;
@@ -50,7 +50,7 @@ const STUBBORN: u32 = 5;
 /// A player who moved less than this counts as standing still.
 const STILL: f32 = 1.5;
 /// Room to spare beside something that lands.
-const CLEARANCE: f32 = 0.7;
+pub(crate) const CLEARANCE: f32 = 0.7;
 
 /// How to draw the neighbour.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,14 +96,14 @@ struct Practice {
 
 /// Something that is about to land, and when the neighbour reacts to it, if they do.
 #[derive(Clone, Copy, Debug)]
-struct Noticed {
-    id: u32,
-    react_at: Option<f32>,
+pub(crate) struct Noticed {
+    pub id: u32,
+    pub react_at: Option<f32>,
 }
 
 /// The computer's side of a fight.
 pub struct Rival {
-    owner: Owner,
+    pub(crate) owner: Owner,
     who: Character,
     start: Vec3,
     walls: Vec<(Vec3, Vec3)>,
@@ -113,7 +113,7 @@ pub struct Rival {
     events: Vec<Event>,
     steps: u32,
 
-    at: Vec3,
+    pub(crate) at: Vec3,
     yaw: f32,
     pitch: f32,
     doing: Doing,
@@ -128,7 +128,7 @@ pub struct Rival {
     think_at: f32,
     /// What they run from, and where to.
     dodging: Option<(u32, Vec3)>,
-    noticed: Vec<Noticed>,
+    pub(crate) noticed: Vec<Noticed>,
     seen_foe: Option<(Vec3, f32)>,
     house_practice: Practice,
     foe_practice: Practice,
@@ -234,7 +234,7 @@ impl Rival {
         true
     }
 
-    fn time(&self) -> f32 {
+    pub(crate) fn time(&self) -> f32 {
         self.steps as f32 * STEP
     }
 
@@ -313,7 +313,10 @@ impl Rival {
             self.last_wish = Some(task.wish);
             let (calm, angry) = self.who.rest;
             let mut rest = calm + (angry - calm) * losing(scene);
-            if matches!(task.wish, Wish::RockAtHouse | Wish::RockAtFoe) {
+            if matches!(
+                task.wish,
+                Wish::RockAtHouse | Wish::RockAtFoe | Wish::ScareAnimals
+            ) {
                 rest *= 0.5;
             }
             self.think_at = now + rest * (0.7 + 0.6 * self.rng.unit());
@@ -379,6 +382,7 @@ impl Rival {
             .map(|seen| seen.0);
         let proud = scene.foe_damage - self.pride_mark.0 >= PRIDE && now >= self.next_pride;
 
+        let animals = self.intruders(scene, world);
         let planks = scene.tools.planks(self.owner);
         let facts = Facts {
             may_attack: now >= PEACE,
@@ -396,6 +400,7 @@ impl Rival {
             planks: planks > 0,
             shaken: cover.is_some(),
             proud,
+            animals: animals.is_some(),
             losing: losing(scene),
         };
         let wish = choose(facts, &self.who, self.last_wish, &mut self.rng)?;
@@ -451,6 +456,7 @@ impl Rival {
                 task.stand = cover?;
                 self.events.push(Event::Hides);
             }
+            Wish::ScareAnimals => task.target = animals?,
             Wish::Gloat => {
                 self.next_pride = now + PRIDE_PAUSE;
                 self.events.push(Event::Gloats);
@@ -594,17 +600,21 @@ impl Rival {
             let reacts = |n: &Noticed| n.id == t.id && n.react_at.is_some_and(|at| now >= at);
             // Once outside they wait there until it has landed, and don't walk back into it.
             let waits = self.dodging.is_some_and(|(id, _)| id == t.id);
-            let inside = t.at.ground_distance(self.at) < t.radius + CLEARANCE;
-            waits || inside && self.noticed.iter().any(reacts)
+            let near = t.at.ground_distance(self.at) < t.radius + CLEARANCE;
+            let inside = near && t.radius > 0.0;
+            waits && !self.has_lost(t) || inside && self.noticed.iter().any(reacts)
         });
         let Some(danger) = danger else {
             self.dodging = None;
             return false;
         };
         let goal = match self.dodging {
-            Some((id, goal)) if id == danger.id => goal,
-            _ => {
-                self.events.push(Event::Startled);
+            // Bees come along, so there is a next place to run to.
+            Some((id, goal)) if id == danger.id && !self.is_caught_up(goal, &danger) => goal,
+            old => {
+                if old.is_none_or(|(id, _)| id != danger.id) {
+                    self.events.push(Event::Startled);
+                }
                 self.task = None;
                 self.think_at = now;
                 self.escape(danger.at, danger.radius + CLEARANCE + 0.3)
@@ -645,7 +655,7 @@ impl Rival {
         };
         let since = now - arrived;
         match task.wish {
-            Wish::RockAtHouse | Wish::RockAtFoe => {
+            Wish::RockAtHouse | Wish::RockAtFoe | Wish::ScareAnimals => {
                 self.shoot(Weapon::Rocks, task, scene, intent, arrived)
             }
             Wish::Catapult => self.shoot(Weapon::Catapult, task, scene, intent, arrived),
@@ -767,7 +777,7 @@ impl Rival {
     fn with_miss(&mut self, task: &Task) -> Vec3 {
         let practice = match task.wish {
             Wish::Phone => return task.target,
-            Wish::RockAtFoe => {
+            Wish::RockAtFoe | Wish::ScareAnimals => {
                 if self.foe_practice.spot.ground_distance(task.target) > STILL {
                     self.foe_practice.shots = 0;
                 }
@@ -847,7 +857,7 @@ fn losing(scene: &Scene) -> f32 {
 }
 
 /// Whether nothing blocks the view between two points.
-fn sees(world: &impl World, from: Vec3, to: Vec3) -> bool {
+pub(crate) fn sees(world: &impl World, from: Vec3, to: Vec3) -> bool {
     world.ray(from, to).is_none()
 }
 

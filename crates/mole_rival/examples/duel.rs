@@ -196,6 +196,13 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
+                Order::Undermine {
+                    side,
+                    corner,
+                    from,
+                    to,
+                } => sim.undermine(side, corner, from, to),
+                Order::Bite { at, direction } => sim.bite(at, direction),
             }
         }
         sim.step(&mole_sim::Intent::default());

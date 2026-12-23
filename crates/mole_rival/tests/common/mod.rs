@@ -38,6 +38,13 @@ impl World for Plot {
         }
         (first <= 1.0).then(|| from + way * first)
     }
+
+    fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
+        let (min, max) = house(side);
+        let middle = min.midpoint(max);
+        let pick = |i: usize| if near[i] < middle[i] { min[i] } else { max[i] };
+        Some(Vec3::new(pick(0), 0.0, pick(2)))
+    }
 }
 
 pub fn yard(owner: Owner) -> Yard {

@@ -4,7 +4,7 @@
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
-use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, World, Yard};
+use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, Wall, World, Yard};
 
 use crate::{Dust, Intent};
 
@@ -22,6 +22,8 @@ const TARGETS: usize = 60;
 const LAST_CHANCE: f32 = 2.0;
 /// From the neighbour's feet to their eyes.
 const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
+/// Animals within this many metres stop their work and go home when a room creaks.
+const RUN_CLEAR: f32 = 4.0;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -57,6 +59,15 @@ impl World for Houses<'_> {
         (reach > 0.0)
             .then(|| self.0.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
+    }
+
+    fn corner(&self, side: Owner, near: Vector) -> Option<Vector> {
+        self.0.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vector) -> Option<Wall> {
+        let (at, out) = self.0.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -152,6 +163,8 @@ impl Fight {
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
+                // Animals run clear before a room comes down.
+                Event::Cracking { at, .. } if playing => self.tools.run_clear(at, RUN_CLEAR),
                 Event::KnockedOver {
                     owner: Owner::Neighbour,
                     ..
@@ -241,6 +254,13 @@ impl Fight {
                         self.sim.prop(job as usize, at);
                     }
                 }
+                Order::Undermine {
+                    side,
+                    corner,
+                    from,
+                    to,
+                } => self.sim.undermine(side, corner, from, to),
+                Order::Bite { at, direction } => self.sim.bite(at, direction),
             }
         }
     }
@@ -431,7 +451,7 @@ fn ground(plot: &Plot, house: &House) -> Ground {
 #[cfg(test)]
 mod tests {
     use mole_levels::campaign;
-    use mole_tools::{Tool, Weapon, aim::aim};
+    use mole_tools::{AnimalKind, Tool, Weapon, aim::aim};
 
     use super::*;
 
@@ -496,6 +516,35 @@ mod tests {
         let earned = (fight.damage(Owner::Neighbour) * COINS) as u32;
         assert!(earned > 10, "{earned}");
         assert_eq!(fight.purses[0].earned, earned.max(150));
+    }
+
+    #[test]
+    fn moles_and_goats_pay_for_what_they_break() {
+        // The garden shed is all wood.
+        for kind in [AnimalKind::Moles, AnimalKind::Goats] {
+            let mut fight = first();
+            let eye = fight.sim.person().eye();
+            let wall = Vector::new(3.0, 1.0, -8.0);
+            let aim = aim(Weapon::Phone, eye, wall).expect("in sight");
+            let send = |fire| Intent {
+                yaw: aim.yaw,
+                pitch: aim.pitch,
+                tool: Tool::Animals(kind),
+                fire,
+                ..Intent::default()
+            };
+            fight.step(&send(false));
+            fight.step(&send(true));
+            assert!(fight.tools.animals(Owner::You).is_some(), "{kind:?}");
+            for _ in 0..3600 {
+                // Nobody throws rocks at the animals.
+                fight.rival.knock_over();
+                fight.step(&send(false));
+            }
+            assert!(fight.tools.animals(Owner::You).is_none(), "{kind:?}");
+            assert!(fight.damage(Owner::Neighbour) > 0.02, "{kind:?}");
+            assert!(fight.coins(Owner::You) > 10, "{kind:?}");
+        }
     }
 
     #[test]

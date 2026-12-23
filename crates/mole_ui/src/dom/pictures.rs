@@ -39,6 +39,39 @@ pub(super) const PHONE: Icon = &[
     ("glass", "M17 9l15-1 1 23-15 1z"),
     ("k", "M22 36h6v5h-6z"),
 ];
+pub(super) const MOLE: Icon = &[
+    ("light", "M2 44c2-12 11-17 22-17s20 5 22 17z"),
+    ("stone", "M12 33c-2-17 4-25 12-25s14 8 12 25z"),
+    ("p", "M18 26l12-1-6 9z"),
+    ("k", "M17 17h4v4h-4zM27 17h4v4h-4zM21 23h6l-3 5z"),
+    ("y", "M11 14c2-14 24-14 26 0z"),
+];
+pub(super) const DOG: Icon = &[
+    ("light", "M12 10h24l3 20-9 13H18L9 30z"),
+    ("stone", "M13 9 3 14l3 19 8-7zM35 9l10 5-3 19-8-7z"),
+    ("p", "M17 28h14l-2 12H19z"),
+    ("k", "M17 19h4v4h-4zM27 19h4v4h-4zM20 28h8l-4 5z"),
+];
+pub(super) const GOAT: Icon = &[
+    (
+        "y",
+        "M17 15C15 8 11 5 6 5c1 6 4 11 9 13zM31 15c2-7 6-10 11-10-1 6-4 11-9 13z",
+    ),
+    ("p", "M15 13h18l3 9-6 16H18l-6-16z"),
+    ("stone", "M19 37h10l-5 9z"),
+    (
+        "k",
+        "M17 20h4v3h-4zM27 20h4v3h-4zM20 32h3v2h-3zM25 32h3v2h-3z",
+    ),
+];
+pub(super) const BEE: Icon = &[
+    (
+        "p",
+        "M21 20C12 14 11 4 17 3s9 8 8 17zM26 20c0-9 6-17 12-14s1 12-8 16z",
+    ),
+    ("y", "M7 30c0-8 8-12 18-12s17 5 17 13-8 12-18 12S7 39 7 30z"),
+    ("k", "M19 19h5v24h-5zM30 19h5v23h-5zM11 27h3v3h-3z"),
+];
 pub(super) const PLANKS: Icon = &[
     ("light", "M3 13l41-4 1 10-41 4z"),
     ("light", "M4 28l40-2 1 10-41 3z"),

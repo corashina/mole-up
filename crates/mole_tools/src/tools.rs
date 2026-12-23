@@ -205,6 +205,11 @@ impl Tools {
         self.animals.scare(at, radius, &mut self.events);
     }
 
+    /// A room is about to fall. Animals that dig or eat within `radius` metres go home in time.
+    pub fn run_clear(&mut self, at: Vec3, radius: f32) {
+        self.animals.run_clear(at, radius);
+    }
+
     /// The animals that this person has let go, until they are home again.
     #[must_use]
     pub fn animals(&self, owner: Owner) -> Option<&Animals> {

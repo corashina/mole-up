@@ -24,13 +24,24 @@ pub enum Tool {
     Rocks,
     Catapult,
     Phone,
+    Animals(Animal),
+}
+
+/// Animals that a player lets go from the hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(missing_docs, reason = "the names say it all")]
+pub enum Animal {
+    Moles,
+    Dog,
+    Goats,
+    Bees,
 }
 
 impl Tool {
     /// Whether the player picks it with a key. A machine is used where it stands instead.
     pub fn is_carried(self) -> bool {
         match self {
-            Self::Rocks | Self::Phone => true,
+            Self::Rocks | Self::Phone | Self::Animals(_) => true,
             Self::Catapult => false,
         }
     }
@@ -118,6 +129,7 @@ impl Prompt {
 pub enum Attack {
     Catapult,
     Plane,
+    Animals(Animal),
 }
 
 /// An attack on its way.
@@ -143,6 +155,9 @@ pub enum Refusal {
     CannotMarkThere,
     NoPlanks,
     PlaneOnItsWay,
+    AnimalsOut,
+    AnimalsRest,
+    NoWood,
 }
 
 /// Everything the display needs to know about this frame.

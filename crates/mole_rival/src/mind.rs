@@ -16,6 +16,8 @@ pub(crate) enum Wish {
     FetchPlanks,
     Hide,
     Gloat,
+    /// Throw a rock beside animals that came over the fence.
+    ScareAnimals,
 }
 
 /// What matters for the choice.
@@ -35,6 +37,8 @@ pub(crate) struct Facts {
     pub planks: bool,
     pub shaken: bool,
     pub proud: bool,
+    /// Animals of the player are doing harm in sight.
+    pub animals: bool,
     /// How far the neighbour is behind, from 0 to 1.
     pub losing: f32,
 }
@@ -85,6 +89,7 @@ pub(crate) fn choose(
         (Wish::FetchPlanks, repairs && f.hole && !f.planks, 0.45),
         (Wish::Hide, f.shaken, 1.1),
         (Wish::Gloat, f.proud, 1.3),
+        (Wish::ScareAnimals, f.animals, 1.0),
     ];
     options
         .into_iter()
@@ -115,6 +120,7 @@ mod tests {
         planks: true,
         shaken: false,
         proud: false,
+        animals: false,
         losing: 0.3,
     };
 

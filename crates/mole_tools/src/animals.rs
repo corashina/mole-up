@@ -270,6 +270,16 @@ impl Pack {
         self.scare_some(at, radius, events, |_| true);
     }
 
+    pub fn run_clear(&mut self, at: Vec3, radius: f32) {
+        for animals in self.out.iter_mut().flatten() {
+            let near = (animals.at - at).with_y(0.0).length() <= radius;
+            let below = matches!(animals.kind, AnimalKind::Moles | AnimalKind::Goats);
+            if near && below && animals.doing == AnimalDoing::Working {
+                animals.set(AnimalDoing::GoingHome);
+            }
+        }
+    }
+
     fn scare_some(
         &mut self,
         at: Vec3,

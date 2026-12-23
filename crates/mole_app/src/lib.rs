@@ -3,6 +3,7 @@
 //! | File | What it does |
 //! |---|---|
 //! | `fight` | One fight: the simulation, the tools and the neighbour, step by step, and who wins |
+//! | `animals` | What animals do to the houses, and how they look |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
 //! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
@@ -16,6 +17,7 @@
 //! A new part gets a file of its own. Then the files that many people change, `fight`, `playing`
 //! and `page`, need only a line or two for it.
 
+mod animals;
 pub mod career;
 mod controls;
 mod display;

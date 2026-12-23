@@ -10,7 +10,7 @@ use mole_ui::fight::{
 };
 use mole_ui::guide::Way;
 
-use crate::Fight;
+use crate::{Fight, animals};
 
 /// The tools that a person carries, in the order of the number keys.
 pub const CARRIED: [Held; 2] = [Held::Rocks, Held::Phone];
@@ -125,6 +125,7 @@ fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
         attack: match threat.kind {
             ThreatKind::Catapult => Attack::Catapult,
             ThreatKind::Plane => Attack::Plane,
+            ThreatKind::Animal(kind) => Attack::Animals(animals::shown(kind)),
         },
         way: Way::new(you, at, yaw),
         on_you: (at[0] - you[0]).hypot(at[2] - you[2]) < threat.radius,
@@ -145,6 +146,9 @@ pub fn refusal(events: &[mole_tools::Event]) -> Option<Refusal> {
             Refused::NothingToMark => Refusal::CannotMarkThere,
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
+            Refused::AnimalsOut => Refusal::AnimalsOut,
+            Refused::AnimalsRest => Refusal::AnimalsRest,
+            Refused::NoWood => Refusal::NoWood,
         }),
         _ => None,
     })

@@ -121,6 +121,8 @@ impl Sky {
             Event::MachineFixed { at, .. }
             | Event::Nailed { at, .. }
             | Event::Propped { at, .. } => tell(Fight::Mended { at: at.into() }),
+            // Their sounds come later.
+            Event::Animal { .. } => {}
             Event::Refused { owner, .. } => {
                 if owner == Owner::You {
                     director.event(Heard::Ui(Ui::Denied));

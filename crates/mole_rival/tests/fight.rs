@@ -211,6 +211,7 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             }
             Order::Prop { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,
+            _ => {}
         }
     }
     for event in tools.events() {

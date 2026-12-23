@@ -6,6 +6,8 @@ use mole_render::{Burst, Soil};
 use mole_sim::{Event, Sim, Vector};
 use mole_tools::Event as Used;
 
+use crate::animals;
+
 /// Landings below this many joules raise no dust, and dust is thickest at the second number.
 const DUST_JOULES: [f32; 2] = [60.0, 6000.0];
 /// More clouds in one step look no better.
@@ -98,6 +100,7 @@ fn of_tool(event: &Used) -> Option<Cloud> {
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }
+        Used::Animal { what, at, .. } => (animals::dust(what)?, at),
         _ => return None,
     };
     Some((burst, at.to_array(), UP))
