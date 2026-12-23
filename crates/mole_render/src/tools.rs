@@ -105,7 +105,7 @@ impl Shape {
     ];
 
     fn all() -> impl Iterator<Item = Self> {
-        let things = ThingKind::ALL.into_iter().map(Self::Thing);
+        let things = ThingKind::ALL.iter().copied().map(Self::Thing);
         Self::TOOLS.into_iter().chain(things)
     }
 

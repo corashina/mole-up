@@ -6,85 +6,84 @@ use crate::mesh::Mesh;
 use crate::tools::{arms, drops, repair, rock};
 use glam::Vec3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThingKind {
-    /// Thrown by hand. The origin is the middle of everything that flies.
-    Rock,
+/// One line for each kind: middle and radius of a ball around it, and the function that builds it.
+macro_rules! things {
+    ($($(#[$doc:meta])* $kind:ident: ([$x:expr, $y:expr, $z:expr], $radius:expr), $mesh:expr;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum ThingKind {
+            $($(#[$doc])* $kind,)*
+        }
+
+        impl ThingKind {
+            pub const ALL: &[Self] = &[$(Self::$kind),*];
+
+            /// Middle and radius of a ball around it.
+            pub fn ball(self) -> (Vec3, f32) {
+                match self {
+                    $(Self::$kind => (Vec3::new($x, $y, $z), $radius),)*
+                }
+            }
+
+            fn build(self) -> Mesh {
+                match self {
+                    $(Self::$kind => $mesh,)*
+                }
+            }
+        }
+    };
+}
+
+// Add a new kind at the end of its own group. The groups are apart, so that two branches that add
+// something do not meet in the same lines.
+things! {
+    // ---- What flies has its origin in its middle.
+    /// Thrown by hand.
+    Rock: ([0.0, 0.0, 0.0], 0.2), rock::build(4);
     /// Thrown by the catapult.
-    Stone,
-    Piano,
-    Bathtub,
+    Stone: ([0.0, 0.0, 0.0], 0.4), rock::boulder();
+    Piano: ([0.0, 0.0, 0.0], 1.2), drops::piano();
+    Bathtub: ([0.0, 0.0, 0.0], 1.2), drops::bathtub();
+
+    // ---- Repairs.
     /// A pile of planks on the lawn, along X. The origin is on the ground.
-    Planks,
+    Planks: ([0.0, 0.0, 0.0], 1.2), repair::pile();
     /// Holds up a cracking room. It stands on its origin and is [`repair::SUPPORT`] metres high.
-    Support,
+    Support: ([0.0, 1.2, 0.0], 1.4), repair::support();
+
+    // ---- Cannon, laser and shields.
     /// Wheels and carriage of the potato cannon. The origin is on the ground.
-    Cannon,
+    Cannon: ([0.0, 0.5, 0.4], 1.1), arms::cannon();
     /// Turns on the carriage. The origin is the pivot, [`arms::PIVOT`] metres above the lawn, and the
     /// mouth is [`arms::MOUTH`] metres ahead.
-    CannonBarrel,
-    Potato,
+    CannonBarrel: ([0.0, 0.0, 0.0], 0.9), arms::cannon_barrel();
+    Potato: ([0.0, 0.0, 0.0], 0.1), arms::potato();
     /// The stand of the laser. The origin is on the ground.
-    Laser,
+    Laser: ([0.0, 0.55, 0.0], 0.8), arms::laser();
     /// Turns on the stand. The origin is the pivot, [`arms::EYE`] metres above the lawn, and the lens
     /// is [`arms::LENS`] metres ahead.
-    LaserHead,
+    LaserHead: ([0.0, 0.0, 0.0], 0.65), arms::laser_head();
     /// A shot of the laser: one metre along +Y, to be stretched.
-    Beam,
+    Beam: ([0.0, 0.5, 0.0], 0.55), arms::beam();
     /// The thin line before a shot, made like the beam.
-    BeamLine,
+    BeamLine: ([0.0, 0.5, 0.0], 0.55), arms::beam_line();
     /// Where a beam ends.
-    Glare,
+    Glare: ([0.0, 0.0, 0.0], 0.16), arms::glare();
     /// The shields stand on the middle of their lower edge and look along -Z.
-    Mattress,
-    MattressTorn,
-    Mirror,
-    MirrorBroken,
+    Mattress: ([0.0, 0.95, 0.0], 1.3), arms::mattress();
+    MattressTorn: ([0.0, 0.2, 0.5], 1.3), arms::mattress_torn();
+    Mirror: ([0.0, 0.95, 0.0], 1.35), arms::mirror();
+    MirrorBroken: ([0.0, 0.9, 0.0], 1.35), arms::mirror_broken();
+
+    // ---- Animals.
+
+    // ---- Garden tools.
+
+    // ---- Tools from the house.
+
+    // ---- What comes by phone.
 }
 
 impl ThingKind {
-    pub const ALL: [Self; 18] = [
-        Self::Rock,
-        Self::Stone,
-        Self::Piano,
-        Self::Bathtub,
-        Self::Planks,
-        Self::Support,
-        Self::Cannon,
-        Self::CannonBarrel,
-        Self::Potato,
-        Self::Laser,
-        Self::LaserHead,
-        Self::Beam,
-        Self::BeamLine,
-        Self::Glare,
-        Self::Mattress,
-        Self::MattressTorn,
-        Self::Mirror,
-        Self::MirrorBroken,
-    ];
-
-    /// Middle and radius of a ball around it.
-    pub fn ball(self) -> (Vec3, f32) {
-        match self {
-            Self::Rock => (Vec3::ZERO, 0.2),
-            Self::Stone => (Vec3::ZERO, 0.4),
-            Self::Piano | Self::Bathtub => (Vec3::ZERO, 1.2),
-            Self::Planks => (Vec3::ZERO, 1.2),
-            Self::Support => (Vec3::Y * 1.2, 1.4),
-            Self::Cannon => (Vec3::new(0.0, 0.5, 0.4), 1.1),
-            Self::CannonBarrel => (Vec3::ZERO, 0.9),
-            Self::Potato => (Vec3::ZERO, 0.1),
-            Self::Laser => (Vec3::Y * 0.55, 0.8),
-            Self::LaserHead => (Vec3::ZERO, 0.65),
-            Self::Beam | Self::BeamLine => (Vec3::Y * 0.5, 0.55),
-            Self::Glare => (Vec3::ZERO, 0.16),
-            Self::Mattress => (Vec3::Y * 0.95, 1.3),
-            Self::MattressTorn => (Vec3::new(0.0, 0.2, 0.5), 1.3),
-            Self::Mirror | Self::MirrorBroken => (Vec3::Y * 0.9, 1.35),
-        }
-    }
-
     /// Made of light: it throws no shadow and looks the same from far away.
     pub fn is_light(self) -> bool {
         matches!(self, Self::Beam | Self::BeamLine | Self::Glare)
@@ -92,26 +91,7 @@ impl ThingKind {
 }
 
 pub fn mesh(kind: ThingKind) -> Mesh {
-    let mut mesh = match kind {
-        ThingKind::Rock => rock::build(4),
-        ThingKind::Stone => rock::boulder(),
-        ThingKind::Piano => drops::piano(),
-        ThingKind::Bathtub => drops::bathtub(),
-        ThingKind::Planks => repair::pile(),
-        ThingKind::Support => repair::support(),
-        ThingKind::Cannon => arms::cannon(),
-        ThingKind::CannonBarrel => arms::cannon_barrel(),
-        ThingKind::Potato => arms::potato(),
-        ThingKind::Laser => arms::laser(),
-        ThingKind::LaserHead => arms::laser_head(),
-        ThingKind::Beam => arms::beam(),
-        ThingKind::BeamLine => arms::beam_line(),
-        ThingKind::Glare => arms::glare(),
-        ThingKind::Mattress => arms::mattress(),
-        ThingKind::MattressTorn => arms::mattress_torn(),
-        ThingKind::Mirror => arms::mirror(),
-        ThingKind::MirrorBroken => arms::mirror_broken(),
-    };
+    let mut mesh = kind.build();
     ao::bake(&mut mesh, 0.1, 0.8, 0.7);
     mesh
 }
@@ -122,7 +102,7 @@ mod tests {
 
     #[test]
     fn things_are_inside_their_ball() {
-        for kind in ThingKind::ALL {
+        for &kind in ThingKind::ALL {
             let (middle, radius) = kind.ball();
             for v in &mesh(kind).vertices {
                 let far = v.position().distance(middle);
