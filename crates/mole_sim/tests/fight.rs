@@ -41,7 +41,8 @@ fn front_wall(sim: &Sim, material: &str) -> Vector {
         .iter()
         .filter(|p| p.owner == Owner::Neighbour && names[p.material] == material)
         .map(|p| p.centre())
-        .filter(|c| (1.0..2.6).contains(&c.y) && c.z > -8.3)
+        // Higher up there is wall above the doors too.
+        .filter(|c| (1.0..2.1).contains(&c.y) && c.z > -8.3)
         .min_by(|a, b| a.x.abs().total_cmp(&b.x.abs()));
     front.expect("a wall")
 }
@@ -337,7 +338,8 @@ fn someone_who_is_down_cannot_walk() {
 #[test]
 fn a_piano_breaks_more_than_a_rock() {
     let mut sim = fight();
-    let roof = Vector::new(1.0, 20.0, -11.0);
+    // Over the middle of a room. On top of a wall it breaks less.
+    let roof = Vector::new(3.0, 20.0, -10.0);
     throw(&mut sim, MissileKind::Piano, roof, Vector::ZERO);
     wait(&mut sim, 8.0);
     let down = sim.damage_share(Owner::Neighbour);

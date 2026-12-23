@@ -12,6 +12,8 @@ use crate::{
 const DOOR_PANEL: f32 = 0.9;
 /// A strip of wall narrower than this joins the panel beside it.
 const SLIVER: f32 = 0.5;
+/// Thickness of the ceiling under the roof.
+const CEILING: f32 = 0.1;
 const NEAR: f32 = 0.01;
 
 /// A straight piece of wall between two corners of rooms.
@@ -59,6 +61,7 @@ pub(crate) fn build(block: &Block, thickness: f32, parts: &mut Vec<Part>) {
         out.walls(i, storey, y);
         out.stairs(i, storey, y);
     }
+    out.ceiling();
     out.roof(block.plan.len() as f32 * block.storey_height);
 }
 
@@ -109,22 +112,38 @@ impl Planned<'_> {
         line.clamp(-inset, inset)
     }
 
-    /// The box of a stretch that is twice `half` thick. Rows fill the corners, columns stop there.
+    /// The box of a stretch that is twice `half` thick. Where walls meet, the one that goes on past the
+    /// place fills it, so that no end of a wall shows in the next room. At a crossing or a corner of
+    /// the house that is the row.
     fn boxed(&self, all: &[Stretch], s: &Stretch, half: f32, y: [f32; 2]) -> ([f32; 3], [f32; 3]) {
-        let end = |at: f32, outward: f32| {
-            let goes_on = all.iter().any(|o| {
-                o.row == s.row
-                    && same(o.line, s.line)
-                    && same(if outward < 0.0 { o.to } else { o.from }, at)
-            });
-            let middle = self.middle(at, s.row);
-            if s.row {
-                middle + if goes_on { 0.0 } else { outward * half }
+        // How many walls of a direction touch the place where this one ends.
+        let ends = |row: bool, along: f32| {
+            let [line, at] = if row == s.row {
+                [s.line, along]
             } else {
-                let crossed = all.iter().any(|o| {
-                    o.row && same(o.line, at) && (same(o.from, s.line) || same(o.to, s.line))
-                });
-                middle - if crossed { outward * half } else { 0.0 }
+                [along, s.line]
+            };
+            all.iter()
+                .filter(|o| o.row == row && same(o.line, line))
+                .filter(|o| same(o.from, at) || same(o.to, at))
+                .count()
+        };
+        let end = |at: f32, outward: f32| {
+            let (mine, other) = (ends(s.row, at), ends(!s.row, at));
+            let gives_way = match (mine, other) {
+                (2, 2) => !s.row,
+                (2, _) => false,
+                (_, 2) => true,
+                (_, 1) => !s.row,
+                _ => false,
+            };
+            let middle = self.middle(at, s.row);
+            if gives_way {
+                middle - outward * half
+            } else if mine == 2 {
+                at
+            } else {
+                middle + outward * half
             }
         };
         let along = [end(s.from, -1.0), end(s.to, 1.0)];
@@ -140,7 +159,12 @@ impl Planned<'_> {
 
     fn walls(&mut self, number: usize, storey: &Storey, y: f32) {
         let material = self.block.walls.clone();
-        let y = [y + FLOOR, y + self.block.storey_height];
+        let top = if number + 1 == self.block.plan.len() {
+            CEILING
+        } else {
+            0.0
+        };
+        let y = [y + FLOOR, y + self.block.storey_height - top];
         let all = stretches(&storey.rooms);
         for s in &all {
             let (min, max) = self.boxed(&all, s, self.thickness / 2.0, y);
@@ -167,6 +191,19 @@ impl Planned<'_> {
                 let (min, max) = ([x0, y, z0], [x1, y + FLOOR, z1]);
                 self.push(&id, PartKind::Floor, &material, min, max);
             }
+        }
+    }
+
+    /// Closes the rooms of the top storey, so that nobody looks over the walls into the next one.
+    fn ceiling(&mut self) {
+        let number = self.block.plan.len() - 1;
+        let material = self.block.floors.clone();
+        let top = self.block.plan.len() as f32 * self.block.storey_height;
+        for room in &self.block.plan[number].rooms {
+            let [x0, z0, x1, z1] = room.area;
+            let (min, max) = ([x0, top - CEILING, z0], [x1, top, z1]);
+            let id = format!("s{number}.{}.ceiling", room.id);
+            self.push(&id, PartKind::Floor, &material, min, max);
         }
     }
 

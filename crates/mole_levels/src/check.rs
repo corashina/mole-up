@@ -1,6 +1,6 @@
 //! Finds mistakes in the data before a player does.
 
-use crate::{Block, Campaign, House, Part, PartKind, Rules, Side, Support, plan::plan_problems};
+use crate::{Campaign, House, Part, PartKind, Rules, Side, Support, plan::plan_problems};
 
 /// Everything wrong with the campaign, in plain words. Empty when it is fine.
 #[must_use]
@@ -81,8 +81,12 @@ fn building(house: &House, support: &Support, say: &mut impl FnMut(String)) {
             say(format!("{} falls before anyone throws", part.id));
         }
     }
-    let mut doors = house.blocks.iter().flat_map(Block::door_sides);
-    if !doors.any(|side| side == Side::South) {
+    let plain = house.blocks.iter().flat_map(|b| &b.doors).map(|d| d.side);
+    let planned = house
+        .blocks
+        .iter()
+        .flat_map(|b| b.garden_doors().map(|d| d.side));
+    if !plain.chain(planned).any(|side| side == Side::South) {
         say("needs a door to the south, where the fence is".into());
     }
     for spot in &house.soft_spots {
