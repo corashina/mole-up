@@ -99,6 +99,7 @@ impl Collapse {
         let below = |i: usize| {
             let mut floors: Vec<f32> = rooms
                 .iter()
+                .filter(|(owner, _)| *owner == rooms[i].0)
                 .map(|(_, r)| r.min[1])
                 .filter(|y| *y < rooms[i].1.min[1] - 0.5)
                 .collect();
@@ -188,17 +189,16 @@ impl Collapse {
 
     /// Moves the time of creaking rooms on.
     fn creak(&mut self) {
-        let is_creaking = |r: &&RoomState| matches!(r.status, RoomStatus::Cracking { .. });
-        let lowest = self
-            .rooms
-            .iter()
-            .filter(is_creaking)
-            .map(|r| r.storey)
-            .min();
+        let lowest = Owner::BOTH.map(|owner| {
+            let creaks = |r: &&RoomState| {
+                r.owner == owner && matches!(r.status, RoomStatus::Cracking { .. })
+            };
+            self.rooms.iter().filter(creaks).map(|r| r.storey).min()
+        });
         for room in &mut self.rooms {
             if let RoomStatus::Cracking { left } = &mut room.status {
                 room.creaked += STEP;
-                let above = room.storey - lowest.unwrap_or(room.storey);
+                let above = room.storey - lowest[room.owner.index()].unwrap_or(room.storey);
                 *left = (CREAK + room.later + STOREY_LATER * above as f32 - room.creaked).max(0.0);
             }
         }

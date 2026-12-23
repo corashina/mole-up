@@ -1,6 +1,9 @@
 //! Splits a house into rooms. A house breaks room by room, so each room falls as one section.
 
-use crate::model::{Axis, Block, Foundation, House};
+use crate::{
+    model::{Axis, Block, Foundation, House},
+    plan::planned_rooms,
+};
 
 /// Rooms of blocks without a plan are about this wide, in metres.
 const ACROSS: f32 = 4.0;
@@ -29,11 +32,18 @@ impl House {
                 c.at[1] + c.size[1] / 2.0,
             ],
         });
-        self.blocks.iter().flat_map(cut).chain(chimneys).collect()
+        let blocks = self.blocks.iter().flat_map(|b| {
+            if b.plan.is_empty() {
+                cut(b)
+            } else {
+                planned_rooms(b)
+            }
+        });
+        blocks.chain(chimneys).collect()
     }
 }
 
-/// Cuts a block at its inner walls, and large rooms again along the bays.
+/// Cuts a block without a plan at its inner walls, and large rooms again along the bays.
 fn cut(block: &Block) -> Vec<Room> {
     let [w, d] = block.size;
     let (length, span) = match block.span {

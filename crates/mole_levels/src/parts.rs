@@ -1,10 +1,13 @@
 //! Turns the short house descriptions into the boxes the game builds.
 
-use crate::model::{Axis, Block, Chimney, Foundation, House, RoofShape, Rules, Side};
+use crate::{
+    model::{Axis, Block, Chimney, Foundation, House, RoofShape, Rules, Side},
+    plan,
+};
 
-const FLOOR: f32 = 0.2;
+pub(crate) const FLOOR: f32 = 0.2;
 /// Extra footing width on each side of the wall it carries.
-const FOOTING_LIP: f32 = 0.15;
+pub(crate) const FOOTING_LIP: f32 = 0.15;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PartKind {
@@ -20,6 +23,8 @@ pub enum PartKind {
 pub enum Opening {
     Door,
     Window,
+    /// An inner doorway without a door in it.
+    Passage,
 }
 
 /// One box of a house. Boxes touch but never overlap.
@@ -49,7 +54,7 @@ impl Part {
                 let slope = if self.gable.is_some() { 1.25 } else { 1.0 };
                 return area * 0.15 * slope;
             }
-            (_, Some(Opening::Door)) => 0.6,
+            (_, Some(Opening::Door | Opening::Passage)) => 0.6,
             (_, Some(Opening::Window)) => 0.75,
             _ => 1.0,
         };
@@ -67,6 +72,10 @@ impl House {
         let mut parts = Vec::new();
         for block in &self.blocks {
             let thickness = rules.materials[&block.walls].wall_thickness;
+            if !block.plan.is_empty() {
+                plan::build(block, thickness, &mut parts);
+                continue;
+            }
             Builder {
                 block,
                 thickness,
@@ -111,7 +120,7 @@ impl House {
     }
 }
 
-fn snap(value: f32) -> f32 {
+pub(crate) fn snap(value: f32) -> f32 {
     (value * 100.0).round() / 100.0
 }
 

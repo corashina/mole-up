@@ -3,10 +3,36 @@
   "name": "Garden shed",
   "payout": 120,
   "blocks": [
-    { "id": "shed", "at": [0, 0], "size": [5.4, 4.4], "storeys": 1, "storey_height": 2.4,
-      "walls": "wood", "floors": "wood", "span": "z", "bays": 2,
-      "foundation": { "kind": "pads", "size": 0.5, "depth": 0.3 },
-      "roof": { "shape": "gable", "height": 1.2, "material": "wood" },
-      "doors": [{ "side": "south", "bay": 0 }] }
+    { "id": "shed", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "wood", "floors": "wood", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
+      "roof": { "shape": "gable", "height": 2.2, "material": "wood" },
+      "plan": [
+        { "rooms": [
+            { "id": "kitchen", "area": [-5, 0, -1.2, 4], "windows": ["south"] },
+            { "id": "potting", "area": [-5, -4, -1.2, 0], "windows": ["north", "west"] },
+            { "id": "hall", "area": [-1.2, -4, 1.2, 4] },
+            { "id": "workshop", "area": [1.2, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "store", "area": [1.2, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 0 },
+            { "room": "hall", "side": "north", "at": 0 },
+            { "room": "kitchen", "side": "east", "at": 1.6 },
+            { "room": "potting", "side": "east", "at": -1.6 },
+            { "room": "workshop", "side": "west", "at": 2.8 },
+            { "room": "store", "side": "west", "at": -2.8 },
+            { "room": "workshop", "side": "north", "at": 3.1 } ],
+          "stairs": { "x": [0.1, 1.1], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "den", "area": [-5, 0, -1.2, 4], "windows": ["south", "west"] },
+            { "id": "washroom", "area": [-5, -4, -1.2, 0], "windows": ["north"] },
+            { "id": "landing", "area": [-1.2, -4, 1.2, 4], "windows": ["south", "north"] },
+            { "id": "bedroom", "area": [1.2, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "attic", "area": [1.2, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "den", "side": "east", "at": 1.6 },
+            { "room": "washroom", "side": "east", "at": -1.6 },
+            { "room": "bedroom", "side": "west", "at": 2.8 },
+            { "room": "attic", "side": "west", "at": -2.8 } ] } ] }
   ]
 }

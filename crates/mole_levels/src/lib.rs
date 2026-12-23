@@ -6,6 +6,7 @@
 mod check;
 mod model;
 mod parts;
+mod plan;
 mod plot;
 mod rooms;
 mod support;
