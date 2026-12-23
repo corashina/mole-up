@@ -1,8 +1,8 @@
 //! Furniture in the houses with a room plan leaves doorways, stairs and windows free.
 
 use glam::{Vec2, Vec3};
-use mole_art::home::Home;
-use mole_levels::{House, Opening, Part, Room, Rules};
+use mole_art::home::{Fitting, Home};
+use mole_levels::{House, Opening, Part, PartKind, Room, Rules};
 
 /// A person, and how fine to look for a way.
 const RADIUS: f32 = 0.28;
@@ -35,11 +35,23 @@ fn planned() -> (Vec<(House, Home)>, Rules) {
     (all, campaign.rules)
 }
 
-/// Furniture of a room, without the rail around the stairs.
-fn furniture(home: &Home, room: &Room) -> Vec<Box3> {
+/// Furniture of a room, without the rail around the stairs and what belongs to the walls.
+fn furniture(house: &House, home: &Home, room: &Room) -> Vec<Box3> {
     let (lo, hi) = (Vec3::from(room.min), Vec3::from(room.max));
+    let rules = mole_levels::rules().expect("the rules load");
+    let mut walls = house.parts(&rules);
+    walls.retain(|p| p.kind == PartKind::Wall);
+    let on_wall = |f: &&Fitting| {
+        let held = walls.iter().any(|p| {
+            f.hold.cmpge(Vec3::from(p.min) - 0.01).all()
+                && f.hold.cmple(Vec3::from(p.max) + 0.01).all()
+        });
+        // Pictures and the like hang at this height and count as furniture.
+        held && (f.hold.y - lo.y - FLOOR - 1.5).abs() > 0.001
+    };
     let inside = home.fittings.iter().filter(|f| f.inside);
     inside
+        .filter(|f| !on_wall(f))
         .filter(|f| f.hold.cmpge(lo - 0.15).all() && f.hold.cmple(hi + 0.15).all())
         .filter_map(|f| f.mesh.bounds())
         .map(|(lo, hi)| Box3 { lo, hi })
@@ -72,7 +84,7 @@ fn furniture_stands_apart_and_inside_its_room() {
     for (house, home) in &all {
         let parts = house.parts(&rules);
         for room in house.rooms() {
-            let items = furniture(home, &room);
+            let items = furniture(house, home, &room);
             assert!(items.len() >= 3, "{} is almost empty", room.id);
             for (i, a) in items.iter().enumerate() {
                 for p in &parts {
@@ -106,7 +118,7 @@ fn nothing_high_stands_in_front_of_a_window() {
         let parts = house.parts(&rules);
         for room in house.rooms() {
             for window in holes(&parts, &room, &[Opening::Window]) {
-                for b in furniture(home, &room) {
+                for b in furniture(house, home, &room) {
                     let sill = room.min[1] + FLOOR + 0.85;
                     if b.hi.y > sill + 0.25 && b.lo.y < sill + 1.0 && b.away(window) < 0.4 {
                         wrong.push(format!("{}: {:?} at the window {window}", room.id, b.lo));
@@ -127,7 +139,7 @@ fn a_person_gets_through_every_room_from_door_to_door() {
         for room in house.rooms() {
             // Pictures and lamps on the ceiling are in nobody's way.
             let floor = room.min[1] + FLOOR;
-            let mut blocks = furniture(home, &room);
+            let mut blocks = furniture(house, home, &room);
             blocks.retain(|b| b.lo.y < floor + 1.0 && b.hi.y > floor + 0.12);
             let steps = parts.iter().filter(|p| p.id.contains(".step"));
             let steps = steps.filter(|p| p.min[1] < floor + 1.75 && p.max[1] > floor + 0.1);

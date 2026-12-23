@@ -370,8 +370,8 @@ impl Renderer {
     pub fn set_pieces(&mut self, houses: [&[Piece]; 2]) -> Result<(), String> {
         self.remove_houses();
         self.shadows.changed = true;
-        for number in 0..houses.len() {
-            self.set_house(number, houses[number])?;
+        for (number, pieces) in houses.into_iter().enumerate() {
+            self.set_house(number, pieces)?;
         }
         Ok(())
     }
@@ -648,7 +648,11 @@ impl Renderer {
                 let inside = house.open || site.home.holds(eye);
                 let rooms = if inside { &house.rooms[..] } else { &[] };
                 house.poses.bind(gl);
-                for range in rooms::visible(rooms, house.outside, eye) {
+                let seen = |middle: Vec3, radius: f32| {
+                    let on_plot = site.turn() * middle + Vec3::Z * site.middle;
+                    ball_seen(&camera, on_plot, radius)
+                };
+                for range in rooms::visible(rooms, house.outside, eye, seen) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
@@ -886,6 +890,8 @@ impl House {
             out.copy_from_slice(&new);
         }
         if changed {
+            let moved = |i: usize| Vec3::from(places[i].position).distance(self.rest[i].at);
+            self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.poses.write(gl, &self.texels);
         }
         if moved {

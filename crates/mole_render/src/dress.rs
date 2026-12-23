@@ -157,7 +157,7 @@ pub struct Dressed {
     pub shadow: u32,
     /// Triangles that show while the house is whole. The rest is inside.
     pub outside: u32,
-    /// Corners of walls, floors and ceilings that look into the house.
+    /// Corners of walls, floors and ceilings that look into the house, and of what hangs on walls.
     pub inner: Vec<u32>,
     /// The furniture, room by room.
     pub rooms: Vec<Furnished>,
@@ -257,12 +257,14 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         set_number(m, base, number);
     };
     let fit = |m: &mut Mesh, fitting: &Fitting| {
-        if let Some(number) = trim::nearest(&standing, fitting.hold) {
-            add(m, number, &fitting.mesh);
-        }
+        let number = trim::nearest(&standing, fitting.hold)?;
+        add(m, number, &fitting.mesh);
+        Some(number)
     };
     let (inside, outer): (Vec<_>, Vec<_>) = home.fittings.iter().partition(|f| f.inside);
-    outer.into_iter().for_each(|f| fit(&mut m, f));
+    for f in outer {
+        fit(&mut m, f);
+    }
     let shadow = m.triangle_count() as u32;
     m.indices.append(&mut dark);
     openings.trim(
@@ -279,8 +281,18 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut rooms = Vec::new();
     for furniture in by_room.iter().filter(|all| !all.is_empty()) {
         let start = m.triangle_count() as u32;
-        furniture.iter().for_each(|f| fit(&mut m, f));
-        rooms.push(Furnished::new(start..m.triangle_count() as u32));
+        let mut holders = Vec::new();
+        for f in furniture {
+            let from = m.vertices.len() as u32;
+            if let Some(number) = fit(&mut m, f) {
+                holders.push(number);
+                if pieces[number].kind == PieceKind::Wall {
+                    // As light as the wall around it.
+                    inner.extend(from..m.vertices.len() as u32);
+                }
+            }
+        }
+        rooms.push(Furnished::new(start..m.triangle_count() as u32, holders));
     }
     Dressed {
         mesh: m,

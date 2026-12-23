@@ -14,7 +14,7 @@ use crate::furniture::curtain;
 use crate::shape::{Shape, cloth, paint, pole, shiny, v, wood};
 
 /// About the size of a piece of wall, so that little hangs over a break.
-const LENGTH: f32 = 0.5;
+const LENGTH: f32 = 0.6;
 const SKIRTING: f32 = 0.14;
 /// Ends below the window sills.
 const PANELS: f32 = 0.68;
@@ -39,7 +39,7 @@ pub struct Finish {
     pub trim: Rgb,
     /// Wooden panels on the lower part of the walls.
     pub panels: Option<Rgb>,
-    /// A moulding under the ceiling. Rooms under the roof go without.
+    /// A moulding under the ceiling.
     pub moulding: bool,
     pub windows: Hanging,
 }
@@ -61,7 +61,6 @@ impl Default for Finish {
 pub fn trimmings(parts: &[Part], rooms: &[Room], finish: impl Fn(&str) -> Finish) -> Vec<Fitting> {
     let mut all = Vec::new();
     let mut framed = Vec::new();
-    let roof = rooms.iter().map(|r| r.max[1]).fold(f32::MIN, f32::max);
     for room in rooms {
         let look = finish(&room.id);
         let mut sides: Vec<(usize, Side)> = parts
@@ -73,7 +72,7 @@ pub fn trimmings(parts: &[Part], rooms: &[Room], finish: impl Fn(&str) -> Finish
         for (i, side) in &sides {
             let wall = side.wall;
             let hole = wall.hole();
-            side.boards(hole, &look, room.max[1] < roof - 0.1, &mut all);
+            side.boards(hole, &look, &mut all);
             let Some((lo, hi)) = hole else { continue };
             match wall.opening {
                 Some(Opening::Window) => side.window(lo, hi, look.windows, &mut all),
@@ -191,13 +190,7 @@ impl<'a> Side<'a> {
     }
 
     /// Skirting, panels and moulding along the wall, but not across a doorway.
-    fn boards(
-        &self,
-        hole: Option<([f32; 3], [f32; 3])>,
-        look: &Finish,
-        ceiling: bool,
-        all: &mut Vec<Fitting>,
-    ) {
+    fn boards(&self, hole: Option<([f32; 3], [f32; 3])>, look: &Finish, all: &mut Vec<Fitting>) {
         let (floor, top) = (self.wall.min[1], self.wall.max[1]);
         let door = hole.filter(|_| self.wall.opening != Some(Opening::Window));
         let runs = match door {
@@ -221,7 +214,7 @@ impl<'a> Side<'a> {
                 self.put(shape, (a, floor), (a, floor + hold), all);
             }
         }
-        if look.moulding && ceiling {
+        if look.moulding {
             for (a, w) in lengths(self.from, self.to) {
                 self.put(moulding(w, look.trim), (a, top), (a, top - 0.05), all);
             }
@@ -278,13 +271,15 @@ impl<'a> Side<'a> {
                     brass,
                 );
                 for x in [-0.5, 0.5] {
-                    rod = rod.ball(v(x * long, 0.0, z), 0.03, brass).rod(
-                        v(x * (long - 0.1), 0.0, 0.0),
-                        v(x * (long - 0.1), 0.0, z),
-                        (0.012, 0.012),
-                        4,
-                        brass,
-                    );
+                    rod = rod
+                        .slab(v(x * long, 0.0, z), Vec3::splat(0.045), brass)
+                        .rod(
+                            v(x * (long - 0.1), 0.0, 0.0),
+                            v(x * (long - 0.1), 0.0, z),
+                            (0.012, 0.012),
+                            4,
+                            brass,
+                        );
                 }
                 self.put(rod, (a, rail), (a, rail), all);
                 let wide = (w * 0.42).max(0.32);
@@ -358,7 +353,7 @@ fn skirting(w: f32, trim: Rgb) -> Shape {
 }
 
 fn moulding(w: f32, trim: Rgb) -> Shape {
-    let outline = [(-0.1, 0.0), (-0.085, 0.02), (-0.02, 0.07), (0.0, 0.075)];
+    let outline = [(-0.1, 0.015), (-0.025, 0.07), (0.0, 0.07)];
     strip(Shape::new(), w, &outline, paint(trim))
 }
 
@@ -367,8 +362,7 @@ fn panels(w: f32, color: Rgb, trim: Rgb) -> Shape {
     let foot = [(0.0, 0.026), (SKIRTING - 0.02, 0.026), (SKIRTING, 0.008)];
     let rail = [
         (PANELS - 0.06, 0.008),
-        (PANELS - 0.045, 0.035),
-        (PANELS - 0.01, 0.035),
+        (PANELS - 0.015, 0.035),
         (PANELS, 0.0),
     ];
     let middle = (SKIRTING + PANELS - 0.06) * 0.5;
