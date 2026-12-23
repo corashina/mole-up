@@ -551,6 +551,7 @@ mod tests {
                 fight.rival.knock_over();
                 fight.step(&send(false));
             }
+            println!("{item:?}: {} {}", fight.damage(Owner::Neighbour), fight.coins(Owner::You));
             assert!(fight.tools.animals().is_empty(), "{item:?}");
             assert!(fight.damage(Owner::Neighbour) > 0.02, "{item:?}");
             assert!(fight.coins(Owner::You) > 10, "{item:?}");

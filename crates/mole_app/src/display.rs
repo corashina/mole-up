@@ -38,7 +38,7 @@ impl Display {
         };
         let first = tools
             .threats(you)
-            .min_by(|a, b| a.left.total_cmp(&b.left))
+            .min_by(|a, b| urgency(a).total_cmp(&urgency(b)))
             .map(|threat| threat_view(&threat, sim.person().feet.to_array(), yaw));
         let (bar, count) = tool_bar(fight, held);
         Self {
@@ -115,6 +115,15 @@ fn prompt(offer: Use) -> Prompt {
     }
 }
 
+/// Animals that have arrived stay for a while, in seconds. A stone that lands sooner than this is
+/// more urgent.
+const STAY: f32 = 4.0;
+
+/// The lowest one is on the screen.
+fn urgency(threat: &Coming) -> f32 {
+    if threat.left > 0.0 { threat.left } else { STAY }
+}
+
 fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
     let at = threat.at.to_array();
     Threat {
@@ -144,4 +153,25 @@ pub fn refusal(events: &[mole_tools::Event]) -> Option<Refusal> {
         }),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use mole_tools::Item;
+
+    use super::*;
+
+    #[test]
+    fn a_stone_in_the_air_comes_before_animals_that_have_arrived() {
+        let threat = |item, left| Coming {
+            id: 1,
+            item,
+            at: mole_tools::Vec3::ZERO,
+            radius: 1.0,
+            left,
+        };
+        let bees = threat(Item::Bees, 0.0);
+        assert!(urgency(&threat(Item::Catapult, 1.5)) < urgency(&bees));
+        assert!(urgency(&bees) < urgency(&threat(Item::Plane, 5.0)));
+    }
 }

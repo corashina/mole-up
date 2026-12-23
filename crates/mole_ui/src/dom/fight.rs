@@ -489,8 +489,12 @@ impl Threat {
     fn show(&self, threat: Option<ThreatValues>, before: Option<ThreatValues>) -> Drawn {
         self.root.set_hidden(threat.is_none());
         let Some(threat) = threat else { return Ok(()) };
-        self.seconds
-            .set_text_content(Some(&threat.seconds.to_string()));
+        // It is there already.
+        let seconds = match threat.seconds {
+            0 => "!".to_owned(),
+            seconds => seconds.to_string(),
+        };
+        self.seconds.set_text_content(Some(&seconds));
         turn(&self.arrow, threat.degrees)?;
         let words = |threat| (words::threat(threat), words::threat_advice(threat));
         if before.map(words) != Some(words(threat)) {
