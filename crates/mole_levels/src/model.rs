@@ -99,23 +99,20 @@ pub struct Stairs {
 }
 
 impl Block {
-    /// Sides with a door to the garden.
-    #[must_use]
-    pub fn door_sides(&self) -> Vec<Side> {
-        let half = self.size.map(|s| s / 2.0);
-        let planned = self.plan.first().into_iter().flat_map(|storey| {
-            storey.doors.iter().filter(move |d| {
-                let room = storey.rooms.iter().find(|r| r.id == d.room);
-                room.is_some_and(|r| match d.side {
-                    Side::West => r.area[0] <= 0.01 - half[0],
-                    Side::North => r.area[1] <= 0.01 - half[1],
-                    Side::East => r.area[2] >= half[0] - 0.01,
-                    Side::South => r.area[3] >= half[1] - 0.01,
+    /// Doors of a room plan that lead to the garden.
+    pub fn garden_doors(&self) -> impl Iterator<Item = &PlanDoor> {
+        let [w, d] = self.size.map(|s| s / 2.0 - 0.01);
+        self.plan.first().into_iter().flat_map(move |storey| {
+            storey.doors.iter().filter(move |door| {
+                let room = storey.rooms.iter().find(|r| r.id == door.room);
+                room.is_some_and(|r| match door.side {
+                    Side::West => r.area[0] <= -w,
+                    Side::North => r.area[1] <= -d,
+                    Side::East => r.area[2] >= w,
+                    Side::South => r.area[3] >= d,
                 })
             })
-        });
-        let plain = self.doors.iter().map(|d| d.side);
-        plain.chain(planned.map(|d| d.side)).collect()
+        })
     }
 }
 
