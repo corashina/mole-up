@@ -56,6 +56,15 @@ impl Intent {
     }
 }
 
+/// Whether a straight line from one point to another touches somebody who stands at `feet`.
+pub(crate) fn on_line(feet: Vector, from: Vector, to: Vector) -> bool {
+    let way = (to - from).with_y(0.0);
+    let share = (feet - from).dot(way) / way.length_squared().max(1e-6);
+    let near = from.lerp(to, share.clamp(0.0, 1.0));
+    let beside = (near - feet).with_y(0.0).length();
+    beside < RADIUS && (feet.y..feet.y + HEIGHT).contains(&near.y)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Person {
     /// Between the soles of the shoes.

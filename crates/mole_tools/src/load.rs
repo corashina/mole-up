@@ -6,6 +6,8 @@ pub enum Load {
     Stone,
     Piano,
     Bathtub,
+    /// From the cannon.
+    Potato,
 }
 
 impl Load {
@@ -17,6 +19,7 @@ impl Load {
             Self::Rock => 1.2,
             Self::Stone => 1.8,
             Self::Piano | Self::Bathtub => 3.0,
+            Self::Potato => 1.2,
         }
     }
 
@@ -27,6 +30,7 @@ impl Load {
             Self::Rock => 1,
             Self::Stone => 3,
             Self::Piano | Self::Bathtub => 4,
+            Self::Potato => 2,
         }
     }
 }

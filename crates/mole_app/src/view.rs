@@ -301,7 +301,7 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
         Doing::Using(Weapon::Rocks) => Action::Aim,
-        Doing::Using(Weapon::Catapult) => Action::Operate,
+        Doing::Using(Weapon::Catapult | Weapon::Cannon | Weapon::Laser) => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
@@ -330,6 +330,7 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let flying = sim.flying().iter().map(move |one| Thing {
         kind: match one.missile.kind {
             MissileKind::Rock => ThingKind::Rock,
+            MissileKind::Potato => ThingKind::Potato,
             MissileKind::Stone => ThingKind::Stone,
             MissileKind::Piano => ThingKind::Piano,
             MissileKind::Bathtub => ThingKind::Bathtub,

@@ -7,6 +7,7 @@
 //! Pieces that nothing holds up become rigid bodies, and break further when they land.
 
 mod blast;
+mod burn;
 mod furniture;
 mod hit;
 mod people;

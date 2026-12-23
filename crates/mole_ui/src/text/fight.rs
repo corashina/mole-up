@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use mole_tools::Item;
+use mole_tools::{Item, Way};
 
 use crate::fight::{
     Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool, ToolValues,
@@ -89,9 +89,14 @@ pub fn phone(line: PhoneLine) -> String {
 pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
     let words = match prompt {
         Prompt::HoldMachine(item) => {
-            return format!("Use the {}", item.name().to_lowercase()).into();
+            let verb = match item.way() {
+                Way::Shield => "Carry",
+                _ => "Use",
+            };
+            return format!("{verb} the {}", item.name().to_lowercase()).into();
         }
         Prompt::LetGo => "Step away",
+        Prompt::PutDown => "Put it down here",
         Prompt::Repair => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
@@ -105,6 +110,9 @@ pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
         Item::Catapult => "Catapult stone",
         Item::Plane => "Falling piano",
+        Item::Cannon => "Potatoes",
+        Item::Laser => "Laser beam",
+        Item::Mattress | Item::Mirror => "Shield",
     }
 }
 

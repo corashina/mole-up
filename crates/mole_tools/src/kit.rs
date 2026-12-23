@@ -27,6 +27,14 @@ pub enum Item {
     Catapult,
     /// A plane that drops something heavy.
     Plane,
+    /// Shoots potatoes, fast and straight.
+    Cannon,
+    /// Cuts a house along a line.
+    Laser,
+    /// Stops what flies.
+    Mattress,
+    /// Sends a laser back.
+    Mirror,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -36,6 +44,10 @@ impl Item {
     pub const ALL: &'static [Self] = &[
         Self::Catapult,
         Self::Plane,
+        Self::Cannon,
+        Self::Laser,
+        Self::Mattress,
+        Self::Mirror,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -45,6 +57,8 @@ impl Item {
         match self {
             Self::Catapult => Way::Machine,
             Self::Plane => Way::Phone,
+            Self::Cannon | Self::Laser => Way::Machine,
+            Self::Mattress | Self::Mirror => Way::Shield,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -56,6 +70,10 @@ impl Item {
         match self {
             Self::Catapult => "catapult",
             Self::Plane => "plane",
+            Self::Cannon => "cannon",
+            Self::Laser => "laser",
+            Self::Mattress => "mattress",
+            Self::Mirror => "mirror",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -72,6 +90,9 @@ impl Item {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
             Self::Plane => 0,
+            Self::Cannon | Self::Laser => 4,
+            Self::Mattress => 5,
+            Self::Mirror => 1,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -92,6 +113,10 @@ impl Item {
         match self {
             Self::Catapult => "Catapult",
             Self::Plane => "Piano by plane",
+            Self::Cannon => "Potato cannon",
+            Self::Laser => "Laser",
+            Self::Mattress => "Mattress",
+            Self::Mirror => "Mirror",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
