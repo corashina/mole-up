@@ -6,7 +6,7 @@ use mole_art::palette::{self as p, Rgb};
 
 use super::small::{alarm, books, candle, flowers, jar, knob, photo, round_legs};
 use super::{Item, ceiling, wall};
-use crate::shape::{Shape, cloth, glow, grit, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, pole, shiny, v, wood};
 
 /// Shelves with books, or jars for a cellar.
 pub fn shelf(w: f32, jars: bool) -> Item {
@@ -304,7 +304,7 @@ pub fn plant(h: f32) -> Item {
         let up = h * (0.5 + 0.5 * n);
         let far = 0.24 + 0.26 * (1.0 - n);
         let wide = 0.07 + 0.03 * noise(5, i, 2);
-        let tone = cloth(greens[i as usize % 3]);
+        let tone = leaves(greens[i as usize % 3]);
         let leaf = move |flip: f32| {
             move |a: f32, b: f32| {
                 // From the soil up and over, widest in the middle, with a crease.

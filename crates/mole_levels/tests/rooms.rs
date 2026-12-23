@@ -172,6 +172,32 @@ fn every_part_of_the_house_is_in_a_room() {
 }
 
 #[test]
+fn no_wall_shows_its_end_in_the_next_room() {
+    let (houses, rules) = planned();
+    for house in houses {
+        let parts = house.parts(&rules);
+        let walls: Vec<_> = parts.iter().filter(|p| p.kind == PartKind::Wall).collect();
+        for p in &walls {
+            let along = if p.max[0] - p.min[0] > p.max[2] - p.min[2] {
+                0
+            } else {
+                2
+            };
+            let half = house.blocks[0].size[along / 2] / 2.0;
+            for (end, out) in [(p.min[along], -0.02), (p.max[along], 0.02)] {
+                let mut probe: [f32; 3] =
+                    std::array::from_fn(|i| f32::midpoint(p.min[i], p.max[i]));
+                probe[along] = end + out;
+                let inside =
+                    |q: &&&Part| (0..3).all(|i| q.min[i] <= probe[i] && probe[i] <= q.max[i]);
+                let hidden = end.abs() > half - 0.01 || walls.iter().any(|q| inside(&q));
+                assert!(hidden, "{} ends in the open", p.id);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_plan_with_a_mistake_is_reported() {
     let (houses, rules) = planned();
     let expect = |change: fn(&mut mole_levels::Block), text: &str| {
