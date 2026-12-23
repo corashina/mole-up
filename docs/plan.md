@@ -151,9 +151,13 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 - Phone calls cost coins during the fight. So you choose between a big attack now and more money for the shop **[T]**.
 - Between fights you buy and improve tools. They stay yours **[T]**.
 - If you lose, you keep your tools and the coins you have left **[T]**.
-- You start with rocks and a small catapult **[C]**.
-- When you beat a neighbour, their favourite tool comes into the shop **[C]**.
+- Every fight starts with 0 coins, so savings never decide it. The coins you have left go home with you, won or lost. A win adds the prize for that house. Leaving or starting again pays nothing **[C]**.
+- You start with rocks and a small catapult. The plane costs 150 coins **[C]**.
+- When you beat a neighbour, their favourite tool comes into the shop. Other tools come after a number of wins **[C]**.
+- An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
+
+The goods and prices are in `crates/mole_levels/data/shop.json`. A new tool goes in there with the same name as in `mole_tools`.
 
 A test must prove that each neighbour can be beaten with the tools that a player can own by then.
 
