@@ -14,6 +14,9 @@ const TOO_CLOSE: f32 = 0.5;
 /// Holes higher above the feet than this are out of reach from the same floor, in metres.
 const REACHABLE: f32 = 3.0;
 
+/// Nobody walks or falls this far in one step, in metres.
+const LEAP: f32 = 1.0;
+
 /// Something the player did, or that was done to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
@@ -30,12 +33,15 @@ pub enum Deed {
     WasHit,
     /// They wanted to nail planks without having one.
     LackedPlanks,
+    /// They went back to their garden at once.
+    WentHome,
 }
 
-const DEEDS: usize = Deed::LackedPlanks as usize + 1;
+const DEEDS: usize = Deed::WentHome as usize + 1;
 
 pub struct Facts {
     last_yaw: Option<f32>,
+    last_feet: Vector,
     /// Seconds since each deed.
     since: [f32; DEEDS],
 
@@ -55,6 +61,8 @@ pub struct Facts {
     pub plane: bool,
     /// Something heavy lands where the player stands.
     pub in_danger: bool,
+    /// The player can't get away from where they are.
+    pub stuck: bool,
 
     /// Places for the arrow.
     pub their_house: Vector,
@@ -74,6 +82,7 @@ impl Facts {
         let their_house = sum / count.max(1.0);
         Self {
             last_yaw: None,
+            last_feet: sim.person().feet,
             since: [f32::INFINITY; DEEDS],
             turned: 0.0,
             walked: 0.0,
@@ -86,6 +95,7 @@ impl Facts {
             planks: 0,
             plane: false,
             in_danger: false,
+            stuck: false,
             their_house: Vector::new(their_house.x, THROW_AT, their_house.z),
             catapult: Vector::ZERO,
             pile: Vector::ZERO,
@@ -109,7 +119,13 @@ impl Facts {
         let turned = (yaw - self.last_yaw.unwrap_or(yaw)).abs();
         self.turned += turned.min(TAU - turned);
         self.last_yaw = Some(yaw);
-        let velocity = sim.person().velocity;
+        let person = sim.person();
+        self.stuck = person.stuck();
+        if person.feet.distance(self.last_feet) > LEAP {
+            self.note(Deed::WentHome);
+        }
+        self.last_feet = person.feet;
+        let velocity = person.velocity;
         self.walked += velocity.x.hypot(velocity.z) * STEP;
         for event in sim.events() {
             match *event {
@@ -168,9 +184,9 @@ impl Facts {
     fn look_around(&mut self, sim: &Sim, tools: &Tools) {
         let feet = sim.person().feet;
         let belt = feet + Vector::Y * BELT;
-        self.in_danger = tools.threats(Owner::You).any(|threat| {
-            threat.radius > 0.0 && threat.at.distance(belt) < threat.radius + TOO_CLOSE
-        });
+        self.in_danger = tools
+            .threats(Owner::You)
+            .any(|threat| threat.lands() && threat.at.distance(belt) < threat.radius + TOO_CLOSE);
         let nearest = |kind: JobKind| {
             tools
                 .jobs(Owner::You)

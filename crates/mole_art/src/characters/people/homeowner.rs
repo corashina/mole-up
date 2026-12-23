@@ -16,6 +16,11 @@ pub const HOMEOWNER: Rig = Rig {
     sway: ("gown", BODY, vec3(0.0, 0.84, -0.05)),
     extra: ("brows", HEAD, vec3(0.0, 1.52, 0.2)),
     mouth: vec3(0.015, 1.265, 0.25),
+    ear: vec3(0.26, 1.375, 0.02),
+    crown: vec3(0.162, 1.575, 0.12),
+    clear: 0.0,
+    belly: 0.44,
+    back: 0.44,
 };
 
 pub fn homeowner() -> Mesh {
@@ -37,7 +42,7 @@ pub fn homeowner() -> Mesh {
         8,
     );
     let mut vest = Mesh::new();
-    vest.loft(&trunk, 14, cloth(pal::TRIM_CREAM).joint(BODY), |r, _| {
+    vest.loft(&trunk, 14, cloth(pal::TRIM_CREAM).joint(BODY), &|r, _| {
         if r >= 5 {
             pal::SKIN_PEACH
         } else {
@@ -53,7 +58,7 @@ pub fn homeowner() -> Mesh {
         (1, 8),
         (0.004, 0.003),
         paint(pal::BLUSH).joint(BODY),
-        |p| vec2(p.x * 0.035, p.y * 0.05 - p.x * 0.01),
+        &|p| vec2(p.x * 0.035, p.y * 0.05 - p.x * 0.01),
     );
     m.patch(
         &vest,
@@ -62,7 +67,7 @@ pub fn homeowner() -> Mesh {
         (1, 6),
         (0.005, 0.002),
         paint(pal::MORTAR).joint(BODY),
-        |p| p * 0.020,
+        &|p| p * 0.020,
     );
     // Striped shorts.
     let stripe = |q: usize| {
@@ -78,7 +83,7 @@ pub fn homeowner() -> Mesh {
         [0.575, 0.352, 0.320, 0.0, 0.02],
         [0.62, 0.352, 0.325, 0.0, 0.02],
     ];
-    m.loft(&shorts, 16, cloth(pal::TRIM_CREAM).joint(BODY), |r, q| {
+    m.loft(&shorts, 16, cloth(pal::TRIM_CREAM).joint(BODY), &|r, q| {
         if r == 2 { pal::DOOR_RED } else { stripe(q) }
     });
 
@@ -108,7 +113,7 @@ pub fn homeowner() -> Mesh {
         0.035,
         seg,
         cloth(gown).joint(BODY),
-        move |r, q| if r <= 1 { trim } else { lapel(r, q) },
+        &move |r, q| if r <= 1 { trim } else { lapel(r, q) },
     );
     let skirt = [
         [0.31, 0.50, 0.46, 0.01, -0.03],
@@ -122,7 +127,7 @@ pub fn homeowner() -> Mesh {
         0.035,
         seg,
         cloth(gown).joint(SWAY),
-        move |r, q| if r <= 1 { trim } else { hem(r, q) },
+        &move |r, q| if r <= 1 { trim } else { hem(r, q) },
     );
     // Nobody tied it.
     for (x, y1) in [(0.30f32, 0.44), (-0.33, 0.52)] {
@@ -274,7 +279,7 @@ pub fn homeowner() -> Mesh {
             ],
             9,
             pink,
-            |r, _| match r {
+            &|r, _| match r {
                 0 | 6 => pal::EYE_DARK,
                 3 => pal::HAIR_GINGER,
                 _ => pal::BLOSSOM,
@@ -297,7 +302,7 @@ pub fn homeowner() -> Mesh {
         wrist: 0.052,
     };
     for i in 0..2 {
-        arm(&mut m, rig, i, &sleeve, |_| gown);
+        arm(&mut m, rig, i, &sleeve, &|_| gown);
         hand(
             &mut m,
             rig.grip(i),
@@ -306,7 +311,7 @@ pub fn homeowner() -> Mesh {
             1.0,
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.07, 0.052), paint(skin), |_| skin);
+        leg(&mut m, rig, i, (0.07, 0.052), paint(skin), &|_| skin);
         // Shorts leg, long enough to hide the hip.
         let h = sided(rig.hip, i);
         let ring = |y: f32, r: f32| -> Ring { [y, r, r, h.x, h.z] };
@@ -319,7 +324,7 @@ pub fn homeowner() -> Mesh {
             ],
             10,
             cloth(pal::TRIM_CREAM).joint(LEG[i]),
-            |_, q| stripe(q),
+            &|_, q| stripe(q),
         );
     }
     // Left: a bunny slipper. Right: a bare foot.
@@ -338,7 +343,7 @@ pub fn homeowner() -> Mesh {
         ],
         10,
         fluff,
-        |_, _| pal::BLOSSOM,
+        &|_, _| pal::BLOSSOM,
     );
     for i in 0..2 {
         let sx = side(i);
@@ -388,7 +393,7 @@ pub fn homeowner() -> Mesh {
         ],
         9,
         bare,
-        |_, _| skin,
+        &|_, _| skin,
     );
     for (x, z, r) in [
         (0.068f32, 0.215, 0.040),

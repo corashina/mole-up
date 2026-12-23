@@ -17,9 +17,9 @@ pub const FORE: [u8; 2] = [5, 7];
 pub const LEG: [u8; 2] = [8, 10];
 pub const FOOT: [u8; 2] = [9, 11];
 pub const TOOL: u8 = 12;
-/// Loose thing that swings: gown, hat, tank, bun, nightcap.
+/// Loose thing that swings: gown, blanket, hat, hair, rucksack, tank.
 pub const SWAY: u8 = 13;
-/// Brows; the gardener's hose and the small resident's bobble use this slot.
+/// Brows, or a second loose thing: pan, nozzle, bobble.
 pub const EXTRA: u8 = 14;
 pub const MOUTH: u8 = 15;
 
@@ -47,6 +47,16 @@ pub struct Rig {
     pub sway: (&'static str, u8, Vec3),
     pub extra: (&'static str, u8, Vec3),
     pub mouth: Vec3,
+    /// Outer side of the ear, where the phone goes.
+    pub ear: Vec3,
+    /// Where a hand lies on top of the head or hat.
+    pub crown: Vec3,
+    /// How far from the middle a raised hand must stay, to clear a hat or a rucksack.
+    pub clear: f32,
+    /// How far in front of the shoulders hands must stay, to clear the belly.
+    pub belly: f32,
+    /// How far the back reaches behind the feet. They lie on it after a fall.
+    pub back: f32,
 }
 
 pub fn sided(p: Vec3, i: usize) -> Vec3 {

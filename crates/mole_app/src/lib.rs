@@ -3,12 +3,14 @@
 //! | File | What it does |
 //! |---|---|
 //! | `fight` | One fight: the simulation, the tools and the neighbour, step by step, and who wins |
+//! | `animals` | What animals do to the houses, and how they look |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
 //! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
 //! | `loading` | Builds a fight in small parts, behind a sign |
 //! | `view`, `things` | Hands a fight to the renderer |
+//! | `neighbours` | The body and the voice of whoever lives in a house |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
 //! | `menus`, `speaker`, `state` | Parts of the page: menus, sound, and what tests can read |
@@ -16,6 +18,7 @@
 //! A new part gets a file of its own. Then the files that many people change, `fight`, `playing`
 //! and `page`, need only a line or two for it.
 
+mod animals;
 pub mod career;
 mod controls;
 mod display;
@@ -25,6 +28,7 @@ mod hands;
 mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
+mod neighbours;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod playing;

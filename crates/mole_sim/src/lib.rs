@@ -20,6 +20,7 @@
 //! assert_eq!(sim.damage_share(Owner::Neighbour), 0.0);
 //! ```
 
+mod animals;
 mod board;
 mod builder;
 mod collapse;
@@ -40,7 +41,7 @@ pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
 pub use event::{Event, Strain};
 pub use flood::Flood;
 pub use missile::{Flying, Missile, MissileKind, Strike};
-pub use mole_core::Owner;
+pub use mole_core::{Owner, Parcel};
 pub use person::{HEIGHT as PERSON_HEIGHT, Intent, Person, RADIUS as PERSON_RADIUS};
 pub use rapier3d::math::{Pose, Rotation, Vector};
 pub use sim::{Aim, Sim};

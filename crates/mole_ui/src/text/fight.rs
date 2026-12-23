@@ -140,19 +140,30 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Cannon => "Potatoes",
         Item::Laser => "Laser beam",
         Item::Mattress | Item::Mirror => "Shield",
+        Item::TennisMachine => "Tennis balls",
+        Item::Vacuum => "Flying furniture",
+        Item::Washer => "Jumping washing machine",
+        Item::Magnet => "Giant magnet",
+        Item::Moles => "Moles",
+        Item::Dog => "Thieving dog",
+        Item::Goats => "Hungry goats",
+        Item::Bees => "Bees",
     }
 }
 
 /// What to do about it.
 pub fn threat_advice(threat: ThreatValues) -> &'static str {
-    if threat.on_you {
-        RUN
-    } else {
-        match threat.attack {
-            Item::Crane | Item::WaterTruck => "Throw rocks at the driver!",
-            Item::Pizza => "Go there, or you pay for it",
-            _ => "It will hit there",
-        }
+    match threat.attack {
+        Item::Moles => "Throw a rock at the newest molehill",
+        Item::Dog | Item::Goats => "Throw a rock beside them",
+        Item::Bees => "Run, or put a wall in between",
+        _ if threat.on_you => RUN,
+        Item::Crane | Item::WaterTruck => "Throw rocks at the driver!",
+        Item::Pizza => "Go there, or you pay for it",
+        Item::TennisMachine => "Keep running, or hide",
+        Item::Washer => "Throw rocks at it!",
+        Item::Magnet => "It wants your things. Break it!",
+        _ => "It will hit there",
     }
 }
 
@@ -167,10 +178,15 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NotEnoughCoins => "Not enough coins. Damage to their house earns more.",
         Refusal::StillLoading => "Still loading.",
         Refusal::Broken => "It is broken. Repair it first.",
-        Refusal::CannotMarkThere => "Nobody works on your side of the fence. Point at theirs.",
+        Refusal::LineBusy => "They are still there from your last call.",
+        Refusal::CannotMarkThere => "Point at something on their side of the fence.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
-        Refusal::LineBusy => "They are still there from your last call.",
+        Refusal::NothingToSuck => "Point it at furniture in your own house or garden.",
+        Refusal::NoMetal => "Nothing there sticks to a magnet.",
+        Refusal::AnimalsOut => "They are still out. Wait until they are home.",
+        Refusal::AnimalsRest => "They are tired. Give them a moment.",
+        Refusal::NoWood => "Goats only eat wooden walls.",
     }
 }
 

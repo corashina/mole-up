@@ -1,8 +1,9 @@
 //! The giant slingshot. It shoots flower pots, or whatever heavy thing its owner has picked up in
-//! the garden, such as the piano that the other side has just dropped there.
+//! the garden, such as the piano that the other side has just dropped there, or furniture that lies on
+//! the lawn.
 
 use glam::Vec3;
-use mole_core::Owner;
+use mole_core::{Owner, Parcel};
 
 use super::{Pull, Wait, pass};
 use crate::{
@@ -12,6 +13,8 @@ use crate::{
 
 /// The band leaves at this height above the lawn, in metres.
 pub(crate) const MUZZLE: f32 = 1.5;
+/// Where the rubber starts: this far to each side, and this high, in metres.
+const PRONG: (f32, f32) = (0.46, 1.55);
 /// How far it turns to each side, and its lowest and highest aim, in radians.
 const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [-0.1, 1.0];
@@ -26,6 +29,8 @@ const LOAD: f32 = 7.0;
 const HALF: f32 = 0.2;
 /// People pick up what is this close to them on the lawn, in metres.
 const PICK_UP: f32 = 1.3;
+/// Furniture this close to the fence is out of the house, in metres.
+const LAWN: f32 = 7.5;
 /// Things lie there for this long, and at most this many.
 const LIES: f32 = 45.0;
 const MOST: usize = 3;
@@ -49,6 +54,8 @@ pub(super) struct Slingshot {
     leaves: Option<f32>,
     wait: Wait,
     carried: Option<Load>,
+    /// Furniture to drop in the next step, because the machine broke.
+    lost: Option<Parcel>,
     litter: Vec<Litter>,
     danger: Option<Threat>,
 }
@@ -63,6 +70,7 @@ impl Slingshot {
             leaves: None,
             wait: Wait::default(),
             carried: None,
+            lost: None,
             litter: Vec::new(),
             danger: None,
         }
@@ -95,32 +103,28 @@ impl Slingshot {
         }
     }
 
-    fn shoot(&mut self, muzzle: Vec3, yaw: f32, cx: &mut Context) {
-        let velocity = self.velocity(yaw);
-        cx.orders.push(Order::Launch {
-            load: self.load(),
-            owner: cx.owner,
-            at: muzzle,
-            velocity,
-        });
-        cx.happens(Item::Slingshot, Moment::Fires, muzzle);
-        // A wall can have fallen since the band was let go.
-        let landing = landing_of(cx.world, muzzle, velocity, HALF);
-        if let Some(danger) = &mut self.danger {
-            (danger.at, danger.left) = (landing.at, landing.seconds);
+    /// Picks up furniture that lies on the lawn.
+    fn collect(&mut self, input: &Input, cx: &mut Context) {
+        if self.carried.is_some() || input.person.down {
+            return;
         }
-        self.leaves = None;
-        self.carried = None;
-        self.power = 0.0;
-        self.wait.begin(LOAD * cx.tuning.wait);
+        let eye = input.person.eye.with_y(0.0);
+        let found = cx.world.furniture(eye + Vec3::Y * 0.5, PICK_UP);
+        let lies = |at: Vec3| Owner::of_side(at.z) == self.owner && at.z.abs() < LAWN;
+        if let Some((parcel, at)) = found.filter(|(_, at)| lies(*at)) {
+            self.carried = Some(Load::Furniture(parcel));
+            cx.happens(Item::Slingshot, Moment::Works, at);
+        }
     }
-}
 
-impl Gadget for Slingshot {
-    fn step(&mut self, input: &Input, cx: &mut Context) {
-        pass(&mut self.danger);
-        self.tidy(input, cx);
-        self.wait.pass();
+    /// Where the pouch is. It goes back and down while the band is pulled.
+    fn pouch(&self, body: &Body) -> Vec3 {
+        let back = direction(body.yaw, self.pitch) * (0.2 + 1.1 * self.power);
+        body.at + Vec3::Y * MUZZLE - back
+    }
+
+    /// Turns with whoever holds it, and shoots.
+    fn work(&mut self, input: &Input, cx: &mut Context) {
         let Some(body) = cx.body.as_mut().filter(|body| !body.broken()) else {
             return;
         };
@@ -162,6 +166,47 @@ impl Gadget for Slingshot {
         cx.happens(Item::Slingshot, Moment::Warns, middle);
     }
 
+    fn shoot(&mut self, muzzle: Vec3, yaw: f32, cx: &mut Context) {
+        let velocity = self.velocity(yaw);
+        cx.orders.push(Order::Launch {
+            load: self.load(),
+            owner: cx.owner,
+            at: muzzle,
+            velocity,
+        });
+        cx.happens(Item::Slingshot, Moment::Fires, muzzle);
+        // A wall can have fallen since the band was let go.
+        let landing = landing_of(cx.world, muzzle, velocity, HALF);
+        if let Some(danger) = &mut self.danger {
+            (danger.at, danger.left) = (landing.at, landing.seconds);
+        }
+        self.leaves = None;
+        self.carried = None;
+        self.power = 0.0;
+        self.wait.begin(LOAD * cx.tuning.wait);
+    }
+}
+
+impl Gadget for Slingshot {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        pass(&mut self.danger);
+        self.wait.pass();
+        if let Some(Parcel { object, .. }) = self.lost.take() {
+            cx.orders.push(Order::Drop { object });
+        }
+        self.tidy(input, cx);
+        let Some(body) = cx.body.as_deref().filter(|body| !body.broken()).copied() else {
+            return;
+        };
+        self.collect(input, cx);
+        self.work(input, cx);
+        // Its house draws furniture, so it must be in the pouch in every step.
+        if let Some(Load::Furniture(Parcel { object, .. })) = self.carried {
+            let at = self.pouch(cx.body.as_deref().unwrap_or(&body));
+            cx.orders.push(Order::Carry { object, at });
+        }
+    }
+
     fn landed(&mut self, load: Load, at: Vec3) {
         let fits = matches!(load, Load::Stone | Load::Piano | Load::Bathtub);
         if !fits || at.y > 0.6 || Owner::of_side(at.z) != self.owner {
@@ -192,6 +237,10 @@ impl Gadget for Slingshot {
             self.danger = None;
         }
         self.power = 0.0;
+        if let Some(Load::Furniture(parcel)) = self.carried {
+            self.lost = Some(parcel);
+            self.carried = None;
+        }
     }
 
     fn readiness(&self) -> Readiness {
@@ -223,12 +272,19 @@ impl Gadget for Slingshot {
         if body.broken() || !self.wait.over() {
             return;
         }
-        // The pouch goes back and down while the band is pulled.
-        let back = direction(body.yaw, self.pitch) * (0.2 + 1.1 * self.power);
-        let at = body.at + Vec3::Y * MUZZLE - back;
-        let mut pouch = Part::new(model(self.load()), at, body.yaw);
-        pouch.pitch = self.pitch;
-        out.push(pouch);
+        let at = self.pouch(body);
+        // The house draws its own furniture.
+        if !matches!(self.carried, Some(Load::Furniture(_))) {
+            let mut pouch = Part::new(model(self.load()), at, body.yaw);
+            pouch.pitch = self.pitch;
+            out.push(pouch);
+        }
+        let right = direction(body.yaw, 0.0).cross(Vec3::Y);
+        for side in [-1.0, 1.0] {
+            let prong = body.at + Vec3::Y * PRONG.1 + right * PRONG.0 * side;
+            let end = at + right * HALF * 0.8 * side;
+            out.push(Part::between(Model::Band, prong, end));
+        }
     }
 }
 

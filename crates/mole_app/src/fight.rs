@@ -6,7 +6,9 @@ use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
-use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, World, Yard};
+use mole_tools::{
+    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+};
 
 use crate::{Dust, Intent};
 
@@ -25,7 +27,7 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 12] = [
+const LOADS: [(Load, MissileKind); 13] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
@@ -38,14 +40,21 @@ const LOADS: [(Load, MissileKind); 12] = [
     (Load::FryingPan, MissileKind::FryingPan),
     (Load::Rocket, MissileKind::Rocket),
     (Load::Mower, MissileKind::Mower),
+    (Load::TennisBall, MissileKind::TennisBall),
 ];
 
 fn kind(load: Load) -> MissileKind {
+    if let Load::Furniture(parcel) = load {
+        return MissileKind::Furniture(parcel);
+    }
     let known = LOADS.iter().find(|one| one.0 == load);
     known.map_or(MissileKind::Rock, |one| one.1)
 }
 
 fn load(kind: MissileKind) -> Load {
+    if let MissileKind::Furniture(parcel) = kind {
+        return Load::Furniture(parcel);
+    }
     let known = LOADS.iter().find(|one| one.1 == kind);
     known.map_or(Load::Rock, |one| one.0)
 }
@@ -69,8 +78,21 @@ impl World for Houses<'_> {
             .map(|seen| seen.at)
     }
 
+    fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.sim.parcel(self.sim.furniture_near(near, reach)?)
+    }
+
     fn door(&self, owner: Owner) -> Vector {
         self.doors[owner.index()]
+    }
+
+    fn corner(&self, side: Owner, near: Vector) -> Option<Vector> {
+        self.sim.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vector) -> Option<Wall> {
+        let (at, out) = self.sim.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -123,7 +145,7 @@ impl Fight {
         let plot = Plot::new(houses, rules);
         let rival = Rival::new(
             Owner::Neighbour,
-            Character::pensioner(),
+            Character::of(&houses[Owner::Neighbour.index()].id),
             ground(&plot, houses[Owner::Neighbour.index()]),
             seed,
         );
@@ -163,10 +185,19 @@ impl Fight {
         self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
-                Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
+                Event::Hit {
+                    kind, at, owner, ..
+                } if playing => {
+                    self.tools.hit(load(kind), at);
+                    let over = Owner::of_side(at.z) == Owner::Neighbour;
+                    if owner == Owner::You && over {
+                        self.rival.landed(at);
+                    }
+                }
                 Event::Stopped { board, kind, .. } if playing => {
                     self.tools.bumped(board, load(kind));
                 }
+                Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
                     owner: Owner::Neighbour,
                     ..
@@ -301,6 +332,8 @@ impl Fight {
                     look,
                     reach,
                 } => self.sim.blow(owner, from, look, reach),
+                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
                     if let Some(place) = self.jobs.iter().position(this) {
@@ -308,6 +341,13 @@ impl Fight {
                         self.sim.prop(job as usize, at);
                     }
                 }
+                Order::Undermine {
+                    side,
+                    corner,
+                    from,
+                    to,
+                } => self.sim.undermine(side, corner, from, to),
+                Order::Bite { at, direction } => self.sim.bite(at, direction),
             }
         }
     }
@@ -528,15 +568,20 @@ fn ground(plot: &Plot, house: &House) -> Ground {
 #[cfg(test)]
 mod tests {
     use mole_levels::campaign;
-    use mole_tools::{Tool, Weapon, aim::aim};
+    use mole_tools::{Item, Tool, Weapon, aim::aim};
 
     use super::*;
 
     fn first() -> Fight {
+        with(Kit::default())
+    }
+
+    /// The first fight, with other tools for you.
+    fn with(kit: Kit) -> Fight {
         let campaign = campaign().expect("the levels load");
         let houses = campaign.pair(0);
         let sim = Sim::new(houses, &campaign.rules);
-        Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], 1)
+        Fight::new(sim, houses, &campaign.rules, [kit, Kit::default()], 1)
     }
 
     /// Digs all footings of one house away.
@@ -593,6 +638,43 @@ mod tests {
         let earned = (fight.damage(Owner::Neighbour) * COINS) as u32;
         assert!(earned > 10, "{earned}");
         assert_eq!(fight.purses[0].earned, earned.max(150));
+    }
+
+    #[test]
+    fn moles_and_goats_pay_for_what_they_break() {
+        // The garden shed is all wood.
+        for item in [Item::Moles, Item::Goats] {
+            let mut fight = with(Kit::new([item]));
+            // This neighbour never sees the animals, and holds no room up.
+            let campaign = campaign().expect("the levels load");
+            let houses = campaign.pair(0);
+            let who = Character {
+                alertness: 0.0,
+                repair_pause: None,
+                ..Character::pensioner()
+            };
+            let yard = ground(&Plot::new(houses, &campaign.rules), houses[1]);
+            fight.rival = Rival::new(Owner::Neighbour, who, yard, 1);
+            let eye = fight.sim.person().eye();
+            let wall = Vector::new(3.0, 1.0, -8.0);
+            let aim = aim(Weapon::Phone, eye, wall).expect("in sight");
+            let send = |fire| Intent {
+                yaw: aim.yaw,
+                pitch: aim.pitch,
+                tool: Tool::Item(item),
+                fire,
+                ..Intent::default()
+            };
+            fight.step(&send(false));
+            fight.step(&send(true));
+            assert!(!fight.tools.animals().is_empty(), "{item:?}");
+            for _ in 0..3600 {
+                fight.step(&send(false));
+            }
+            assert!(fight.tools.animals().is_empty(), "{item:?}");
+            assert!(fight.damage(Owner::Neighbour) > 0.02, "{item:?}");
+            assert!(fight.coins(Owner::You) > 10, "{item:?}");
+        }
     }
 
     #[test]

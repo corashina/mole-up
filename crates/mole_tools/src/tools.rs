@@ -1,10 +1,10 @@
 use glam::Vec3;
-use mole_core::Owner;
+use mole_core::{Owner, Parcel};
 
 use crate::{
-    Body, Catapult, CatapultState, Context, Effect, Event, Gadget, HOLD_REACH, Input, Item, Job,
-    JobKind, Kit, Load, MOST_PLANKS, Model, Order, PLACES, Part, Person, Plane, Readiness, Refusal,
-    SHIELDS, STEP, Solid, Threat, Tool, Tuning, Use, Way,
+    Animal, Body, Catapult, CatapultState, Context, Effect, Event, Gadget, HOLD_REACH, Input, Item,
+    Job, JobKind, Kit, Load, Loot, MOST_PLANKS, Model, Order, PLACES, Part, Person, Plane,
+    Readiness, Refusal, SHIELDS, STEP, Solid, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     catapult::{self, Done, LET_GO_REACH},
     gadget, over,
@@ -31,11 +31,39 @@ pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3>;
 
+    /// The piece of furniture that is closest to a place, and where its middle is. Walls do not
+    /// matter.
+    fn furniture(&self, _near: Vec3, _reach: f32) -> Option<(Parcel, Vec3)> {
+        None
+    }
+
     /// Where visitors ring at the house of this person, on the lawn.
     fn door(&self, owner: Owner) -> Vec3 {
         Vec3::Z * owner.sign() * DOOR
     }
+
+    /// The corner of the house on this side that is closest to a point and still stands, at the
+    /// height of the lawn.
+    fn corner(&self, _side: Owner, _near: Vec3) -> Option<Vec3> {
+        None
+    }
+
+    /// The closest piece of a wooden wall that somebody on the lawn can reach.
+    fn wood(&self, _side: Owner, _near: Vec3) -> Option<Wall> {
+        None
+    }
 }
+
+/// A piece of a wall.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wall {
+    pub at: Vec3,
+    /// Level direction out of the house.
+    pub out: Vec3,
+}
+
+/// Seconds until there are new planks after somebody stole the pile.
+const NEW_PLANKS: f32 = 45.0;
 
 /// How rocks are thrown.
 pub(crate) struct Rock;
@@ -92,6 +120,8 @@ struct Slot {
     tuning: Tuning,
     gadget: Box<dyn Gadget>,
     body: Option<Body>,
+    /// Where the machine stands, while something pulls it away.
+    pulled: Option<Vec3>,
     used: bool,
 }
 
@@ -158,6 +188,9 @@ pub struct Tools {
     effects: Vec<Effect>,
     /// Where the whole machines of both sides stand now.
     places: [Vec<Vec3>; 2],
+    loot: Vec<Loot>,
+    /// Seconds until each side has a pile of planks again.
+    no_pile: [f32; 2],
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -193,6 +226,7 @@ impl Tools {
                     tuning,
                     gadget,
                     body: at.map(|at| Body::new(item, owner, at, tuning)),
+                    pulled: None,
                     used: false,
                 })
             })
@@ -201,6 +235,8 @@ impl Tools {
             slots: slots.collect(),
             effects: Vec::new(),
             places: [Vec::new(), Vec::new()],
+            loot: Vec::new(),
+            no_pile: [0.0; 2],
             kits,
             yards,
             hands: [Hands {
@@ -250,8 +286,10 @@ impl Tools {
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
+        let bodies: Vec<_> = self.bodies().copied().collect();
+        self.find_loot();
         for slot in 0..self.slots.len() {
-            self.run(slot, people, world, &solids);
+            self.run(slot, people, world, (&solids, &bodies));
         }
         self.apply_effects();
         for owner in Owner::BOTH {
@@ -259,15 +297,37 @@ impl Tools {
             let offer = self.offer_at(owner, person);
             let kit = self.kit(owner);
             let tool = person.intent.tool;
-            let phones = tool.is_phone() && kit.carried().any(|one| one == tool) && !person.down;
+            let marks = tool.marks() && kit.carried().any(|one| one == tool) && !person.down;
             let hands = &mut self.hands[owner.index()];
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
             hands.offer = offer;
             let anywhere = matches!(tool, Tool::Item(item) if !item.needs_mark());
-            hands.can_mark = phones && (anywhere || mark(owner, person, world).is_some());
+            hands.can_mark = marks && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
+            let no_pile = &mut self.no_pile[owner.index()];
+            *no_pile = (*no_pile - STEP).max(0.0);
         }
+    }
+
+    fn find_loot(&mut self) {
+        let machines = Owner::BOTH.into_iter().flat_map(|owner| {
+            let there = self.holdable(owner);
+            there.map(move |(item, at)| Loot {
+                owner,
+                item: Some(item),
+                at,
+            })
+        });
+        let piles = Owner::BOTH
+            .into_iter()
+            .filter(|owner| self.has_pile(*owner));
+        let piles = piles.map(|owner| Loot {
+            owner,
+            item: None,
+            at: self.pile(owner),
+        });
+        self.loot = machines.chain(piles).collect();
     }
 
     /// Lets a newer tool do its step.
@@ -276,7 +336,7 @@ impl Tools {
         index: usize,
         people: &[Person; 2],
         world: &impl World,
-        solids: &[(u32, Solid)],
+        (solids, bodies): (&[(u32, Solid)], &[Body]),
     ) {
         let slot = &mut self.slots[index];
         let owner = slot.owner;
@@ -294,6 +354,7 @@ impl Tools {
         let input = Input {
             person,
             foe: &people[owner.other().index()],
+            loot: &self.loot,
             used,
             fire: used && person.intent.fire,
             pressed: used && person.intent.fire && !hands.fired,
@@ -302,6 +363,7 @@ impl Tools {
             owner,
             world,
             solids,
+            bodies,
             body: slot.body.as_mut(),
             tuning: slot.tuning,
             foe_plane: self.planes[owner.other().index()]
@@ -319,6 +381,13 @@ impl Tools {
     }
 
     fn apply_effects(&mut self) {
+        // What nothing pulls in this step is at home again.
+        for slot in &mut self.slots {
+            if let (Some(home), Some(body)) = (slot.pulled.take(), &mut slot.body) {
+                body.at = home;
+                body.away = false;
+            }
+        }
         for effect in std::mem::take(&mut self.effects) {
             self.apply(effect);
         }
@@ -327,6 +396,17 @@ impl Tools {
     pub(crate) fn apply(&mut self, effect: Effect) {
         match effect {
             Effect::Harm { at, reach, harm } => self.harm(at, reach, harm),
+            Effect::Pull { owner, item, at } => {
+                let mut slots = self.slots.iter_mut();
+                let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+                if let Some(slot) = slot
+                    && let Some(body) = &mut slot.body
+                {
+                    slot.pulled = slot.pulled.or(Some(body.at));
+                    body.at = at;
+                    body.away = true;
+                }
+            }
             Effect::TakePlanks { owner } => self.hands[owner.index()].planks = 0,
             Effect::Tie { owner, seconds } => {
                 self.let_go(owner);
@@ -364,7 +444,59 @@ impl Tools {
                     reach,
                 });
             }
+            Effect::Steal(loot) => match loot.item {
+                None => self.no_pile[loot.owner.index()] = NEW_PLANKS,
+                Some(_) => self.harm(loot.at, 0.1, u32::MAX),
+            },
+            Effect::GiveBack(loot) => match loot.item {
+                None => self.no_pile[loot.owner.index()] = 0.0,
+                Some(_) => {
+                    // Its owner may have repaired it already.
+                    let mut jobs = self.jobs(loot.owner);
+                    let machine = |job: &&Job| job.kind == JobKind::Machine;
+                    let job = jobs.find(|job| machine(job) && job.at.distance(loot.at) < 0.1);
+                    let job = job.copied();
+                    drop(jobs);
+                    if let Some(job) = job {
+                        self.finish(loot.owner, job);
+                    }
+                }
+            },
+            Effect::Splash { at, reach } => {
+                for slot in &mut self.slots {
+                    slot.gadget.splashed(at, reach);
+                }
+            }
         }
+    }
+
+    /// Tells the tools that a room of a house is about to fall.
+    pub fn creaks(&mut self, at: Vec3) {
+        for slot in &mut self.slots {
+            slot.gadget.creaks(at);
+        }
+    }
+
+    /// All animals that are out.
+    #[must_use]
+    pub fn animals(&self) -> Vec<Animal> {
+        let mut out = Vec::new();
+        for slot in &self.slots {
+            slot.gadget.animals(&mut out);
+        }
+        out
+    }
+
+    /// Everything that a dog can steal now, on both sides.
+    #[must_use]
+    pub fn loot(&self) -> &[Loot] {
+        &self.loot
+    }
+
+    /// Whether the pile of planks is there. Somebody may have stolen it.
+    #[must_use]
+    pub fn has_pile(&self, owner: Owner) -> bool {
+        over(self.no_pile[owner.index()])
     }
 
     /// Tells the tools that something landed.
@@ -509,6 +641,8 @@ impl Tools {
     pub fn show(&self, out: &mut Vec<Part>) {
         out.extend(
             Owner::BOTH
+                .into_iter()
+                .filter(|owner| self.has_pile(*owner))
                 .map(|owner| Part::new(Model::Planks, self.pile(owner), crate::ahead(owner) + 0.3)),
         );
         for slot in &self.slots {
@@ -579,7 +713,7 @@ impl Tools {
         self.planes[owner.index()].as_ref()
     }
 
-    /// Whether the person points the phone at a place that the plane can hit.
+    /// Whether the person points the phone or an animal at a place on the other side.
     #[must_use]
     pub fn can_mark(&self, owner: Owner) -> bool {
         self.hands[owner.index()].can_mark
@@ -767,7 +901,7 @@ impl Tools {
             .holdable(owner)
             .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, Use::TakeHold(item))));
         let pile = within(self.pile(owner), HOLD_REACH)
-            .filter(|_| self.planks(owner) < MOST_PLANKS)
+            .filter(|_| self.planks(owner) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
         let begun = self.hands[owner.index()].work;
         // The smaller number comes first.

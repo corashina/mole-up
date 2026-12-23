@@ -6,6 +6,7 @@ use crate::characters::shape::Sculpt;
 use crate::mesh::{Mesh, Surface};
 use crate::palette;
 use crate::shader::MAX_JOINTS;
+use crate::things::ThingKind;
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use std::f32::consts::TAU;
 
@@ -206,9 +207,43 @@ fn nail(m: &mut Mesh, at: Vec3, turn: Quat, r: f32, s: Surface) {
 /// A rock is this much smaller in the hand than in flight, or it would hide the target.
 const IN_HAND: f32 = 0.68;
 
-/// The matrix for a rock from [`super::rock::build`] in the right hand.
-pub fn held_rock(hands: &[Hand; 2], eye: Mat4) -> Mat4 {
-    held(hands, 1, eye) * Mat4::from_scale(Vec3::splat(IN_HAND))
+/// The matrix for something in the right hand that will be thrown.
+pub fn held_thing(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+    let hand = held(hands, 1, eye);
+    // The palm looks up, and what has a head keeps it up.
+    let upright = |at: Vec3, turn: Quat, size: f32| {
+        let palm = hand.w_axis.truncate();
+        let (_, eye, _) = eye.to_scale_rotation_translation();
+        Mat4::from_scale_rotation_translation(Vec3::splat(size), eye * turn, palm + eye * at)
+    };
+    match kind {
+        ThingKind::Gnome => upright(v(0.0, 0.085, -0.02), Quat::from_rotation_y(2.6), 0.62),
+        ThingKind::BowlingBall => upright(v(0.0, 0.055, -0.02), Quat::from_rotation_y(2.4), 0.85),
+        // By its handle, with the egg towards you.
+        ThingKind::FryingPan => upright(v(-0.02, 0.165, -0.10), Quat::from_rotation_x(1.05), 0.62),
+        _ => hand * Mat4::from_scale(Vec3::splat(IN_HAND)),
+    }
+}
+
+/// Where the grip of [`super::house::vacuum`] is, seen from the eye. Its foot ends 1.3 m ahead and
+/// 0.45 m to the right, where the rules hold what it sucks in.
+pub(super) fn vacuum_rest() -> Mat4 {
+    let turn = Quat::from_rotation_y(-0.32) * Quat::from_rotation_x(-0.04);
+    Mat4::from_rotation_translation(turn, VACUUM)
+}
+const VACUUM: Vec3 = v(0.180, -0.365, -0.500);
+
+/// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead.
+pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+    if kind == ThingKind::Vacuum {
+        // The model starts at the eye, and only follows how the hand moves.
+        let hand = Hand::of(Hold::Tool { kind, on: 0.0 }, 1, 0.0, 0.0, 0.0);
+        return eye * Mat4::from_translation(hands[1].wrist - hand.wrist);
+    }
+    let grip = held(hands, 1, eye).w_axis.truncate();
+    let (_, eye, _) = eye.to_scale_rotation_translation();
+    let turn = eye * Quat::from_rotation_y(0.10) * Quat::from_rotation_x(0.06);
+    Mat4::from_rotation_translation(turn, grip)
 }
 
 /// The matrix for [`super::repair::plank`] in both hands.
@@ -236,6 +271,22 @@ pub enum Hold {
     Hammer { beat: f32 },
     /// Holds a machine that the player aims.
     Machine,
+    /// Something else on the palm, to be thrown like a rock.
+    Thing { kind: ThingKind, pull: f32 },
+    /// A tool for both hands, such as [`ThingKind::LeafBlower`]. It shakes while it works, with
+    /// `on` from 0 to 1.
+    Tool { kind: ThingKind, on: f32 },
+}
+
+impl Hold {
+    /// What lies on the palm, ready to be thrown.
+    pub fn throws(self) -> Option<ThingKind> {
+        match self {
+            Self::Rock { .. } => Some(ThingKind::Rock),
+            Self::Thing { kind, .. } => Some(kind),
+            _ => None,
+        }
+    }
 }
 
 /// Place and shape of one hand, written for the right one.
@@ -260,6 +311,58 @@ impl Hand {
     pub fn of(hold: Hold, side: usize, t: f32, stride: f32, walk: f32) -> Self {
         let right = side == 1;
         let mut hand = match hold {
+            Hold::Thing { pull, .. } => Self::of(Hold::Rock { pull }, side, t, 0.0, 0.0),
+            // One hand is enough for a hose.
+            Hold::Tool {
+                kind: ThingKind::Nozzle,
+                ..
+            } if !right => Self::of(Hold::Empty, side, t, 0.0, 0.0),
+            Hold::Tool {
+                kind: ThingKind::Vacuum,
+                on,
+            } => {
+                let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.004 * on);
+                let mut hand = if right {
+                    Self::new(
+                        v(0.200, -0.370, -0.410),
+                        (0.05, -0.28, -1.45),
+                        [1.05, 1.3, 0.45, 1.2, 1.4, 0.8],
+                    )
+                } else {
+                    Self::new(
+                        v(-0.155, -0.410, -0.66),
+                        (0.30, 0.55, 2.90),
+                        [0.75, 0.75, 0.30, 0.9, 0.9, 0.5],
+                    )
+                };
+                hand.wrist += shake + Vec3::Z * 0.03 * on;
+                hand
+            }
+            Hold::Tool { kind, on } => {
+                let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.0025 * on);
+                let mut hand = if right {
+                    // A fist around an upright grip.
+                    let heavy = if kind == ThingKind::Nozzle {
+                        0.0
+                    } else {
+                        0.055
+                    };
+                    Self::new(
+                        v(0.19, -0.20 - heavy, -0.36 - 0.5 * heavy),
+                        (0.10, 0.10, -1.45),
+                        [1.05, 1.3, 0.45, 1.2, 1.4, 0.8],
+                    )
+                } else {
+                    // This one carries from below.
+                    Self::new(
+                        v(-0.065, -0.315, -0.53),
+                        (0.30, 0.55, 2.90),
+                        [0.75, 0.75, 0.30, 0.9, 0.9, 0.5],
+                    )
+                };
+                hand.wrist += shake + Vec3::Z * 0.02 * on;
+                hand
+            }
             Hold::Rock { pull } if right => {
                 let ready = Self::new(
                     v(0.23, -0.235, -0.43),

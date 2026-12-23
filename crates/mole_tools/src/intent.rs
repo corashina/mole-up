@@ -15,6 +15,12 @@ impl Tool {
     /// The phone, to call the plane.
     pub const PLANE: Self = Self::Item(Item::Plane);
 
+    /// Whether a person points it at a place on the other side.
+    #[must_use]
+    pub fn marks(self) -> bool {
+        matches!(self, Self::Item(item) if item.marks())
+    }
+
     /// Whether it shows the phone in the hand.
     #[must_use]
     pub fn is_phone(self) -> bool {

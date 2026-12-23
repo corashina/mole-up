@@ -1,5 +1,5 @@
 //! The tools of a fight, as rules without physics or browser code: rocks, the catapult, the plane
-//! that comes when you phone, and repairs.
+//! that comes when you phone, animals, and repairs.
 //!
 //! Call [`Tools::step`] 60 times a second with what each person wants ([`Intent`]) and where they
 //! stand. It does not know whether a keyboard or the computer sent the intent. Then carry out
@@ -13,14 +13,17 @@
 use std::f32::consts::{PI, TAU};
 
 use mole_core::Owner;
+pub use mole_core::Parcel;
 
 pub mod aim;
+mod animals;
 mod arms;
 mod calls;
 mod catapult;
 mod event;
 mod gadget;
 mod garden;
+mod house;
 mod intent;
 mod kit;
 mod load;
@@ -30,10 +33,11 @@ mod solid;
 mod tools;
 
 pub use aim::{Aim, Weapon};
+pub use animals::{Animal, AnimalAction, AnimalKind};
 pub use arms::{Cannon, Laser, Shield};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
-pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness};
+pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
 pub use glam::Vec3;
 pub use intent::{Intent, Person, Tool};
 pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, Way};
@@ -41,7 +45,7 @@ pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
 pub use solid::Solid;
-pub use tools::{Tools, World, Yard};
+pub use tools::{Tools, Wall, World, Yard};
 
 /// Length of one step in seconds.
 pub const STEP: f32 = 1.0 / 60.0;

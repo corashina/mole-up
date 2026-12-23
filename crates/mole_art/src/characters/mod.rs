@@ -3,11 +3,11 @@
 //! Characters are rigid parts on joints: no skinning, one draw call each. Round
 //! shapes overlap at every joint so that no turn opens a gap.
 
-mod dog;
+pub(crate) mod dog;
 mod fight;
-mod motion;
+pub(crate) mod motion;
 mod people;
-mod rig;
+pub(crate) mod rig;
 pub(crate) mod shape;
 
 pub use fight::{FALL_SECONDS, RELEASE_SECONDS};
@@ -24,6 +24,29 @@ pub enum Kind {
     PestController,
     ResidentTall,
     ResidentSmall,
+    Camper,
+    Pensioner,
+    DogOwner,
+    Surfer,
+    TvFan,
+    Farmer,
+    Millionaire,
+}
+
+impl Kind {
+    /// Who lives in each house, in the order of the houses. All of them know every move of a fight.
+    pub const NEIGHBOURS: [Self; 10] = [
+        Self::Homeowner,
+        Self::Camper,
+        Self::Pensioner,
+        Self::DogOwner,
+        Self::Surfer,
+        Self::Gardener,
+        Self::TvFan,
+        Self::Farmer,
+        Self::Millionaire,
+        Self::PestController,
+    ];
 }
 
 /// What a character is doing. `t` is seconds since it began. Poses loop, but
@@ -34,14 +57,14 @@ pub enum Action {
     Walk,
     /// Heard something: leans, looks about.
     Alert,
-    /// The kind's own move: stomp and shovel, sniff and dig, hose, scan, claw.
+    /// Neighbours hammer, the dog digs, and residents wring their hands.
     Work,
     /// Residents and guards fleeing, arms up.
     Panic,
     /// The warning before a guard acts. Ready after 0.5 s, then trembles for as
     /// long as it takes.
     WindUp,
-    /// Homeowner: slams the shovel down. Dog: pounces. Starts where the wind-up
+    /// Neighbours throw, and the dog pounces. Starts where the wind-up
     /// ends. The others go straight to their [`Action::Work`].
     Strike,
     /// Points ahead and shouts: the mole is there!
@@ -145,7 +168,7 @@ impl Character {
 
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
-        self.assemble(&turns(self.kind, action, t), root)
+        assemble(&self.joints, &turns(self.kind, action, t), root)
     }
 
     /// A pose on the way from one action to another. `k` runs from 0 to 1 in
@@ -157,31 +180,44 @@ impl Character {
         k: f32,
         root: Mat4,
     ) -> [Mat4; MAX_JOINTS] {
-        let k = k.clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
         let (a, b) = (
             turns(self.kind, from.0, from.1),
             turns(self.kind, to.0, to.1),
         );
-        let mixed = std::array::from_fn(|i| Turn {
-            rot: blend(a[i].rot, b[i].rot, k),
-            shift: a[i].shift.lerp(b[i].shift, k),
-            scale: a[i].scale.lerp(b[i].scale, k),
-        });
-        self.assemble(&mixed, root)
+        assemble(&self.joints, &between(&a, &b, k), root)
     }
+}
 
-    fn assemble(&self, turns: &[Turn; MAX_JOINTS], root: Mat4) -> [Mat4; MAX_JOINTS] {
-        let mut out = [root; MAX_JOINTS];
-        for (i, j) in self.joints.iter().enumerate() {
-            let u = turns[i];
-            let local = Affine3A::from_translation(j.pivot + u.shift)
-                * Affine3A::from_scale_rotation_translation(u.scale, u.rot, Vec3::ZERO)
-                * Affine3A::from_translation(-j.pivot);
-            out[i] = j.parent.map_or(root, |p| out[p as usize]) * Mat4::from(local);
-        }
-        out
+/// Turns on the way from `a` to `b`, slower at both ends.
+pub(crate) fn between(
+    a: &[Turn; MAX_JOINTS],
+    b: &[Turn; MAX_JOINTS],
+    k: f32,
+) -> [Turn; MAX_JOINTS] {
+    let k = k.clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    std::array::from_fn(|i| Turn {
+        rot: blend(a[i].rot, b[i].rot, k),
+        shift: a[i].shift.lerp(b[i].shift, k),
+        scale: a[i].scale.lerp(b[i].scale, k),
+    })
+}
+
+/// The matrices of all joints for a body that stands at `root`.
+pub(crate) fn assemble(
+    joints: &[Joint],
+    turns: &[Turn; MAX_JOINTS],
+    root: Mat4,
+) -> [Mat4; MAX_JOINTS] {
+    let mut out = [root; MAX_JOINTS];
+    for (i, j) in joints.iter().enumerate() {
+        let u = turns[i];
+        let local = Affine3A::from_translation(j.pivot + u.shift)
+            * Affine3A::from_scale_rotation_translation(u.scale, u.rot, Vec3::ZERO)
+            * Affine3A::from_translation(-j.pivot);
+        out[i] = j.parent.map_or(root, |p| out[p as usize]) * Mat4::from(local);
     }
+    out
 }
 
 /// Turns by way of the rest pose. The shortest way would change sides in the middle of a blend when
@@ -206,6 +242,13 @@ pub fn build(kind: Kind) -> Character {
         Kind::PestController => (people::pest_controller(), people::PEST.joints()),
         Kind::ResidentTall => (people::resident_tall(), people::TALL.joints()),
         Kind::ResidentSmall => (people::resident_small(), people::SMALL.joints()),
+        Kind::Camper => (people::camper(), people::CAMPER.joints()),
+        Kind::Pensioner => (people::pensioner(), people::PENSIONER.joints()),
+        Kind::DogOwner => (people::dog_owner(), people::DOG_OWNER.joints()),
+        Kind::Surfer => (people::surfer(), people::SURFER.joints()),
+        Kind::TvFan => (people::tv_fan(), people::TV_FAN.joints()),
+        Kind::Farmer => (people::farmer(), people::FARMER.joints()),
+        Kind::Millionaire => (people::millionaire(), people::MILLIONAIRE.joints()),
     };
     Character { kind, mesh, joints }
 }
@@ -216,19 +259,20 @@ fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
         Strike, Throw, WindUp, Work,
     };
     let action = match (kind, action) {
-        (Kind::Homeowner, WindUp) => Aim,
-        (Kind::Homeowner, Strike) => Throw,
-        (Kind::Homeowner, Work) => Repair,
-        (Kind::Homeowner, a) => a,
-        // Only the homeowner can fight so far. The others do what comes closest.
-        (_, Run) => Panic,
+        // The dog and the residents cannot fight. They do what comes closest.
+        (Kind::Dog | Kind::ResidentTall | Kind::ResidentSmall, Run) => Panic,
         (Kind::ResidentTall | Kind::ResidentSmall, Aim | Throw | Hide | Fall) => Alert,
         (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
-        (_, Aim | Hide) => Alert,
-        (_, Throw | Phone | Repair | Operate) => Work,
-        (_, Gloat) => Idle,
-        (_, Fall) => Dazed,
-        (Kind::Gardener | Kind::PestController, Strike) => Work,
+        (Kind::ResidentTall | Kind::ResidentSmall, Phone | Repair | Operate) => Work,
+        (Kind::ResidentTall | Kind::ResidentSmall, Gloat) => Idle,
+        (Kind::Dog, Aim | Hide) => Alert,
+        (Kind::Dog, Throw | Phone | Repair | Operate) => Work,
+        (Kind::Dog, Gloat) => Idle,
+        (Kind::Dog, Fall) => Dazed,
+        (Kind::Dog | Kind::ResidentTall | Kind::ResidentSmall, a) => a,
+        (_, WindUp) => Aim,
+        (_, Strike) => Throw,
+        (_, Work) => Repair,
         (_, a) => a,
     };
     match kind {

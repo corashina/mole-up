@@ -12,9 +12,11 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
-    Tuning, World,
+    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
+    Threat, Tuning, World,
+    animals::Animals,
     calls::{Crane, Line, Pizza, WaterTruck},
+    house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
 /// One tool of one person, for a whole fight.
@@ -25,6 +27,12 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Something has landed. Machines are damaged already, so most tools need nothing here.
     fn landed(&mut self, _load: Load, _at: Vec3) {}
+
+    /// Water comes down on everything within `reach` metres.
+    fn splashed(&mut self, _at: Vec3, _reach: f32) {}
+
+    /// A room of a house has lost its support and is about to fall.
+    fn creaks(&mut self, _at: Vec3) {}
 
     /// The person has taken something else in the hand, let go of the machine, or fallen over.
     fn let_go(&mut self) {}
@@ -60,6 +68,9 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// What stands, flies or runs around because of this tool. `body` is its machine.
     fn show(&self, _body: Option<&Body>, _out: &mut Vec<Part>) {}
+
+    /// Animals that are out because of this tool.
+    fn animals(&self, _out: &mut Vec<Animal>) {}
 }
 
 /// Makes the tool for an item. The catapult and the plane are older than this, and [`Tools`]
@@ -83,6 +94,13 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Cannon => Some(Box::new(Cannon::new(tuning))),
         Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
         Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
+        Item::TennisMachine => Some(Box::new(TennisMachine::default())),
+        Item::Vacuum => Some(Box::new(Vacuum::default())),
+        Item::Washer => Some(Box::new(Washer::default())),
+        Item::Magnet => Some(Box::new(Magnet::default())),
+        Item::Moles | Item::Dog | Item::Goats | Item::Bees => {
+            Some(Box::new(Animals::new(item, owner)))
+        }
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -94,6 +112,8 @@ pub struct Input<'a> {
     pub person: &'a Person,
     /// The person on the other side.
     pub foe: &'a Person,
+    /// Everything in both gardens that can be stolen now.
+    pub loot: &'a [Loot],
     /// It is in the hand, or the person holds on to the machine, and they have a hand free.
     pub used: bool,
     /// The fire button is down, or went down in this step. Both are false unless `used`.
@@ -115,6 +135,9 @@ pub struct Context<'a> {
     /// Every box that stops things, on both sides, as it was before this step. See
     /// [`crate::Tools::solids`].
     pub solids: &'a [(u32, Solid)],
+    /// The machines and shields in both gardens, without the catapults, as they were before this
+    /// step.
+    pub bodies: &'a [Body],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
@@ -152,6 +175,25 @@ pub enum Effect {
     Singe { from: Vec3, to: Vec3, reach: f32 },
     /// Takes one hit off this thing of a person.
     Wear { owner: Owner, item: Item },
+    /// Holds a machine of this person somewhere else, where nobody can use it. It is back at home
+    /// in the first step without this.
+    Pull { owner: Owner, item: Item, at: Vec3 },
+    /// Takes the pile of planks, or a part of a machine, which breaks.
+    Steal(Loot),
+    /// Brings back what was stolen.
+    GiveBack(Loot),
+    /// Water, or a mower, that sends all animals within `reach` metres home, bees included.
+    Splash { at: Vec3, reach: f32 },
+}
+
+/// Something in a garden that can be stolen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loot {
+    /// Whose it is.
+    pub owner: Owner,
+    /// The machine, or `None` for the pile of planks.
+    pub item: Option<Item>,
+    pub at: Vec3,
 }
 
 impl Context<'_> {
@@ -310,6 +352,7 @@ pub enum Model {
     /// The pile that repairs start from.
     Planks,
     FryingPan,
+    /// The fork alone. The straps of rubber are [`Model::Band`]s.
     Slingshot,
     FlowerPot,
     /// What the other side has shot, and what lies in the garden now.
@@ -321,6 +364,11 @@ pub enum Model {
     Lawnmower,
     /// Where the jet of a hose lands.
     Splash,
+    /// These are 1 m long, upwards from their origin: a strap of rubber, a part of the jet of a hose
+    /// and a gust of wind with leaves.
+    Band,
+    Jet,
+    Gust,
     /// Vehicles stand on their origin.
     WaterTruck,
     /// A splash in the jet of the water truck. The origin is the middle.
@@ -350,6 +398,15 @@ pub enum Model {
     MattressTorn,
     Mirror,
     MirrorBroken,
+    TennisMachine,
+    /// The origin is where it turns on the machine.
+    TennisBarrel,
+    /// In the hands. The origin is the eye.
+    Vacuum,
+    Washer,
+    Magnet,
+    /// A heap of soil that moles pushed up.
+    Molehill,
 }
 
 impl Model {

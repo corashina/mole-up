@@ -52,6 +52,8 @@ const KINDS: [(Load, MissileKind); 12] = [
 struct Keys {
     forward: f32,
     right: f32,
+    /// Back to the garden.
+    home: bool,
     tools: Intent,
 }
 
@@ -133,6 +135,9 @@ impl Fight {
                 .collect();
         }
         self.steps += 1;
+        if keys.home {
+            self.sim.go_home();
+        }
         let you = Person {
             intent: keys.tools,
             eye: self.sim.person().eye(),
@@ -263,6 +268,11 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
                 ..Keys::default()
             }
         }
+        Lesson::Stuck => Keys {
+            home: true,
+            tools: still,
+            ..Keys::default()
+        },
         Lesson::LetGo => Keys {
             tools: Intent {
                 act: seconds % 0.6 < 0.1,
@@ -374,5 +384,19 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
         }
         assert!(fight.cards.contains(&Lesson::Throw), "{story}");
         assert!(fight.sim.damage_share(Owner::Neighbour) > 0.0, "{story}");
+    }
+}
+
+#[test]
+fn a_player_who_stands_still_and_throws_hears_about_more_than_walking() {
+    let mut fight = Fight::new(1);
+    let mut keys = Keys::default();
+    while fight.seconds() < 60.0 {
+        fight.step(&keys);
+        keys = attack(&fight, keys.tools);
+    }
+    let story = format!("{:?}", fight.cards);
+    for lesson in [Lesson::Walk, Lesson::Damage] {
+        assert!(fight.cards.contains(&lesson), "{lesson:?}: {story}");
     }
 }

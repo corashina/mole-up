@@ -9,10 +9,12 @@ use mole_core::Owner;
 
 use super::{Wait, touches};
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
-    Threat, intent::direction, over,
+    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
+    Refusal, STEP, Threat, intent::direction, over,
 };
 
+/// Animals this close run from it, in metres.
+const LOUD: f32 = 1.4;
 /// How far it can be turned to each side, in radians.
 const TURN: f32 = 1.0;
 /// Seconds of pulling the cord, and until the next mower is ready after the last one gave up.
@@ -119,6 +121,10 @@ impl Drive {
                 cx.orders.push(Order::KnockOver { who });
             }
         }
+        cx.effects.push(Effect::Splash {
+            at: self.at,
+            reach: LOUD,
+        });
         let nose = ahead * (HALF + self.speed * STEP);
         let wall = cx.world.ray(self.at, self.at + nose);
         if let Some(at) = wall.or_else(|| self.machine(ahead, cx)) {

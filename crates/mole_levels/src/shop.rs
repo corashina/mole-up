@@ -12,6 +12,10 @@ pub struct Neighbour {
     pub who: String,
     /// Id of the tool they like best. Beating them puts it into the shop.
     pub favourite: String,
+    /// Ids of the tools they take into the fight, at most [`Stock::places`] besides shields. The
+    /// file may name tools that the game does not have yet.
+    #[serde(default)]
+    pub brings: Vec<String>,
     /// A hint at their weak point.
     pub hint: String,
 }
@@ -148,6 +152,14 @@ pub(crate) fn shop_problems(campaign: &Campaign) -> Vec<String> {
         }
     }
     for one in neighbours {
+        for id in &one.brings {
+            if !goods.iter().any(|tool| tool.id == *id) {
+                found.push(format!("{}: nobody knows the tool {id}", one.house));
+            }
+        }
+        if !one.brings.contains(&one.favourite) {
+            found.push(format!("{}: leaves the favourite tool at home", one.house));
+        }
         if one.hint.chars().count() > 60 {
             found.push(format!("{}: the hint is too long", one.house));
         }

@@ -1,13 +1,20 @@
 use super::*;
 use crate::mesh::Vertex;
 
-const KINDS: [Kind; 6] = [
+const KINDS: [Kind; 13] = [
     Kind::Homeowner,
     Kind::Dog,
     Kind::Gardener,
     Kind::PestController,
     Kind::ResidentTall,
     Kind::ResidentSmall,
+    Kind::Camper,
+    Kind::Pensioner,
+    Kind::DogOwner,
+    Kind::Surfer,
+    Kind::TvFan,
+    Kind::Farmer,
+    Kind::Millionaire,
 ];
 const ACTIONS: [Action; 18] = [
     Action::Idle,
@@ -76,9 +83,16 @@ fn heights_match_the_brief() {
     for (k, want) in [
         (Kind::Homeowner, 1.75),
         (Kind::Gardener, 2.0),
-        (Kind::PestController, 1.6),
+        (Kind::PestController, 1.9),
         (Kind::ResidentTall, 1.8),
         (Kind::ResidentSmall, 1.1),
+        (Kind::Camper, 1.7),
+        (Kind::Pensioner, 1.45),
+        (Kind::DogOwner, 1.9),
+        (Kind::Surfer, 1.95),
+        (Kind::TvFan, 1.8),
+        (Kind::Farmer, 2.05),
+        (Kind::Millionaire, 2.1),
     ] {
         let (lo, hi) = build(k).mesh.bounds().unwrap();
         near(k, hi.y, want);
@@ -180,7 +194,7 @@ fn motion_is_smooth_and_feet_stay_up() {
 /// A strike starts where its wind-up ends, so nothing jumps between them.
 #[test]
 fn strikes_follow_wind_ups() {
-    for k in [Kind::Homeowner, Kind::Dog] {
+    for k in Kind::NEIGHBOURS.into_iter().chain([Kind::Dog]) {
         let c = build(k);
         let (a, b) = (
             c.pose(Action::WindUp, 0.96, Mat4::IDENTITY),
@@ -207,41 +221,65 @@ fn blends_start_and_end_on_the_poses() {
     }
 }
 
-/// The hand that carries the tool must really reach it.
+/// The hand that carries the tool must really reach it, and the arm must not turn to rubber.
 #[test]
 fn tools_are_held() {
-    for k in [Kind::Homeowner, Kind::Gardener, Kind::PestController] {
+    for k in Kind::NEIGHBOURS {
         let c = build(k);
         let (hand, tool) = (joint_named(&c, "hand_right"), joint_named(&c, "tool"));
+        // The tool is modelled where the hand is in the rest pose.
+        let grip = c.joints[tool].pivot;
+        let elbow = c.joints[hand].pivot;
+        assert!(
+            grip.distance(elbow.with_y(grip.y)) < 1e-4,
+            "{k:?} {grip} {elbow}"
+        );
         for a in ACTIONS {
             for f in 0..600 {
-                let t = turns(k, a, f as f32 / 60.0);
                 let m = c.pose(a, f as f32 / 60.0, Mat4::IDENTITY);
-                // Skip the solver and compare finished matrices: the grip point
-                // of the hand, against the line of the handle.
-                let grip = c.joints[hand].pivot - Vec3::Y * fore(k);
-                let g = m[tool]
-                    .inverse()
-                    .transform_point3(m[hand].transform_point3(grip))
-                    - c.joints[tool].pivot;
-                let off = match k {
-                    Kind::Homeowner => g.with_y(0.0).length(),
-                    _ => g.length(),
-                };
-                assert!(
-                    off < 0.035,
-                    "{k:?} {a:?} lets go by {off} m at frame {f}, {:?}",
-                    t[tool].shift
-                );
+                let place = |joint: usize| m[joint].transform_point3(grip);
+                let off = place(hand).distance(place(tool));
+                assert!(off < 0.035, "{k:?} {a:?} lets go by {off} m at frame {f}");
+                for side in ["hand_left", "hand_right"] {
+                    let long = m[joint_named(&c, side)].transform_vector3(Vec3::Y).length();
+                    assert!(long < 1.45, "{k:?} {a:?} stretches {side} {long} times");
+                }
             }
         }
     }
 }
 
-fn fore(k: Kind) -> f32 {
-    match k {
-        Kind::Homeowner => people::HOMEOWNER.arm.1,
-        Kind::Gardener => people::GARDENER.arm.1,
-        _ => people::PEST.arm.1,
+/// Nothing may sink into the lawn, and whoever falls lies on it.
+#[test]
+fn nobody_sinks_into_the_lawn() {
+    for k in Kind::NEIGHBOURS {
+        let c = build(k);
+        let lowest = |a: Action, t: f32| {
+            let m = c.pose(a, t, Mat4::IDENTITY);
+            let y = |v: &Vertex| m[v.info[1] as usize].transform_point3(v.position()).y;
+            let points = c.mesh.vertices.iter().map(|v| (y(v), v.info[1]));
+            points.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap()
+        };
+        for a in ACTIONS {
+            let (mut low, mut when, mut part) = (f32::MAX, 0.0, 0);
+            for f in 0..400 {
+                let t = f as f32 / 40.0;
+                let (y, joint) = lowest(a, t);
+                if y < low {
+                    (low, when, part) = (y, t, joint as usize);
+                }
+            }
+            println!(
+                "{k:?} {a:?}: lowest {low:.3} at {when} s, {}",
+                c.joints[part].name
+            );
+            assert!(
+                low > -0.07,
+                "{k:?} {a:?} {low} at {when}: {}",
+                c.joints[part].name
+            );
+        }
+        let lying = lowest(Action::Fall, 1.5).0;
+        assert!(lying < 0.04, "{k:?} floats {lying} m above the lawn");
     }
 }
