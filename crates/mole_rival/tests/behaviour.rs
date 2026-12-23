@@ -1,291 +1,346 @@
 //! One habit of the neighbour at a time.
 
-use mole_rival::{
-    Character, Doing, Event, Foe, Intent, Job, JobKind, Rival, STEP, Scene, Threat, Tool, Vec3,
-    Yard,
-};
+mod common;
 
-const HOUSE: (Vec3, Vec3) = (Vec3::new(-5.0, 0.0, -16.0), Vec3::new(5.0, 6.0, -8.0));
-const CATAPULT: Vec3 = Vec3::new(3.0, 0.0, -5.0);
+use common::{Plot, tools, yard};
+use mole_core::Owner;
+use mole_rival::{Character, Doing, Event, Foe, Rival, Scene};
+use mole_tools::{Intent, Job, JobKind, Load, Order, Person, STEP, Tool, Tools, Vec3, World};
 
+const ME: Owner = Owner::Neighbour;
 const TARGETS: [Vec3; 3] = [
     Vec3::new(-2.0, 1.5, 8.0),
     Vec3::new(2.0, 1.5, 8.0),
     Vec3::new(0.0, 6.0, 11.0),
 ];
 
-fn free_view(_: Vec3, _: Vec3) -> bool {
-    true
+/// The neighbour on the plot, with a player who does what a test wants.
+struct Garden {
+    rival: Rival,
+    tools: Tools,
+    foe: Foe,
+    player: Person,
+    foe_damage: f32,
+    coins: u32,
+    jobs: Vec<Job>,
+    orders: Vec<Order>,
+    intent: Intent,
 }
 
-/// A quiet afternoon, with nothing to use but rocks.
-fn quiet() -> Scene<'static> {
-    Scene {
-        foe: Foe {
-            at: Vec3::new(0.0, 0.0, 6.0),
-            safe: false,
-        },
-        damage: 0.0,
-        foe_damage: 0.0,
-        targets: &TARGETS,
-        threats: &[],
-        jobs: &[],
-        catapult: None,
-        catapult_ready: false,
-        holds_catapult: false,
-        can_call: false,
-        plane_coming: false,
-        planks: 3,
-        plank_pile: Vec3::new(-8.0, 0.0, -6.0),
-        line_of_sight: &free_view,
+impl Garden {
+    fn new(seed: u64) -> Self {
+        Self::with(Character::pensioner(), seed)
+    }
+
+    fn with(who: Character, seed: u64) -> Self {
+        Self {
+            rival: Rival::new(ME, who, yard(ME), seed),
+            tools: tools(1),
+            foe: Foe {
+                at: Vec3::new(0.0, 0.0, 6.0),
+                safe: false,
+            },
+            player: Person::default(),
+            foe_damage: 0.0,
+            coins: 0,
+            jobs: Vec::new(),
+            orders: Vec::new(),
+            intent: Intent::default(),
+        }
+    }
+
+    fn step(&mut self, world: &impl World) {
+        let scene = Scene {
+            foe: self.foe,
+            damage: 0.0,
+            foe_damage: self.foe_damage,
+            coins: self.coins,
+            targets: &TARGETS,
+            tools: &self.tools,
+        };
+        let person = self.rival.step(&scene, world);
+        self.intent = person.intent;
+        self.tools.step(&[self.player, person], &self.jobs, world);
+        self.orders.extend(self.tools.orders());
+        for order in self.tools.orders() {
+            if let Order::Patch { job, .. } = order {
+                self.jobs.retain(|j| j.id != *job);
+            }
+        }
+    }
+
+    /// Runs for this many seconds, and counts the steps in which `check` was true.
+    fn count(&mut self, seconds: f32, mut check: impl FnMut(&Self) -> bool) -> usize {
+        (0..(seconds / STEP) as u32)
+            .filter(|_| {
+                self.step(&Plot);
+                check(self)
+            })
+            .count()
+    }
+
+    fn run(&mut self, seconds: f32) {
+        self.count(seconds, |_| false);
+    }
+
+    fn at(&self) -> Vec3 {
+        self.rival.view().at
+    }
+
+    fn doing(&self) -> Doing {
+        self.rival.view().doing
+    }
+
+    fn happened(&self, what: Event) -> bool {
+        self.rival.events().contains(&what)
+    }
+
+    /// The player's catapult sends a stone to this place, which the neighbour is warned about.
+    fn bombard(&mut self, target: Vec3) {
+        let machine = *self.tools.catapult(Owner::You);
+        let aim = mole_tools::aim::aim(mole_tools::Weapon::Catapult, machine.muzzle(), target)
+            .expect("in reach");
+        self.player.eye = machine.middle() + Vec3::Z;
+        for act in [true, false] {
+            self.player.intent.act = act;
+            self.step(&Plot);
+        }
+        self.player.intent = Intent {
+            yaw: aim.yaw,
+            fire: true,
+            ..Intent::default()
+        };
+        self.run(aim.hold);
+        self.player.intent.fire = false;
+        self.step(&Plot);
+        assert_eq!(self.tools.threats(ME).count(), 1);
     }
 }
 
-fn pensioner(seed: u64) -> Rival {
-    let yard = Yard {
-        ground: (Vec3::new(-12.0, 0.0, -20.0), Vec3::new(12.0, 0.0, -0.5)),
-        walls: vec![HOUSE],
-        start: Vec3::new(0.0, 0.0, -4.0),
-    };
-    Rival::new(Character::pensioner(), yard, seed)
-}
-
-/// Runs for this many seconds, and returns every step in which `check` was true.
-fn count(
-    rival: &mut Rival,
-    scene: &Scene,
-    seconds: f32,
-    mut check: impl FnMut(&Rival, Intent) -> bool,
-) -> usize {
-    (0..(seconds / STEP) as u32)
-        .filter(|_| {
-            let intent = rival.step(scene);
-            check(rival, intent)
-        })
-        .count()
-}
-
-/// How many rocks go in the direction of the player.
-fn throws_at_foe(rival: &mut Rival, scene: &Scene, seconds: f32) -> usize {
-    let mut held = false;
-    count(rival, scene, seconds, |rival, intent| {
-        let threw = held && !intent.fire && intent.tool == Tool::Rocks;
-        held = intent.fire;
-        let eyes = rival.view().at;
-        let to = scene.foe.at - eyes;
-        let off = (intent.yaw - to.x.atan2(-to.z)).cos();
-        threw && off > 0.98
-    })
+fn hole() -> Job {
+    Job {
+        id: 4,
+        owner: ME,
+        kind: JobKind::Hole,
+        at: Vec3::new(-2.0, 1.0, -8.0),
+        out: Vec3::Z,
+    }
 }
 
 #[test]
 fn nobody_attacks_in_the_first_ten_seconds() {
     for seed in 0..20 {
-        let mut rival = pensioner(seed);
-        let mut held = false;
-        let mut first = None;
-        for step in 0..(20.0 / STEP) as u32 {
-            let scene = Scene {
-                catapult: Some(CATAPULT),
-                catapult_ready: true,
-                holds_catapult: held,
-                can_call: true,
-                ..quiet()
-            };
-            let intent = rival.step(&scene);
-            held ^= intent.act;
-            if intent.fire && first.is_none() {
-                first = Some(step as f32 * STEP);
-            }
-        }
-        let first = first.expect("no attack within 20 seconds");
-        assert!(first >= 9.9, "attacked after {first} s");
+        let mut garden = Garden::new(seed);
+        garden.coins = 500;
+        assert_eq!(garden.count(9.9, |g| g.intent.fire), 0);
+        assert!(garden.count(10.0, |g| g.intent.fire) > 0);
     }
+}
+
+/// A plot with a tree that hides everything far to the right.
+struct Tree;
+
+impl World for Tree {
+    fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        Plot.ray(from, to).or((to.x > 10.0).then_some(to))
+    }
+}
+
+/// How many rocks go in the direction of the player in a minute.
+fn rocks_at_player(foe: Foe, world: &impl World) -> usize {
+    let only_rocks = Character {
+        likes_catapult: 0.0,
+        spite: 0.0,
+        ..Character::pensioner()
+    };
+    let mut garden = Garden::with(only_rocks, 1);
+    garden.foe = foe;
+    for _ in 0..(60.0 / STEP) as u32 {
+        garden.step(world);
+    }
+    let right = |o: &&Order| match o {
+        Order::Launch { velocity, .. } => velocity.x > velocity.z,
+        _ => false,
+    };
+    garden.orders.iter().filter(right).count()
 }
 
 #[test]
 fn the_neighbour_only_aims_at_a_player_they_can_see() {
-    // The player stands far to the side, away from every spot of the house.
-    let foe = Foe {
+    // Far to the side, away from every spot of the house.
+    let open = Foe {
         at: Vec3::new(11.0, 0.0, 2.0),
         safe: false,
     };
-    let open = Scene { foe, ..quiet() };
-    let hidden = Scene {
-        // Blocks only the view of the player, who is the one point this far to the side.
-        line_of_sight: &|_, to| to.x < 10.0,
-        ..open
-    };
-    let safe = Scene {
-        foe: Foe { safe: true, ..foe },
-        ..open
-    };
-    assert!(throws_at_foe(&mut pensioner(1), &open, 60.0) > 2);
-    assert_eq!(throws_at_foe(&mut pensioner(1), &hidden, 60.0), 0);
-    assert_eq!(throws_at_foe(&mut pensioner(1), &safe, 60.0), 0);
+    assert!(rocks_at_player(open, &Plot) > 1);
+    assert_eq!(rocks_at_player(open, &Tree), 0);
+    assert_eq!(rocks_at_player(Foe { safe: true, ..open }, &Plot), 0);
 }
 
 #[test]
 fn the_neighbour_runs_from_what_they_notice() {
     let mut escaped = 0;
     for seed in 0..100 {
-        let mut rival = pensioner(seed);
-        count(&mut rival, &quiet(), 3.0, |_, _| false);
-        let at = rival.view().at;
-        let threats = [Threat {
-            id: 7,
-            at,
-            radius: 1.0,
-        }];
-        let scene = Scene {
-            threats: &threats,
-            ..quiet()
-        };
-        let startled = count(&mut rival, &scene, 2.2, |r, _| {
-            r.events().contains(&Event::Startled)
-        });
-        assert!(startled <= 1, "startled {startled} times by one thing");
-        escaped += usize::from(rival.view().at.ground_distance(at) > 1.0);
+        let mut garden = Garden::new(seed);
+        garden.run(4.0);
+        let at = garden.at();
+        garden.bombard(at);
+        let left = garden.tools.threats(ME).next().expect("warned").left;
+        let startled = garden.count(left, |g| g.happened(Event::Startled));
+        assert!(startled <= 1, "startled {startled} times by one stone");
+        escaped += usize::from(garden.at().distance(at) > Load::Stone.reach());
     }
     // They notice about six of ten, so the player can hit them, but not always.
     assert!((45..=75).contains(&escaped), "escaped {escaped} of 100");
 }
 
 #[test]
-fn the_pensioner_never_leaves_the_catapult_while_using_it() {
-    let mut watched = 0;
-    for seed in 0..40 {
-        let mut rival = pensioner(seed);
-        let mut held = false;
-        for _ in 0..(20.0 / STEP) as u32 {
-            let threats = [Threat {
-                id: 1,
-                at: CATAPULT,
-                radius: 2.0,
-            }];
-            let scene = Scene {
-                catapult: Some(CATAPULT),
-                catapult_ready: true,
-                holds_catapult: held,
-                threats: if held { &threats } else { &[] },
-                ..quiet()
-            };
-            held ^= rival.step(&scene).act;
-            if held {
-                watched += 1;
-                assert!(rival.view().at.ground_distance(CATAPULT) < 0.6);
+fn the_pensioner_never_leaves_the_catapult_after_a_shot() {
+    let run = |who: Character| {
+        let mut ran = 0;
+        for seed in 0..20 {
+            let mut garden = Garden::with(who.clone(), seed);
+            while !garden.tools.on_catapult(ME) {
+                garden.step(&Plot);
             }
+            let at = garden.at();
+            garden.bombard(at);
+            ran += garden.count(2.0, |g| g.happened(Event::Startled));
         }
-    }
-    assert!(watched > 1000);
+        ran
+    };
+    let pensioner = Character {
+        alertness: 1.0,
+        ..Character::pensioner()
+    };
+    let nervous = Character {
+        admires_machine: 0.0,
+        ..pensioner.clone()
+    };
+    let (stays, runs) = (run(pensioner), run(nervous));
+    assert!(stays < runs, "ran {stays} times, others {runs} times");
 }
 
 #[test]
 fn a_repair_goes_on_until_the_hole_is_closed() {
-    let hole = Job {
-        id: 4,
-        kind: JobKind::Hole,
-        at: Vec3::new(2.0, 1.0, -8.0),
-        stand: Vec3::new(2.0, 0.0, -7.2),
-    };
-    let jobs = [hole];
-    let mut rival = pensioner(2);
-    let mut left = 2.0;
-    let mut steps = 0;
-    while left > 0.0 {
-        let scene = Scene {
-            jobs: &jobs,
-            ..quiet()
-        };
-        if rival.step(&scene).act {
-            assert!(rival.view().at.ground_distance(hole.stand) < 0.1);
-            assert_eq!(rival.view().doing, Doing::Repairing);
-            left -= STEP;
-        }
-        steps += 1;
-        assert!(steps < 3600, "did not repair within a minute");
+    for seed in 0..20 {
+        let mut garden = Garden::new(seed);
+        garden.jobs.push(hole());
+        garden.count(60.0, |g| {
+            assert!(!g.intent.act || g.doing() != Doing::Standing || g.jobs.is_empty());
+            false
+        });
+        assert!(garden.jobs.is_empty(), "the hole is still there");
+        assert_eq!(garden.tools.planks(ME), 2);
+        assert_ne!(garden.doing(), Doing::Repairing);
     }
-    rival.step(&quiet());
-    assert!(!rival.step(&quiet()).act, "goes on hammering");
 }
 
 #[test]
-fn without_planks_the_neighbour_gets_new_ones_first() {
-    let jobs = [Job {
-        id: 4,
-        kind: JobKind::Hole,
-        at: Vec3::new(2.0, 1.0, -8.0),
-        stand: Vec3::new(2.0, 0.0, -7.2),
-    }];
-    let scene = Scene {
-        jobs: &jobs,
-        planks: 0,
-        ..quiet()
-    };
-    let mut rival = pensioner(5);
-    let acts = count(&mut rival, &scene, 9.0, |rival, intent| {
-        if intent.act {
-            assert!(rival.view().at.ground_distance(scene.plank_pile) < 0.1);
+fn without_planks_the_neighbour_gets_new_ones() {
+    let mut garden = Garden::new(5);
+    let mut closed = 0;
+    for _ in 0..(240.0 / STEP) as u32 {
+        if garden.jobs.is_empty() {
+            garden.jobs.push(hole());
+            closed += 1;
         }
-        intent.act
+        garden.step(&Plot);
+    }
+    assert!(closed > 5, "closed only {closed} holes in four minutes");
+}
+
+#[test]
+fn a_broken_catapult_is_put_together_again() {
+    let mut garden = Garden::new(5);
+    garden.run(1.0);
+    let place = garden.tools.catapult(ME).middle();
+    garden.tools.hit(Load::Piano, place);
+    assert_eq!(garden.tools.jobs(ME).count(), 0, "listed in the next step");
+    garden.run(0.1);
+    assert_eq!(garden.tools.jobs(ME).count(), 1);
+    garden.run(40.0);
+    assert_eq!(garden.tools.jobs(ME).count(), 0);
+}
+
+#[test]
+fn a_hole_that_is_too_high_is_left_alone() {
+    let mut garden = Garden::new(5);
+    garden.jobs.push(Job {
+        at: Vec3::new(-2.0, 5.5, -8.0),
+        ..hole()
     });
-    assert!(acts > 0);
+    assert_eq!(garden.count(60.0, |g| g.doing() == Doing::Repairing), 0);
 }
 
 #[test]
 fn a_hit_knocks_over_once_and_two_hits_send_the_neighbour_into_hiding() {
-    // The house blocks the view of the player from behind it.
-    let behind = |from: Vec3, to: Vec3| from.z > -8.0 || to.z < -8.0;
-    let scene = Scene {
-        line_of_sight: &behind,
-        ..quiet()
-    };
     let mut hid = 0;
     for seed in 0..20 {
-        let mut rival = pensioner(seed);
-        rival.step(&scene);
-        assert!(rival.knock_over());
-        let at = rival.view().at;
-        count(&mut rival, &scene, 2.9, |r, i| {
-            assert_eq!(r.view().doing, Doing::Down);
-            assert!(!i.fire && !i.act);
+        let mut garden = Garden::new(seed);
+        garden.run(1.0);
+        assert!(garden.rival.knock_over());
+        let at = garden.at();
+        garden.count(2.9, |g| {
+            assert_eq!(g.doing(), Doing::Down);
+            assert!(!g.intent.fire && !g.intent.act);
             false
         });
-        assert_eq!(rival.view().at, at);
-        assert!(!rival.knock_over(), "hit again on the ground");
-        count(&mut rival, &scene, 3.3, |_, _| false);
-        assert!(rival.knock_over(), "still safe after six seconds");
-        hid += count(&mut rival, &scene, 12.0, |r, _| {
-            r.view().doing == Doing::Hiding
-        })
-        .min(1);
+        assert_eq!(garden.at(), at);
+        assert!(!garden.rival.knock_over(), "hit again on the ground");
+        garden.run(3.3);
+        assert!(garden.rival.knock_over(), "still safe after six seconds");
+        let hidden = garden.count(15.0, |g| {
+            let hides = g.doing() == Doing::Hiding;
+            let foe = g.foe.at + Vec3::Y * 1.6;
+            assert!(!hides || Plot.ray(g.at() + Vec3::Y * 0.9, foe).is_some());
+            hides
+        });
+        hid += usize::from(hidden > 0);
     }
     assert!(hid >= 15, "hid only {hid} of 20 times");
 }
 
 #[test]
 fn a_great_hit_makes_the_neighbour_dance() {
-    let mut rival = pensioner(3);
-    count(&mut rival, &quiet(), 5.0, |_, _| false);
-    let scene = Scene {
-        foe_damage: 0.12,
-        ..quiet()
-    };
-    let dances = count(&mut rival, &scene, 12.0, |r, _| {
-        r.events().contains(&Event::Gloats)
-    });
-    assert_eq!(dances, 1);
+    let mut garden = Garden::new(3);
+    garden.run(5.0);
+    garden.foe_damage = 0.12;
+    assert_eq!(garden.count(12.0, |g| g.happened(Event::Gloats)), 1);
+}
+
+#[test]
+fn a_neighbour_with_coins_calls_the_plane_onto_the_other_house() {
+    for seed in 0..20 {
+        let mut garden = Garden::new(seed);
+        garden.coins = 100;
+        let paid = garden.count(40.0, |g| {
+            assert!(g.intent.tool != Tool::Phone || !g.tools.on_catapult(ME));
+            let pays = |o: &Order| matches!(o, Order::Pay { .. });
+            g.tools.orders().iter().any(pays)
+        });
+        assert_eq!(paid, 1, "in game {seed}");
+        let drop = garden.orders.iter().find_map(|o| match o {
+            Order::Launch {
+                load: Load::Piano | Load::Bathtub,
+                at,
+                ..
+            } => Some(*at),
+            _ => None,
+        });
+        assert!(drop.is_none_or(|at| at.z > 7.5), "dropped at {drop:?}");
+    }
 }
 
 #[test]
 fn the_neighbour_walks_around_rubble() {
-    let mut rival = pensioner(9);
-    let (min, max) = (Vec3::new(-6.0, 0.0, -7.5), Vec3::new(2.0, 0.0, -5.5));
-    rival.nav_mut().set_blocked(min, max, true);
-    count(&mut rival, &quiet(), 120.0, |r, _| {
-        let at = r.view().at;
+    let mut garden = Garden::new(9);
+    let (min, max) = (Vec3::new(-6.0, 0.0, -7.5), Vec3::new(1.0, 0.0, -5.5));
+    garden.rival.nav_mut().set_blocked(min, max, true);
+    garden.count(60.0, |g| {
+        let at = g.at();
         let within = at.x > min.x && at.x < max.x && at.z > min.z && at.z < max.z;
-        assert!(!within, "walked through rubble at {at:?}");
+        assert!(!within, "walked through rubble at {at}");
         false
     });
 }

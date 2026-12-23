@@ -1,14 +1,14 @@
 //! The neighbour played by the computer.
 //!
 //! This crate knows nothing about drawing, physics or the browser. Once for every fixed step the
-//! game describes the fight in a [`Scene`] and calls [`Rival::step`]. The answer is
-//! the same [`Intent`] that the player's mouse and keys give, so the neighbour throws, phones and
-//! repairs by the player's rules. The neighbour walks by themselves; ask [`Rival::view`] where
-//! they are.
+//! game describes the fight in a [`Scene`] and calls [`Rival::step`]. The answer goes straight
+//! into [`mole_tools::Tools::step`], like the player's own mouse and keys. So the neighbour
+//! throws, phones and repairs by the player's rules. They walk by themselves: ask [`Rival::view`]
+//! where they are and how to draw them, and call [`Rival::knock_over`] when something hits them.
 //!
 //! The neighbour knows where the player is only from seeing them.
 //!
-//! Distances are metres, `y` is up and the lawn is at `y = 0`.
+//! `tests/fight.rs` plays whole fights and shows how everything fits together.
 
 mod character;
 mod math;
@@ -16,14 +16,8 @@ mod mind;
 mod nav;
 mod rival;
 mod scene;
-pub mod tools;
 
 pub use character::Character;
-pub use math::Vec3;
 pub use nav::NavGrid;
 pub use rival::{Rival, View};
-pub use scene::{Doing, Event, Foe, Job, JobKind, Scene, Threat, Yard};
-pub use tools::{Intent, Tool};
-
-/// Seconds that one call of [`Rival::step`] takes.
-pub const STEP: f32 = 1.0 / 60.0;
+pub use scene::{Doing, Event, Foe, Scene, Yard};

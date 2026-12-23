@@ -19,6 +19,8 @@ pub struct Character {
     pub likes_rocks: f32,
     pub likes_catapult: f32,
     pub likes_phone: f32,
+    /// Chance that a new target is the player's catapult and not the house.
+    pub spite: f32,
     /// Time between two rocks at the player instead of the house.
     pub player_pause: f32,
     /// Time between two calls, however many coins they have.
@@ -43,14 +45,15 @@ impl Character {
         Self {
             walk: 1.6,
             run: 3.2,
-            rest: (1.4, 0.6),
+            rest: (1.8, 0.8),
             spread: 2.2,
             learning: 0.55,
 
             likes_rocks: 0.5,
             likes_catapult: 0.75,
             likes_phone: 0.7,
-            player_pause: 10.0,
+            spite: 0.15,
+            player_pause: 12.0,
             call_pause: 45.0,
             repair_pause: Some(14.0),
 

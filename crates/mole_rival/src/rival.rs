@@ -2,13 +2,16 @@
 
 use std::f32::consts::{PI, TAU};
 
-use crate::math::Rng;
+use mole_core::Owner;
+use mole_tools::{
+    Aim, CALL_PRICE, CatapultState, Intent, Job, JobKind, Person, STEP, Tool, Use, Vec3, Weapon,
+    World, aim::aim,
+};
+
+use crate::math::{Ground, Rng};
 use crate::mind::{Facts, Wish, choose};
 use crate::nav::PathFinder;
-use crate::tools::{Aim, Weapon, aim};
-use crate::{
-    Character, Doing, Event, Intent, Job, JobKind, NavGrid, STEP, Scene, Tool, Vec3, Yard,
-};
+use crate::{Character, Doing, Event, NavGrid, Scene, Yard};
 
 const EYES: Vec3 = Vec3::new(0.0, 1.6, 0.0);
 const CHEST: Vec3 = Vec3::new(0.0, 0.9, 0.0);
@@ -26,6 +29,10 @@ const TURN: f32 = 7.0;
 const STRIDE: f32 = 0.75;
 /// Longest walk and longest repair before they think of something else.
 const PATIENCE: f32 = 12.0;
+/// Longest wait for something that should work at once.
+const MOMENT: f32 = 1.5;
+/// Distance from a wall or a machine at which they work on it.
+const ARM: f32 = 1.0;
 /// Seconds before they try a repair again that did not work.
 const FORGET: f32 = 20.0;
 /// Two hits within this many seconds send them into hiding.
@@ -60,6 +67,8 @@ struct Task {
     job: Option<Job>,
     /// What the shot goes for, before the miss is added.
     target: Vec3,
+    /// Planks they had at the start.
+    planks: u32,
     began: f32,
     /// When they arrived.
     acting: Option<f32>,
@@ -69,9 +78,9 @@ struct Task {
 #[derive(Clone, Copy, Debug)]
 struct Shot {
     aim: Aim,
-    /// When the button went down, and when it came up again.
-    pressed: Option<f32>,
-    released: Option<f32>,
+    /// The step in which the button went down, and the one in which it came up again.
+    pressed: Option<u32>,
+    released: Option<u32>,
 }
 
 /// Shots at one spot, which come closer each time.
@@ -90,6 +99,7 @@ struct Noticed {
 
 /// The computer's side of a fight.
 pub struct Rival {
+    owner: Owner,
     who: Character,
     start: Vec3,
     walls: Vec<(Vec3, Vec3)>,
@@ -112,7 +122,8 @@ pub struct Rival {
     task: Option<Task>,
     last_wish: Option<Wish>,
     think_at: f32,
-    dodging: Option<Vec3>,
+    /// What they run from, and where to.
+    dodging: Option<(u32, Vec3)>,
     noticed: Vec<Noticed>,
     seen_foe: Option<(Vec3, f32)>,
     house_practice: Practice,
@@ -122,7 +133,7 @@ pub struct Rival {
     next_hole: f32,
     next_pride: f32,
     /// Repairs that did not work, and until when to leave them.
-    given_up: Vec<(u32, f32)>,
+    given_up: Vec<(Job, f32)>,
     up_at: f32,
     last_hits: [f32; 2],
     /// Damage to the player's house and when it was noted.
@@ -132,12 +143,14 @@ pub struct Rival {
 }
 
 impl Rival {
-    pub fn new(who: Character, yard: Yard, seed: u64) -> Self {
+    /// The same `seed` gives the same fight.
+    pub fn new(owner: Owner, who: Character, yard: Yard, seed: u64) -> Self {
         let mut nav = NavGrid::new(yard.ground.0, yard.ground.1, 0.5);
         for &(min, max) in &yard.walls {
             nav.set_blocked(min, max, true);
         }
         Self {
+            owner,
             who,
             start: yard.start,
             walls: yard.walls,
@@ -147,7 +160,8 @@ impl Rival {
             events: Vec::new(),
             steps: 0,
             at: yard.start,
-            yaw: PI,
+            // Looks over the fence.
+            yaw: if owner.sign() > 0.0 { 0.0 } else { PI },
             pitch: 0.0,
             doing: Doing::Standing,
             doing_since: 0.0,
@@ -227,17 +241,22 @@ impl Rival {
         }
     }
 
-    /// Moves the neighbour forward by one step and returns what they do with their hands.
-    pub fn step(&mut self, scene: &Scene) -> Intent {
-        let intent = self.live(scene);
+    /// Moves the neighbour forward by one step. Returns what the tools need to know about them.
+    pub fn step(&mut self, scene: &Scene, world: &impl World) -> Person {
+        let intent = self.live(scene, world);
         self.acted = intent.act;
-        intent
+        Person {
+            intent,
+            eye: self.at + EYES,
+            down: self.doing == Doing::Down,
+            coins: scene.coins,
+        }
     }
 
-    fn live(&mut self, scene: &Scene) -> Intent {
+    fn live(&mut self, scene: &Scene, world: &impl World) -> Intent {
         self.steps += 1;
         self.events.clear();
-        self.look(scene);
+        self.look(scene, world);
         self.notice(scene);
         let now = self.time();
         if now < self.up_at {
@@ -249,7 +268,8 @@ impl Rival {
                 .is_some_and(|s| s.pressed.is_some() && s.released.is_none())
         });
         // Lets go of the catapult before anything else.
-        if scene.holds_catapult && self.task.is_none_or(|t| t.wish != Wish::Catapult) {
+        if scene.tools.on_catapult(self.owner) && self.task.is_none_or(|t| t.wish != Wish::Catapult)
+        {
             return Intent {
                 act: !self.acted,
                 ..self.intent()
@@ -259,17 +279,17 @@ impl Rival {
             return self.intent();
         }
         if self.task.is_none() && now >= self.think_at {
-            self.task = self.think(scene);
+            self.task = self.think(scene, world);
             // Nothing to do, so think again soon instead of in every step.
             self.think_at = now + 0.3;
         }
         let Some(mut task) = self.task.take() else {
             // Gets ready at the catapult, so the player sees what is coming.
-            if let Some(machine) = scene.catapult.filter(|_| now < PEACE) {
-                self.go_to(machine, false);
-                if self.path_next < self.path.len() {
-                    return self.intent();
-                }
+            if now < PEACE
+                && let Some(spot) = self.machine_spot(scene)
+                && !self.go_to(spot, false)
+            {
+                return self.intent();
             }
             self.set_doing(Doing::Standing);
             if let Some((foe, _)) = self.seen_foe {
@@ -302,14 +322,14 @@ impl Rival {
 
     // --- Senses -----------------------------------------------------------------------------
 
-    fn look(&mut self, scene: &Scene) {
+    fn look(&mut self, scene: &Scene, world: &impl World) {
         if !self.steps.is_multiple_of(LOOK_EVERY) {
             return;
         }
         let now = self.time();
         let foe = scene.foe.at;
         let eyes = self.at + EYES;
-        if (scene.line_of_sight)(eyes, foe + EYES) || (scene.line_of_sight)(eyes, foe + CHEST) {
+        if sees(world, eyes, foe + EYES) || sees(world, eyes, foe + CHEST) {
             self.seen_foe = Some((foe, now));
         }
         if scene.foe_damage - self.pride_mark.0 < PRIDE && now - self.pride_mark.1 > PRIDE_TIME {
@@ -319,14 +339,14 @@ impl Rival {
 
     /// Decides once for each new threat whether the neighbour notices it.
     fn notice(&mut self, scene: &Scene) {
-        self.noticed
-            .retain(|n| scene.threats.iter().any(|t| t.id == n.id));
-        for threat in scene.threats {
+        let threats = || scene.tools.threats(self.owner);
+        self.noticed.retain(|n| threats().any(|t| t.id == n.id));
+        for threat in threats() {
             if self.noticed.iter().all(|n| n.id != threat.id) {
                 let alert = self.rng.unit() < self.who.alertness;
                 self.noticed.push(Noticed {
                     id: threat.id,
-                    react_at: alert.then(|| self.time() + self.who.reaction),
+                    react_at: alert.then_some(self.steps as f32 * STEP + self.who.reaction),
                 });
             }
         }
@@ -334,40 +354,45 @@ impl Rival {
 
     // --- Decisions --------------------------------------------------------------------------
 
-    fn think(&mut self, scene: &Scene) -> Option<Task> {
+    fn think(&mut self, scene: &Scene, world: &impl World) -> Option<Task> {
         let now = self.time();
         self.given_up.retain(|&(_, until)| now < until);
         let job = |kind| {
-            let near = |j: &&Job| j.stand.ground_distance(self.at);
             scene
-                .jobs
-                .iter()
-                .filter(|j| j.kind == kind && self.given_up.iter().all(|g| g.0 != j.id))
-                .min_by(|a, b| near(a).total_cmp(&near(b)))
-                .copied()
+                .tools
+                .jobs(self.owner)
+                .filter(|j| j.kind == kind && !self.given_up.iter().any(|g| same(&g.0, j)))
+                .filter_map(|j| Some((*j, self.work_spot(j)?)))
+                .min_by(|a, b| {
+                    let far = |spot: Vec3| spot.ground_distance(self.at);
+                    far(a.1).total_cmp(&far(b.1))
+                })
         };
-        let (room, machine) = (job(JobKind::CrackingRoom), job(JobKind::BrokenCatapult));
+        let (room, machine) = (job(JobKind::Cracking), job(JobKind::Machine));
         let hole = job(JobKind::Hole).filter(|_| now >= self.next_hole);
         let shaken = now - self.last_hits[0] < SHAKEN && self.last_hits[1] + DOWN + 0.5 > now;
-        let cover = if shaken { self.cover(scene) } else { None };
+        let cover = if shaken { self.cover(world) } else { None };
         let foe = self
             .seen_foe
             .filter(|seen| now - seen.1 < MEMORY)
             .map(|seen| seen.0);
         let proud = scene.foe_damage - self.pride_mark.0 >= PRIDE && now >= self.next_pride;
 
+        let planks = scene.tools.planks(self.owner);
         let facts = Facts {
             may_attack: now >= PEACE,
             has_targets: !scene.targets.is_empty(),
             sees_foe: foe.is_some(),
             foe_is_fair: !scene.foe.safe && now >= self.next_foe_rock,
-            catapult_ready: scene.catapult.is_some() && scene.catapult_ready,
-            can_call: scene.can_call && now >= self.next_call,
-            plane_coming: scene.plane_coming,
+            catapult_ready: scene.tools.catapult(self.owner).state == CatapultState::Ready,
+            can_call: scene.coins >= CALL_PRICE
+                && scene.tools.plane(self.owner).is_none()
+                && now >= self.next_call,
+            plane_coming: scene.tools.plane(self.owner).is_some_and(|p| p.left > 0.0),
             cracking_room: room.is_some(),
             broken_catapult: machine.is_some(),
             hole: hole.is_some(),
-            planks: scene.planks > 0,
+            planks: planks > 0,
             shaken: cover.is_some(),
             proud,
             losing: losing(scene),
@@ -379,6 +404,7 @@ impl Rival {
             stand: self.at,
             job: None,
             target: Vec3::ZERO,
+            planks,
             began: now,
             acting: None,
             shot: None,
@@ -386,7 +412,7 @@ impl Rival {
         match wish {
             Wish::RockAtHouse => {
                 task.target = self.pick_target(scene)?;
-                task.stand = self.throwing_spot(task.target, scene);
+                task.stand = self.throwing_spot(task.target, world);
             }
             Wish::RockAtFoe => {
                 self.next_foe_rock = now + self.who.player_pause;
@@ -394,26 +420,32 @@ impl Rival {
             }
             Wish::Catapult => {
                 task.target = self.pick_target(scene)?;
-                task.stand = scene.catapult?;
+                task.stand = self.machine_spot(scene)?;
             }
             Wish::Phone => {
-                self.next_call = now + self.who.call_pause;
-                // The load falls from above, so the highest points are the best places.
-                task.target = scene
-                    .targets
-                    .iter()
-                    .copied()
-                    .max_by(|a, b| a.y.total_cmp(&b.y))?;
+                // Soon again if this call does not work out.
+                self.next_call = now + 5.0;
+                // The highest spot they can point at, because the load falls from above.
+                (task.stand, task.target) = [self.at, self.start].into_iter().find_map(|spot| {
+                    let targets = scene.targets.iter().copied();
+                    targets
+                        .filter(|&t| sees_wall(world, spot + EYES, t))
+                        .max_by(|a, b| a.y.total_cmp(&b.y))
+                        .map(|t| (spot, t))
+                })?;
             }
             Wish::SaveRoom | Wish::FixCatapult | Wish::FixHole => {
-                task.job = match wish {
+                let (job, spot) = match wish {
                     Wish::SaveRoom => room,
                     Wish::FixCatapult => machine,
                     _ => hole,
-                };
-                task.stand = task.job?.stand;
+                }?;
+                task.job = Some(job);
+                task.stand = spot;
             }
-            Wish::FetchPlanks => task.stand = scene.plank_pile,
+            Wish::FetchPlanks => {
+                task.stand = self.nav.nearest_open_point(scene.tools.pile(self.owner))?
+            }
             Wish::Hide => {
                 task.stand = cover?;
                 self.events.push(Event::Hides);
@@ -426,26 +458,25 @@ impl Rival {
         Some(task)
     }
 
-    /// The same spot again, or after some shots another one, mostly close by.
+    /// The same spot again, or after some shots another one, mostly close by. Now and then it is
+    /// the player's catapult instead of the house.
     fn pick_target(&mut self, scene: &Scene) -> Option<Vec3> {
         let old = self.house_practice;
-        let nearest = scene
-            .targets
-            .iter()
-            .copied()
-            .min_by(|a, b| a.distance(old.spot).total_cmp(&b.distance(old.spot)))?;
-        if (1..STUBBORN).contains(&old.shots) && nearest.distance(old.spot) < 0.5 {
+        let machine = scene.tools.catapult(self.owner.other());
+        let machine = (machine.state != CatapultState::Broken).then(|| machine.middle());
+        let nearest = |away: f32| {
+            let far = |t: &Vec3| t.distance(old.spot);
+            let others = scene.targets.iter().copied().filter(|t| far(t) >= away);
+            others.min_by(|a, b| far(a).total_cmp(&far(b)))
+        };
+        let stands = machine == Some(old.spot) || nearest(0.0)?.distance(old.spot) < 0.5;
+        if (1..STUBBORN).contains(&old.shots) && stands {
             return Some(old.spot);
         }
-        let spot = if old.shots > 0 && self.rng.unit() < 0.6 {
-            // Leaves out the old spot itself.
-            scene
-                .targets
-                .iter()
-                .copied()
-                .filter(|t| t.distance(old.spot) >= 0.5)
-                .min_by(|a, b| a.distance(old.spot).total_cmp(&b.distance(old.spot)))
-                .unwrap_or(nearest)
+        let spot = if let Some(machine) = machine.filter(|_| self.rng.unit() < self.who.spite) {
+            machine
+        } else if old.shots > 0 && self.rng.unit() < 0.6 {
+            nearest(0.5).or(nearest(0.0))?
         } else {
             let i = (self.rng.unit() * scene.targets.len() as f32) as usize;
             scene.targets[i.min(scene.targets.len() - 1)]
@@ -455,14 +486,13 @@ impl Rival {
     }
 
     /// Somewhere close by with a free view of the target.
-    fn throwing_spot(&mut self, target: Vec3, scene: &Scene) -> Vec3 {
+    fn throwing_spot(&mut self, target: Vec3, world: &impl World) -> Vec3 {
         for _ in 0..8 {
             let spot = self.rng.near(self.at, 5.0);
             let eyes = spot + EYES;
-            // The wall around the target would block a view of the target itself.
             if self.nav.is_open(spot)
                 && aim(Weapon::Rocks, eyes, target).is_some()
-                && (scene.line_of_sight)(eyes, eyes.lerp(target, 0.93))
+                && sees_wall(world, eyes, target)
             {
                 return spot;
             }
@@ -470,8 +500,22 @@ impl Rival {
         self.start
     }
 
+    /// Where to stand to use the catapult: behind it, seen from the fence.
+    fn machine_spot(&self, scene: &Scene) -> Option<Vec3> {
+        let behind = Vec3::Z * (self.owner.sign() * ARM);
+        self.nav
+            .nearest_open_point(scene.tools.catapult(self.owner).at + behind)
+    }
+
+    /// Where to stand for a repair, or `None` when it is out of reach from the garden.
+    fn work_spot(&self, job: &Job) -> Option<Vec3> {
+        let spot = self.nav.nearest_open_point(job.at + job.out * ARM)?;
+        // A little closer than needed, so a small step aside does not matter.
+        ((spot + EYES).distance(job.at) < job.reach() - 0.2).then_some(spot)
+    }
+
     /// The nearest place beside a wall where the player can't see them.
-    fn cover(&self, scene: &Scene) -> Option<Vec3> {
+    fn cover(&self, world: &impl World) -> Option<Vec3> {
         let foe = self.seen_foe?.0 + EYES;
         let mut best: Option<Vec3> = None;
         for &(min, max) in &self.walls {
@@ -486,7 +530,7 @@ impl Rival {
                     if (i, j) != (1, 1)
                         && nearer
                         && self.nav.is_open(spot)
-                        && !(scene.line_of_sight)(spot + CHEST, foe)
+                        && !sees(world, spot + CHEST, foe)
                     {
                         best = Some(spot);
                     }
@@ -507,25 +551,31 @@ impl Rival {
             return false;
         }
         let now = self.time();
-        let danger = scene.threats.iter().find(|t| {
+        let danger = scene.tools.threats(self.owner).find(|t| {
             let reacts = |n: &Noticed| n.id == t.id && n.react_at.is_some_and(|at| now >= at);
-            t.at.ground_distance(self.at) < t.radius + CLEARANCE && self.noticed.iter().any(reacts)
+            // Once outside they wait there until it has landed, and don't walk back into it.
+            let waits = self.dodging.is_some_and(|(id, _)| id == t.id);
+            let inside = t.at.ground_distance(self.at) < t.radius + CLEARANCE;
+            waits || inside && self.noticed.iter().any(reacts)
         });
         let Some(danger) = danger else {
             self.dodging = None;
             return false;
         };
         let goal = match self.dodging {
-            Some(goal) => goal,
-            None => {
+            Some((id, goal)) if id == danger.id => goal,
+            _ => {
                 self.events.push(Event::Startled);
                 self.task = None;
                 self.think_at = now;
                 self.escape(danger.at, danger.radius + CLEARANCE + 0.3)
             }
         };
-        self.dodging = Some(goal);
-        self.go_to(goal, true);
+        self.dodging = Some((danger.id, goal));
+        if self.go_to(goal, true) {
+            self.set_doing(Doing::Standing);
+            self.turn_to(danger.at);
+        }
         true
     }
 
@@ -533,8 +583,8 @@ impl Rival {
     fn escape(&self, danger: Vec3, distance: f32) -> Vec3 {
         (0..16)
             .map(|i| {
-                let angle = i as f32 * TAU / 16.0;
-                danger.on_ground() + Vec3::new(angle.cos(), 0.0, angle.sin()) * distance
+                let (sin, cos) = libm::sincosf(i as f32 * TAU / 16.0);
+                danger.on_ground() + Vec3::new(cos, 0.0, sin) * distance
             })
             .filter(|&p| self.nav.is_open(p))
             .min_by(|a, b| {
@@ -563,25 +613,27 @@ impl Rival {
             Wish::Phone => self.shoot(Weapon::Phone, task, scene, intent, arrived),
             Wish::SaveRoom | Wish::FixCatapult | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
-                if !scene.jobs.iter().any(|j| j.id == job.id) {
+                if !scene.tools.jobs(self.owner).any(|j| same(j, &job)) {
                     if task.wish == Wish::FixHole {
                         self.next_hole = now + self.who.repair_pause.unwrap_or(0.0);
                     }
                     return false;
                 }
                 if since > PATIENCE {
-                    self.given_up.push((job.id, now + FORGET));
+                    self.given_up.push((job, now + FORGET));
                     return false;
                 }
                 self.set_doing(Doing::Repairing);
                 self.turn_to(job.at);
-                intent.act = true;
+                // Nothing else that is close by may answer to the key.
+                intent.act = matches!(scene.tools.offer(self.owner), Some(Use::Repair(_)));
                 true
             }
             Wish::FetchPlanks => {
                 self.set_doing(Doing::Standing);
-                intent.act = true;
-                scene.planks == 0 && since < 3.0
+                let offered = scene.tools.offer(self.owner) == Some(Use::TakePlanks);
+                intent.act = offered && !self.acted;
+                scene.tools.planks(self.owner) <= task.planks && since < MOMENT
             }
             Wish::Hide => {
                 self.set_doing(Doing::Hiding);
@@ -610,19 +662,21 @@ impl Rival {
         if weapon == Weapon::Phone {
             intent.tool = Tool::Phone;
         }
-        if weapon == Weapon::Catapult && !scene.holds_catapult {
-            // It broke, or somebody else fired it.
-            if scene.catapult.is_none() || !scene.catapult_ready {
-                return false;
-            }
-            intent.act = !self.acted;
-            return now - arrived < PATIENCE;
+        if weapon == Weapon::Catapult && !scene.tools.on_catapult(self.owner) {
+            // It broke, or it does not answer to the key here.
+            let offered = scene.tools.offer(self.owner) == Some(Use::TakeHold);
+            intent.act = offered && !self.acted;
+            return task.shot.is_none() && now - arrived < MOMENT;
         }
         let mut shot = match task.shot {
             Some(shot) => shot,
             None => {
                 let target = self.with_miss(task);
-                let Some(aim) = aim(weapon, self.at + EYES, target) else {
+                let from = match weapon {
+                    Weapon::Catapult => scene.tools.catapult(self.owner).muzzle(),
+                    Weapon::Rocks | Weapon::Phone => self.at + EYES,
+                };
+                let Some(aim) = aim(weapon, from, target) else {
                     // Out of reach, so aim somewhere else next time.
                     self.house_practice.shots = STUBBORN;
                     return false;
@@ -641,23 +695,29 @@ impl Rival {
         // The phone stays at the ear for a moment, so the player can see it.
         let hold = match weapon {
             Weapon::Phone => 1.0,
-            _ => shot.aim.hold,
+            Weapon::Rocks | Weapon::Catapult => shot.aim.hold,
         };
+        let hold = ((hold / STEP).round() as u32).max(1);
+        let ready = weapon != Weapon::Phone || scene.tools.can_mark(self.owner);
         match (shot.pressed, shot.released) {
-            (None, _) if aimed => {
+            (None, _) if aimed && ready => {
                 intent.fire = true;
-                shot.pressed = Some(now);
+                shot.pressed = Some(self.steps);
+                if weapon == Weapon::Phone {
+                    self.next_call = now + self.who.call_pause;
+                }
             }
-            (None, _) if now - arrived > PATIENCE => return false,
+            (None, _) if now - arrived > 2.0 * MOMENT => return false,
             (None, _) => {}
             (Some(pressed), None) => {
-                intent.fire = now - pressed + STEP * 0.5 < hold;
+                intent.fire = self.steps - pressed < hold;
                 if !intent.fire {
-                    shot.released = Some(now);
+                    shot.released = Some(self.steps);
                 }
             }
             (Some(_), Some(released)) => {
-                return weapon == Weapon::Catapult && now - released < self.who.admires_machine;
+                let since = (self.steps - released) as f32 * STEP;
+                return weapon == Weapon::Catapult && since < self.who.admires_machine;
             }
         }
         task.shot = Some(shot);
@@ -677,7 +737,7 @@ impl Rival {
             }
             _ => &mut self.house_practice,
         };
-        let size = self.who.spread * self.who.learning.powi(practice.shots as i32);
+        let size = self.who.spread * libm::powf(self.who.learning, practice.shots as f32);
         practice.shots += 1;
         let miss = self.rng.near(Vec3::ZERO, size);
         let up = (self.rng.unit() - 0.5) * size;
@@ -700,7 +760,7 @@ impl Rival {
     fn turn_to(&mut self, target: Vec3) {
         let d = target - self.at;
         if d.on_ground().length() > 0.05 {
-            self.turn(d.x.atan2(-d.z), 0.0);
+            self.turn(libm::atan2f(d.x, -d.z), 0.0);
         }
     }
 
@@ -721,7 +781,7 @@ impl Rival {
             let distance = self.at.ground_distance(point);
             if distance > reach {
                 self.turn_to(point);
-                self.at = self.at + (point - self.at).on_ground().normalized() * reach;
+                self.at = self.at + (point - self.at).on_ground().normalize_or_zero() * reach;
                 break;
             }
             self.at = point;
@@ -745,4 +805,18 @@ impl Rival {
 /// How far the neighbour is behind, from 0 to 1.
 fn losing(scene: &Scene) -> f32 {
     ((scene.damage - scene.foe_damage) / 0.3).clamp(0.0, 1.0)
+}
+
+/// Whether nothing blocks the view between two points.
+fn sees(world: &impl World, from: Vec3, to: Vec3) -> bool {
+    world.ray(from, to).is_none()
+}
+
+/// The same for a point on a house, which would block the view of itself.
+fn sees_wall(world: &impl World, from: Vec3, to: Vec3) -> bool {
+    sees(world, from, from.lerp(to, 0.93))
+}
+
+fn same(a: &Job, b: &Job) -> bool {
+    (a.id, a.kind) == (b.id, b.kind)
 }

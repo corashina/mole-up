@@ -3,7 +3,9 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use crate::Vec3;
+use mole_tools::Vec3;
+
+use crate::math::Ground;
 
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
@@ -177,6 +179,14 @@ impl NavGrid {
         }
         self.nearest_open(from, |i| size(i) >= POCKET_CELLS)
             .or(Some(start))
+    }
+
+    /// The closest point where a person can stand. `at` itself if it is open.
+    pub(crate) fn nearest_open_point(&self, at: Vec3) -> Option<Vec3> {
+        if self.is_open(at) {
+            return Some(at.on_ground());
+        }
+        self.nearest_open(at, |_| true).map(|i| self.center(i))
     }
 
     /// The open cell closest to `at` among those `allowed`.
