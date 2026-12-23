@@ -17,7 +17,7 @@ const SLACK: f32 = 1.5;
 
 /// Zones that are farther than the first number from the eye show a copy with fewer corners. In the
 /// copy, corners closer to each other than the second number are one. Both in metres.
-const LEVELS: [(f32, f32); 2] = [(9.0, 0.12), (16.0, 0.24)];
+const LEVELS: [(f32, f32); 2] = [(7.0, 0.12), (14.0, 0.24)];
 
 /// The triangles of one zone and a ball around them.
 struct Zone {
@@ -110,7 +110,7 @@ mod tests {
     fn what_is_behind_the_eye_is_left_out() {
         let mut mesh = Mesh::new();
         let paint = Surface::paint(palette::DOOR_RED);
-        for x in [-10.0, 10.0, -10.0, 10.0] {
+        for x in [-6.0, 6.0, -6.0, 6.0] {
             mesh.block(Vec3::X * x, Vec3::ONE, 0.03, paint);
         }
         let all = mesh.triangle_count() as u32;
