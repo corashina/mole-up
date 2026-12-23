@@ -280,8 +280,7 @@ impl Page {
         let Some(loading) = &mut self.loading else {
             return;
         };
-        // Both have the same house, so that the fight is fair.
-        let houses = [self.menus.house(self.house); 2];
+        let houses = self.menus.houses(self.house);
         let clock = self.window.performance();
         let now = || clock.as_ref().map_or(f64::MAX, web_sys::Performance::now);
         let end = now() + LOAD_MS;

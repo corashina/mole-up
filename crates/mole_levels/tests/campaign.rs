@@ -94,7 +94,8 @@ fn a_person_starts_on_the_lawn_of_their_own_side() {
 #[test]
 fn prizes_reward_more_destruction_and_a_second_win_never_pays_nothing() {
     let campaign = load();
-    let house = &campaign.houses[0];
+    let house = campaign.houses.iter().find(|h| h.id == "brick_cottage");
+    let house = house.expect("there is a cottage");
     let pay = |share, best| campaign.rules.payout(house, share, best);
     assert_eq!(pay(0.69, None), 0);
     assert_eq!(pay(0.7, None), 240);
