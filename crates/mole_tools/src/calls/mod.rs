@@ -8,253 +8,132 @@ mod pizza;
 mod truck;
 mod vehicle;
 
+use std::fmt::Debug;
+
 use glam::Vec3;
-use mole_core::Owner;
 
-pub use crane::Crane;
-pub use pizza::{Courier, Pizza};
-pub use truck::WaterTruck;
-pub use vehicle::{STREET, Stage, Vehicle};
+pub(crate) use crane::Crane;
+pub(crate) use pizza::Pizza;
+pub(crate) use truck::WaterTruck;
+use vehicle::Vehicle;
 
-use crate::{Load, Order, Person, Solid, Threat, tools::World};
+use crate::{
+    Body, Context, Gadget, Input, Item, Load, Moment, Part, Person, Readiness, Refusal, Solid,
+    Threat,
+};
 
-/// Someone to phone for. The plane is in [`crate::Plane`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Call {
-    WaterTruck,
-    Crane,
-    Pizza,
+/// Somebody who comes after a phone call, does one thing and leaves.
+pub(crate) trait Visit: Debug + Send + Sync + Sized {
+    const ITEM: Item;
+
+    /// They are on their way from now on. `mark` is the place that the caller looks at.
+    fn new(caller: &Person, mark: Vec3, cx: &mut Context) -> Self;
+
+    /// Returns false when they are out of sight.
+    fn step(&mut self, input: &Input, cx: &mut Context) -> bool;
+
+    /// Seconds until they begin, and below 0 after that.
+    fn begins_in(&self) -> f32;
+
+    fn threat(&self) -> Option<Threat>;
+
+    fn show(&self, out: &mut Vec<Part>);
+
+    /// What the other side can throw things at.
+    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+        None
+    }
+
+    fn solid(&self) -> Option<Solid> {
+        None
+    }
 }
 
-impl Call {
-    pub const ALL: [Self; 3] = [Self::WaterTruck, Self::Crane, Self::Pizza];
+/// The phone number of a [`Visit`]. One at a time comes for each caller.
+#[derive(Debug)]
+pub(crate) struct Line<V> {
+    visit: Option<V>,
+    /// What has hit the vehicle since the last step.
+    bumps: Vec<Load>,
+}
 
-    /// Coins for one call.
-    #[must_use]
-    pub fn price(self) -> u32 {
-        match self {
-            Self::WaterTruck => 160,
-            Self::Crane => 160,
-            Self::Pizza => 40,
+impl<V> Default for Line<V> {
+    fn default() -> Self {
+        Self {
+            visit: None,
+            bumps: Vec::new(),
         }
     }
-
-    /// Whether the caller has to look at a place on the other side. The courier knows the way.
-    #[must_use]
-    pub fn needs_mark(self) -> bool {
-        self != Self::Pizza
-    }
 }
 
-/// What happened with a call. The place comes with it in [`CallEvent`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Moment {
-    Called,
-    /// The attacked side can hear it from now on.
-    Heard,
-    /// The truck or crane has stopped, or the courier rings.
-    Arrived,
-    /// Water starts to flow, or the ball starts to swing. Comes again for each swing.
-    Starts,
-    /// The ball hit a wall.
-    Struck,
-    /// Something hit the vehicle.
-    Hit,
-    /// The driver has had enough and leaves early.
-    ChasedAway,
-    /// The work is done and it leaves. For the courier: somebody opened.
-    Done,
-    /// Nobody opened, so the caller gets the coins.
-    NobodyOpened,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CallEvent {
-    /// Who phoned.
-    pub owner: Owner,
-    pub call: Call,
-    pub moment: Moment,
-    pub at: Vec3,
-}
-
-/// What a call needs to know in a step, and where it leaves what it does.
-pub(super) struct Turn<'a, W> {
-    pub people: &'a [Person; 2],
-    pub world: &'a W,
-    pub orders: &'a mut Vec<Order>,
-    pub events: &'a mut Vec<CallEvent>,
-}
-
-/// Everybody who was phoned for and is on the way, by [`Owner::index`] of the caller.
-#[derive(Debug, Default)]
-pub struct Calls {
-    trucks: [Option<WaterTruck>; 2],
-    cranes: [Option<Crane>; 2],
-    pizzas: [Option<Pizza>; 2],
-    events: Vec<CallEvent>,
-}
-
-/// Numbers of the solid boxes: the first one of the trucks, and then of the cranes.
-const TRUCKS: u32 = 300;
-const CRANES: u32 = 310;
-
-impl Calls {
-    /// Moves everybody on by one step.
-    pub(crate) fn step(
-        &mut self,
-        people: &[Person; 2],
-        world: &impl World,
-        orders: &mut Vec<Order>,
-    ) {
-        self.events.clear();
-        let mut turn = Turn {
-            people,
-            world,
-            orders,
-            events: &mut self.events,
+impl<V: Visit> Line<V> {
+    fn call(&mut self, caller: &Person, cx: &mut Context) {
+        if self.visit.is_some() {
+            return cx.refuse(Refusal::LineBusy);
+        }
+        let mark = if V::ITEM.needs_mark() {
+            cx.mark(caller)
+        } else {
+            Some(caller.eye)
         };
-        for owner in Owner::BOTH {
-            let i = owner.index();
-            keep(&mut self.trucks[i], |truck| truck.step(&mut turn));
-            keep(&mut self.cranes[i], |crane| crane.step(&mut turn));
-            keep(&mut self.pizzas[i], |pizza| pizza.step(&mut turn));
-        }
-    }
-
-    /// Starts a call that is paid for. `mark` is the place on the other side that the caller looks
-    /// at; the courier does without. `door` is where the other person opens.
-    pub(crate) fn start(
-        &mut self,
-        call: Call,
-        caller: (Owner, Vec3),
-        mark: Vec3,
-        door: Vec3,
-        id: u32,
-        world: &impl World,
-    ) {
-        let (owner, eye) = caller;
-        let i = owner.index();
-        let at = match call {
-            Call::WaterTruck => {
-                let truck = self.trucks[i].insert(WaterTruck::new(owner, id, mark, world));
-                truck.at
-            }
-            Call::Crane => {
-                self.cranes[i] = Some(Crane::new(owner, id, eye, mark));
-                mark
-            }
-            Call::Pizza => {
-                self.pizzas[i] = Some(Pizza::new(owner, door));
-                door
-            }
+        let Some(mark) = mark else {
+            return cx.refuse(Refusal::NothingToMark);
         };
-        self.events.push(CallEvent {
-            owner,
-            call,
-            moment: Moment::Called,
-            at,
-        });
-    }
-
-    /// Whether this one is still on the way, at work, or leaving. Until then the line is busy.
-    #[must_use]
-    pub fn is_out(&self, owner: Owner, call: Call) -> bool {
-        let i = owner.index();
-        match call {
-            Call::WaterTruck => self.trucks[i].is_some(),
-            Call::Crane => self.cranes[i].is_some(),
-            Call::Pizza => self.pizzas[i].is_some(),
+        if cx.pay(V::ITEM, caller) {
+            self.visit = Some(V::new(caller, mark, cx));
+            cx.happens(V::ITEM, Moment::Called, caller.eye);
         }
     }
 
-    /// Seconds until it does what it was called for, while it is on its way.
-    #[must_use]
-    pub fn arrives_in(&self, owner: Owner, call: Call) -> Option<f32> {
-        let i = owner.index();
-        let left = match call {
-            Call::WaterTruck => self.trucks[i].as_ref().map(WaterTruck::pours_in),
-            Call::Crane => self.cranes[i].as_ref().map(Crane::strikes_in),
-            Call::Pizza => self.pizzas[i].as_ref().map(Pizza::rings_in),
+    /// Lets the driver feel what has hit the vehicle.
+    fn feel(&mut self, cx: &mut Context) {
+        let vehicle = self.visit.as_mut().and_then(V::vehicle);
+        let Some(vehicle) = vehicle else {
+            return self.bumps.clear();
         };
-        left.filter(|left| *left > 0.0)
-    }
-
-    #[must_use]
-    pub fn truck(&self, owner: Owner) -> Option<&WaterTruck> {
-        self.trucks[owner.index()].as_ref()
-    }
-
-    #[must_use]
-    pub fn crane(&self, owner: Owner) -> Option<&Crane> {
-        self.cranes[owner.index()].as_ref()
-    }
-
-    /// The courier that `owner` sent to the other side.
-    #[must_use]
-    pub fn pizza(&self, owner: Owner) -> Option<&Pizza> {
-        self.pizzas[owner.index()].as_ref()
-    }
-
-    /// The courier who rings at this person's door now.
-    #[must_use]
-    pub fn visitor(&self, person: Owner) -> Option<&Pizza> {
-        self.pizza(person.other()).filter(|pizza| pizza.rings())
-    }
-
-    /// What happened in the last step, and in calls of [`Calls::bumped`] since.
-    #[must_use]
-    pub fn events(&self) -> &[CallEvent] {
-        &self.events
-    }
-
-    /// The vehicles, which things that fly bounce off.
-    pub fn solids(&self) -> impl Iterator<Item = Solid> + '_ {
-        let trucks = self.trucks.iter().flatten();
-        let trucks = trucks.map(|t| t.vehicle.solid(t.owner, TRUCKS + t.owner.index() as u32));
-        let cranes = self.cranes.iter().flatten();
-        trucks.chain(cranes.map(|c| c.vehicle.solid(c.owner, CRANES + c.owner.index() as u32)))
-    }
-
-    /// Something bounced off the solid box with this number.
-    pub(crate) fn bumped(&mut self, solid: u32, load: Load) {
-        for owner in Owner::BOTH {
-            let i = owner.index();
-            let (call, vehicle) = if solid == TRUCKS + i as u32 {
-                let truck = self.trucks[i].as_mut();
-                (Call::WaterTruck, truck.map(|t| &mut t.vehicle))
-            } else if solid == CRANES + i as u32 {
-                (Call::Crane, self.cranes[i].as_mut().map(|c| &mut c.vehicle))
-            } else {
-                continue;
-            };
-            let Some(vehicle) = vehicle else { continue };
-            let moment = if vehicle.bumped(load) {
-                Moment::ChasedAway
-            } else {
-                Moment::Hit
-            };
-            self.events.push(CallEvent {
-                owner,
-                call,
-                moment,
-                at: vehicle.middle(),
-            });
+        for load in self.bumps.drain(..) {
+            let at = vehicle.middle();
+            if vehicle.bumped(load) {
+                cx.happens(V::ITEM, Moment::Stopped, at);
+            }
         }
-    }
-
-    /// What is about to happen to a side, as far as the people there can know.
-    pub(crate) fn threats(&self) -> impl Iterator<Item = Threat> + '_ {
-        let trucks = self.trucks.iter().flatten();
-        let cranes = self.cranes.iter().flatten();
-        trucks
-            .filter_map(WaterTruck::threat)
-            .chain(cranes.filter_map(Crane::threat))
     }
 }
 
-/// Moves one on, and forgets it when it is gone.
-fn keep<T>(slot: &mut Option<T>, step: impl FnOnce(&mut T) -> bool) {
-    if slot.as_mut().is_some_and(|one| !step(one)) {
-        *slot = None;
+impl<V: Visit> Gadget for Line<V> {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        self.feel(cx);
+        if self.visit.as_mut().is_some_and(|v| !v.step(input, cx)) {
+            self.visit = None;
+        }
+        if input.pressed {
+            self.call(input.person, cx);
+        }
+    }
+
+    fn readiness(&self) -> Readiness {
+        match self.visit.as_ref().map(V::begins_in) {
+            None => Readiness::Ready,
+            // At work or leaving, so nobody answers the phone.
+            Some(left) => Readiness::OnItsWay(left.max(0.0)),
+        }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        out.extend(self.visit.as_ref().and_then(V::threat));
+    }
+
+    fn show(&self, _body: Option<&Body>, out: &mut Vec<Part>) {
+        if let Some(visit) = &self.visit {
+            visit.show(out);
+        }
+    }
+
+    fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
+        self.visit.as_ref()?.solid()
+    }
+
+    fn bumped(&mut self, load: Load, _body: Option<&mut Body>) {
+        self.bumps.push(load);
     }
 }

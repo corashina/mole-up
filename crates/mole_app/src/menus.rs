@@ -5,6 +5,7 @@ use mole_gear::Progress;
 use mole_gear::save::{self, Loaded};
 use mole_guide::Lessons;
 use mole_levels::{Campaign, House, Rules};
+use mole_tools::Kit;
 use mole_ui::dom::{LocalStore, Ui};
 use mole_ui::guide::GuideView;
 use mole_ui::screens::{Ending, HouseReport};
@@ -58,6 +59,11 @@ impl Menus {
         &self.campaign.houses[number]
     }
 
+    /// What you and the neighbour bring into a fight at this place in the campaign.
+    pub fn kits(&self, number: usize) -> [Kit; 2] {
+        career::kits(&self.progress, &self.campaign.houses[number])
+    }
+
     /// Yours and then the neighbour's.
     pub fn houses(&self, number: usize) -> [&House; 2] {
         self.campaign.pair(number)
@@ -88,11 +94,11 @@ impl Menus {
     }
 
     /// Passes the keys and the mouse on, or lets go of them while a menu is open.
-    pub fn steer(&self, controls: &mut Controls) {
+    pub fn steer(&self, controls: &mut Controls, kit: &Kit) {
         if self.ui.is_playing() {
             controls.turn(self.ui.take_look());
             controls.read(|action| self.ui.held(action));
-            controls.choose(|action| self.ui.take_pressed(action));
+            controls.choose(kit, |action| self.ui.take_pressed(action));
         } else {
             controls.release_all();
         }

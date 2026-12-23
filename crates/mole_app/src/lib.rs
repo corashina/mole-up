@@ -8,7 +8,7 @@
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
 //! | `loading` | Builds a fight in small parts, behind a sign |
-//! | `view` | Hands a fight to the renderer |
+//! | `view`, `things` | Hands a fight to the renderer |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
 //! | `menus`, `speaker`, `state` | Parts of the page: menus, sound, and what tests can read |
@@ -32,6 +32,7 @@ mod playing;
 mod speaker;
 #[cfg(target_arch = "wasm32")]
 mod state;
+mod things;
 mod view;
 
 pub use controls::{Controls, Intent};

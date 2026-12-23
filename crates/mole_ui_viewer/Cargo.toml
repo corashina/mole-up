@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 mole_gear = { path = "../mole_gear" }
+mole_tools = { path = "../mole_tools" }
 mole_ui = { path = "../mole_ui" }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = [

@@ -31,8 +31,7 @@ const CROSS: &str = "M34 34l32 32M66 34 34 66";
 fn tool_icon(tool: Tool) -> Icon {
     match tool {
         Tool::Rocks => pictures::ROCK,
-        Tool::Catapult => pictures::CATAPULT,
-        Tool::Phone => pictures::PHONE,
+        Tool::Item(item) => pictures::tool(item.id()),
     }
 }
 
@@ -51,8 +50,10 @@ pub(super) struct FightDisplay {
     bar: Element,
     places: Vec<Place>,
     /// What is printed on the key of each carried tool.
-    keys: [String; MAX_TOOLS],
+    keys: [String; GameAction::TOOLS.len()],
     phone: HtmlElement,
+    phone_picture: Element,
+    phone_name: Element,
     price: Element,
     call_key: HtmlElement,
     line: Element,
@@ -117,10 +118,10 @@ impl FightDisplay {
 
         let phone = add_html(&root, "div", "sheet-card phone")?;
         phone.set_hidden(true);
-        pictures::icon(&phone, "icon", pictures::PIANO)?;
+        let phone_picture = add(&phone, "span", "picture")?;
         let says = add(&phone, "div", "")?;
         let head = add(&says, "p", "head")?;
-        add_text(&head, "b", "", words::PLANE)?;
+        let phone_name = add(&head, "b", "")?;
         let cost = add(&head, "span", "cost")?;
         pictures::icon(&cost, "icon", pictures::COIN)?;
         let price = add(&cost, "b", "")?;
@@ -178,6 +179,8 @@ impl FightDisplay {
             places,
             keys: Default::default(),
             phone,
+            phone_picture,
+            phone_name,
             price,
             call_key,
             line,
@@ -293,8 +296,8 @@ impl FightDisplay {
         let before = shown.map_or([None; MAX_TOOLS], |shown| shown.tools);
         for (index, place) in self.places.iter().enumerate() {
             if shown.is_none() || values.tools[index] != before[index] {
-                let key = values.keys()[index].map(|key| self.keys[key].as_str());
-                place.show(values.tools[index], before[index], key)?;
+                let key = values.keys()[index].and_then(|key| self.keys.get(key));
+                place.show(values.tools[index], before[index], key.map(String::as_str))?;
             }
         }
         Ok(())
@@ -303,8 +306,13 @@ impl FightDisplay {
     fn show_phone(&self, phone: Option<PhoneValues>, before: Option<PhoneValues>) -> Drawn {
         self.phone.set_hidden(phone.is_none());
         let Some(phone) = phone else { return Ok(()) };
+        if before.map(|before| before.item) != Some(phone.item) {
+            self.phone_picture.set_text_content(None);
+            pictures::icon(&self.phone_picture, "icon", pictures::tool(phone.item.id()))?;
+            self.phone_name.set_text_content(Some(phone.item.name()));
+        }
         self.price.set_text_content(Some(&phone.price.to_string()));
-        self.line.set_text_content(Some(&words::phone(phone.line)));
+        self.line.set_text_content(Some(&words::phone(phone)));
         let ready = phone.line == PhoneLine::ReadyToCall;
         self.call_key.set_hidden(!ready);
         if before.is_none() {
@@ -337,7 +345,7 @@ impl FightDisplay {
             return Ok(());
         };
         self.prompt_text
-            .set_text_content(Some(words::prompt(prompt)));
+            .set_text_content(Some(&words::prompt(prompt)));
         self.prompt
             .toggle_attribute_with_force("data-held", prompt.is_held())?;
         scale(&self.prompt_done, "scaleX", done)

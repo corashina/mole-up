@@ -1,8 +1,8 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use super::{Call, CallEvent, Moment, Turn};
-use crate::{Order, STEP, over, tools::World};
+use super::Visit;
+use crate::{Context, Input, Item, Model, Moment, Order, Part, Person, STEP, Threat, over};
 
 /// Seconds from the call until the courier rings, and until they give up.
 const COMES: f32 = 6.0;
@@ -14,125 +14,124 @@ const TALKS: f32 = 4.0;
 /// Coins that go to the caller when nobody opens.
 const BILL: u32 = 60;
 const LEAVES: f32 = 5.0;
-/// Metres per second.
-const WALKS: f32 = 2.4;
+/// Metres per second on the scooter.
+const RIDES: f32 = 4.0;
+/// The side fences are this far from the middle along x. The scooter jumps over them.
+const FENCE: f32 = 12.0;
+const JUMP: [f32; 2] = [2.2, 1.7];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Courier {
+enum Courier {
     /// Seconds until they ring.
-    Coming {
-        left: f32,
-    },
+    Coming { left: f32 },
     /// Seconds until they give up, and seconds for which somebody has stood at the door.
-    Ringing {
-        left: f32,
-        talked: f32,
-    },
-    Leaving {
-        since: f32,
-    },
+    Ringing { left: f32, talked: f32 },
+    /// Seconds since they left.
+    Leaving { since: f32 },
 }
 
 /// A courier at the other person's door. That person goes there, or pays for the pizza.
 #[derive(Clone, Copy, Debug)]
-pub struct Pizza {
+pub(crate) struct Pizza {
     /// Who phoned.
-    pub owner: Owner,
+    owner: Owner,
     /// Where the courier rings.
-    pub door: Vec3,
-    pub courier: Courier,
+    door: Vec3,
+    courier: Courier,
+    id: u32,
 }
 
 impl Pizza {
-    pub(super) fn new(owner: Owner, door: Vec3) -> Self {
+    /// In from the side of the house, along its front, and out on the other side.
+    fn position(&self) -> Vec3 {
+        let seconds = match self.courier {
+            Courier::Coming { left } => -left,
+            Courier::Ringing { .. } => 0.0,
+            Courier::Leaving { since } => since,
+        };
+        let x = self.door.x + self.owner.sign() * RIDES * seconds;
+        let [half, high] = JUMP;
+        let off = (x.abs() - FENCE) / half;
+        Vec3::new(x, high * (1.0 - off * off).max(0.0), self.door.z)
+    }
+}
+
+impl Visit for Pizza {
+    const ITEM: Item = Item::Pizza;
+
+    fn new(_caller: &Person, _mark: Vec3, cx: &mut Context) -> Self {
         Self {
-            owner,
-            door,
+            owner: cx.owner,
+            door: cx.world.door(cx.owner.other()),
             courier: Courier::Coming { left: COMES },
+            id: cx.new_id(),
         }
     }
 
-    #[must_use]
-    pub fn rings(&self) -> bool {
-        matches!(self.courier, Courier::Ringing { .. })
+    fn step(&mut self, input: &Input, cx: &mut Context) -> bool {
+        let host = input.foe;
+        match &mut self.courier {
+            Courier::Coming { left } => {
+                *left -= STEP;
+                if over(*left) {
+                    self.courier = Courier::Ringing {
+                        left: RINGS,
+                        talked: 0.0,
+                    };
+                    cx.happens(Item::Pizza, Moment::Warns, self.door);
+                }
+            }
+            Courier::Ringing { left, talked } => {
+                if !host.down && host.feet().distance(self.door) < NEAR {
+                    *talked += STEP;
+                } else {
+                    *left -= STEP;
+                }
+                if over(TALKS - *talked) {
+                    // Somebody opened and got a pizza for nothing.
+                    self.courier = Courier::Leaving { since: 0.0 };
+                    cx.happens(Item::Pizza, Moment::Works, self.door);
+                    cx.happens(Item::Pizza, Moment::Ends, self.door);
+                } else if over(*left) {
+                    self.courier = Courier::Leaving { since: 0.0 };
+                    cx.orders.push(Order::Give {
+                        from: cx.owner.other(),
+                        coins: BILL.min(host.coins),
+                    });
+                    cx.happens(Item::Pizza, Moment::Ends, self.door);
+                }
+            }
+            Courier::Leaving { since } => {
+                *since += STEP;
+                return *since < LEAVES;
+            }
+        }
+        true
     }
 
-    /// Seconds until the courier rings, below 0 after that.
-    #[must_use]
-    pub fn rings_in(&self) -> f32 {
+    fn begins_in(&self) -> f32 {
         match self.courier {
             Courier::Coming { left } => left,
             _ => f32::NEG_INFINITY,
         }
     }
 
-    /// Where the courier walks: in from the side of the house, along its front, and back.
-    #[must_use]
-    pub fn position(&self) -> Vec3 {
-        let seconds = match self.courier {
-            Courier::Coming { left } => left,
-            Courier::Ringing { .. } => 0.0,
-            Courier::Leaving { since } => since,
+    /// Not a danger, but the host has to know where to go, and by when.
+    fn threat(&self) -> Option<Threat> {
+        let Courier::Ringing { left, .. } = self.courier else {
+            return None;
         };
-        self.door - Vec3::X * self.owner.sign() * WALKS * seconds
-    }
-
-    /// Share of the talk at the door that is over, while the courier rings.
-    #[must_use]
-    pub fn talked(&self) -> Option<f32> {
-        match self.courier {
-            Courier::Ringing { talked, .. } => Some(talked / TALKS),
-            _ => None,
-        }
-    }
-
-    /// Returns false when the courier is out of sight.
-    pub(super) fn step(&mut self, turn: &mut Turn<'_, impl World>) -> bool {
-        let host = self.owner.other();
-        let person = &turn.people[host.index()];
-        let moment = match &mut self.courier {
-            Courier::Coming { left } => {
-                *left -= STEP;
-                if !over(*left) {
-                    return true;
-                }
-                self.courier = Courier::Ringing {
-                    left: RINGS,
-                    talked: 0.0,
-                };
-                Moment::Arrived
-            }
-            Courier::Ringing { left, talked } => {
-                if !person.down && person.feet().distance(self.door) < NEAR {
-                    *talked += STEP;
-                } else {
-                    *left -= STEP;
-                }
-                let moment = if over(TALKS - *talked) {
-                    Moment::Done
-                } else if over(*left) {
-                    turn.orders.push(Order::Give {
-                        from: host,
-                        coins: BILL.min(person.coins),
-                    });
-                    Moment::NobodyOpened
-                } else {
-                    return true;
-                };
-                self.courier = Courier::Leaving { since: 0.0 };
-                moment
-            }
-            Courier::Leaving { since } => {
-                *since += STEP;
-                return *since < LEAVES;
-            }
-        };
-        turn.events.push(CallEvent {
-            owner: self.owner,
-            call: Call::Pizza,
-            moment,
+        Some(Threat {
+            id: self.id,
+            item: Item::Pizza,
             at: self.door,
-        });
-        true
+            radius: 0.0,
+            left,
+        })
+    }
+
+    fn show(&self, out: &mut Vec<Part>) {
+        let yaw = self.owner.sign() * std::f32::consts::FRAC_PI_2;
+        out.push(Part::new(Model::Courier, self.position(), yaw));
     }
 }

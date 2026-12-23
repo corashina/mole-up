@@ -337,7 +337,7 @@ fn a_neighbour_with_coins_calls_the_plane_onto_the_other_house() {
         let mut garden = Garden::new(seed);
         garden.coins = 100;
         let paid = garden.count(40.0, |g| {
-            assert!(g.intent.tool != Tool::Phone || !g.tools.on_catapult(ME));
+            assert!(g.intent.tool != Tool::PLANE || !g.tools.on_catapult(ME));
             let pays = |o: &Order| matches!(o, Order::Pay { .. });
             g.tools.orders().iter().any(pays)
         });

@@ -1,26 +1,24 @@
 use glam::Vec3;
 
-use crate::Call;
+use crate::{Item, Way};
 
-/// From the feet to the eyes of somebody who stands, in metres.
-const EYE_HEIGHT: f32 = 1.6;
-
-/// What a person holds in the hand. Machines stand in the garden and need no place here.
+/// What a person holds in the hand. Machines stand in the garden and are never in the hand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     #[default]
     Rocks,
-    /// The phone, to call the plane.
-    Phone,
-    /// The phone, to call somebody else.
-    Call(Call),
+    /// An item from the kit whose way is [`crate::Way::Hand`] or [`crate::Way::Phone`].
+    Item(Item),
 }
 
 impl Tool {
-    /// Whether the phone is in the hand.
+    /// The phone, to call the plane.
+    pub const PLANE: Self = Self::Item(Item::Plane);
+
+    /// Whether it shows the phone in the hand.
     #[must_use]
     pub fn is_phone(self) -> bool {
-        matches!(self, Self::Phone | Self::Call(_))
+        matches!(self, Self::Item(item) if item.way() == Way::Phone)
     }
 }
 
@@ -66,9 +64,11 @@ pub struct Person {
 }
 
 impl Person {
-    /// On the ground, while they stand.
+    /// From the feet to the eyes, in metres.
+    pub const EYES: f32 = 1.6;
+
     #[must_use]
     pub fn feet(&self) -> Vec3 {
-        self.eye - Vec3::Y * EYE_HEIGHT
+        self.eye - Vec3::Y * Self::EYES
     }
 }

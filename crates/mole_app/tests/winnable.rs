@@ -3,7 +3,7 @@
 use mole_app::{Fight, Intent};
 use mole_levels::campaign;
 use mole_sim::{Owner, STEP, Sim, Vector};
-use mole_tools::{CALL_PRICE, Tool, Weapon, aim::aim};
+use mole_tools::{CALL_PRICE, Kit, Tool, Weapon, aim::aim};
 
 /// Nobody aims better than this, in radians.
 const SHAKY: f32 = 0.05;
@@ -23,7 +23,7 @@ fn play(house: usize, seed: u64, pause: f32) -> Ended {
     let campaign = campaign().expect("the levels load");
     let houses = campaign.pair(house);
     let sim = Sim::new(houses, &campaign.rules);
-    let mut fight = Fight::new(sim, houses, &campaign.rules, seed);
+    let mut fight = Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], seed);
     let steps = |seconds: f32| (seconds / STEP) as usize;
     let mut throws = 0_usize;
     let mut next = steps(3.0);
@@ -53,7 +53,7 @@ fn play(house: usize, seed: u64, pause: f32) -> Ended {
             let spot = (throws / 4 * 97 + seed as usize * 31) % standing.len();
             let rich = fight.coins(Owner::You) >= CALL_PRICE;
             let (weapon, tool) = if rich {
-                (Weapon::Phone, Tool::Phone)
+                (Weapon::Phone, Tool::PLANE)
             } else {
                 (Weapon::Rocks, Tool::Rocks)
             };
@@ -98,6 +98,7 @@ fn a_player_who_does_nothing_loses() {
         Sim::new(houses, &campaign.rules),
         houses,
         &campaign.rules,
+        [Kit::default(); 2],
         1,
     );
     let mut step = 0;

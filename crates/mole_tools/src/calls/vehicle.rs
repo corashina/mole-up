@@ -1,10 +1,10 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{Load, STEP, Solid, over};
+use crate::{Item, Load, STEP, Solid, over};
 
 /// Vehicles stop this far from the middle of the plot along x, just outside the side fence.
-pub const STREET: f32 = 14.0;
+pub(super) const STREET: f32 = 14.0;
 /// They come from this far away, and leave as far, in metres.
 const FAR: f32 = 45.0;
 const LEAVES: f32 = 6.0;
@@ -13,7 +13,7 @@ const PATIENCE: u32 = 4;
 const HALF: Vec3 = Vec3::new(1.2, 1.4, 2.8);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Stage {
+pub(super) enum Stage {
     /// Seconds until it stops.
     Coming { left: f32 },
     /// Seconds since it stopped.
@@ -24,15 +24,15 @@ pub enum Stage {
 
 /// A truck or crane that drives along the side fence, from the caller's end of the plot.
 #[derive(Clone, Copy, Debug)]
-pub struct Vehicle {
+pub(crate) struct Vehicle {
     /// Where it stops.
     stand: Vec3,
     /// Along z: -1 when it comes from your end.
     way: f32,
     comes: f32,
-    pub stage: Stage,
+    pub(super) stage: Stage,
     /// Rocks that the driver still puts up with.
-    pub patience: u32,
+    patience: u32,
 }
 
 impl Vehicle {
@@ -48,8 +48,7 @@ impl Vehicle {
     }
 
     /// Between its wheels.
-    #[must_use]
-    pub fn position(&self) -> Vec3 {
+    pub(super) fn position(&self) -> Vec3 {
         // It brakes on the way in, and gains speed on the way out.
         let metres = match self.stage {
             Stage::Coming { left } => -FAR * squared(left / self.comes),
@@ -60,8 +59,7 @@ impl Vehicle {
     }
 
     /// Turn to the right, in radians. At 0 the cab is at the -Z end.
-    #[must_use]
-    pub fn yaw(&self) -> f32 {
+    pub(super) fn yaw(&self) -> f32 {
         if self.way < 0.0 {
             0.0
         } else {
@@ -73,9 +71,9 @@ impl Vehicle {
         self.position() + Vec3::Y * HALF.y
     }
 
-    pub(super) fn solid(&self, owner: Owner, id: u32) -> Solid {
+    pub(super) fn solid(&self, item: Item, owner: Owner) -> Solid {
         Solid {
-            id,
+            item,
             owner,
             at: self.middle(),
             half: HALF,
@@ -87,19 +85,17 @@ impl Vehicle {
         self.stage = Stage::Leaving { since: 0.0 };
     }
 
-    /// Lets time pass. Returns whether it stopped in this step.
-    pub(super) fn drive(&mut self) -> bool {
+    /// Lets time pass.
+    pub(super) fn drive(&mut self) {
         match &mut self.stage {
             Stage::Coming { left } => {
                 *left -= STEP;
                 if over(*left) {
                     self.stage = Stage::Working { since: 0.0 };
-                    return true;
                 }
             }
             Stage::Working { since } | Stage::Leaving { since } => *since += STEP,
         }
-        false
     }
 
     pub(super) fn gone(&self) -> bool {

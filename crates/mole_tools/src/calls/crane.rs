@@ -1,14 +1,20 @@
 use glam::Vec3;
 use mole_core::{GRAVITY, Owner};
 
-use super::{Call, CallEvent, Moment, STREET, Stage, Turn, Vehicle};
-use crate::{Order, STEP, Threat, ThreatKind, aim::first_touch, tools::World};
+use super::{
+    Visit,
+    vehicle::{STREET, Stage, Vehicle},
+};
+use crate::{
+    Context, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat, aim::first_touch,
+};
 
 /// Seconds from the call until it stops, and from then until the ball swings.
 const COMES: f32 = 7.0;
 const UNFOLDS: f32 = 3.0;
 /// The attacked side is warned this long before the first hit, in seconds.
 const HEARD: f32 = 7.0;
+/// More of them with the improvement from the shop.
 const SWINGS: u32 = 3;
 /// The end of the arm is this high, in metres.
 const HIGH: f32 = 13.0;
@@ -22,24 +28,27 @@ const BACK: f32 = 0.95;
 const PULLS: f32 = 2.2;
 /// Speed that it keeps after a wall, backwards.
 const BOUNCES: f32 = 0.2;
+/// The arm turns here on the crane, this far above the lawn, in metres.
+const JOINT: f32 = 2.4;
 /// The ball stops at this angle when it met nothing, in radians.
 const THROUGH: f32 = 0.5;
 
 /// Swings a heavy ball at the same place three times.
 #[derive(Clone, Copy, Debug)]
-pub struct Crane {
-    pub owner: Owner,
-    pub vehicle: Vehicle,
+pub(crate) struct Crane {
+    owner: Owner,
+    vehicle: Vehicle,
     /// The marked place, which the ball reaches with its full speed.
-    pub at: Vec3,
+    at: Vec3,
     /// Level direction in which it swings.
-    pub heading: Vec3,
+    heading: Vec3,
     id: u32,
     /// Angle of the cable in radians: 0 hangs down, and more is farther along `heading`.
     angle: f32,
     /// Radians per second.
     spin: f32,
     pulls: Option<Pull>,
+    /// Swings that are still to come.
     swings: u32,
 }
 
@@ -51,36 +60,17 @@ struct Pull {
 }
 
 impl Crane {
-    pub(super) fn new(owner: Owner, id: u32, eye: Vec3, mark: Vec3) -> Self {
-        let at = mark.with_y(mark.y.clamp(HEIGHTS[0], HEIGHTS[1]));
-        let side = if mark.x < 0.0 { -1.0 } else { 1.0 };
-        let stand = Vec3::new(side * STREET, 0.0, mark.z);
-        Self {
-            owner,
-            vehicle: Vehicle::new(stand, -owner.sign(), COMES),
-            at,
-            heading: (mark - eye).with_y(0.0).normalize_or(Vec3::NEG_Z),
-            id,
-            angle: 0.0,
-            spin: 0.0,
-            pulls: None,
-            swings: 0,
-        }
-    }
-
     fn cable(&self) -> f32 {
         HIGH - self.at.y
     }
 
     /// The end of the arm, once it is unfolded. The ball hangs from it.
-    #[must_use]
-    pub fn tip(&self) -> Vec3 {
+    fn tip(&self) -> Vec3 {
         self.at.with_y(HIGH)
     }
 
     /// How far the arm is out, from 0 to 1.
-    #[must_use]
-    pub fn unfolded(&self) -> f32 {
+    fn unfolded(&self) -> f32 {
         match self.vehicle.stage {
             Stage::Coming { .. } => 0.0,
             Stage::Working { since } => (since / UNFOLDS).min(1.0),
@@ -88,50 +78,77 @@ impl Crane {
         }
     }
 
-    /// The middle of the ball, while the arm is out.
-    #[must_use]
-    pub fn ball(&self) -> Option<Vec3> {
-        (self.unfolded() > 0.0).then(|| self.ball_at(self.angle))
-    }
-
     fn ball_at(&self, angle: f32) -> Vec3 {
         let (sin, cos) = libm::sincosf(angle);
         self.tip() + (self.heading * sin - Vec3::Y * cos) * self.cable()
     }
 
-    /// Seconds until the first hit, about, and below 0 after that.
-    #[must_use]
-    pub fn strikes_in(&self) -> f32 {
-        // A quarter of a full swing, a little longer because it is a wide one.
-        let falls = 1.06 * std::f32::consts::FRAC_PI_2 * libm::sqrtf(self.cable() / GRAVITY);
-        let first = UNFOLDS + falls;
-        match self.vehicle.stage {
-            Stage::Coming { left } => left + first,
-            Stage::Working { since } => first - since,
-            Stage::Leaving { .. } => f32::NEG_INFINITY,
+    fn swing(&mut self, input: &Input, cx: &mut Context) {
+        let from = self.ball_at(self.angle);
+        if self.spin == 0.0 {
+            cx.happens(Item::Crane, Moment::Fires, from);
+        }
+        self.spin -= GRAVITY / self.cable() * libm::sinf(self.angle) * STEP;
+        self.angle += self.spin * STEP;
+        let way = self.ball_at(self.angle) - from;
+        let direction = way.normalize_or(self.heading);
+        for (who, person) in input.both(cx.owner) {
+            let nearest = from.clamp(person.feet(), person.eye);
+            if nearest.distance(from) < RADIUS + 0.4 && self.spin > 0.2 {
+                cx.orders.push(Order::KnockOver { who });
+            }
+        }
+        // The front of the ball touches the wall first.
+        let front = from + direction * RADIUS;
+        let touch = first_touch(cx.world, front, way, RADIUS * 0.7);
+        if let Some(share) = touch.filter(|_| self.spin > 0.0) {
+            let speed = self.spin * self.cable();
+            let at = front + way * share;
+            cx.orders.push(Order::Strike {
+                owner: self.owner,
+                at,
+                direction,
+                energy: MASS * speed * speed / 2.0,
+            });
+            cx.happens(Item::Crane, Moment::Works, at);
+            self.spin *= -BOUNCES;
+        }
+        if self.spin < 0.0 || self.angle > THROUGH {
+            self.swings -= 1;
+            self.spin = 0.0;
+            self.pulls = (self.swings > 0).then_some(Pull {
+                from: self.angle,
+                since: 0.0,
+            });
+        }
+    }
+}
+
+impl Visit for Crane {
+    const ITEM: Item = Item::Crane;
+
+    fn new(caller: &Person, mark: Vec3, cx: &mut Context) -> Self {
+        let at = mark.with_y(mark.y.clamp(HEIGHTS[0], HEIGHTS[1]));
+        let side = if mark.x < 0.0 { -1.0 } else { 1.0 };
+        let stand = Vec3::new(side * STREET, 0.0, mark.z);
+        Self {
+            owner: cx.owner,
+            vehicle: Vehicle::new(stand, -cx.owner.sign(), COMES),
+            at,
+            heading: (mark - caller.eye).with_y(0.0).normalize_or(Vec3::NEG_Z),
+            id: cx.new_id(),
+            angle: 0.0,
+            spin: 0.0,
+            pulls: None,
+            swings: SWINGS + cx.tuning.amount,
         }
     }
 
-    pub(super) fn threat(&self) -> Option<Threat> {
-        let left = self.strikes_in();
-        (left > 0.0 && left <= HEARD).then_some(Threat {
-            id: self.id,
-            kind: ThreatKind::Crane,
-            at: self.at,
-            radius: 2.0,
-            left,
-        })
-    }
-
-    /// Returns false when it is out of sight.
-    pub(super) fn step(&mut self, turn: &mut Turn<'_, impl World>) -> bool {
-        let before = self.strikes_in();
-        let stopped = self.vehicle.drive();
-        if before > HEARD && self.strikes_in() <= HEARD {
-            self.report(turn, Moment::Heard, self.vehicle.position());
-        }
-        if stopped {
-            self.report(turn, Moment::Arrived, self.vehicle.position());
+    fn step(&mut self, input: &Input, cx: &mut Context) -> bool {
+        let before = self.begins_in();
+        self.vehicle.drive();
+        if before > HEARD && self.begins_in() <= HEARD {
+            cx.happens(Item::Crane, Moment::Warns, self.vehicle.middle());
         }
         let Stage::Working { since } = self.vehicle.stage else {
             return !self.vehicle.gone();
@@ -146,63 +163,60 @@ impl Crane {
             if share >= 1.0 {
                 self.pulls = None;
             }
-        } else if self.swings < SWINGS {
-            self.swing(turn);
+        } else if self.swings > 0 {
+            self.swing(input, cx);
         } else {
             self.vehicle.leave();
-            self.report(turn, Moment::Done, self.vehicle.position());
+            cx.happens(Item::Crane, Moment::Ends, self.vehicle.middle());
         }
         !self.vehicle.gone()
     }
 
-    fn swing(&mut self, turn: &mut Turn<'_, impl World>) {
-        if self.spin == 0.0 {
-            self.report(turn, Moment::Starts, self.ball_at(self.angle));
-        }
-        let from = self.ball_at(self.angle);
-        self.spin -= GRAVITY / self.cable() * libm::sinf(self.angle) * STEP;
-        self.angle += self.spin * STEP;
-        let way = self.ball_at(self.angle) - from;
-        let direction = way.normalize_or(self.heading);
-        for who in Owner::BOTH {
-            let person = &turn.people[who.index()];
-            let nearest = from.clamp(person.feet(), person.eye);
-            if nearest.distance(from) < RADIUS + 0.4 && self.spin > 0.2 {
-                turn.orders.push(Order::KnockOver { who });
-            }
-        }
-        // The front of the ball touches the wall first.
-        let front = from + direction * RADIUS;
-        let touch = first_touch(turn.world, front, way, RADIUS * 0.7);
-        if let Some(share) = touch.filter(|_| self.spin > 0.0) {
-            let speed = self.spin * self.cable();
-            let at = front + way * share;
-            turn.orders.push(Order::Strike {
-                owner: self.owner,
-                at,
-                direction,
-                energy: MASS * speed * speed / 2.0,
-            });
-            self.report(turn, Moment::Struck, at);
-            self.spin *= -BOUNCES;
-        }
-        if self.spin < 0.0 || self.angle > THROUGH {
-            self.swings += 1;
-            self.spin = 0.0;
-            self.pulls = (self.swings < SWINGS).then_some(Pull {
-                from: self.angle,
-                since: 0.0,
-            });
+    /// Until the first hit, about.
+    fn begins_in(&self) -> f32 {
+        // A quarter of a full swing, a little longer because it is a wide one.
+        let falls = 1.06 * std::f32::consts::FRAC_PI_2 * libm::sqrtf(self.cable() / GRAVITY);
+        let first = UNFOLDS + falls;
+        match self.vehicle.stage {
+            Stage::Coming { left } => left + first,
+            Stage::Working { since } => first - since,
+            Stage::Leaving { .. } => f32::NEG_INFINITY,
         }
     }
 
-    fn report(&self, turn: &mut Turn<'_, impl World>, moment: Moment, at: Vec3) {
-        turn.events.push(CallEvent {
-            owner: self.owner,
-            call: Call::Crane,
-            moment,
-            at,
-        });
+    fn threat(&self) -> Option<Threat> {
+        let left = self.begins_in();
+        (left > 0.0 && left <= HEARD).then_some(Threat {
+            id: self.id,
+            item: Item::Crane,
+            at: self.at,
+            radius: 2.0,
+            left,
+        })
+    }
+
+    fn show(&self, out: &mut Vec<Part>) {
+        let base = self.vehicle.position();
+        out.push(Part::new(Model::Crane, base, self.vehicle.yaw()));
+        let joint = base + Vec3::Y * JOINT;
+        // Folded up, the arm lies over the cab.
+        let front = Vec3::Z * if self.vehicle.yaw() == 0.0 { -1.0 } else { 1.0 };
+        let folded = joint + front * 4.5 + Vec3::Y * 1.2;
+        let out_by = smooth(self.unfolded());
+        let end = folded.lerp(self.tip(), out_by) + Vec3::Y * 4.0 * out_by * (1.0 - out_by);
+        out.push(Part::between(Model::CraneArm, joint, end));
+        // The ball hangs close to the arm until that is out.
+        let ball = (folded - Vec3::Y * 1.6).lerp(self.ball_at(self.angle), out_by);
+        out.push(Part::between(Model::Cable, ball, end));
+        out.push(Part::new(Model::WreckingBall, ball, 0.0));
+    }
+
+    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+        Some(&mut self.vehicle)
+    }
+
+    fn solid(&self) -> Option<Solid> {
+        Some(self.vehicle.solid(Self::ITEM, self.owner))
     }
 }
 

@@ -1,12 +1,14 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-/// A box that things fly against. The caller hands it to the simulation, and tells
-/// [`crate::Tools::bumped`] what bounced off it.
+use crate::Item;
+
+/// A box that things fly against. [`crate::Tools::solids`] gives each one a number. The caller
+/// hands them to the simulation, and tells [`crate::Tools::bumped`] what bounced off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Solid {
-    /// Belongs to the same thing for as long as that is there.
-    pub id: u32,
+    /// The tool that it belongs to.
+    pub item: Item,
     /// Things that this person sends fly past it.
     pub owner: Owner,
     /// The middle of the box.

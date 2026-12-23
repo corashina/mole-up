@@ -1,7 +1,11 @@
 //! The words on the display during a fight.
 
+use std::borrow::Cow;
+
+use mole_tools::Item;
+
 use crate::fight::{
-    Attack, Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool,
+    Condition, HouseValues, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, ThreatValues, Tool,
     ToolValues,
 };
 
@@ -9,8 +13,6 @@ use crate::fight::{
 pub const YOUR_HOUSE: &str = "Your house";
 /// Over the neighbour's house.
 pub const THEIR_HOUSE: &str = "Their house";
-/// Name of the call on the card of the phone.
-pub const PLANE: &str = "Piano by plane";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
@@ -24,8 +26,7 @@ const RUN: &str = "Get away from here!";
 pub fn tool(tool: Tool) -> &'static str {
     match tool {
         Tool::Rocks => "Rocks",
-        Tool::Catapult => "Catapult",
-        Tool::Phone => "Phone",
+        Tool::Item(item) => item.name(),
     }
 }
 
@@ -74,36 +75,55 @@ pub fn coins_change(change: i64) -> String {
 }
 
 /// What to do with the phone in the hand.
-pub fn phone(line: PhoneLine) -> String {
+pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
     match line {
         PhoneLine::CoinsMissing(coins) => format!("You are {coins} short. Break something."),
         PhoneLine::PointAtTheirSide => "Look at a place over the fence".to_owned(),
-        PhoneLine::ReadyToCall => "Drop it there".to_owned(),
-        PhoneLine::OnItsWay(0) => "Look up!".to_owned(),
-        PhoneLine::OnItsWay(seconds) => format!("Lands in {seconds}"),
+        PhoneLine::ReadyToCall => match item {
+            Item::Crane => "Hit it there",
+            Item::WaterTruck => "Pour it there, best at a corner",
+            Item::Pizza => "Order now, they pay",
+            _ => "Drop it there",
+        }
+        .to_owned(),
+        PhoneLine::OnItsWay(0) => match item {
+            Item::Crane | Item::WaterTruck => "Hard at work",
+            Item::Pizza => "At their door",
+            _ => "Look up!",
+        }
+        .to_owned(),
+        PhoneLine::OnItsWay(seconds) => match item {
+            Item::Pizza => format!("Rings in {seconds}"),
+            Item::WaterTruck => format!("Pours in {seconds}"),
+            _ => format!("Lands in {seconds}"),
+        },
         PhoneLine::Wait => "The line is busy".to_owned(),
     }
 }
 
 /// What the use key does here.
-pub fn prompt(prompt: Prompt) -> &'static str {
-    match prompt {
-        Prompt::HoldCatapult => "Use the catapult",
-        Prompt::LetGoOfCatapult => "Step away",
-        Prompt::RepairCatapult => "Hold to repair",
+pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
+    let words = match prompt {
+        Prompt::HoldMachine(item) => {
+            return format!("Use the {}", item.name().to_lowercase()).into();
+        }
+        Prompt::LetGo => "Step away",
+        Prompt::Repair => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
-    }
+    };
+    words.into()
 }
 
 /// What comes.
 pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
-        Attack::Catapult => "Catapult stone",
-        Attack::Plane => "Falling piano",
-        Attack::WaterTruck => "Water truck",
-        Attack::Crane => "Wrecking ball",
+        Item::Catapult => "Catapult stone",
+        Item::Plane => "Falling piano",
+        Item::Crane => "Wrecking ball",
+        Item::WaterTruck => "Water truck",
+        Item::Pizza => "Pizza at your door",
     }
 }
 
@@ -113,8 +133,9 @@ pub fn threat_advice(threat: ThreatValues) -> &'static str {
         RUN
     } else {
         match threat.attack {
-            Attack::WaterTruck | Attack::Crane => "Throw rocks at the driver!",
-            Attack::Catapult | Attack::Plane => "It will hit there",
+            Item::Crane | Item::WaterTruck => "Throw rocks at the driver!",
+            Item::Pizza => "Go there, or you pay for it",
+            _ => "It will hit there",
         }
     }
 }
@@ -130,7 +151,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NotEnoughCoins => "Not enough coins. Damage to their house earns more.",
         Refusal::StillLoading => "Still loading.",
         Refusal::Broken => "It is broken. Repair it first.",
-        Refusal::CannotMarkThere => "The pilot only drops things on their side of the fence.",
+        Refusal::CannotMarkThere => "Nobody works on your side of the fence. Point at theirs.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
         Refusal::LineBusy => "They are still there from your last call.",

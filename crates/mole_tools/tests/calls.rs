@@ -3,8 +3,8 @@
 use mole_core::Owner;
 use mole_sim::{Board, Event as Seen, Missile, MissileKind, RoomStatus, Sim};
 use mole_tools::{
-    Aim, Call, Intent, Load, Moment, Order, Person, Refusal, STEP, ThreatKind, Tool, Tools, Vec3,
-    Weapon, World, Yard, aim::aim,
+    Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
+    STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
 };
 
 const YOU: Owner = Owner::You;
@@ -27,7 +27,7 @@ struct Fight {
     tools: Tools,
     people: [Person; 2],
     /// What the calls did, and when.
-    log: Vec<(f32, Call, Moment)>,
+    log: Vec<(f32, Item, Moment)>,
     refused: Vec<Refusal>,
     given: u32,
     knocked: usize,
@@ -39,23 +39,15 @@ impl Fight {
     /// A brick cottage against the garden shed.
     fn new() -> Self {
         let campaign = mole_levels::campaign().expect("levels load");
-        let turned = |p: Vec3| Vec3::new(-p.x, p.y, -p.z);
-        let yard = Yard {
-            catapult: Vec3::new(-4.0, 0.0, 4.5),
-            planks: Vec3::new(5.0, 0.0, 6.0),
-        };
         let person = |x, z| Person {
             eye: Vec3::new(x, 1.6, z),
             coins: 1000,
             ..Person::default()
         };
-        let theirs = Yard {
-            catapult: turned(yard.catapult),
-            planks: turned(yard.planks),
-        };
+        let kit = Kit::new([Item::Crane, Item::WaterTruck, Item::Pizza]);
         Self {
             sim: Sim::new(campaign.pair(0), &campaign.rules),
-            tools: Tools::new([yard, theirs], 3),
+            tools: Tools::with_kits(Owner::BOTH.map(Yard::new), [kit; 2], 3),
             people: [person(2.0, 4.0), person(-9.0, -4.0)],
             log: Vec::new(),
             refused: Vec::new(),
@@ -85,17 +77,22 @@ impl Fight {
                 }
             }
             for event in self.tools.events() {
-                if let mole_tools::Event::Refused { why, .. } = event {
-                    self.refused.push(*why);
+                match *event {
+                    Event::Refused { why, .. } => self.refused.push(why),
+                    Event::Used { item, moment, .. } => {
+                        self.log.push((self.seconds, item, moment));
+                    }
+                    _ => {}
                 }
             }
-            self.sim.set_boards(self.tools.solids().map(|s| Board {
-                id: s.id,
-                owner: s.owner,
-                at: s.at,
-                half: s.half,
-                yaw: s.yaw,
-            }));
+            self.sim
+                .set_boards(self.tools.solids().map(|(id, s)| Board {
+                    id,
+                    owner: s.owner,
+                    at: s.at,
+                    half: s.half,
+                    yaw: s.yaw,
+                }));
             self.sim.step(&mole_sim::Intent::default());
             for event in self.sim.events() {
                 match *event {
@@ -104,25 +101,34 @@ impl Fight {
                     _ => {}
                 }
             }
-            let calls = self.tools.calls().events().iter();
-            let seconds = self.seconds;
-            self.log.extend(calls.map(|e| (seconds, e.call, e.moment)));
         }
     }
 
-    fn call(&mut self, who: Owner, call: Call, target: Vec3) {
+    fn call(&mut self, who: Owner, call: Item, target: Vec3) {
         let person = &mut self.people[who.index()];
         let Aim { yaw, pitch, .. } = aim(Weapon::Phone, person.eye, target).expect("in sight");
         person.intent = Intent {
             yaw,
             pitch,
-            tool: Tool::Call(call),
+            tool: Tool::Item(call),
             ..Intent::default()
         };
         self.run(STEP);
         self.people[who.index()].intent.fire = true;
         self.run(STEP);
         self.people[who.index()].intent.fire = false;
+    }
+
+    /// Whether somebody that this person phoned for is still there.
+    fn is_out(&self, who: Owner, call: Item) -> bool {
+        self.tools.readiness(who, call) != Readiness::Ready
+    }
+
+    fn part(&self, model: Model) -> Part {
+        let mut parts = Vec::new();
+        self.tools.show(&mut parts);
+        let found = parts.into_iter().find(|part| part.model == model);
+        found.expect("it is there")
     }
 
     fn when(&self, moment: Moment) -> Vec<f32> {
@@ -139,31 +145,29 @@ fn lawn(x: f32) -> Vec3 {
 #[test]
 fn the_water_truck_turns_the_ground_to_mud_after_a_warning() {
     let mut fight = Fight::new();
-    fight.call(YOU, Call::WaterTruck, lawn(5.0));
+    fight.call(YOU, Item::WaterTruck, lawn(5.0));
     let mut warned = 0.0_f32;
-    while fight.when(Moment::Starts).is_empty() {
+    while fight.when(Moment::Fires).is_empty() {
         fight.run(STEP);
         let threat = fight.tools.threats(THEM).next();
         warned = warned.max(threat.map_or(0.0, |t| t.left));
-        assert!(threat.is_none_or(|t| t.kind == ThreatKind::WaterTruck));
+        assert!(threat.is_none_or(|t| t.item == Item::WaterTruck));
         assert!(fight.seconds < 20.0, "it never comes");
     }
     assert!(warned > 2.0, "{warned}");
-    let at = fight.tools.calls().truck(YOU).expect("pours").at;
-    assert!(at.distance(lawn(5.0)) < 1.0, "{at}");
+    let at = lawn(5.0);
     fight.run(20.0);
     assert!(fight.sim.soil().wet_near(at - Vec3::Y));
     assert!(fight.cracked, "a room loses its hold");
-    assert!(!fight.tools.calls().is_out(YOU, Call::WaterTruck));
+    assert!(!fight.is_out(YOU, Item::WaterTruck));
 }
 
 #[test]
 fn rocks_chase_the_water_truck_away() {
     let mut fight = Fight::new();
-    fight.call(YOU, Call::WaterTruck, lawn(5.0));
+    fight.call(YOU, Item::WaterTruck, lawn(5.0));
     fight.run(8.5);
-    let truck = fight.tools.calls().truck(YOU).expect("is there");
-    let at = truck.vehicle.position() + Vec3::Y * 1.5;
+    let at = fight.part(Model::WaterTruck).at + Vec3::Y * 1.5;
     for _ in 0..4 {
         fight.sim.launch(Missile {
             kind: MissileKind::Rock,
@@ -173,9 +177,9 @@ fn rocks_chase_the_water_truck_away() {
         });
     }
     fight.run(1.0);
-    assert_eq!(fight.when(Moment::ChasedAway).len(), 1, "{:?}", fight.log);
+    assert_eq!(fight.when(Moment::Stopped).len(), 1, "{:?}", fight.log);
     fight.run(12.0);
-    assert!(!fight.tools.calls().is_out(YOU, Call::WaterTruck));
+    assert!(!fight.is_out(YOU, Item::WaterTruck));
     assert!(!fight.cracked);
 }
 
@@ -183,30 +187,31 @@ fn rocks_chase_the_water_truck_away() {
 fn the_crane_hits_the_marked_place_three_times() {
     let mut fight = Fight::new();
     let target = Vec3::new(-2.5, 4.0, -8.0);
-    fight.call(YOU, Call::Crane, target);
+    fight.call(YOU, Item::Crane, target);
     fight.run(5.0);
     let threat = fight.tools.threats(THEM).next().expect("warns");
     let lands = fight.seconds + threat.left;
     fight.run(25.0);
-    let hits = fight.when(Moment::Struck);
-    assert_eq!(fight.when(Moment::Starts).len(), 3);
+    let hits = fight.when(Moment::Works);
+    assert_eq!(fight.when(Moment::Fires).len(), 3);
     assert!(!hits.is_empty() && hits.len() <= 3, "{hits:?}");
     assert!((hits[0] - lands).abs() < 0.7, "{hits:?}, not {lands}");
     assert!(fight.sim.damage_share(THEM) > 0.03);
-    assert!(!fight.tools.calls().is_out(YOU, Call::Crane));
+    assert!(!fight.is_out(YOU, Item::Crane));
 }
 
 #[test]
 fn whoever_opens_the_door_keeps_their_coins() {
     let mut fight = Fight::new();
-    fight.call(YOU, Call::Pizza, Vec3::new(0.0, 9.0, 9.0));
+    fight.call(YOU, Item::Pizza, Vec3::new(0.0, 9.0, 9.0));
     fight.run(6.5);
-    let door = fight.tools.calls().visitor(THEM).expect("rings").door;
+    let door = fight.tools.threats(THEM).next().expect("rings").at;
+    assert!(door.distance(fight.part(Model::Courier).at) < 0.1);
     fight.run(5.0);
     fight.people[1].eye = door + Vec3::new(0.5, 1.6, 0.0);
     fight.run(4.5);
-    assert_eq!(fight.when(Moment::Done).len(), 1);
-    assert!(fight.tools.calls().visitor(THEM).is_none());
+    assert_eq!(fight.when(Moment::Works).len(), 1);
+    assert_eq!(fight.tools.threats(THEM).count(), 0);
     assert_eq!(fight.given, 0);
 }
 
@@ -214,20 +219,21 @@ fn whoever_opens_the_door_keeps_their_coins() {
 fn a_pizza_that_nobody_wants_is_paid_anyway() {
     let mut fight = Fight::new();
     fight.people[1].coins = 25;
-    fight.call(YOU, Call::Pizza, lawn(0.0));
+    fight.call(YOU, Item::Pizza, lawn(0.0));
     fight.run(25.0);
-    assert_eq!(fight.when(Moment::NobodyOpened).len(), 1);
+    assert_eq!(fight.when(Moment::Works).len(), 0);
+    assert_eq!(fight.when(Moment::Ends).len(), 1);
     assert_eq!(fight.given, 25);
 }
 
 #[test]
 fn nobody_comes_twice_at_once_or_for_nothing() {
     let mut fight = Fight::new();
-    fight.call(YOU, Call::Crane, Vec3::new(0.0, 9.0, 9.0));
-    fight.call(YOU, Call::Crane, lawn(0.0));
-    fight.call(YOU, Call::Crane, lawn(1.0));
+    fight.call(YOU, Item::Crane, Vec3::new(0.0, 9.0, 9.0));
+    fight.call(YOU, Item::Crane, lawn(0.0));
+    fight.call(YOU, Item::Crane, lawn(1.0));
     fight.people[0].coins = 10;
-    fight.call(YOU, Call::WaterTruck, lawn(0.0));
+    fight.call(YOU, Item::WaterTruck, lawn(0.0));
     assert_eq!(
         fight.refused,
         [
@@ -246,7 +252,7 @@ fn balance() {
     let walls = [(-3.5, 1.2), (3.5, 1.2), (-2.5, 4.0), (0.0, 4.5), (3.0, 7.0)];
     let walls = walls.map(|(x, y)| Vec3::new(x, y, -7.9));
     std::thread::scope(|scope| {
-        for (call, places) in [(Call::WaterTruck, places), (Call::Crane, walls)] {
+        for (call, places) in [(Item::WaterTruck, places), (Item::Crane, walls)] {
             for sides in [(YOU, THEM), (THEM, YOU)] {
                 scope.spawn(move || {
                     for place in places {
