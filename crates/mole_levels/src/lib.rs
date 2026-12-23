@@ -6,7 +6,9 @@
 mod check;
 mod model;
 mod parts;
+mod plan;
 mod plot;
+mod rooms;
 mod support;
 
 pub use mole_core::Owner;
@@ -15,6 +17,7 @@ pub use check::{house_problems, problems};
 pub use model::*;
 pub use parts::{Opening, Part, PartKind};
 pub use plot::Plot;
+pub use rooms::Room;
 pub use support::{Support, WeakPoint};
 
 const HOUSES: [&str; 10] = [
