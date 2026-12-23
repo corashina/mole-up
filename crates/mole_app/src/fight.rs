@@ -292,12 +292,14 @@ impl Fight {
         let rooms = self.sim.rooms().iter().enumerate();
         let cracking = rooms
             .filter(|(_, room)| cracks(room))
-            .map(|(id, room)| Job {
-                id: id as u32,
-                owner: room.owner,
-                kind: JobKind::Cracking,
-                at: support(room, eyes[room.owner.index()]),
-                out: Vector::Y,
+            .filter_map(|(id, room)| {
+                Some(Job {
+                    id: id as u32,
+                    owner: room.owner,
+                    kind: JobKind::Cracking,
+                    at: support(&self.sim, id, eyes[room.owner.index()])?,
+                    out: Vector::Y,
+                })
             });
         self.jobs.extend(cracking);
         let pieces = self.sim.pieces();
@@ -442,10 +444,23 @@ fn cracks(room: &RoomState) -> bool {
 }
 
 /// Where a support goes: the place in the room that is closest to the person, so that they can reach
-/// it.
-fn support(room: &RoomState, eye: Vector) -> Vector {
+/// it. None if there is nothing solid below the whole room.
+fn support(sim: &Sim, id: usize, eye: Vector) -> Option<Vector> {
+    let room = &sim.rooms()[id];
     let inside = Vector::splat(0.6);
-    eye.clamp(room.min + inside, room.max - inside)
+    let (low, high) = (room.min + inside, room.max - inside);
+    let closest = eye.clamp(low, high);
+    let share = [0.0, 0.5, 1.0];
+    let others = share.into_iter().flat_map(|x| {
+        share.map(|z| {
+            let at = low + (high - low) * Vector::new(x, 0.0, z);
+            at.with_y(closest.y)
+        })
+    });
+    std::iter::once(closest)
+        .chain(others)
+        .filter(|&at| sim.can_prop(id, at))
+        .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
 }
 
 /// Where visitors ring: on the lawn, in front of the door that leads to the fence.
@@ -594,6 +609,36 @@ mod tests {
             },
         );
         assert!(!fight.tools.on_catapult(Owner::You), "walking away lets go");
+    }
+
+    #[test]
+    fn supports_are_offered_only_where_they_stand() {
+        let mut fight = first();
+        let corner = Vector::new(5.0, 0.0, 8.0);
+        let mut feet: Vec<Vector> = fight.sim.footings(Owner::You).collect();
+        feet.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+        let mut feet = feet.into_iter();
+        while fight.cracking(Owner::You) == 0 {
+            let foot = feet.next().expect("a room cracks before the last one");
+            fight.sim.dig_at(foot - Vector::Y * 0.4, 1.0);
+            fight.step(&Intent::default());
+        }
+        let cracking = fight.sim.rooms().iter().position(cracks);
+        let id = cracking.expect("one cracks");
+        let (low, high) = (fight.sim.rooms()[id].min, fight.sim.rooms()[id].max);
+        let eye = fight.sim.person().eye();
+        let at = support(&fight.sim, id, eye).expect("there is some ground left");
+        assert!(at.cmpge(low).all() && at.cmple(high).all());
+        assert!(fight.sim.prop(id, at));
+
+        for x in 0..6 {
+            for z in 0..6 {
+                let share = Vector::new(x as f32, 0.0, z as f32) / 5.0;
+                let below = low + (high - low) * share;
+                fight.sim.dig_at(below - Vector::Y * 0.5, 1.5);
+            }
+        }
+        assert_eq!(support(&fight.sim, id, eye), None);
     }
 
     #[test]

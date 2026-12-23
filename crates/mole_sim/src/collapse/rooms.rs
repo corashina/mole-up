@@ -460,7 +460,7 @@ impl Collapse {
 
     /// Puts a post under a room. Returns whether it stands.
     pub fn prop(&mut self, soil: &Soil, room: usize, at: Vector) -> bool {
-        if self.rooms[room].status == RoomStatus::Fallen || !self.post_stands(soil, room, at) {
+        if !self.can_prop(soil, room, at) {
             return false;
         }
         self.rooms[room].post = Some(at);
@@ -479,6 +479,11 @@ impl Collapse {
         }
         self.check_support = true;
         true
+    }
+
+    /// Whether a post would stand here.
+    pub fn can_prop(&self, soil: &Soil, room: usize, at: Vector) -> bool {
+        self.rooms[room].status != RoomStatus::Fallen && self.post_stands(soil, room, at)
     }
 
     /// Whether there is something below a post: soil, or a room that has not fallen.
