@@ -22,7 +22,7 @@ use mole_art::shader::Mood;
 use mole_levels::House;
 
 use crate::furniture::*;
-use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
 use crate::shell::{Style, Wing, chimney_top, fitting};
 use crate::things::*;
 

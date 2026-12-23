@@ -3,13 +3,12 @@
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use mole_art::characters::{self, Action, Character, Kind};
-use mole_art::coarse::{FAR_CELL, coarse};
 use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Turf};
 use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::{ao, charge, palette, trap};
+use mole_art::{ao, charge, coarse, palette, trap};
 
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
@@ -196,8 +195,9 @@ struct Later {
 struct Actor {
     character: Character,
     model: Model,
-    /// For shadows, and from [`DISTANT`] or [`CROWD_DISTANT`] metres on.
+    /// From [`DISTANT`] or [`CROWD_DISTANT`] metres on.
     coarse: Model,
+    shadow: Model,
 }
 
 struct Garden {
@@ -260,6 +260,10 @@ pub struct Renderer {
     garden: Option<Garden>,
     /// The shapes of the garden until then.
     garden_due: Option<Mesh>,
+    /// Whether the things in the garden lie where the soil of a new level leaves them.
+    garden_settled: bool,
+    /// All close-up detail is there.
+    detailed: bool,
     props: Props,
     pipes: Pipes,
     ground: Ground,
@@ -291,7 +295,7 @@ impl Renderer {
         let solid = Program::start(
             &gl,
             &shader::solid_vertex(Placing::Joints),
-            shader::SOLID_FRAGMENT,
+            &shader::solid_fragment(),
         )?;
         let sky = Program::start(&gl, shader::SKY_VERTEX, shader::SKY_FRAGMENT)?;
         Ok(Self {
@@ -310,6 +314,8 @@ impl Renderer {
             turf: None,
             garden: None,
             garden_due: None,
+            garden_settled: true,
+            detailed: false,
             props: Props::default(),
             pipes: Pipes::default(),
             house: None,
@@ -356,9 +362,25 @@ impl Renderer {
         }
         self.props = Props::new(&garden.feet);
         self.garden_due = Some(garden.mesh);
+        self.garden_settled = false;
         self.pipes.set(&[]);
         self.effects = Effects::default();
         self.shadows.changed = true;
+    }
+
+    /// Starts the same level again. The house and the garden stay, because building them takes
+    /// most of the time. Only the soil and the pipes have to be set again.
+    pub fn restart(&mut self) {
+        self.ground.clear();
+        self.props.reset();
+        self.garden_settled = false;
+        self.pipes.set(&[]);
+        self.cast = Cast::default();
+        if let Some(house) = &mut self.house {
+            house.open = false;
+        }
+        self.effects = Effects::default();
+        self.shadows = Shadows::default();
     }
 
     /// Lays the pipes and cables of a level. Call it before [`Self::set_soil`]: digging shows them.
@@ -454,7 +476,7 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_due.is_none()
+        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed
     }
 
     /// Draws one picture into the current framebuffer.
@@ -529,6 +551,7 @@ impl Renderer {
     /// One step of the loading work.
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
+        self.detailed = self.fixed.detail.make(gl, 2);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
@@ -538,7 +561,7 @@ impl Renderer {
                     Program::start(
                         gl,
                         &shader::solid_vertex(Placing::Pieces),
-                        shader::SOLID_FRAGMENT,
+                        &shader::solid_fragment(),
                     )?,
                     shadow(Placing::Pieces)?,
                     Program::start(gl, shader::SPRITE_VERTEX, shader::SPRITE_FRAGMENT)?,
@@ -569,16 +592,18 @@ impl Renderer {
                 if let Some(mut mesh) = self.garden_due.take() {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
-                    let mut garden = Garden {
+                    self.garden = Some(Garden {
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
-                    };
+                    });
+                }
+                if let (Some(garden), false) = (&mut self.garden, self.garden_settled) {
                     // What hangs over a hole already lies in it.
                     self.props.fall(60.0);
                     garden.place(gl, &self.props);
-                    self.garden = Some(garden);
+                    self.garden_settled = true;
                     self.shadows.changed = true;
                 }
                 Stage::Ready
@@ -592,7 +617,8 @@ impl Renderer {
             let character = characters::build(kind);
             self.models.push(Actor {
                 model: Model::new(&self.gl, &character.mesh)?,
-                coarse: Model::new(&self.gl, &coarse(&character.mesh, FAR_CELL))?,
+                coarse: Model::new(&self.gl, &coarse::far(&character))?,
+                shadow: Model::new(&self.gl, &coarse::coarse(&character.mesh, 0.15))?,
                 character,
             });
         }
@@ -641,7 +667,7 @@ impl Renderer {
             begin(&later.shadow);
             for p in people.iter().filter(|p| p.seen(&self.shadow_view)) {
                 later.shadow.set(gl, "u_joints", floats(&p.joints));
-                count(&mut self.stats, &self.models[p.model].coarse).draw(gl);
+                count(&mut self.stats, &self.models[p.model].shadow).draw(gl);
             }
             self.fixed.end_shadows(gl);
         }
@@ -676,7 +702,12 @@ impl Renderer {
         let drift = [self.clock * 0.021 % 1.0, self.clock * 0.013 % 1.0, 0.0];
 
         let light = |p: &Program| {
-            let samplers = [("u_pattern", 0), ("u_shadow", 1), ("u_poses", 2)];
+            let samplers = [
+                ("u_pattern", 0),
+                ("u_shadow", 1),
+                ("u_poses", 2),
+                ("u_detail", 3),
+            ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
             p.set(gl, "u_shadow_proj", &self.shadow_view.to_cols_array());

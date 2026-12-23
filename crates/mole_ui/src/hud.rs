@@ -10,6 +10,8 @@ use mole_gear::geometry::Position;
 use mole_gear::kit::UseError;
 use mole_gear::vibration::{GuardKind, Tremor};
 
+pub use crate::fight::percent;
+
 /// Times the guards may catch the mole before it is thrown out.
 pub const LIVES: u8 = 3;
 /// Steps a cooldown is shown in.
@@ -290,12 +292,6 @@ fn most_urgent(hints: [Option<Hint>; 4]) -> Option<Hint> {
     // `max_by_key` keeps the last of equals and the game's hint comes first,
     // so walk backwards.
     hints.into_iter().rev().flatten().max_by_key(urgency)
-}
-
-/// Whole percent, rounded down so a win never shows too early. The tiny extra
-/// makes 0.7 read as 70, which a float would otherwise miss.
-pub fn percent(part: f32) -> u8 {
-    (part.clamp(0.0, 1.0) * 100.0 + 1e-3) as u8
 }
 
 fn steps(part: f32, count: u8) -> u8 {

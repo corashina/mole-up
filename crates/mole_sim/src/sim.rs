@@ -1,53 +1,89 @@
-use mole_levels::{House, Rules, UtilityKind};
+use mole_core::Owner;
+use mole_levels::{House, Plot, Rules};
 use rapier3d::math::{Pose, Vector};
+use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Claws, Event, Flood, Intent, Mole, Piece, STEP, Soil, Strain, Utility, collapse::Collapse,
-    hazards::Hazards, sand::Sand, structure::Structure,
+    Event, Flood, Flying, Hole, Intent, Missile, Person, Piece, STEP, SimBuilder, Soil, Strain,
+    collapse::Collapse, flood::Floods, structure::Structure,
 };
 
-/// A charge pushes the mole away with this speed at most, for each unit of power, and within this
-/// many times the size of its hole. It never hurts.
-const MOLE_PUSH: f32 = 5.0;
-const MOLE_PUSH_REACH: f32 = 2.5;
+/// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
+const DOWN: f32 = 3.0;
+const SAFE: f32 = 3.0;
+/// Explosions knock people over within this many times the size of their hole.
+const SHOCK_REACH: f32 = 2.5;
 
-/// One level while it is played: the garden, the house and the mole.
+/// What a straight look meets first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aim {
+    pub at: Vector,
+    /// Out of the wall or the ground.
+    pub normal: Vector,
+    /// Whose house it is. `None` for the ground.
+    pub owner: Option<Owner>,
+}
+
+/// How long somebody still sits on the ground, and is safe after that.
+#[derive(Clone, Copy, Debug, Default)]
+struct Knock {
+    down: f32,
+    safe: f32,
+}
+
+/// One fight: two houses, their gardens, you, and everything that flies.
 pub struct Sim {
     soil: Soil,
     house: Collapse,
-    mole: Mole,
-    claws: Claws,
-    hazards: Hazards,
-    sand: Sand,
-    /// Charges that go off in the next step: where, size of the hole and power.
+    person: Person,
+    /// Where the neighbour stands. Another part of the game walks them.
+    neighbour: Option<Vector>,
+    knocks: [Knock; 2],
+    launched: Vec<Missile>,
+    flying: Vec<Flying>,
+    next_id: u32,
+    floods: Floods,
+    /// Explosions of the next step: where, size of the hole and power.
     charges: Vec<(Vector, f32, f32)>,
     events: Vec<Event>,
 }
 
 impl Sim {
+    /// Builds a whole fight at once, from your house and the neighbour's. A large one takes a third
+    /// of a second in a browser, so use [`SimBuilder`] there.
+    ///
     /// # Panics
-    /// If the house names a soil or material that `rules` does not have.
-    /// `mole_levels::problems` finds that.
+    /// If a house names a material that `rules` does not have. `mole_levels::problems` finds that.
     #[must_use]
-    pub fn new(house: &House, rules: &Rules) -> Self {
-        let structure = Structure::new(house, rules);
-        let soil = Soil::new(&house.ground, rules, &structure.hollows);
-        let house_state = Collapse::new(structure, &soil);
-        let start = Vector::new(house.start[0], crate::mole::RADIUS, house.start[1]);
+    pub fn new(houses: [&House; 2], rules: &Rules) -> Self {
+        let mut builder = SimBuilder::default();
+        loop {
+            if let Some(sim) = builder.step(houses, rules) {
+                return sim;
+            }
+        }
+    }
+
+    pub(crate) fn from_parts(soil: Soil, collapse: Collapse, plot: &Plot) -> Self {
+        let [x, z] = plot.start(Owner::You);
         Self {
             soil,
-            house: house_state,
-            mole: Mole::new(start),
-            claws: Claws {
-                speed: 1.0,
-                hardness: 1,
-                radius: rules.tunnel_radius,
-            },
-            hazards: Hazards::new(house, rules),
-            sand: Sand::default(),
+            house: collapse,
+            person: Person::new(Vector::new(x, 0.0, z)),
+            neighbour: None,
+            knocks: [Knock::default(); 2],
+            launched: Vec::new(),
+            flying: Vec::new(),
+            next_id: 0,
+            floods: Floods::default(),
             charges: Vec::new(),
             events: Vec::new(),
         }
+    }
+
+    /// The houses and the shape of the soil as they were at the start.
+    pub(crate) fn into_start(self) -> (Structure, Voxels) {
+        (self.house.structure, self.house.untouched)
     }
 
     /// Moves everything on by [`STEP`] seconds.
@@ -56,55 +92,79 @@ impl Sim {
         for (at, radius, power) in std::mem::take(&mut self.charges) {
             self.go_off(at, radius, power);
         }
-        self.mole.dig(
-            intent,
-            &self.claws,
-            &mut self.soil,
-            &mut self.house,
-            &mut self.events,
-        );
-        self.hazards.scratch(&mut self.events);
-        let intent = self.wade(intent);
-        self.mole.walk(&intent, &self.soil, &mut self.house);
-        if self.hazards.step(&mut self.soil, &mut self.events) {
+        for knock in &mut self.knocks {
+            // Safety only starts to run out once they are up again.
+            if knock.down > 0.0 {
+                knock.down = (knock.down - STEP).max(0.0);
+            } else {
+                knock.safe = (knock.safe - STEP).max(0.0);
+            }
+        }
+        let down = self.down(Owner::You) > 0.0;
+        if self.person.walk(intent, down, &self.soil, &mut self.house) {
+            self.knock_over(Owner::You);
+        }
+        self.fly();
+        if self.floods.step(&mut self.soil) {
             self.house.soil_softened(&self.soil);
         }
-        self.sand.step(
-            &mut self.soil,
-            &mut self.house,
-            self.mole.position,
-            &mut self.events,
-        );
         self.house.step(&self.soil, &mut self.events);
+    }
+
+    fn fly(&mut self) {
+        for missile in std::mem::take(&mut self.launched) {
+            self.events.push(Event::Threw {
+                kind: missile.kind,
+                owner: missile.owner,
+                at: missile.at,
+            });
+            self.flying.push(Flying::new(self.next_id, missile));
+            self.next_id += 1;
+        }
+        let people = [Some(self.person.feet), self.neighbour];
+        let mut flying = std::mem::take(&mut self.flying);
+        for one in &mut flying {
+            let hit = one.step(people, &self.soil, &mut self.house, &mut self.events);
+            if let Some(owner) = hit {
+                self.knock_over(owner);
+            }
+        }
+        flying.retain(|one| !one.is_over());
+        self.flying = flying;
     }
 
     fn go_off(&mut self, at: Vector, radius: f32, power: f32) {
         self.events.push(Event::Exploded { at, radius, power });
-        let mut opened = Vec::new();
-        self.soil.blast(at, radius, |cell| opened.push(cell));
-        self.house.soil_opened(&self.soil, &opened, at);
+        self.dig_at(at, radius);
         self.house
             .blast(&self.soil, at, radius, power, &mut self.events);
-        self.hazards.strike(at, radius, &mut self.events);
-        let away = self.mole.position - at;
-        let near = 1.0 - away.length() / (radius * MOLE_PUSH_REACH);
-        if near > 0.0 {
-            self.mole.velocity += away.normalize_or(Vector::Y) * near * power * MOLE_PUSH;
+        for owner in Owner::BOTH {
+            let feet = self.feet(owner);
+            if feet.is_some_and(|feet| feet.distance(at) < radius * SHOCK_REACH) {
+                self.knock_over(owner);
+            }
         }
     }
 
-    /// Slows the mole down where it wades through water.
-    fn wade(&self, intent: &Intent) -> Intent {
-        let pace = self.hazards.pace(self.mole.position);
-        if pace >= 1.0 {
-            return *intent;
+    fn feet(&self, owner: Owner) -> Option<Vector> {
+        match owner {
+            Owner::You => Some(self.person.feet),
+            Owner::Neighbour => self.neighbour,
         }
-        let pace = pace / libm::hypotf(intent.forward, intent.right).max(1.0);
-        Intent {
-            forward: intent.forward * pace,
-            right: intent.right * pace,
-            ..*intent
+    }
+
+    /// Makes somebody sit down, unless they do already or are still safe.
+    fn knock_over(&mut self, owner: Owner) {
+        let knock = &mut self.knocks[owner.index()];
+        if knock.down > 0.0 || knock.safe > 0.0 {
+            return;
         }
+        *knock = Knock {
+            down: DOWN,
+            safe: SAFE,
+        };
+        let at = self.feet(owner).unwrap_or_default();
+        self.events.push(Event::KnockedOver { owner, at });
     }
 
     /// What happened in the last step.
@@ -113,67 +173,67 @@ impl Sim {
         &self.events
     }
 
-    pub fn set_claws(&mut self, claws: Claws) {
-        self.claws = claws;
+    #[must_use]
+    pub fn person(&self) -> &Person {
+        &self.person
     }
 
-    /// Digs somewhere for one step, without the mole. The dog uses this, and so do tests.
-    pub fn dig_at(&mut self, at: Vector, claws: &Claws) {
+    /// Says where the neighbour stands, so that things can hit them. `None` if nobody is there.
+    pub fn set_neighbour(&mut self, feet: Option<Vector>) {
+        self.neighbour = feet;
+    }
+
+    /// Seconds that somebody still sits on the ground after a hit. 0 while they stand.
+    #[must_use]
+    pub fn down(&self, owner: Owner) -> f32 {
+        self.knocks[owner.index()].down
+    }
+
+    /// Seconds in which nothing knocks somebody over, counted from when they are up again.
+    #[must_use]
+    pub fn safe(&self, owner: Owner) -> f32 {
+        self.knocks[owner.index()].safe
+    }
+
+    /// Sends something on its way at the start of the next step.
+    pub fn launch(&mut self, missile: Missile) {
+        self.launched.push(missile);
+    }
+
+    /// Everything that flies, or lies where it came down for a moment.
+    #[must_use]
+    pub fn flying(&self) -> &[Flying] {
+        &self.flying
+    }
+
+    /// Breaks a house where something hits it, as [`Missile`]s do. `energy` is in joules. Returns
+    /// whether the piece came loose.
+    pub fn hit(&mut self, at: Vector, direction: Vector, energy: f32) -> bool {
+        self.house.hit(at, direction, energy, &mut self.events)
+    }
+
+    /// Takes the soil out of a ball. The moles use this, and so do tests.
+    pub fn dig_at(&mut self, at: Vector, radius: f32) {
         let mut opened = Vec::new();
-        self.soil.dig(at, claws, STEP, |cell| opened.push(cell));
+        self.soil.dig(at, radius, |cell| opened.push(cell));
         self.house.soil_opened(&self.soil, &opened, at);
     }
 
-    /// Sets off a charge at the start of the next step, which also reports what it did. `radius`
-    /// is the size of the hole in metres, and `power` is 1 for the first charge in the shop.
+    /// Sets off an explosion at the start of the next step, which also reports what it did.
+    /// `radius` is the size of the hole in metres, and `power` is 1 for a small charge.
     pub fn explode(&mut self, at: Vector, radius: f32, power: f32) {
         self.charges.push((at, radius, power));
     }
 
-    /// Lets water into the ground, as a burst pipe does. The gardener's hose can use this.
+    /// Lets water into the ground, which turns it to mud.
     pub fn flood(&mut self, at: Vector, radius: f32, seconds: f32) {
-        self.hazards.flood(at, radius, seconds, None);
+        self.floods.start(at, radius, seconds);
     }
 
-    /// Pipes and cables, in the order of the level file.
-    #[must_use]
-    pub fn utilities(&self) -> &[Utility] {
-        self.hazards.utilities()
-    }
-
-    /// The closest unbroken pipe or cable, and the point on it that is closest.
-    #[must_use]
-    pub fn nearest_utility(&self, kind: UtilityKind, from: Vector) -> Option<(usize, Vector)> {
-        self.hazards.nearest(kind, from)
-    }
-
-    /// Water in the ground, for drawing and for the guards.
+    /// Water in the ground, for drawing.
     #[must_use]
     pub fn floods(&self) -> &[Flood] {
-        self.hazards.floods()
-    }
-
-    /// Seconds until the lights come back on. 0 while there is power.
-    #[must_use]
-    pub fn blackout(&self) -> f32 {
-        self.hazards.blackout()
-    }
-
-    /// Multiplies how far guards see. 1 is normal, and a blackout lowers it.
-    #[must_use]
-    pub fn guard_sight(&self) -> f32 {
-        self.hazards.guard_sight()
-    }
-
-    /// Whether the pest controller's scanner is without power.
-    #[must_use]
-    pub fn scanner_off(&self) -> bool {
-        self.hazards.scanner_off()
-    }
-
-    #[must_use]
-    pub fn mole(&self) -> &Mole {
-        &self.mole
+        &self.floods.all
     }
 
     #[must_use]
@@ -182,15 +242,15 @@ impl Sim {
     }
 
     /// Soil chunks that must be drawn again, at most `limit` of them.
-    /// Everything is new at the start of a level.
+    /// Everything is new at the start of a fight.
     pub fn take_changed_chunks(&mut self, limit: usize) -> Vec<usize> {
         self.soil.take_changed(limit)
     }
 
-    /// Share of the house that has come down, from 0 to 1. Footings do not count.
+    /// Share of a house that has come down, from 0 to 1. Footings do not count.
     #[must_use]
-    pub fn damage_share(&self) -> f32 {
-        self.house.damage_share
+    pub fn damage_share(&self, owner: Owner) -> f32 {
+        self.house.damage_share[owner.index()]
     }
 
     /// The place that is closest to breaking.
@@ -199,7 +259,7 @@ impl Sim {
         self.house.strain
     }
 
-    /// Everything the house is made of, in its finished state. The list never changes.
+    /// Everything the houses are made of, in their finished state. The list never changes.
     #[must_use]
     pub fn pieces(&self) -> &[Piece] {
         &self.house.structure.pieces
@@ -214,7 +274,7 @@ impl Sim {
             .map(|m| m.name.as_str())
     }
 
-    /// Where a piece is now, for drawing the mesh from [`Piece::mesh`].
+    /// Where a piece is now, for drawing the mesh of its [`crate::Slab`].
     #[must_use]
     pub fn piece_pose(&self, piece: usize) -> Pose {
         self.house.position(piece)
@@ -227,10 +287,35 @@ impl Sim {
         self.house.position_between(piece, blend)
     }
 
+    /// Whether a piece is still where it was built.
+    #[must_use]
+    pub fn piece_stands(&self, piece: usize) -> bool {
+        self.house.standing(piece)
+    }
+
     /// How cracked a piece looks, from 0 to 1.
     #[must_use]
     pub fn piece_cracks(&self, piece: usize) -> f32 {
         self.house.cracks(piece)
+    }
+
+    /// Gaps in both houses that planks can close. This looks at the whole house, so ask a few times
+    /// a second and not in every step.
+    #[must_use]
+    pub fn holes(&self) -> Vec<Hole> {
+        self.house.holes()
+    }
+
+    /// Closes the hole with this [`Hole::id`]. The damage stays as it is. Returns false when that
+    /// hole is not there any more.
+    pub fn patch(&mut self, hole: usize) -> bool {
+        self.house.patch(hole)
+    }
+
+    /// Whether a piece was lost and planks stand in its place now. Draw it as planks.
+    #[must_use]
+    pub fn piece_patched(&self, piece: usize) -> bool {
+        self.house.patched(piece)
     }
 
     /// Number of bodies that fall, roll or slide.
@@ -239,14 +324,35 @@ impl Sim {
         self.house.moving_bodies()
     }
 
+    /// What a straight look meets first, up to `reach` metres away. `direction` has length 1.
+    #[must_use]
+    pub fn look_at(&self, from: Vector, direction: Vector, reach: f32) -> Option<Aim> {
+        let wall = self.house.look_at(from, direction, reach);
+        let far = wall.map_or(reach, |(_, distance, _)| distance);
+        if let Some(distance) = self.soil.first_ground(from, direction, far) {
+            let at = from + direction * distance;
+            return Some(Aim {
+                at,
+                normal: self.soil.normal(at),
+                owner: None,
+            });
+        }
+        wall.map(|(piece, distance, normal)| Aim {
+            at: from + direction * distance,
+            normal,
+            owner: Some(self.pieces()[piece].owner),
+        })
+    }
+
     /// Whether neither soil nor house lies between two points.
     #[must_use]
     pub fn line_of_sight(&self, a: Vector, b: Vector) -> bool {
         self.soil.clear_between(a, b) && !self.house.blocks_sight(a, b)
     }
 
-    /// Points where the house rests on soil. Digging below them brings it down.
-    pub fn footings(&self) -> impl Iterator<Item = Vector> + '_ {
-        self.pieces().iter().flat_map(|p| p.feet.iter().copied())
+    /// Points where a house rests on soil. Digging below them brings it down.
+    pub fn footings(&self, owner: Owner) -> impl Iterator<Item = Vector> + '_ {
+        let pieces = self.pieces().iter().filter(move |p| p.owner == owner);
+        pieces.flat_map(|p| p.feet.iter().copied())
     }
 }

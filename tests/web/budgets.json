@@ -1,6 +1,7 @@
 {
   "downloadKB": 3000,
   "firstFrameMs": 3000,
+  "largestHouseMs": 3000,
   "frameWorkP95Ms": 8,
   "frameWorkMaxMs": 33
 }

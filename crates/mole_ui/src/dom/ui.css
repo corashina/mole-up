@@ -310,6 +310,18 @@
 .mole-ui .ouch { position: absolute; inset: 0; border: 1.6em solid var(--accent); opacity: 0; }
 .mole-ui .ouch[data-kick=a] { animation: ouch-a .5s ease-out; }
 .mole-ui .ouch[data-kick=b] { animation: ouch-b .5s ease-out; }
+.mole-ui .loading {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2em;
+  background: var(--soil-dark); color: var(--paper); font-size: 1.4em; font-weight: 800;
+  visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s;
+}
+.mole-ui .loading[data-shown] { visibility: visible; opacity: 1; transition: none; }
+.mole-ui .loading .paws { display: flex; gap: 1em; }
+.mole-ui .loading .paw { will-change: transform; }
+.mole-ui .loading .icon { width: 5em; height: 5em; }
+.mole-ui .loading[data-shown] .paw { animation: dig .5s ease-in-out infinite alternate; }
+.mole-ui .loading[data-shown] .right { animation-delay: -.5s; }
+@keyframes dig { from { transform: translateY(-.9em) rotate(-8deg); } to { transform: translateY(.9em) rotate(8deg); } }
 @keyframes arrive { from { opacity: 0; scale: .95; translate: 0 1em; } }
 @keyframes pop-a { from { scale: 1.12 .9; } }
 @keyframes pop-b { from { scale: 1.12 .9; } }

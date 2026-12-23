@@ -6,13 +6,16 @@
 
 mod build;
 mod displays;
+mod fight;
 mod guide;
 mod hud;
+mod loading;
 mod menus;
 mod pictures;
 mod store;
 
 use crate::controls::{Binding, GameAction, PlayInput};
+use crate::fight::{FightView, Refusal};
 use crate::guide::GuideView;
 use crate::hud::{Hint, HudValues, HudView};
 use crate::navigation::{Area, Nav, next_focus};
@@ -20,9 +23,11 @@ use crate::screens::{Command, HouseCard, HouseReport, Notice, Screen, Screens, U
 use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
+use fight::FightDisplay;
 use guide::GuideCards;
 use hud::Hud;
 use js_sys::{Function, Promise, Reflect};
+use loading::Loading;
 use menus::Content;
 use mole_gear::save::{self, Loaded, SaveDocument};
 use mole_gear::{Equipment, GearBalance, Progress};
@@ -36,7 +41,11 @@ use web_sys::{
     MouseEvent, Window, console,
 };
 
-const STYLE: &str = concat!(include_str!("ui.css"), include_str!("guide.css"));
+const STYLE: &str = concat!(
+    include_str!("ui.css"),
+    include_str!("guide.css"),
+    include_str!("fight.css")
+);
 /// How long a one-off hint stays.
 const FLASH_MS: f64 = 2600.0;
 /// Escape both releases the mouse, which pauses, and may arrive as a key. Within
@@ -55,8 +64,10 @@ struct State {
     document: Document,
     root: HtmlElement,
     backdrop: Element,
+    loading: Loading,
     menus: HtmlElement,
     hud: Hud,
+    fight: FightDisplay,
     guide: GuideCards,
     screens: Screens,
     content: Content,
@@ -64,6 +75,7 @@ struct State {
     input: PlayInput,
     actions: Vec<UiAction>,
     flash: Option<(Hint, f64)>,
+    refusal: Option<(Refusal, f64)>,
     told: Vec<Notice>,
     mouse_locked: bool,
     mouse_locked_at: f64,
@@ -83,8 +95,11 @@ impl Ui {
         let root = add_html(parent, "div", "mole-ui")?;
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = Hud::new(&root)?;
+        let fight = FightDisplay::new(&hud.root)?;
         let guide = GuideCards::new(&hud.root)?;
         let backdrop = pictures::backdrop(&root)?;
+        // Below the menus, so that the player can still pause or leave.
+        let loading = Loading::new(&root)?;
         let menus = add_html(&root, "div", "menus")?;
         let calm = window
             .match_media("(prefers-reduced-motion: reduce)")?
@@ -94,8 +109,10 @@ impl Ui {
             document,
             root,
             backdrop,
+            loading,
             menus,
             hud,
+            fight,
             guide,
             screens: Screens::default(),
             content: Content {
@@ -115,6 +132,7 @@ impl Ui {
             input: PlayInput::default(),
             actions: Vec::new(),
             flash: None,
+            refusal: None,
             told: Vec::new(),
             mouse_locked: false,
             mouse_locked_at: f64::NEG_INFINITY,
@@ -161,6 +179,11 @@ impl Ui {
         });
     }
 
+    /// Covers the picture with a sign while a house is built. `None` takes it away.
+    pub fn show_loading(&self, house: Option<&str>) {
+        self.with(|state| state.loading.show(house));
+    }
+
     /// Shows this frame on the HUD. Cheap when nothing visible changed.
     pub fn update(&self, view: &HudView<'_>) {
         self.with(|state| {
@@ -179,6 +202,29 @@ impl Ui {
             state.flash = state.flash.filter(|(_, until)| now < *until);
             let flash = state.flash.map(|(hint, _)| hint);
             state.hud.update(view, HudValues::new(view, flash))
+        });
+    }
+
+    /// Shows this frame of a fight, in place of [`update`](Self::update). Cheap when nothing
+    /// visible changed.
+    pub fn update_fight(&self, view: &FightView<'_>) {
+        self.with(|state| {
+            if !state.screens.in_house() {
+                return Ok(());
+            }
+            let now = state.now();
+            state.refusal = state.refusal.filter(|(_, until)| now < *until);
+            let refusal = state.refusal.map(|(refusal, _)| refusal);
+            state.hud.root.class_list().add_1("fighting")?;
+            state.fight.update(view, refusal, now)
+        });
+    }
+
+    /// Says for a moment why nothing happened.
+    pub fn refuse(&self, refusal: Refusal) {
+        self.with(|state| {
+            state.refusal = Some((refusal, state.now() + FLASH_MS));
+            Ok(())
         });
     }
 
@@ -370,6 +416,8 @@ impl State {
             Some(UiAction::StartHouse(_) | UiAction::RestartHouse) => {
                 self.content.won = false;
                 self.hud.reset()?;
+                self.fight.reset();
+                self.refusal = None;
             }
             _ => {}
         }
@@ -557,6 +605,8 @@ impl State {
         classes.toggle_with_force("calm", settings.reduce_shake)?;
         classes.toggle_with_force("no-flash", settings.reduce_flashing)?;
         self.hud.show_keys(&settings.controls, &self.content.layout);
+        self.fight
+            .show_keys(&settings.controls, &self.content.layout);
         self.guide.forget();
         Ok(())
     }

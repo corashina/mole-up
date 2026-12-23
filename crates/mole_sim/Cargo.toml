@@ -1,6 +1,6 @@
 [package]
 name = "mole_sim"
-description = "Diggable soil, house support and collapse, and mole movement, without any browser code"
+description = "Two houses that break, soil, people and things that fly, without any browser code"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,14 @@ publish.workspace = true
 
 [dependencies]
 libm = "0.2.16"
+mole_core = { path = "../mole_core" }
 mole_levels = { path = "../mole_levels" }
 # Enhanced determinism takes sin, cos and the like from libm, not from each computer's own maths.
 rapier3d = { version = "0.36.1", default-features = false, features = ["dim3", "f32", "std", "enhanced-determinism"] }
+
+# The physics takes square roots in every contact. This uses the processor's own, with the same results.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+libm = { version = "0.2.16", features = ["unstable-intrinsics"] }
 
 [lints]
 workspace = true

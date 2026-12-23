@@ -209,7 +209,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                     }
                     (material, _) if v.edge => broken(material, along),
                     (_, PieceKind::Floor) if n.y < -0.5 => {
-                        Surface::paint(palette::PLASTER.shade(0.92))
+                        Surface::new(palette::PLASTER.shade(0.92), Material::Plaster)
                     }
                     (_, PieceKind::Wall) if !outside => paper(home, p + n * 0.25),
                     (material, kind) => look(coat, material, kind, along),
@@ -303,9 +303,13 @@ fn paper(home: &Home, at: Vec3) -> Surface {
         .rooms
         .iter()
         .find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all());
-    room.map_or(Surface::paint(palette::INTERIOR_PAPER), |r| {
-        Surface::new(r.paper.0, r.paper.1)
-    })
+    room.map_or(
+        Surface::new(palette::INTERIOR_PAPER, Material::Paper),
+        |r| {
+            let plain = r.paper.1 == Material::Paint;
+            Surface::new(r.paper.0, if plain { Material::Paper } else { r.paper.1 })
+        },
+    )
 }
 
 /// Glass, brighter at the top. Some windows have a lamp behind them.
@@ -432,8 +436,8 @@ mod tests {
             Some(&turf),
         );
         let kinds: Vec<u8> = m.vertices.iter().map(|v| v.info[0]).collect();
-        let (soft, grit) = (Material::Soft as u8, Material::Grit as u8);
-        assert_eq!(kinds, [soft, grit, grit]);
+        let (grass, grit) = (Material::Grass as u8, Material::Grit as u8);
+        assert_eq!(kinds, [grass, grit, grit]);
     }
 
     #[test]

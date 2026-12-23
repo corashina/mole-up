@@ -10,6 +10,8 @@ use mole_gear::{Equipment, GearBalance};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+pub mod fight;
+
 /// Working title of the game.
 pub const GAME: &str = "Mole Up";
 /// Under the title.
@@ -438,6 +440,11 @@ pub fn collapsed(percent: u8, target: u8) -> String {
         return format!("{percent}% down");
     }
     format!("{percent}% of {target}% down")
+}
+
+/// While a house is built.
+pub fn loading(house: &str) -> String {
+    format!("Digging to the {}", house.to_lowercase())
 }
 
 /// Lives left, for screen readers.

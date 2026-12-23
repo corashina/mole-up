@@ -1,283 +1,299 @@
-# Mole Up: development plan
+# Fence Feud: game design and development plan
 
-Status: approved by Tomasz on 22 December 2026.
+Status: Tomasz agreed to the main decisions on 23 December 2026. The details marked [C] wait for a look by Tomasz.
+
+This plan replaces the plan for "Mole Up", where the player was a mole. That game and its plan stay in the Git history at commit `91a4e18`.
 
 Marks used here:
-- **[T]** Tomasz decided it.
-- **[C]** Claude decided it. Tomasz can change it.
+- **[T]** Tomasz decided or agreed to it.
+- **[C]** Claude chose it. Tomasz can change it.
+
+All numbers are start values for the first play test, unless they are marked [T].
 
 ## 1. The game
 
-You are a mole. You dig under a house until it falls down.
-
-**Goal [T]:** the game is fun. Everything else comes second.
+You and your neighbour can't stand each other. Destroy their house before they destroy yours, with tools that you find at home.
 
 | Topic | Decision | |
 |---|---|---|
-| Platform | Web browser on a PC, mouse and keyboard, one player | [T] browser, [C] rest |
+| Name | Fence Feud | [T] |
+| Goal of the project | The game is fun. Everything else comes second | [T] |
+| Platform | Web browser on a PC, mouse and keyboard | [T] |
 | Language | Rust for the whole game | [T] |
 | Camera | First person, 3D | [T] |
-| Digging | Free digging in any direction. Wide and fast | [T] |
-| Collapse | In stages, like Teardown: creak, crack, sag, break, smash | [T] |
-| Levels | One house in each level, small to large | [T] |
-| Tone | Harmless cartoon, similar in style to Hello Neighbor, with original characters | [T] |
-| Win | 70% of the house is destroyed. More damage pays more | [T] |
-| Lose | Three hits, then the house starts again. You keep your upgrades | [T] |
-| Time limit | None. Noise makes the guards more alert | [T] |
-| Graphics | One modest look for everybody. No expensive options | [T] |
+| Other neighbour | The computer. Online play may come later | [T] |
+| Pace | Both fight at the same time. No turns | [T] |
+| Win | 70% of their house is destroyed | [T] |
+| Lose | 70% of your house is destroyed | [T] |
+| Time limit | None. A fight takes about 4 minutes at the start and 8 at the end | [T] |
+| Where you walk | Your house and your garden. A small fence keeps you out of the neighbour's side | [T] |
+| A hit on a person | Knocks them over for a few seconds. Nobody gets hurt | [T] |
+| Houses | Ten looks, all about 10 x 8 m with two floors and stairs | [T] |
+| Neighbours | Ten, from easy to hard, one for each house | [T] |
+| Style | Harmless cartoon, more detailed than today | [T] |
+| Graphics settings | None that cost much. One look for everybody | [T] |
 
 **What would make it fail**
-- The collapse is slow, looks fake or comes too late to connect to your digging.
-- Digging is a chore.
-- The game stutters when the house falls.
-- The guards stop you from digging more than they make digging exciting.
+- Both houses stand far apart and nothing seems to happen.
+- Aiming is a chore, or hits look weak.
+- A house still falls all at once.
+- The neighbour feels unfair, because you did not see an attack coming.
+- The game stutters when a house falls.
 
-**Not in this plan [T]:** tunnels that collapse on the player, recorded replays of the collapse, bonus goals, a daily leaderboard, a sandbox mode.
-**Also not in this plan [C]:** multiplayer, phones, gamepads, accounts, a server.
+**Not in this plan:** online play **[T]**; phones, gamepads, accounts and a server **[C]**.
 
-## 2. One level, start to finish
+## 2. One fight, start to finish
 
-1. **Look.** You start in the garden. You see the house, the guards and your entry hole.
-2. **Dig.** You tunnel to the foundation. Soil type changes your speed and your noise.
-3. **Undermine.** You remove the soil under the foundation. The map shows weak points if you bought it.
-4. **Avoid.** Guards hear you. You move away, go deeper, or distract them.
-5. **Warn.** The house creaks. Dust falls in your tunnel.
-6. **Watch.** You climb out and see it fall.
-7. **Earn.** Damage becomes money. You buy equipment and go to the next house.
+1. **Look.** You stand in your garden. You see both houses and the neighbour behind the fence.
+2. **Set up.** You place machines in your garden. The neighbour does the same.
+3. **Attack.** You throw, aim and phone. Damage earns coins at once.
+4. **Defend.** You hear a warning, step aside, repair the house or place a shield.
+5. **Break.** Rooms crack, creak and fall one after the other.
+6. **End.** The house that loses 70% first has lost. You watch the last fall, then you get your coins.
 
-**Rules that follow from this [C]**
+Rules that follow from this **[C]**
+- The neighbour does not attack in the first 10 seconds.
+- "Destroyed" counts fallen parts by weight, for each house separately. Repairs don't lower the number.
+- If both houses pass 70% in the same fall, you win.
+- After a knock-down of 3 seconds, a person can't be knocked over again for 3 seconds.
+- If a room falls while you are in it, the rubble pushes you out and knocks you over.
 
-- **Length.** A small house takes 2 to 4 minutes, a large one 8 to 10. Digging stays fast. The time comes from the garden, the guards, harder soils and larger foundations, never from slow digging.
-- **After 70%.** The level does not stop. You can leave with your money, or stay and destroy more while the guards search for you.
-- **If the house stops falling before 70%.** You can dig under the parts that still stand or lie on the soil, or use explosives. A test proves for every house that 70% is possible with the equipment it asks for.
-- **Seeing the fall.** Before a large fall you get at least five seconds of warning. One key takes you to the nearest open hole. If you stay below, the rubble pushes you aside and does not hurt you.
-- **Money.** Three hits lose the money of that attempt only. Money in the bank and equipment stay.
-- **Playing a house again.** You can, for 25% of its pay. So nobody can get stuck without the claws for a later house.
+## 3. The place
 
-## 3. How we build it
-
-### 3.1 Approaches compared
-
-| Approach | For | Against |
+| Item | Size | |
 |---|---|---|
-| **A. Small custom engine: `rapier3d` physics, `glow` on WebGL2** | Prototype is a 0.8 MB download. Runs in every current browser. Full control of speed | We write our own renderer, menus and sound layer |
-| B. Bevy engine | Many parts ready, large community | One published trimmed build is 11.7 MB before compression. Voxel digging and collapse still need custom code |
-| C. Custom engine on WebGPU | Faster graphics features, physics on the graphics card | Only about 83% of surveyed visitors have it, and 18% on Linux |
+| Houses | 10 x 8 m, two floors, stairs, inner doors | [T] size, floors and stairs |
+| Between the houses | 16 m: your garden, the fence, their garden | [C] |
+| Fence | 1.2 m high and see-through. Throws and animals cross it. People don't | [T] fence, [C] height |
+| Reach of a full throw | About 23 m, so a rock reaches the far side of their house | [C] |
 
-**Choice: A [C].** The prototype already proves the hard parts with it. It gives the smallest download and the widest browser support. Sources are in `docs/planning/skills-and-research.md`.
+The two houses stand side by side. You also have a garden in front of and behind your house, so you can attack from different angles.
 
-Change this choice only if the drawing on a real PC is too slow and the cause is WebGL2 itself.
+## 4. How a house breaks
 
-### 3.2 Parts of the program
+- A rock makes a hole where it hits **[T]**.
+- A room falls only when its own support is gone. The other rooms stay up **[T]**.
+- Furniture falls separately when its floor goes **[T]**.
+- Before a room falls, it cracks and creaks for at least 1.5 seconds **[C]**.
 
-| Crate | Job | Owner thread |
-|---|---|---|
-| `mole_core` | Fixed time step, seeded random numbers, shared types | Foundation |
-| `mole_app` | Page, frame loop, input, joins all parts | Foundation |
-| `mole_sim` (new) | Soil, digging, house support, collapse, mole movement | This thread |
-| `mole_levels` | Ten houses, soils, prices and rules as data | Houses and levels |
-| `mole_guards` | Homeowner, dog, gardener, pest controller | Guards |
-| `mole_residents` | The people in the house: they wake, run out and watch from the garden | Residents |
-| `mole_art` | Palette, models, characters | Graphics |
-| `mole_homes` | Look of each level: colours, roofs, rooms, garden, light | Graphics |
-| `mole_render` (new) | WebGL2 drawing of soil, houses, characters, dust | Graphics |
-| Equipment and interface crates | Upgrades, shop, map, sonar, menus, saves | Equipment and interface |
-| Audio crates | Generated sounds, warning creaks, music | Audio |
+**Why it falls all at once today.** The game looks at everything that is still joined together. When the ground carries too little of it, or its balance is lost, all of it becomes one falling piece. This includes the side that still has good ground. Hits from outside already break a house in small parts.
 
-**Rules between parts [C]**
-- `mole_sim` is the only part that changes soil or houses. Other parts send it requests, such as "dig here", "explode here" or "flood here".
-- `mole_sim` sends out events, such as "soil dug", "bond cracked", "section fell" and "noise made". Audio, dust, guards and interface read them.
-- `mole_app` calls each part in a fixed order: input, equipment, simulation, guards, events, sound, drawing.
-- Game rules contain no browser code, so tests run without a browser.
+**The change [C]**
+- Each piece of a house knows its room. A room is one section: its walls, its floor and the roof or ceiling above it.
+- The game asks for each room: does it still have support of its own, or through a neighbour room that can carry it?
+- Only a room without support lets go. It breaks its joints to the rooms beside it and falls. The game then looks at the rooms above and beside it again.
+- Large furniture is one simple body for each object. It stands still and costs nothing until its floor moves. Small things stay decoration.
 
-### 3.3 Soil
+**Tests that must pass**
+- No single rock destroys more than 5% of a house.
+- With the supports of one corner room gone, at least half of the house still stands.
+- With all supports gone, the whole house still falls.
+- The same hits give the same result in the same build.
 
-- Store the soil as a density field with 25 cm cells. Draw it as a smooth surface.
-- Rebuild only the parts of the surface that changed, a few each frame.
-- Types: topsoil, clay, sand, mud, gravel, rock. Each has a digging speed, a noise level and a hardness.
-- Sand fills an old tunnel again after a few seconds. It never hurts or traps the mole.
-- Base speed: with starter claws in topsoil, digging must feel like the prototype of 22 December, 16:30. That is a tunnel about 2 m wide at about 2.3 m/s, or about 0.15 seconds for each cubic metre.
+## 5. Tools
 
-### 3.4 Collapse
+You take five tools into a fight. Rocks are always there and don't use a place **[T]**.
+Machines stand in your garden. You walk up to one and aim it. The neighbour can break it, and you can repair it **[T]**.
 
-This is the largest risk. The prototype shows that the method works for one shed.
+### 5.1 The first six
 
-- A house is a set of parts joined by bonds. Each part sinks a little under its load. Bonds share the load with their neighbours.
-- Only load beyond the resting load counts as strain, so every house stands at the start.
-- A bond above 85% of its limit wears out, then breaks. This gives the player seconds of warning.
-- A group of parts with no soil under it becomes a falling body. It shatters when it lands.
-- One level of detail is enough. Pieces are 0.55 to 1.6 m wide and get larger with the house. The mansion has about 1,800 pieces. Measured on 22 December.
-- A house that has lost its balance creaks for 1.5 seconds, then tips over.
-- Above 250 moving bodies, fallen parts stop breaking up until some rubble comes to rest.
-- A pinned test must show that the same digging gives the same collapse in the same build.
-
-### 3.5 Graphics
-
-- One shadow map, no image files, no full-screen effects. Details are in the art direction document.
-- Limits for the whole screen: 150,000 triangles and 100 draw calls.
-- If the PC is slow, the game lowers the resolution by itself. There is no graphics menu.
-
-### 3.6 Speed targets
-
-| Item | Target | Known today |
-|---|---|---|
-| Download, compressed | 3 MB at most | Prototype 0.8 MB |
-| First frame at 25 Mbit/s | 3 s at most | Prototype starts in about 0.5 s from a local file |
-| Frame rate | 60 FPS at 1080p on a 2018 laptop without its own graphics card | Prototype: 144 FPS on Tomasz's PC (RTX 4070 Ti, 144 Hz screen). Not measured on a weak laptop |
-| Game work in each frame, 95% of frames | 8 ms at most | Mansion collapse in headless Chromium on a cloud computer, simulation only: about 4.8 ms average, 7 to 10 ms for 95%, so on this computer sometimes above the limit of 8 ms. Farmhouse: about 5 ms for 95% |
-| Slowest frame of a collapse | 33 ms at most | about 15 ms for one step of the mansion, 8 ms for the farmhouse and 6 ms for the shed |
-
-If a weak laptop can't hold 60 FPS during a large collapse, a short drop to 30 FPS is acceptable. Physics uses one processor core, so the game runs on any simple web host.
-
-All targets are **[C]**. A target that fails stops new features until it passes again.
-
-## 4. Content
-
-### 4.1 Houses
-
-| # | House | New idea | Guards |
+| Tool | How you use it | What it does | How to stop it |
 |---|---|---|---|
-| 1 | Garden shed | Dig, hear the creaks, watch | None |
-| 2 | Holiday cabin | Noise attracts the homeowner | Homeowner |
-| 3 | Brick cottage | Break a water pipe to soften clay | Homeowner |
-| 4 | Bungalow | Dog digs into shallow tunnels. Cut the power to hide | Homeowner, dog |
-| 5 | Beach house | Sand is quick and quiet, but fills in | 2 |
-| 6 | Garden villa | Hose floods tunnels, traps on the lawn | 2 |
-| 7 | Town house | Cellar and gravel. Better claws needed | 3 |
-| 8 | Farmhouse | Scanner and smoke. A blackout stops the scanner | 3 |
-| 9 | Glass villa | Deep pillars in rock. Best claws needed | 4 |
-| 10 | Grand mansion | Everything together | 5 |
+| Rocks | In the hand. Hold the button to throw farther | A small hole. Knocks a person over. No limit | Step aside, or a mattress |
+| Catapult | Machine. 8 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
+| Potato cannon | Machine. 3 quick shots, then 10 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
+| Laser | Machine. Fires for 4 s, then cools for 12 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
+| Plane by phone | Phone. Costs coins. Comes after 10 s | Drops a piano or a bathtub on the place you marked. The largest hit | Watch the shadow and leave. A firework can hit the plane |
+| Moles | Let them go at the fence. 20 s to arrive | Dig away the ground under one corner. Molehills show their way | A rock or a hose next to the molehill sends them home |
 
-The source is the level data in `mole_levels`.
+### 5.2 Later
 
-### 4.2 Guards
-
-- Each guard has one clear weakness. Each attack has a visible or audible warning.
-- After a hit you are safe for three seconds.
-- Going deeper is safer, but does less damage to the house.
-
-### 4.3 Equipment
-
-Claws, sonar, map, vibration sensor, quiet paws and explosives. Each has two to four levels. Prices are in the level data.
-
-The starter claws are already fast. Better claws dig harder soils without a loss of speed, and make wider tunnels **[C]**.
-
-No item may be required without a warning before the level starts.
-
-### 4.4 Pipes and cables
-
-- **Water pipe:** floods the area, turns soil to mud, distracts the gardener.
-- **Power cable:** causes a blackout, halves guard sight, stops the scanner.
-
-### 4.5 Ideas for later
-
-Tomasz has not chosen these. They are not part of the work below.
-- A noise maker that you throw to distract guards
-- Molehills as fast exits that you place yourself
-- Funny objects inside houses that pay extra, such as a piano or a fish tank
-- Weather, such as rain that softens the soil
-- Skins for the mole
-
-## 5. Milestones
-
-Each milestone ends with a version that Tomasz can play. The next one is not finished until the "done" line of the one before it is true. Work that does not depend on it can start early, as Tomasz asked.
-
-### Milestone 0: is it fun? (now)
-- [x] Prototype: one shed, digging, collapse
-- [x] Wider and faster digging, from Tomasz's feedback
-- [x] FPS measured on Tomasz's PC: 144, the limit of the screen
-- **Done when:** Tomasz says that bringing down the shed is fun.
-
-### Milestone 1: the shed in the real game
-- [ ] Merge the foundation, guards, art, levels, equipment and audio branches
-- [x] Physics: build `mole_sim` from the lessons of the prototype, with tests first
-- [x] Physics: read all ten houses from `mole_levels`
-- [ ] Graphics: build `mole_render` and draw soil, shed, paws and dust in the final style
-- [ ] Audio: connect creaks, cracks, impacts and digging to simulation events
-- [ ] Interface: show damage and strain, pause menu
-- [ ] Testing: a scripted mole wins the level in the browser test
-- **Done when:** level 1 plays from start to finish and passes every speed target on Tomasz's PC.
-
-### Milestone 2: the full loop
-- [ ] Levels 1 to 3, with money, shop and saved progress
-- [ ] Homeowner, with noise, hits and restart
-- [ ] Claws, map and vibration sensor
-- [ ] Topsoil, clay and mud, and the water pipe
-- [ ] Balance guards and prices for the new digging speed
-- **Done when:** a new player finishes three levels without help, and wants to play the fourth.
-
-### Milestone 3: variety
-- [ ] Levels 4 to 6
-- [ ] Dog and gardener
-- [ ] Sand and the power cable
-- [ ] Sonar and quiet paws
-- [ ] Music that follows the danger
-- **Done when:** each new level makes the player change their plan.
-- **First possible release.** Six houses and three guards are a complete small game. Tomasz can choose to put it online here and add the large houses later.
-
-### Milestone 4: large houses
-- [x] Test the farmhouse and the mansion early, before their final art
-- [ ] Levels 7 to 10
-- [ ] Pest controller, gravel, rock and explosives
-- **Done when:** the mansion falls within the speed targets. If it can't, we make the late houses smaller.
-
-### Milestone 5: finish
-- [ ] Balance all ten levels with people who have not seen the game
-- [ ] Settings: volume, mouse speed, key choice, reduced camera shake
-- [x] Text subtitles for warning sounds
-- [ ] Test in Chrome, Edge, Firefox and Safari
-- [ ] Put the game online. Tomasz chooses the place
-- **Done when:** a stranger can open a link and play to the end.
-
-**The mansion's physics was tested on 22 December.** It is fast enough, so the level list stays.
-
-## 6. Who does what
-
-| Subagent | Main skills | First task |
+| Group | Tool | What makes it different |
 |---|---|---|
-| Game designer | `level-design`, `game-feel` | Balance for the new digging speed |
-| Engine and performance | `rust-best-practices`, `performance-optimization` | Merge the branches, keep speed targets |
-| Physics and destruction | `physics-tuning`, `rust-best-practices` | `mole_sim`, then the mansion experiment |
-| Graphics | `shader-programming` | `mole_render` |
-| Gameplay | `input-systems`, `camera-systems`, `save-systems` | Mole movement, equipment, saves |
-| Enemy AI | `game-ai`, `ai-behavior-trees-utility-ai` | Tune the homeowner for level 2 |
-| Audio | `audio-design`, `game-audio` | Connect sounds to events |
-| Interface | `game-ui-ux` | Damage display, shop, map |
-| Testing | `web-game-playtest` | Scripted mole that wins level 1 |
+| By hand | Garden gnomes | Fly badly, but break into many small hits |
+| | Bowling ball | Rolls through doors and knocks out supports |
+| | Boomerang frying pan | Comes back. Catch it, or it hits you |
+| Garden | Giant slingshot | Shoots any object that you pick up |
+| | Fireworks | Many small bangs. The only thing that stops a plane |
+| | Runaway lawnmower | Drives through the garden and into walls and machines |
+| | Hose | Makes walls soft for a time, so the next hit breaks more |
+| | Leaf blower | Sends light things back over the fence |
+| From the house | Vacuum cleaner | Sucks in your own furniture and shoots it |
+| | Jumping washing machine | Hops to their house and shakes a room until it cracks |
+| | Tennis ball machine | Keeps the neighbour on the ground while you do something else |
+| | Giant magnet | Pulls metal tools over the fence |
+| By phone | Crane with a wrecking ball | Swings three times. You choose the height |
+| | Water truck | Floods the garden. Soft ground lets the house sink |
+| | Pizza delivery | The neighbour goes to the door for 8 seconds |
+| Animals | Dog | Steals a tool or a repair plank |
+| | Goats | Eat wooden walls. Brick is safe |
+| | Bees | Chase the neighbour out of one room |
 
-The definitions are in `.claude/agents`. Each thread uses the subagent for its role, and each change goes through a pull request.
+**Rules for every tool [C]**
+- Each tool has one clear use and one clear answer to it.
+- An attack that breaks more than a small hole gives a warning of at least 2 seconds, with sound and picture.
+- Both sides use the same tools with the same rules.
 
-## 7. Tests
+### 5.3 Defence
 
-| Test | When | Checks |
+| Item | What it does | |
 |---|---|---|
-| Rules, without a browser | Every change | A whole house stands. An undermined house falls. The same digging gives the same result |
-| Scripted mole | Every change | Each level can be won with normal controls |
-| Browser | Every change | The game starts, has no errors and meets the size and time limits |
-| Real PC | Every milestone | FPS during the largest collapse. Press B in the prototype |
-| People | Every milestone | Is it fun? Where do they stop? |
+| Planks | Close a hole and join the wall again. Hold a key for 2 s. You carry three from the pile in the garden | [T] planks, [C] numbers |
+| Support | Holds up a cracking room. Hold a key for 3 s | [T] support, [C] numbers |
+| Mattress | Stops things that fly. Tears after five hits | [T] mattress, [C] numbers |
+| Mirror | Sends a laser back. A rock breaks it | [T] mirror, [C] the rest |
 
-## 8. Risks
+A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your five places **[C]**.
+
+## 6. Money and the shop
+
+- Damage to their house earns coins at once **[T]**.
+- Phone calls cost coins during the fight. So you choose between a big attack now and more money for the shop **[T]**.
+- Between fights you buy and improve tools. They stay yours **[T]**.
+- If you lose, you keep your tools and the coins you have left **[T]**.
+- You start with rocks and a small catapult **[C]**.
+- When you beat a neighbour, their favourite tool comes into the shop **[C]**.
+- You can fight a beaten neighbour again for 25% of the pay **[C]**.
+
+A test must prove that each neighbour can be beaten with the tools that a player can own by then.
+
+## 7. The neighbours
+
+Each has a favourite tool and a weak point **[T]**. The list below is **[C]**, except the gardener, who comes from Tomasz's agreed example.
+
+| # | House | Who | Favourite tool | Weak point |
+|---|---|---|---|---|
+| 1 | Garden shed, now a full house | Homeowner | Rocks | Never repairs |
+| 2 | Cabin | Camper | Giant slingshot | Wooden walls, slow to step aside |
+| 3 | Brick cottage | Pensioner | Catapult | Stays next to the machine |
+| 4 | Bungalow | Dog owner | Dog, tennis ball machine | Runs after a dog that you distract |
+| 5 | Beach house | Surfer | Potato cannon, hose | Long breaks to fill the cannon |
+| 6 | Garden villa | Gardener | Water truck | Forgets to repair |
+| 7 | Town house | TV fan | Laser | A mirror |
+| 8 | Farmhouse | Farmer | Moles, goats, lawnmower | A hose scares the animals away |
+| 9 | Glass villa | Millionaire | Plane, crane | Glass walls |
+| 10 | Mansion | Pest controller | Everything | None that stays the same |
+
+**How the neighbour behaves**
+- They walk, aim, repair, hide and place shields **[T]**. They use the same moves as you, so they can't cheat **[C]**.
+- They aim badly at first and better with each shot at the same place. A move or a shield makes them start again **[C]**.
+- They start only one large attack at a time **[C]**.
+- They react to your work: they run from a shadow, and they repair the room that is weakest **[C]**.
+- Harder neighbours decide faster and use more tools. They don't get stronger tools than you can buy **[C]**.
+
+## 8. Speed
+
+The limits stay as they are in `tests/web/budgets.json`.
+
+| Item | Limit |
+|---|---|
+| Download, compressed | 3 MB |
+| First frame at 25 Mbit/s | 3 s |
+| Work of the game in each frame, 95% of frames | 8 ms |
+| Slowest frame of a fall | 33 ms |
+| Whole screen | 150,000 triangles, 100 draw calls |
+
+- Both houses together have at most 1,800 pieces, as many as the old mansion. Measured on 23 December: the mansion falls with 5.8 ms or less in 95% of physics steps on a cloud computer, outside the browser.
+- Both houses share the limit of 250 moving bodies.
+- The new, more detailed look must fit into the same triangle limit. The two houses, the gardens and two people share it.
+- Not measured yet: two houses that fall at the same time in the browser.
+
+## 9. Parts of the program
+
+| Crate | What happens to it |
+|---|---|
+| `mole_core` | Stays. Adds `Side`: you or the neighbour |
+| `mole_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
+| `mole_tools` (new) | Every tool, shield and repair, as rules without a browser |
+| `mole_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
+| `mole_gear` | Changes: shop, coins, saves, the five places |
+| `mole_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
+| `mole_homes`, `mole_art`, `mole_render` | Stay. New: machines, tools, hands, more detail |
+| `mole_feel` | Keeps camera and slow motion |
+| `mole_guide` | Keeps the way to show hints. All texts are new |
+| `mole_ui` | Changes: damage of both houses, coins, tools, phone, aiming |
+| Audio crates | Keep house, impact and music. New tool sounds |
+| `mole_app` | Joins all parts |
+
+**Rules between the parts**
+- `mole_sim` alone changes houses and soil. Tools send it requests: hit here with this size and power, dig here, flood here, hold this room.
+- The keyboard and the neighbour's decisions both become the same `Intent`. `mole_tools` does not know who sent it.
+- `mole_sim` and `mole_tools` report events. Sound, dust, interface and coins read them.
+- The step is fixed, random numbers are seeded, and rules never read the clock.
+- Crate names keep `mole_` until the first fight is playable. Then one change renames everything.
+
+## 10. What we remove
+
+Tomasz agreed to this list **[T]**. The foundation thread does it in small steps, and the game keeps working after each one.
+
+| Goes | Changes | Stays |
+|---|---|---|
+| Digging and crawling as the mole, and the mole's paws | Houses and collapse | Drawing engine and cartoon style |
+| Claws, sonar, tunnel map, vibration sensor, quiet paws | Shop, saves and menus | Furniture and garden models |
+| The guards' hunt for the mole | Sound and music | Fast loading and speed limits |
+| Fleeing residents | Homeowner, gardener, pest controller and residents become neighbours | One kind of soil that can be dug, for moles, bangs and floods |
+| Pipes, cables and blackouts | The dog becomes a tool | |
+| The different soils | Hints get new texts | |
+| Sounds, hints and tests for all of these | | |
+
+Old saves are not carried over, because every item in them is gone **[C]**.
+
+## 11. Steps
+
+### Step 1: is it fun?
+One fight against one neighbour, with rocks, the catapult and the plane **[T]**.
+
+| Part | Role | Needs |
+|---|---|---|
+| Two equal houses on one plot, a walking person, rocks, the end of a fight, removal of the old game | Engine and performance | Nothing |
+| Breaking by room, furniture that falls | Physics and destruction | Nothing |
+| House of 10 x 8 m with two floors, stairs and inner doors, as level data | Game designer | Nothing |
+| Aiming, catapult, plane, planks and supports in `mole_tools` | Gameplay | The plot and the rocks, to try it in the game |
+| The neighbour in `mole_rival` | Enemy AI | The plot. Can start with its own tests |
+| Catapult, plane, piano, hands and fence, and the more detailed look | Graphics | Nothing |
+| Damage of both houses, coins, phone and tool display | Interface | Nothing |
+| Sounds for throwing, the catapult, the plane and warnings | Audio | Nothing |
+| A scripted player that can win and lose a fight, speed with two houses | Testing | The first playable build |
+
+**Done when:** Tomasz plays the fight and says that it is fun. Other tools and neighbours wait for this **[T]**.
+
+**What to try in this play test**
+- Throw rocks for a minute. Do hits feel strong enough?
+- Break one corner of the house. Does it fall in parts, and can you see why?
+- Let the neighbour attack. Did you see each big hit coming?
+- Did you ever have nothing to do, or too much to do?
+
+### Step 2: the full loop
+- Potato cannon, laser and moles
+- Mattress and mirror
+- Neighbours 1 to 3, shop and saves
+- **Done when:** a new player beats three neighbours without help and wants to fight the fourth.
+
+### Step 3: variety
+- Neighbours 4 to 7, with the tools they like
+- **Done when:** each new neighbour makes the player change their plan. This can be the first release, if Tomasz wants it.
+
+### Step 4: the rest
+- Neighbours 8 to 10 and all other tools
+- **Done when:** the last fight stays inside the speed limits.
+
+### Step 5: finish
+- Balance with people who have not seen the game
+- Check the name again, test all browsers and put the game online. Tomasz chooses the place
+
+## 12. Risks
 
 | Risk | What we do |
 |---|---|
-| Mansion collapse is too slow | Two levels of detail. Test early. Reduce houses if needed |
-| Slow drawing on weak PCs | Measure on Tomasz's PC now. Find a weak laptop for milestone 1: nobody has one lined up yet. Lower resolution automatically |
-| Guards make digging annoying | Level 1 has no guard. Test guards one at a time |
-| Collapse is hard to understand | Strong sounds, visible cracks, map with weak points |
-| Many threads change the same code | One owner for each crate. Shared types only in `mole_core` |
+| Breaking by room looks wrong or too slow | It is the first physics task. Test it on the cottage before all houses |
+| Two detailed houses are too slow to draw | Measure in step 1. Take detail from far things first |
+| Stairs and rubble trap the player | A key that puts you back in the garden |
+| The neighbour is boring or unfair | Play test after step 1, before ten of them exist |
+| Too many tools feel the same | Each tool must have a use that no other tool has. If not, it goes |
+| A similar game exists: NEIGHBORS: Suburban Warfare, where players fight online | Houses that really fall apart are our main difference |
 
-## 9. Known mismatches between threads
-
-Fix these in milestone 1.
-- **Digging speed.** Solved on 22 December. The level data now uses 0.15 seconds for each cubic metre of topsoil. The guards aim ahead of the mole, so they work from 0.7 to 2.3 m/s.
-- **Level length.** Pure digging takes about 6 seconds for the shed and 36 for the mansion. Guards and exploring must fill the rest of the 2 to 10 minutes. Check this in play tests.
-- **Shadow map.** The art direction allows 1024. The prototype uses 2048.
-- **Piece count.** Solved. Larger houses use larger pieces.
-
-## 10. Left to the builder
+## 13. Left to the builder
 
 - Names and folders inside each crate
-- Exact strength of each material, if the tests in section 7 pass
-- Exact prices and payouts, after play tests
+- Exact strengths, prices, times and speeds, after play tests
 - The look of effects, inside the art direction
