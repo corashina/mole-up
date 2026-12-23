@@ -4,10 +4,11 @@
 //! uneven elsewhere. Tall things keep to the back and the left, so the usual
 //! camera at the front right always sees the house.
 
+use crate::characters::shape::Sculpt;
 use crate::house::kit::{blossom, noise, rail, slab};
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface, box_corners};
 use crate::palette::{self, Rgb};
-use glam::{Affine3A, EulerRot, Quat, Vec2, Vec3};
+use glam::{Affine3A, EulerRot, FloatExt, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
 use std::ops::Range;
 
@@ -408,6 +409,7 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     let mut m = Parts::default();
     path(&mut m, p, grounds, &mut rng);
     grass(&mut m, p, grounds, &mut rng);
+    scatter(&mut m, p, grounds);
     fence_around(&mut m, p, grounds.fence);
     let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
         if !grounds.clear_at(x, z, 0.8) {
@@ -862,6 +864,79 @@ fn grass(parts: &mut Parts, p: &Plot, grounds: &Grounds, rng: &mut Rng) {
     }
 }
 
+/// Small things all over the lawn: short tufts and daisies. Far away nobody sees
+/// them, and the coarse copy of the garden has none.
+fn scatter(parts: &mut Parts, p: &Plot, grounds: &Grounds) {
+    let mut rng = Rng::new(311);
+    let area = p.hx * (p.hz + p.back);
+    let count = ((area * 0.45).min(130.0) * grounds.plants) as i32;
+    for i in 0..count {
+        let x = rng.range(-1.0, 1.0) * (p.hx - 0.6);
+        let z = rng.range(-p.back + 0.6, p.hz - 0.2);
+        let size = rng.range(0.8, 1.25);
+        if !grounds.clear_at(x, z, 0.1) || p.taken(x, z, 0.1) {
+            continue;
+        }
+        parts.start(x, z);
+        let m = &mut parts.mesh;
+        let at = v(x, p.height(x, z), z);
+        let turn = rng.range(0.0, TAU);
+        let around = |k: f32| v((turn + k).cos(), 0.0, (turn + k).sin());
+        match i % 2 {
+            // Three daisies.
+            0 => {
+                for k in [0.0, 2.3, 4.0] {
+                    let foot = at + around(k) * 0.09;
+                    let head = foot + around(k) * 0.025 + Vec3::Y * (0.10 * size);
+                    blade(m, foot, head, 0.008, palette::HEDGE, palette::GRASS);
+                    daisy(m, head, 0.055 * size, turn + k);
+                }
+            }
+            _ => {
+                for k in 0..4 {
+                    let d = around(k as f32 * 1.7);
+                    let tip = at + d * (0.10 * size) + Vec3::Y * (0.15 * size);
+                    let low = grounds.lawn.0.shade(0.72);
+                    blade(m, at + d * 0.02, tip, 0.020, low, palette::GRASS_TIP);
+                }
+            }
+        }
+    }
+}
+
+/// Five white petals around a yellow middle, seen from above (13 triangles).
+fn daisy(m: &mut Mesh, at: Vec3, r: f32, turn: f32) {
+    let white = soft(palette::CLOUD);
+    let hub = m.vertex(at, Vec3::Y, white);
+    let rim: Vec<u32> = (0..10)
+        .map(|i| {
+            let (s, c) = (turn + i as f32 * TAU / 10.0).sin_cos();
+            let (r, y) = if i % 2 == 0 {
+                (r, 0.25)
+            } else {
+                (r * 0.45, 0.0)
+            };
+            m.vertex(at + v(c * r, r * y, s * r), v(c * 0.3, 1.0, s * 0.3), white)
+        })
+        .collect();
+    for i in 0..10 {
+        m.tri(hub, rim[(i + 1) % 10], rim[i]);
+    }
+    let yellow = Surface::paint(palette::MONEY);
+    let eye = [0.0, 1.0, 2.0].map(|i: f32| {
+        let (s, c) = (turn + i * TAU / 3.0).sin_cos();
+        m.vertex(
+            at + v(c * r * 0.42, 0.004, s * r * 0.42),
+            v(c, 1.0, s),
+            yellow,
+        )
+    });
+    let top = m.vertex(at + Vec3::Y * r * 0.35, Vec3::Y, yellow);
+    for i in 0..3 {
+        m.tri(eye[(i + 1) % 3], eye[i], top);
+    }
+}
+
 /// Three-sided blade from `a` to a point at `b`.
 fn blade(m: &mut Mesh, a: Vec3, b: Vec3, r: f32, low: Rgb, tip: Rgb) {
     let (x, _, z) = crate::mesh::frame(b - a);
@@ -1311,12 +1386,21 @@ pub fn picket_fence(a: Vec3, b: Vec3, h: f32, color: Rgb, seed: u32) -> Mesh {
                 p(i),
                 p(i + 1),
                 Vec3::Y * 0.04,
-                Surface::paint(color.shade(0.86)),
+                Surface::wood(color.shade(0.86), Grain::X),
             );
             let side = |z: f32| [a - y, b - y, b + y, a + y].map(|q| q + out * z);
             slab(&mut m, side(0.025), side(-0.025), s, s, s);
         }
     }
+    // Posts behind the rails, a little higher than them.
+    for i in 0..posts {
+        let at = a.lerp(b, i as f32 / posts as f32) - out * 0.10;
+        let s = Surface::wood(color.shade(0.80), Grain::Y);
+        let up = Vec3::Y * (h * 0.86 + bob(i * 2 + 1));
+        stake(&mut m, at - Vec3::Y * 0.05, at + up, 0.10, 0.8, s);
+    }
+    // Paint that has worn thin, so the grain shows.
+    let worn = color.mix(palette::CLOUD, 0.5);
     for i in 0..n {
         let r = |k: i32| noise(seed, i, k);
         if r(0) < 0.03 {
@@ -1325,18 +1409,41 @@ pub fn picket_fence(a: Vec3, b: Vec3, h: f32, color: Rgb, seed: u32) -> Mesh {
         let base = a + along * (len * (i as f32 + 0.5) / n as f32);
         let lean = along * ((r(1) - 0.5) * 0.16) + out * ((r(2) - 0.5) * 0.08);
         let top = h * (0.92 + 0.2 * r(3));
-        let paint = Surface::paint(color.shade(0.9 + 0.12 * r(4)));
-        picket(
-            &mut m,
-            base - Vec3::Y * 0.05,
-            base + lean + Vec3::Y * top,
-            out,
-            0.24 + 0.05 * r(5),
-            0.05,
-            paint,
-        );
+        let paint = Surface::wood(worn.shade(0.96 + 0.12 * r(4)), Grain::Y);
+        let first = m.vertices.len();
+        let (low, high) = (base - Vec3::Y * 0.05, base + lean + Vec3::Y * top);
+        picket(&mut m, low, high, out, 0.24 + 0.05 * r(5), 0.05, paint);
+        // Splashes from the soil.
+        m.tint_from(first, |p, c| {
+            let foot = ease(0.15, 0.0, p.y - base.y);
+            c.mix(palette::SOIL_TOPSOIL.mix(palette::GRASS, 0.5), 0.45 * foot)
+        });
+        let post = (i as f32 + 0.5) / n as f32 * posts as f32;
+        for (y, k) in [(0.3, 0), (0.7, 1)] {
+            let y =
+                h * y + bob(post as i32 * 2 + k).lerp(bob(post as i32 * 2 + 2 + k), post.fract());
+            let at = low.lerp(high, (y + 0.05) / (top + 0.05));
+            for side in [out, -out] {
+                nail(&mut m, at + side * 0.024, side);
+            }
+        }
     }
     m
+}
+
+/// The head of a rusty nail (4 triangles).
+fn nail(m: &mut Mesh, at: Vec3, out: Vec3) {
+    let (x, _, z) = crate::mesh::frame(out);
+    let s = Surface::new(
+        palette::METAL_DARK.mix(palette::ROOF_BRICK, 0.35),
+        Material::Shiny,
+    );
+    let r = 0.017;
+    let ring = [x, z, -x, -z].map(|d| m.vertex(at + d * r, out * 0.4 + d, s));
+    let tip = m.vertex(at + out * 0.012, out, s);
+    for i in 0..4 {
+        m.tri(ring[(i + 1) % 4], ring[i], tip);
+    }
 }
 
 /// One board with a pointed top (14 triangles).
@@ -1479,9 +1586,9 @@ pub fn mailbox() -> Mesh {
         Material::Shiny,
     );
     // Barrel-topped box: an arch swept along Z.
-    let arch: Vec<Vec3> = (0..=6)
+    let arch: Vec<Vec3> = (0..=10)
         .map(|i| {
-            let (s, c) = (PI * i as f32 / 6.0).sin_cos();
+            let (s, c) = (PI * i as f32 / 10.0).sin_cos();
             v(c * 0.17, 1.3 + s * 0.16, 0.0)
         })
         .chain([v(-0.17, 1.12, 0.0), v(0.17, 1.12, 0.0)])
@@ -1508,16 +1615,56 @@ pub fn mailbox() -> Mesh {
             }
         }
     }
+    // Round on top, with flat sides and a flat floor.
+    let (front, back) = (Vec3::Z * 0.36, Vec3::Z * -0.26);
     for i in 0..n {
         let (a, b) = (arch[i], arch[(i + 1) % n]);
-        m.panel(
-            [
-                a + Vec3::Z * 0.36,
-                a - Vec3::Z * 0.26,
-                b - Vec3::Z * 0.26,
-                b + Vec3::Z * 0.36,
-            ],
-            tin,
+        let sides = [a + front, a + back, b + back, b + front];
+        if i >= 10 {
+            m.panel(sides, tin);
+            continue;
+        }
+        let axis = v(0.0, 1.3, 0.0);
+        let normals = [a - axis, a - axis, b - axis, b - axis];
+        let ids: [u32; 4] = std::array::from_fn(|k| m.vertex(sides[k], normals[k], tin));
+        m.quad(ids[0], ids[1], ids[2], ids[3]);
+    }
+    // The door stands out a little, with a rim. Two bands hold the tin together.
+    let around = |z: f32, k: f32| -> Vec<Vec3> {
+        arch.iter()
+            .map(|p| c + (*p - c) * k + Vec3::Z * z)
+            .collect()
+    };
+    m.hoop(&around(0.36, 1.0), 0.016, 5, tin);
+    for z in [-0.20, 0.12] {
+        m.hoop(&around(z, 1.01), 0.010, 4, tin.color(tin.color.shade(0.8)));
+    }
+    // A hinge below, a plate for the name, and rivets.
+    let steel = Surface::new(palette::METAL, Material::Shiny);
+    m.block(v(0.0, 1.115, 0.375), v(0.16, 0.03, 0.03), 0.008, steel);
+    m.block(
+        v(0.0, 1.235, 0.365),
+        v(0.20, 0.07, 0.016),
+        0.005,
+        Surface::paint(palette::PAPER),
+    );
+    for (x, w) in [(-0.055, 0.045), (0.0, 0.035), (0.055, 0.04)] {
+        let ink = Surface::paint(palette::INK);
+        m.block(v(x, 1.235, 0.374), v(w, 0.022, 0.006), 0.0, ink);
+    }
+    for side in [-1.0, 1.0] {
+        for z in [-0.20, 0.12] {
+            let at = v(side * 0.183, 1.17, z);
+            m.ball(at, Vec3::splat(0.013), Quat::IDENTITY, 3, steel);
+        }
+        // Braces under the shelf.
+        m.beam(
+            v(0.0, 0.82, side * 0.05),
+            v(0.0, 1.05, 0.05 + side * 0.2),
+            (0.05, 0.05),
+            1.0,
+            0.0,
+            Surface::wood(palette::WOOD_DARK, Grain::Y),
         );
     }
     m.ball(
@@ -1526,6 +1673,13 @@ pub fn mailbox() -> Mesh {
         Quat::IDENTITY,
         3,
         Surface::new(palette::MONEY, Material::Shiny),
+    );
+    m.ball(
+        v(0.205, 1.26, 0.0),
+        v(0.014, 0.026, 0.026),
+        Quat::IDENTITY,
+        4,
+        steel,
     );
     let red = Surface::paint(palette::DOOR_RED);
     m.block(v(0.19, 1.4, 0.0), v(0.03, 0.34, 0.05), 0.01, red);
@@ -1937,7 +2091,7 @@ mod tests {
             let m = garden(half, house);
             println!("garden {half}: {} triangles", m.triangle_count());
             assert!(
-                (8_000..=25_000).contains(&m.triangle_count()),
+                (8_000..=34_000).contains(&m.triangle_count()),
                 "{}",
                 m.triangle_count()
             );

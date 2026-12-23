@@ -338,10 +338,12 @@ impl Fixed {
     }
 
     /// Clears the map of still things and draws into it until [`Self::end_shadows`].
-    pub fn begin_still_shadows(&self, gl: &glow::Context) {
+    pub fn begin_still_shadows(&self, gl: &glow::Context, empty: bool) {
         self.begin_shadows(gl, &self.still_shadows);
-        // SAFETY: a plain call on a live context.
-        unsafe { gl.clear(glow::DEPTH_BUFFER_BIT) };
+        if empty {
+            // SAFETY: a plain call on a live context.
+            unsafe { gl.clear(glow::DEPTH_BUFFER_BIT) };
+        }
     }
 
     /// Starts the picture's map from the still things. More can be drawn on top until

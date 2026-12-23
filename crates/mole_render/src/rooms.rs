@@ -40,6 +40,9 @@ const LEVELS: [Level; 3] = [
 /// in a whole one, where one sees another floor only from the stairs.
 const STOREY: [f32; 2] = [4.0, 8.0];
 
+/// Furniture that has moved farther than this lies in a heap, in metres.
+const HEAP: f32 = 1.0;
+
 /// The furniture of one room, as triangles in the mesh of the house.
 #[derive(Clone, Debug)]
 pub struct Furnished {
@@ -84,7 +87,9 @@ impl Furnished {
         // A floor hides most of the rooms above and below, so they count as farther away.
         let away =
             (eye - eye.clamp(self.lo, self.hi)) * Vec3::new(1.0, STOREY[usize::from(whole)], 1.0);
-        let away = away.length();
+        // In a heap, one cannot tell the small things from the rubble.
+        let heap = if self.moved > HEAP { 1.6 } else { 1.0 };
+        let away = away.length() * heap;
         LEVELS.iter().filter(|level| away > level.from).count()
     }
 }
