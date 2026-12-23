@@ -4,11 +4,13 @@
 use mole_guide::Lessons;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, SimBuilder};
+use mole_tools::Kit;
 
 use crate::{Playing, View};
 
 pub struct Loading {
     /// Decides what happens by chance in the fight.
+    kits: [Kit; 2],
     seed: u64,
     /// What the player knows already.
     lessons: Lessons,
@@ -34,10 +36,12 @@ pub enum Progress {
 
 impl Loading {
     /// `old` is the last fight at the same houses, if there is one. That saves some work.
+    /// `kits` are what you and the neighbour bring.
     #[must_use]
-    pub fn new(old: Option<Sim>, seed: u64, lessons: Lessons) -> Self {
+    pub fn new(old: Option<Sim>, kits: [Kit; 2], seed: u64, lessons: Lessons) -> Self {
         let builder = old.map_or_else(SimBuilder::default, SimBuilder::again);
         Self {
+            kits,
             seed,
             lessons,
             stage: Stage::Sign(builder),
@@ -66,6 +70,7 @@ impl Loading {
                         sim,
                         houses,
                         rules,
+                        self.kits,
                         self.seed,
                         self.lessons.clone(),
                     ));

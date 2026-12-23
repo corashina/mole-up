@@ -2,7 +2,7 @@
 //! something on it changes, which only happens when the player presses a button.
 
 use super::build::{Control, Controls, add, add_text};
-use super::{pictures, tools};
+use super::pictures;
 use crate::controls::GameAction;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Notice, Question, Screen};
 use crate::settings::{Settings, Slider, Toggle};
@@ -122,7 +122,7 @@ fn meet(parent: &Element, number: usize, content: &Content, controls: &mut Contr
     add_text(&about, "h2", "", &house.name)?;
     if let Some((id, name)) = &house.favourite {
         let line = add(&about, "p", "loves")?;
-        pictures::icon(&line, "icon", tools::picture(id))?;
+        pictures::icon(&line, "icon", pictures::tool(id))?;
         add_text(&line, "span", "", &text::favourite(name))?;
     }
     add_text(&about, "p", "", &text::hint(&house.hint))?;
@@ -141,7 +141,7 @@ fn meet(parent: &Element, number: usize, content: &Content, controls: &mut Contr
         let row = add(&list, "button", "packing")?;
         row.set_attribute("type", "button")?;
         row.set_attribute("aria-pressed", if comes { "true" } else { "false" })?;
-        pictures::icon(&row, "icon", tools::picture(&tool.id))?;
+        pictures::icon(&row, "icon", pictures::tool(&tool.id))?;
         add_text(&row, "span", "name", &tool.name)?;
         let word = match (comes, full) {
             (true, _) => heading::COMES,
@@ -162,7 +162,7 @@ fn meet(parent: &Element, number: usize, content: &Content, controls: &mut Contr
     let shields = shields.map(|one| (one.id.as_str(), one.name.as_str()));
     for (id, name) in [("rocks", text::ROCKS)].into_iter().chain(shields) {
         let one = add(&always, "span", "one")?;
-        pictures::icon(&one, "icon", tools::picture(id))?;
+        pictures::icon(&one, "icon", pictures::tool(id))?;
         add_text(&one, "span", "", name)?;
     }
 
@@ -205,7 +205,7 @@ fn tag(pegs: &Element, offer: &Offer<'_>, content: &Content, controls: &mut Cont
     let goods = offer.goods;
     let bought = content.just_bought.as_ref() == Some(&goods.id);
     let tag = add(pegs, "article", if bought { "tag bought" } else { "tag" })?;
-    pictures::icon(&tag, "icon tool", tools::picture(&goods.id))?;
+    pictures::icon(&tag, "icon tool", pictures::tool(&goods.id))?;
     add_text(&tag, "h2", "", &goods.name)?;
     let line = add(&tag, "p", "level")?;
     let pips = add(&line, "span", "pips")?;
@@ -254,7 +254,7 @@ fn not_yet(shelves: &Element, locked: &[(&Goods, Lock<'_>)]) -> Drawn {
     let list = add(&sheet, "ul", "")?;
     for (goods, lock) in locked {
         let line = add(&list, "li", "")?;
-        pictures::icon(&line, "icon", tools::picture(&goods.id))?;
+        pictures::icon(&line, "icon", pictures::tool(&goods.id))?;
         add_text(&line, "b", "", &goods.name)?;
         add_text(&line, "span", "", &text::lock(*lock))?;
     }

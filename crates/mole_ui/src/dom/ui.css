@@ -242,6 +242,7 @@
 
 /* Large text in a low window: the words matter more than the picture. */
 @container (max-height: 26em) {
+  .mole-ui .meet .about .house { display: none; }
   .mole-ui .result { gap: .5em; padding: .9em 1.4em; }
   .mole-ui .result .picture { display: none; }
   .mole-ui .result .words { gap: .4em; }

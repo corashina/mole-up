@@ -39,7 +39,7 @@ export const state = (page) => page.evaluate(() => window.gameState());
 /** Writes a save in which these houses are won, the way the game stores it. */
 export function saveOf(won, others = {}) {
   const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
-  const text = JSON.stringify({ version: 1, data: { houses, ...others } });
+  const text = JSON.stringify({ version: 2, data: { houses, ...others } });
   let sum = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) {
     sum = Math.imul(sum ^ byte, 0x01000193);
@@ -67,13 +67,14 @@ export const drawNothing = (page) =>
 
 /**
  * Opens the page and starts a fight, the way a player with a keyboard would. A house after the
- * first one only opens when the ones before it are in `won`. The picture stays empty without `draw`.
+ * first one only opens when the ones before it are in `won`. `tools` holds the level of each tool that
+ * the player has bought, such as `{ plane: 1 }`. The picture stays empty without `draw`.
  *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startFight(page, { holdMouse = false, house = FIRST, won = [], draw = false } = {}) {
+export async function startFight(page, { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false } = {}) {
   if (!draw) {
     await drawNothing(page);
   }
@@ -82,13 +83,18 @@ export async function startFight(page, { holdMouse = false, house = FIRST, won =
       Element.prototype.requestPointerLock = () => {};
     });
   }
-  if (won.length > 0) {
-    await page.addInitScript(([key, save]) => localStorage.setItem(key, save), [PROGRESS, saveOf(won)]);
+  if (won.length > 0 || Object.keys(tools).length > 0) {
+    // Runs again after a reload, and must not undo what the game has saved.
+    await page.addInitScript(
+      ([key, save]) => localStorage.getItem(key) ?? localStorage.setItem(key, save),
+      [PROGRESS, saveOf(won, { tools })],
+    );
   }
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
   // The menu acts on the button that the arrow keys or the mouse chose, not on any other with the focus.
   await page.getByRole("button", { name: house }).click();
+  await page.getByRole("button", { name: "Start the fight" }).click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);
@@ -149,13 +155,15 @@ export const look = (page, right, up) =>
 const PIXELS_PER_RADIAN = 1 / 0.0023;
 
 /**
- * Throws rocks at the neighbour's house and calls the plane whenever there are coins for it, until
+ * Throws rocks at the neighbour's house, and calls the plane whenever there are coins for it, if the
+ * player has bought it. Goes on until
  * `enough` of that house is down, from 0 to 1, or the fight is over. Aims with the mouse and holds the
  * button, as a player does.
  */
 export async function attack(page, enough = 1, seconds = 600) {
   await page.evaluate(
-    async ([enough, pixels, last]) => {
+    async ([enough, pixels, last, key]) => {
+      const phones = /"plane":[1-9]/.test(localStorage.getItem(key) ?? "");
       const now = () => window.gameState();
       const steps = async (count) => {
         const until = now().steps + count;
@@ -183,7 +191,7 @@ export async function attack(page, enough = 1, seconds = 600) {
           continue;
         }
         const { you, coins } = now();
-        const calls = coins >= 100;
+        const calls = phones && coins >= 100;
         // Goes over the whole front, three rocks at each spot.
         const spot = Math.floor(turn / 3);
         const x = -4.5 + ((spot * 3.7) % 9);
@@ -203,6 +211,6 @@ export async function attack(page, enough = 1, seconds = 600) {
         await steps(calls ? 30 : 24);
       }
     },
-    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60],
+    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS],
   );
 }

@@ -291,10 +291,21 @@ pub fn too_expensive(price: u32, missing: u32) -> String {
 /// On that button when there is nothing left to improve.
 pub const FINISHED: &str = "Nothing left to improve";
 
+/// "Dog owner" with a small letter, but not "TV fan".
+fn in_a_sentence(who: &str) -> String {
+    let mut letters = who.chars();
+    match letters.next() {
+        Some(first) if !letters.as_str().starts_with(char::is_uppercase) => {
+            first.to_lowercase().chain(letters).collect()
+        }
+        _ => who.to_owned(),
+    }
+}
+
 /// What the player has to do to see something in the shop.
 pub fn lock(lock: Lock<'_>) -> String {
     match lock {
-        Lock::Beat(neighbour) => format!("Beat the {}", neighbour.who),
+        Lock::Beat(neighbour) => format!("Beat the {}", in_a_sentence(&neighbour.who)),
         Lock::BeatMore(1) => "Beat 1 more neighbour".to_owned(),
         Lock::BeatMore(more) => format!("Beat {more} more neighbours"),
     }
@@ -327,7 +338,7 @@ pub fn improvement(kind: GoodsKind, now: Improvement, next: Improvement) -> Stri
     if next.amount > now.amount {
         news.push(format!("{} more each time", next.amount - now.amount));
     }
-    news.join(". ")
+    format!("Next: {}", news.join(", ").to_lowercase())
 }
 
 /// What a win brought into the shop.
@@ -484,10 +495,17 @@ mod tests {
             let mut now = Improvement::NONE;
             for next in &goods.improvements {
                 let words = improvement(goods.kind, now, *next);
-                assert!(!words.is_empty(), "{}", goods.id);
+                assert!(words.len() > "Next: ".len(), "{}", goods.id);
                 now = *next;
             }
         }
+    }
+
+    #[test]
+    fn a_neighbour_fits_into_a_sentence() {
+        assert_eq!(in_a_sentence("Dog owner"), "dog owner");
+        assert_eq!(in_a_sentence("TV fan"), "TV fan");
+        assert_eq!(in_a_sentence(""), "");
     }
 
     #[test]
@@ -503,7 +521,7 @@ mod tests {
         };
         assert_eq!(
             improvement(GoodsKind::Machine, now, next),
-            "Ready 25% sooner. Takes 3 more rocks to break"
+            "Next: ready 25% sooner, takes 3 more rocks to break"
         );
     }
 

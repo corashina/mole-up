@@ -242,7 +242,14 @@ fn many_rocks_win() {
         let target = (0..sim.pieces().len())
             .filter(stands)
             .min_by(|a, b| low(a).total_cmp(&low(b)).then(far(a).total_cmp(&far(b))));
-        let Some(target) = target else { break };
+        let Some(target) = target else {
+            // Every wall in sight has had its tries. What still stands gets new ones.
+            if tries.iter().all(|t| *t == 0) {
+                break;
+            }
+            tries.fill(0);
+            continue;
+        };
         tries[target] += 1;
         let target = sim.pieces()[target].centre();
         throw(&mut sim, MissileKind::Rock, from, aim(from, target, 15.5));

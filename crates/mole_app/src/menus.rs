@@ -1,10 +1,11 @@
 //! Joins the menus, the display and the saves to the game.
 
 use mole_core::Owner;
-use mole_gear::Progress;
 use mole_gear::save::{self, Loaded};
+use mole_gear::{Progress, Shop};
 use mole_guide::Lessons;
 use mole_levels::{Campaign, House, Rules};
+use mole_tools::Kit;
 use mole_ui::dom::{LocalStore, Ui};
 use mole_ui::guide::GuideView;
 use mole_ui::screens::{Ending, HouseReport};
@@ -31,6 +32,7 @@ pub enum Request {
 pub struct Menus {
     ui: Ui,
     campaign: Campaign,
+    shop: Shop,
     progress: Progress,
     lessons: Lessons,
     /// The house being fought at, as its place in the campaign.
@@ -43,11 +45,14 @@ impl Menus {
         let explain = |error: &dyn std::fmt::Display| JsValue::from_str(&error.to_string());
         let campaign = mole_levels::campaign().map_err(|error| explain(&error))?;
         let ui = Ui::new(overlay)?;
+        let shop = career::shop(&campaign);
+        ui.fill_shop(shop.clone());
         let progress = ui.load::<Progress>().unwrap_or_default();
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
         Ok(Self {
             ui,
             campaign,
+            shop,
             progress,
             lessons: load_lessons(),
             house: None,
@@ -56,6 +61,11 @@ impl Menus {
 
     pub fn house(&self, number: usize) -> &House {
         &self.campaign.houses[number]
+    }
+
+    /// What you and the neighbour bring into a fight at this place in the campaign.
+    pub fn kits(&self, number: usize) -> [Kit; 2] {
+        career::kits(&self.shop, &self.progress, &self.campaign.houses[number])
     }
 
     /// Yours and then the neighbour's.
@@ -88,11 +98,11 @@ impl Menus {
     }
 
     /// Passes the keys and the mouse on, or lets go of them while a menu is open.
-    pub fn steer(&self, controls: &mut Controls) {
+    pub fn steer(&self, controls: &mut Controls, kit: &Kit) {
         if self.ui.is_playing() {
             controls.turn(self.ui.take_look());
             controls.read(|action| self.ui.held(action));
-            controls.choose(|action| self.ui.take_pressed(action));
+            controls.choose(kit, |action| self.ui.take_pressed(action));
         } else {
             controls.release_all();
         }
@@ -132,6 +142,19 @@ impl Menus {
             UiAction::LeaveHouse => {
                 self.house = None;
                 Some(Request::Leave)
+            }
+            UiAction::Buy(id) => {
+                // The button only works when it can be bought.
+                if self.shop.buy(&mut self.progress, &id).is_ok() {
+                    self.progress_changed();
+                }
+                None
+            }
+            UiAction::Pack(id) => {
+                if self.shop.pack(&mut self.progress, &id).is_ok() {
+                    self.progress_changed();
+                }
+                None
             }
             UiAction::ResetProgress => {
                 self.progress = Progress::default();
@@ -190,13 +213,18 @@ impl Menus {
         let house = &self.campaign.houses[number];
         let theirs = fight.damage(Owner::Neighbour);
         let won = winner == Owner::You;
-        let payout = career::finish(&self.campaign, &mut self.progress, house, theirs, won);
+        let left = fight.coins(Owner::You);
+        let before = self.progress.clone();
+        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
+        let news = self.shop.news(&before, &self.progress);
         let report = HouseReport {
             house: house.name.clone(),
             ending: if won { Ending::Won } else { Ending::Lost },
             theirs,
             yours: fight.damage(Owner::You),
-            payout,
+            kept: pay.kept,
+            prize: pay.prize,
+            news: news.map(|one| one.name.clone()).collect(),
         };
         self.progress_changed();
         self.ui.show_result(report);

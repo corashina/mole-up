@@ -62,6 +62,7 @@ test("the player can leave a fight while it loads", async ({ page }) => {
     const click = (name) =>
       [...document.querySelectorAll("button")].findLast((button) => button.textContent.includes(name)).click();
     click(first);
+    click("Start the fight");
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
     click("Leave this fight");
     // The game asks whether the player is sure.
@@ -71,6 +72,7 @@ test("the player can leave a fight while it loads", async ({ page }) => {
   expect(await state(page)).toMatchObject({ house: false });
 
   await page.getByRole("button", { name: FIRST }).click();
+  await page.getByRole("button", { name: "Start the fight" }).click();
   await expect(page.getByText("Building the")).toBeVisible();
   await expect.poll(() => state(page)).toMatchObject({ house: true, drawn: true });
   await expect(page.getByText("Building the")).toBeHidden();
