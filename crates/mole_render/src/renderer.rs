@@ -14,6 +14,7 @@ use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
+use crate::lamps::{self, Lamp};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
@@ -26,6 +27,8 @@ const CROWD: usize = 2;
 const CROWD_DISTANT: f32 = 7.0;
 /// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
+/// How much of a window one sees from inside, against what is behind it.
+const GLASS: f32 = 0.22;
 const NEAR: f32 = 0.06;
 const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
@@ -195,6 +198,9 @@ struct House {
     shadow: u32,
     /// The triangles that show while the house is whole.
     outside: u32,
+    /// Where the glass begins, the last part of them.
+    glass: u32,
+    lamps: Vec<Lamp>,
     rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
@@ -625,6 +631,7 @@ impl Renderer {
         let camera = opengl::perspective(FIELD_OF_VIEW, aspect, NEAR, FAR)
             * view::look_to_mat4(eye, forward, turn * Vec3::Y);
         let marks = marks(frame.marks, eye).to_cols_array();
+        let lamps = lamps::nearest(self.houses.iter().flat_map(|h| &h.lamps), eye);
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0);
@@ -657,6 +664,7 @@ impl Renderer {
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
             p.set(gl, "u_marks", &marks);
+            p.set(gl, "u_rooms", lamps.as_flattened());
         };
 
         self.fixed
@@ -668,14 +676,20 @@ impl Renderer {
                     continue;
                 }
                 let eye = site.inside(eye);
-                let inside = house.open || site.home.holds(eye);
-                let rooms = if inside { &house.rooms[..] } else { &[] };
+                let inside = site.home.holds(eye);
+                let rooms = if inside || house.open {
+                    &house.rooms[..]
+                } else {
+                    &[]
+                };
+                // From inside one sees through the windows.
+                let solid = if inside { house.glass } else { house.outside };
                 house.poses.bind(gl);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
                     ball_seen(&camera, on_plot, radius)
                 };
-                for range in rooms::visible(rooms, house.outside, eye, seen) {
+                for range in rooms::visible(rooms, solid, eye, seen) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
@@ -724,6 +738,19 @@ impl Renderer {
         self.sky.set(gl, "u_sun", &mood.sun);
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
+
+        if let Some(later) = &self.later {
+            for (house, site) in self.houses.iter().zip(&self.sites) {
+                if site.home.holds(site.inside(eye)) {
+                    self.fixed.begin_glass(gl, GLASS);
+                    later.piece.bind(gl, &[]);
+                    house.poses.bind(gl);
+                    house.model.draw_range(gl, house.glass..house.outside);
+                    self.fixed.end_glass(gl);
+                    self.stats.add((1, house.outside - house.glass));
+                }
+            }
+        }
 
         let sprites = self.effects.sprites(eye);
         if let (Some(later), false) = (&self.later, sprites.is_empty()) {
@@ -835,6 +862,8 @@ impl House {
             mut mesh,
             shadow,
             outside,
+            glass,
+            lamps,
             inner,
             mut rooms,
         } = dress::pieces(&own, home);
@@ -854,6 +883,11 @@ impl House {
             model: Model::new(gl, &mesh)?,
             shadow,
             outside,
+            glass,
+            lamps: lamps
+                .into_iter()
+                .map(|l| l.on_plot(turn, site.middle))
+                .collect(),
             rooms,
             open: false,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
@@ -917,6 +951,7 @@ impl House {
         if changed {
             let moved = |i: usize| Vec3::from(places[i].position).distance(self.rest[i].at);
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
+            self.lamps.iter_mut().for_each(|l| l.follow(moved));
             self.poses.write(gl, &self.texels);
         }
         if moved {
