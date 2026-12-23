@@ -1,8 +1,5 @@
 //! Where people can walk, and the shortest way to one place from everywhere.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-
 use glam::Vec2;
 
 /// Width of a square cell in metres. A door is four cells wide.
@@ -43,10 +40,16 @@ impl Ground {
 
     /// Sets every cell whose middle lies in the box.
     pub fn set(&mut self, min: Vec2, max: Vec2, open: bool) {
-        for i in 0..self.open.len() {
-            let middle = self.middle(i);
-            if middle.cmpgt(min).all() && middle.cmplt(max).all() {
-                self.open[i] = open;
+        // One cell more on each side, because the exact test follows.
+        let first = ((min - self.corner) / CELL - 1.0).max(Vec2::ZERO);
+        let end = ((max - self.corner) / CELL + 1.0).max(Vec2::ZERO);
+        for z in first.y as usize..self.depth.min(end.y as usize) {
+            for x in first.x as usize..self.width.min(end.x as usize) {
+                let i = z * self.width + x;
+                let middle = self.middle(i);
+                if middle.cmpgt(min).all() && middle.cmplt(max).all() {
+                    self.open[i] = open;
+                }
             }
         }
     }
@@ -110,21 +113,29 @@ impl Ground {
     /// The way to `goal` from everywhere.
     pub fn way_to(&self, goal: Vec2) -> Way {
         let mut cost = vec![NO_WAY; self.open.len()];
-        let mut next = BinaryHeap::new();
+        // Cells to go on from, by what it costs to get there. A step costs less than the number of
+        // lists, so they can be used in a circle. That is much faster than a sorted queue.
+        let mut due: [Vec<usize>; DIAGONAL as usize + 1] = Default::default();
         if let Some(goal) = self.cell(goal).filter(|i| self.open[*i]) {
             cost[goal] = 0;
-            next.push(Reverse((0, goal)));
+            due[0].push(goal);
         }
-        while let Some(Reverse((so_far, cell))) = next.pop() {
-            if so_far > cost[cell] {
-                continue;
-            }
-            for (other, step) in self.neighbours(cell) {
-                if so_far + step < cost[other] {
-                    cost[other] = so_far + step;
-                    next.push(Reverse((so_far + step, other)));
+        let mut so_far = 0;
+        while due.iter().any(|cells| !cells.is_empty()) {
+            let turn = so_far as usize % due.len();
+            for cell in std::mem::take(&mut due[turn]) {
+                if so_far > cost[cell] {
+                    continue;
+                }
+                for (other, step) in self.neighbours(cell) {
+                    let there = so_far + step;
+                    if there < cost[other] {
+                        cost[other] = there;
+                        due[there as usize % due.len()].push(other);
+                    }
                 }
             }
+            so_far += 1;
         }
         Way(cost)
     }
@@ -222,6 +233,23 @@ mod tests {
             }
         }
         assert!(walked > 200, "{walked}");
+    }
+
+    #[test]
+    fn a_box_closes_the_cells_that_it_touches_and_no_others() {
+        let mut random = Random::new(5);
+        for _ in 0..200 {
+            let mut ground = Ground::new(Vec2::new(8.0, 5.0));
+            // Some reach over the edge of the garden, and some lie beside it.
+            let min = Vec2::new(random.between(-7.0, 6.0), random.between(-7.0, 6.0));
+            let max = min + Vec2::new(random.between(0.0, 3.0), random.between(0.0, 3.0));
+            ground.close(min, max);
+            for i in 0..ground.open.len() {
+                let (low, high) = (ground.middle(i) - CELL / 2.0, ground.middle(i) + CELL / 2.0);
+                let touched = high.cmpgt(min).all() && low.cmplt(max).all();
+                assert_eq!(ground.open[i], !touched, "{min} to {max}, cell {i}");
+            }
+        }
     }
 
     #[test]
