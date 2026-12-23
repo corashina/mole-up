@@ -1,0 +1,63 @@
+//! A plot with two boxes for houses, 16 m apart.
+
+use mole_core::Owner;
+use mole_rival::Yard;
+use mole_tools::{Tools, Vec3, World};
+
+/// A box of the house on one side, as smallest and largest corner.
+pub fn house(owner: Owner) -> (Vec3, Vec3) {
+    let z = 12.0 * owner.sign();
+    (Vec3::new(-5.0, 0.0, z - 4.0), Vec3::new(5.0, 6.0, z + 4.0))
+}
+
+/// From the point of view of your side to the side of `owner`.
+pub fn turned(owner: Owner, p: Vec3) -> Vec3 {
+    Vec3::new(p.x * owner.sign(), p.y, p.z * owner.sign())
+}
+
+pub struct Plot;
+
+impl World for Plot {
+    fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        let way = to - from;
+        let mut first = f32::INFINITY;
+        if from.y > 0.0 && to.y <= 0.0 {
+            first = from.y / (from.y - to.y);
+        }
+        for owner in Owner::BOTH {
+            let (min, max) = house(owner);
+            let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
+            for i in 0..3 {
+                let pair = [min[i], max[i]].map(|edge| (edge - from[i]) / way[i]);
+                enter = enter.max(pair[0].min(pair[1]));
+                leave = leave.min(pair[0].max(pair[1]));
+            }
+            if enter <= leave {
+                first = first.min(enter);
+            }
+        }
+        (first <= 1.0).then(|| from + way * first)
+    }
+}
+
+pub fn yard(owner: Owner) -> Yard {
+    let z = if owner == Owner::You {
+        [0.5, 20.0]
+    } else {
+        [-20.0, -0.5]
+    };
+    Yard {
+        ground: (Vec3::new(-12.0, 0.0, z[0]), Vec3::new(12.0, 0.0, z[1])),
+        walls: vec![house(owner)],
+        start: turned(owner, Vec3::new(0.0, 0.0, 4.0)),
+    }
+}
+
+pub fn tools(seed: u32) -> Tools {
+    let yard = |owner| mole_tools::Yard {
+        catapult: turned(owner, Vec3::new(-3.0, 0.0, 4.0)),
+        planks: turned(owner, Vec3::new(8.0, 0.0, 6.0)),
+        ..mole_tools::Yard::new(owner)
+    };
+    Tools::new(Owner::BOTH.map(yard), seed)
+}

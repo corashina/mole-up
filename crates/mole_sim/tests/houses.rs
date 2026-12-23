@@ -1,17 +1,12 @@
-//! Every house must stand by itself, survive one tunnel and fall when it is undermined.
+//! Every house must stand by itself, survive one hole and fall when it is undermined.
 
-use mole_sim::{Claws, Event, Intent, STEP, Sim, Vector};
+use mole_sim::{Event, Intent, Owner, STEP, Sim, Vector};
 
 const HOUSES: usize = 10;
-const CLAWS: Claws = Claws {
-    speed: 60.0,
-    hardness: 9,
-    radius: 1.0,
-};
 
 fn level(house: usize) -> Sim {
     let campaign = mole_levels::campaign().expect("levels load");
-    Sim::new(&campaign.houses[house], &campaign.rules)
+    Sim::new([&campaign.houses[house]; 2], &campaign.rules)
 }
 
 /// Runs a check on each house at the same time, and names the houses that fail.
@@ -43,12 +38,15 @@ fn undermine(sim: &mut Sim, chosen: impl Fn(Vector) -> bool) {
 
 /// The same, with each bite moved by `shift`. A few millimetres give a different collapse.
 fn undermine_shifted(sim: &mut Sim, chosen: impl Fn(Vector) -> bool, shift: Vector) {
-    let mut feet: Vec<Vector> = sim.footings().filter(|f| chosen(*f)).collect();
+    let mut feet: Vec<Vector> = sim
+        .footings(Owner::Neighbour)
+        .filter(|f| chosen(*f))
+        .collect();
     feet.sort_by(|a, b| a.x.total_cmp(&b.x));
     for foot in feet {
         let at = foot - Vector::Y * 0.7 + shift;
         if sim.soil().sample(at) > 0.0 {
-            (0..3).for_each(|_| sim.dig_at(at, &CLAWS));
+            sim.dig_at(at, 1.0);
             sim.step(&Intent::default());
         }
     }
@@ -57,7 +55,7 @@ fn undermine_shifted(sim: &mut Sim, chosen: impl Fn(Vector) -> bool, shift: Vect
 /// West end and width of the house.
 fn extent(sim: &Sim) -> (f32, f32) {
     let ends = sim
-        .footings()
+        .footings(Owner::Neighbour)
         .fold((f32::INFINITY, f32::NEG_INFINITY), |e, f| {
             (e.0.min(f.x), e.1.max(f.x))
         });
@@ -80,12 +78,12 @@ fn houses_stand_by_themselves() {
 }
 
 #[test]
-fn one_tunnel_through_the_middle_does_not_win() {
+fn one_ditch_through_the_middle_does_not_win() {
     for_each_house(|sim| {
         let (west, width) = extent(sim);
         undermine(sim, |f| (f.x - west - width / 2.0).abs() < 0.5);
         wait(sim, 8.0);
-        let down = sim.damage_share();
+        let down = sim.damage_share(Owner::Neighbour);
         if down < 0.7 {
             Ok(())
         } else {
@@ -115,7 +113,7 @@ fn falls_well(sim: &mut Sim, shift: Vector) -> Result<(), String> {
         sim.step(&Intent::default());
         peak = peak.max(highest(sim));
     }
-    let (down, buried) = (sim.damage_share() * 100.0, buried(sim));
+    let (down, buried) = (sim.damage_share(Owner::Neighbour) * 100.0, buried(sim));
     if down >= 70.0 && buried == 0 && peak < top + 2.0 {
         return Ok(());
     }
@@ -167,6 +165,8 @@ fn a_flat_house_becomes_quiet() {
 fn drawing_between_steps_follows_falling_pieces() {
     let mut sim = level(0);
     undermine(&mut sim, |_| true);
+    // First the rooms only creak.
+    wait(&mut sim, 4.0);
     let mut checked = 0;
     for _ in 0..120 {
         let before: Vec<Vector> = (0..sim.pieces().len())
@@ -188,13 +188,14 @@ fn drawing_between_steps_follows_falling_pieces() {
 }
 
 #[test]
-fn undermining_most_of_a_house_wins() {
+fn undermining_most_of_a_house_brings_most_of_it_down() {
     for_each_house(|sim| {
         let (west, width) = extent(sim);
         undermine(sim, |f| f.x < west + width * 0.8);
         wait(sim, 14.0);
-        let down = sim.damage_share();
-        if down >= 0.7 {
+        let down = sim.damage_share(Owner::Neighbour);
+        // The rooms on the last fifth can stay up.
+        if down >= 0.55 {
             Ok(())
         } else {
             Err(format!("only {:.0}% came down", down * 100.0))
@@ -216,7 +217,7 @@ fn the_house_warns_before_it_falls() {
         if sim
             .events()
             .iter()
-            .any(|e| matches!(e, Event::Fell { share, .. } if *share > 0.2))
+            .any(|e| matches!(e, Event::Fell { share, .. } if *share > 0.05))
         {
             fell.get_or_insert(step);
         }

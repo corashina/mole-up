@@ -1,11 +1,11 @@
-//! What the listening page calls. The page is a picture of a house and the soil below it; this
-//! turns clicks on it into the same events that the game will send.
+//! What the listening page calls. The page is a picture of two houses with a fence between them;
+//! this turns clicks on it into the same events that the game will send.
 #![cfg(target_arch = "wasm32")]
 
 use js_sys::Float32Array;
 use mole_audio::{
-    Activity, Cry, Director, Ear, Event, Guard, GuardMood, LoopSound, Material, Scene, Slider,
-    Soil, SonarTarget, Sound, Ui, bank,
+    BigTool, Director, Ear, Event, Fight, Ground, Line, Material, Missile, Person, Scene, Side,
+    Slider, Sound, Ui, bank,
 };
 use mole_audio_web::{GameAudio, Speaker};
 use wasm_bindgen::prelude::*;
@@ -45,23 +45,18 @@ pub fn render_item(n: usize) -> Vec<f32> {
     bank::render(n)
 }
 
-fn scene(
-    x: f32,
-    y: f32,
-    alertness: f32,
-    stress: f32,
-    collapsing: bool,
-    menu: bool,
-) -> (Ear, Scene) {
+/// The player stands at `x`, a few steps in front of the picture. `stress` belongs to the part of
+/// their house that is at `weak_x`, `weak_y`.
+fn scene(x: f32, stress: f32, weak: (f32, f32), collapsing: bool, menu: bool) -> (Ear, Scene) {
     (
         Ear {
-            at: [x, y, 0.0],
+            at: [x, 1.6, 3.0],
             right: [1.0, 0.0, 0.0],
         },
         Scene {
-            alertness,
+            tension: 0.0,
             stress,
-            weakest: [0.0, 1.5, 0.0],
+            weakest: [weak.0, weak.1, 0.0],
             collapsing,
             menu,
         },
@@ -119,19 +114,28 @@ impl Live {
         &mut self,
         dt: f32,
         x: f32,
-        y: f32,
-        alertness: f32,
         stress: f32,
+        weak_x: f32,
+        weak_y: f32,
         collapsing: bool,
         menu: bool,
     ) {
-        let (ear, scene) = scene(x, y, alertness, stress, collapsing, menu);
+        let (ear, scene) = scene(x, stress, (weak_x, weak_y), collapsing, menu);
         self.0.update(dt, &ear, &scene);
     }
 
-    /// Reports an event by name. Returns false for an unknown one.
-    pub fn event(&mut self, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
-        send(self.0.director(), name, kind, x, y, amount)
+    /// Reports an event by name. `voice` is the pitch of the neighbour. Returns false for an
+    /// unknown one.
+    pub fn event(
+        &mut self,
+        name: &str,
+        kind: &str,
+        x: f32,
+        y: f32,
+        amount: f32,
+        voice: f32,
+    ) -> bool {
+        send(self.0.director(), name, kind, [x, y, 0.0], amount, voice)
     }
 
     /// Plays one sound from the catalogue as it is.
@@ -197,13 +201,13 @@ impl Offline {
         &mut self,
         dt: f32,
         x: f32,
-        y: f32,
-        alertness: f32,
         stress: f32,
+        weak_x: f32,
+        weak_y: f32,
         collapsing: bool,
         menu: bool,
     ) {
-        let (ear, scene) = scene(x, y, alertness, stress, collapsing, menu);
+        let (ear, scene) = scene(x, stress, (weak_x, weak_y), collapsing, menu);
         let mut commands = Vec::new();
         self.director
             .update(self.now, dt, &ear, &scene, &mut commands);
@@ -211,9 +215,18 @@ impl Offline {
         self.now += f64::from(dt);
     }
 
-    /// Reports an event by name. Returns false for an unknown one.
-    pub fn event(&mut self, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
-        send(&mut self.director, name, kind, x, y, amount)
+    /// Reports an event by name. `voice` is the pitch of the neighbour. Returns false for an
+    /// unknown one.
+    pub fn event(
+        &mut self,
+        name: &str,
+        kind: &str,
+        x: f32,
+        y: f32,
+        amount: f32,
+        voice: f32,
+    ) -> bool {
+        send(&mut self.director, name, kind, [x, y, 0.0], amount, voice)
     }
 
     /// Renders the recording.
@@ -224,18 +237,6 @@ impl Offline {
         let buffer = wasm_bindgen_futures::JsFuture::from(self.context.start_rendering()?).await?;
         Ok(buffer.unchecked_into())
     }
-}
-
-fn soil(name: &str) -> Option<Soil> {
-    Some(match name {
-        "topsoil" => Soil::Topsoil,
-        "clay" => Soil::Clay,
-        "sand" => Soil::Sand,
-        "gravel" => Soil::Gravel,
-        "rock" => Soil::Rock,
-        "mud" => Soil::Mud,
-        _ => return None,
-    })
 }
 
 fn material(name: &str) -> Option<Material> {
@@ -251,51 +252,160 @@ fn material(name: &str) -> Option<Material> {
     })
 }
 
-fn guard(name: &str) -> Option<Guard> {
+fn missile(name: &str) -> Option<Missile> {
     Some(match name {
-        "homeowner" => Guard::Homeowner,
-        "dog" => Guard::Dog,
-        "gardener" => Guard::Gardener,
-        "pest_controller" => Guard::PestController,
+        "rock" => Missile::Rock,
+        "boulder" => Missile::Boulder,
+        "piano" => Missile::Piano,
+        "bathtub" => Missile::Bathtub,
+        "potato" => Missile::Potato,
+        "gnome" => Missile::Gnome,
+        "ball" => Missile::BowlingBall,
+        "pan" => Missile::FryingPan,
+        "tennis" => Missile::TennisBall,
+        "firework" => Missile::Firework,
+        "furniture" => Missile::Furniture,
         _ => return None,
     })
 }
 
-fn cry(name: &str) -> Option<Cry> {
+fn sound(name: &str) -> Option<Sound> {
+    Sound::ALL.iter().copied().find(|s| s.label() == name)
+}
+
+fn line(name: &str) -> Option<Line> {
     Some(match name {
-        "huh" => Cry::Huh,
-        "scream" => Cry::Scream,
-        "gasp" => Cry::Gasp,
-        "eek" => Cry::Eek,
-        "phew" => Cry::Phew,
-        "hup" => Cry::Hup,
+        "grumble" => Line::Grumble,
+        "throw" => Line::Throw,
+        "laugh" => Line::Laugh,
+        "angry" => Line::Angry,
+        "startled" => Line::Startled,
+        "oof" => Line::Oof,
+        "despair" => Line::Despair,
+        "beaten" => Line::Beaten,
         _ => return None,
     })
 }
 
-fn activity(name: &str) -> Option<(u32, Activity)> {
-    Some(match name {
-        "digging" => (0, Activity::Digging),
-        "sniffing" => (1, Activity::Sniffing),
-        "hose" => (2, Activity::Hose),
-        "scanner" => (3, Activity::Scanner),
-        "smoke" => (3, Activity::Smoke),
-        _ => return None,
-    })
-}
-
-fn send(director: &mut Director, name: &str, kind: &str, x: f32, y: f32, amount: f32) -> bool {
-    let at = [x, y, 0.0];
+/// Everything left of the fence, which stands at 0, is the player's.
+fn send(
+    director: &mut Director,
+    name: &str,
+    kind: &str,
+    at: [f32; 3],
+    amount: f32,
+    voice: f32,
+) -> bool {
+    let side = if at[0] < 0.0 {
+        Side::Mine
+    } else {
+        Side::Theirs
+    };
     let event = match name {
-        "dig" => soil(kind).map(|soil| Event::Dig {
-            soil,
+        "step" => Some(Event::Fight(Fight::Step {
+            side,
+            ground: if kind == "floor" {
+                Ground::Floor
+            } else {
+                Ground::Lawn
+            },
             at,
             strength: amount,
+        })),
+        "throw" => Some(Event::Fight(Fight::Throw { side, at })),
+        // For example "rock:brick", or "piano:lawn".
+        "lands" => kind.split_once(':').and_then(|(what, on)| {
+            Some(Event::Fight(Fight::Lands {
+                missile: missile(what)?,
+                on: material(on),
+                at,
+                energy: amount,
+            }))
         }),
-        "blocked" => Some(Event::DigBlocked { at }),
-        "dirt" => Some(Event::DirtFall { at, amount }),
-        "crawl" => Some(Event::Crawl { strength: amount }),
-        "surface" => Some(Event::Surface),
+        "stopped" => Some(Event::Fight(Fight::Stopped { at })),
+        "comes_down" => Some(Event::Fight(Fight::ComesDown {
+            at,
+            seconds: amount,
+        })),
+        "warning" => Some(Event::Fight(Fight::Warning {
+            tool: match kind {
+                "plane" => BigTool::Plane,
+                "catapult" => BigTool::Catapult,
+                _ => BigTool::Other,
+            },
+            at,
+            voice,
+            seconds: amount,
+        })),
+        // `kind` is the name in the catalogue.
+        "makes" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Makes {
+                sound,
+                at,
+                force: 1.0,
+                pitch: amount,
+            })
+        }),
+        "announces" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Announces {
+                sound,
+                at,
+                seconds: amount,
+            })
+        }),
+        "runs" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Runs {
+                id: sound as u32,
+                sound,
+                at,
+                pitch: amount,
+            })
+        }),
+        "stops" => sound(kind).map(|sound| Event::Fight(Fight::Stops { id: sound as u32 })),
+        "greets" => Person::ALL
+            .get(amount as usize)
+            .map(|&who| Event::Fight(Fight::Greets { who, at })),
+        "winding" => Some(Event::Fight(Fight::Winding { side, at })),
+        "wound" => Some(Event::Fight(Fight::Wound {
+            side,
+            at,
+            ready: true,
+        })),
+        "fires" => Some(Event::Fight(Fight::Fires { side, at })),
+        "machine_breaks" => Some(Event::Fight(Fight::MachineBreaks { at })),
+        "machine_hit" => Some(Event::Fight(Fight::MachineHit { at })),
+        "mended" => Some(Event::Fight(Fight::Mended { at })),
+        "phone" => Some(Event::Fight(Fight::PhoneCall { side, at })),
+        // A plane crosses the fence, so its owner has to be named.
+        "plane" | "plane_gone" => {
+            let side = if kind == "mine" {
+                Side::Mine
+            } else {
+                Side::Theirs
+            };
+            Some(Event::Fight(if name == "plane" {
+                Fight::PlaneAt { side, at }
+            } else {
+                Fight::PlaneGone { side }
+            }))
+        }
+        "hammer" => Some(Event::Fight(Fight::Hammer { at })),
+        "room_cracks" => Some(Event::Fight(Fight::RoomCracks { side, at })),
+        "room" => Some(Event::Fight(Fight::RoomFalls {
+            side,
+            at,
+            size: amount,
+        })),
+        "knocked_over" => Some(Event::Fight(Fight::KnockedOver { side, at, voice })),
+        "says" => line(kind).map(|line| Event::Fight(Fight::Says { line, at, voice })),
+        "won" => Some(Event::Fight(Fight::Won {
+            neighbour: at,
+            voice,
+        })),
+        "lost" => Some(Event::Fight(Fight::Lost {
+            neighbour: at,
+            voice,
+        })),
         "break" => material(kind).map(|material| Event::Break {
             material,
             at,
@@ -307,71 +417,8 @@ fn send(director: &mut Director, name: &str, kind: &str, x: f32, y: f32, amount:
             energy: amount,
         }),
         "collapse" => Some(Event::Collapse { at, size: amount }),
-        "pipe" => Some(Event::PipeBurst { at }),
-        "cable" => Some(Event::CableCut { at }),
-        "loop_on" => Some(Event::LoopOn {
-            id: amount as u32,
-            sound: match kind {
-                "water" => LoopSound::Water,
-                "arc" => LoopSound::CableArc,
-                _ => LoopSound::Fuse,
-            },
-            at,
-        }),
-        "loop_off" => Some(Event::LoopOff { id: amount as u32 }),
-        "step" => guard(kind).map(|guard| Event::Footstep {
-            guard,
-            at,
-            strength: amount,
-        }),
-        "curious" => guard(kind).map(|guard| Event::GuardMood {
-            guard,
-            at,
-            mood: GuardMood::Curious,
-        }),
-        "alert" => guard(kind).map(|guard| Event::GuardMood {
-            guard,
-            at,
-            mood: GuardMood::Alert,
-        }),
-        "windup" => guard(kind).map(|guard| Event::WindingUp {
-            guard,
-            at,
-            seconds: amount,
-        }),
-        "attack" => guard(kind).map(|guard| Event::Attack { guard, at }),
-        "activity_on" => activity(kind).map(|(guard_id, activity)| Event::ActivityOn {
-            guard_id,
-            activity,
-            at,
-        }),
-        "activity_off" => {
-            activity(kind).map(|(guard_id, activity)| Event::ActivityOff { guard_id, activity })
-        }
-        "dazed" => Some(Event::Dazed { at }),
-        "trap" => Some(Event::TrapSprung { at }),
-        "hit" => Some(Event::MoleHit),
-        "cry" => cry(kind).map(|cry| Event::Resident {
-            cry,
-            voice: amount,
-            after: 0.0,
-            at,
-        }),
-        "door" => Some(Event::DoorBurst { at }),
-        "sonar" => Some(Event::SonarPing),
-        "echo" => Some(Event::SonarEcho {
-            target: match kind {
-                "pipe" => SonarTarget::Pipe,
-                "guard" => SonarTarget::Guard,
-                _ => SonarTarget::Foundation,
-            },
-            at,
-        }),
-        "explosion" => Some(Event::Explosion { at }),
+        "coin" => Some(Event::Ui(Ui::Coin)),
         "buy" => Some(Event::Ui(Ui::Buy)),
-        "house_down" => Some(Event::HouseDown),
-        "caught" => Some(Event::MoleCaught),
-        "despair" => Some(Event::Despair { at }),
         _ => None,
     };
     event.map(|event| director.event(event)).is_some()

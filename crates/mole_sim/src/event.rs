@@ -1,56 +1,80 @@
-use mole_levels::UtilityKind;
+use mole_core::Owner;
 use rapier3d::math::Vector;
 
-/// Something that happened in the last step, for sound, dust, guards and the interface.
+use crate::MissileKind;
+
+/// Something that happened in the last step, for sound, dust, the neighbour and the display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    /// Claws scraped soil, about six times a second while digging. `volume` is the soil taken
-    /// since the last scrape in cubic metres. `strength` is 1 in soft soil and less in hard soil.
-    Dug {
+    /// Somebody or something sent this on its way.
+    Threw {
+        kind: MissileKind,
+        owner: Owner,
         at: Vector,
-        soil: usize,
-        volume: f32,
-        strength: f32,
     },
-    /// The claws are too weak for the soil straight ahead. Softer soil beside it can still give way,
-    /// so `Dug` may come in the same step.
-    TooHard { at: Vector, soil: usize },
+    /// A thing that flies hit something. `material` is `None` for the lawn. `energy` is in joules,
+    /// and `direction` is the way it flew.
+    Hit {
+        kind: MissileKind,
+        /// Who sent it.
+        owner: Owner,
+        at: Vector,
+        direction: Vector,
+        energy: f32,
+        material: Option<usize>,
+    },
+    /// The leaf blower of `owner` sent a thing back that somebody else threw.
+    BlownBack {
+        kind: MissileKind,
+        owner: Owner,
+        at: Vector,
+    },
+    /// This person was hit. They sit down for a moment, and nobody is hurt.
+    KnockedOver { owner: Owner, at: Vector },
     /// Bonds of one material broke.
     Cracked {
         at: Vector,
         material: usize,
         count: u32,
     },
-    /// Something landed. `energy` is in joules.
+    /// A piece of a house landed. `energy` is in joules.
     Impact {
         at: Vector,
         material: usize,
         energy: f32,
     },
-    /// A section let go. `share` is its part of the weight of the whole house.
-    Fell { at: Vector, share: f32 },
-    /// Sand slid into a tunnel, a few times a second while it does. `volume` is in cubic metres.
-    CavedIn {
+    /// A room has lost its support. It falls after `seconds`, unless something holds it up. `room`
+    /// is its index in [`crate::Sim::rooms`].
+    Cracking {
+        room: usize,
         at: Vector,
-        soil: usize,
-        volume: f32,
+        seconds: f32,
     },
-    /// A charge went off. `radius` is the size of the hole, and `power` is 1 for the first charge.
+    /// A room came down. Each part of it that lets go also reports [`Event::Fell`].
+    RoomFell { room: usize, at: Vector },
+    /// A section let go. `share` is its part of the weight of that house.
+    Fell {
+        at: Vector,
+        owner: Owner,
+        share: f32,
+    },
+    /// Something flew into a [`crate::Board`]. `board` is its number, and the rest is as in
+    /// [`Event::Hit`].
+    Stopped {
+        board: u32,
+        kind: MissileKind,
+        owner: Owner,
+        at: Vector,
+        energy: f32,
+    },
+    /// Something went off. `radius` is the size of the hole, and `power` is 1 for a small charge.
     Exploded { at: Vector, radius: f32, power: f32 },
-    /// A pipe burst or a cable was cut. `utility` is its index in [`crate::Sim::utilities`].
-    UtilityBroke {
-        at: Vector,
-        utility: usize,
-        kind: UtilityKind,
-    },
-    /// The water of a pipe stopped, or the power is back.
-    UtilityEnded { utility: usize, kind: UtilityKind },
 }
 
-/// How close a large part of the house is to falling. Rises at once and fades within a second.
+/// How close a large part of a house is to falling. Rises at once and fades within a second.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Strain {
-    /// 0 is relaxed. Near 1, at least a twentieth of the house is about to come down.
+    /// 0 is relaxed. Near 1, at least a twentieth of the houses is about to come down.
     pub worst: f32,
     /// The place where it would break.
     pub at: Vector,

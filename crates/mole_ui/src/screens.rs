@@ -5,7 +5,6 @@
 
 use crate::controls::{Binding, GameAction};
 use crate::settings::{Settings, Slider, Toggle};
-use mole_gear::Equipment;
 use mole_gear::save::{Loaded, SaveError};
 
 /// One screen.
@@ -13,11 +12,14 @@ use mole_gear::save::{Loaded, SaveError};
 pub enum Screen {
     /// The first thing the player sees.
     Title,
-    /// Picking a house.
+    /// Picking a neighbour.
     Houses,
-    /// Buying equipment.
+    /// Before a fight: who lives there, and what to take along. Holds the place of the house in the
+    /// list.
+    Meet(usize),
+    /// Buying and improving tools.
     Shop,
-    /// In a house, with only the HUD showing.
+    /// In a fight, with only the display showing.
     Playing,
     /// The pause menu.
     Pause,
@@ -25,7 +27,7 @@ pub enum Screen {
     Settings,
     /// Asking before something that can't be undone.
     Confirm(Question),
-    /// How the attempt ended.
+    /// How the fight ended.
     Result(Ending),
     /// Something the player should know about their save.
     Notice(Notice),
@@ -34,9 +36,9 @@ pub enum Screen {
 /// What a [`Screen::Confirm`] asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Question {
-    /// Start this house again?
+    /// Start this fight again?
     Restart,
-    /// Give up on this house?
+    /// Give up on this fight?
     Leave,
     /// Wipe all progress?
     ResetProgress,
@@ -49,13 +51,13 @@ pub enum Question {
     },
 }
 
-/// How an attempt at a house ended.
+/// How a fight ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
-    /// Enough of it fell down.
+    /// Enough of the neighbour's house fell down.
     Won,
-    /// The guards got the mole three times.
-    Caught,
+    /// Enough of the player's house fell down.
+    Lost,
 }
 
 /// Trouble with saving that the player must hear about.
@@ -97,19 +99,18 @@ impl From<&SaveError> for Notice {
 pub enum UiAction {
     /// Load the house with this id and start playing.
     StartHouse(String),
-    /// Put the current house back up and start over.
+    /// Put both houses back up and start over.
     RestartHouse,
+    /// Buy the tool with this id, or its next improvement, and call `Ui::show_progress`.
+    Buy(String),
+    /// Take the tool with this id along, or leave it at home, and call `Ui::show_progress`.
+    Pack(String),
     /// Unload the current house.
     LeaveHouse,
     /// The world must stand still.
     Pause,
     /// The world may move again.
     Resume,
-    /// Enough has collapsed and the player wants the coins. Pay out and call
-    /// `Ui::show_result`.
-    CashIn,
-    /// Buy the next level, save, and call `Ui::show_progress`.
-    Buy(Equipment),
     /// Volumes, mouse, comfort or keys changed. They are already saved.
     SettingsChanged,
     /// Wipe the progress, save, and call `Ui::show_progress`.
@@ -124,17 +125,18 @@ pub enum Command {
     OpenHouses,
     OpenShop,
     OpenSettings,
+    /// Get ready for a house, by its place in the list.
+    Meet(usize),
+    /// Get ready for the last house again.
+    MeetAgain,
     Start(String),
-    Buy(Equipment),
+    Buy(String),
+    Pack(String),
     /// Open a question.
     Ask(Question),
     /// Answer the open question with yes.
     Yes,
     PlayAgain,
-    /// From the pause menu, once enough has collapsed.
-    CashIn,
-    /// From a result: close the house and go to the shop.
-    SpendCoins,
     Flip(Toggle),
     Slide(Slider, u16),
     /// Wait for a key or button for this action.
@@ -144,10 +146,12 @@ pub enum Command {
     ResetControls,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Open {
     screen: Screen,
     focus: Option<usize>,
+    /// The button that opened the screen above this one.
+    left_by: Option<Command>,
 }
 
 /// The open screens.
@@ -155,6 +159,7 @@ struct Open {
 pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
+    last_met: usize,
 }
 
 impl Default for Screens {
@@ -162,10 +167,12 @@ impl Default for Screens {
         let title = Open {
             screen: Screen::Title,
             focus: None,
+            left_by: None,
         };
         Self {
             stack: vec![title],
             listening: None,
+            last_met: 0,
         }
     }
 }
@@ -185,7 +192,7 @@ impl Screens {
         Some(self.stack[below].screen).filter(|&screen| screen != Screen::Playing)
     }
 
-    /// Whether a house is loaded, so the HUD should show.
+    /// Whether a house is loaded, so the display should show.
     pub fn in_house(&self) -> bool {
         self.house_position().is_some()
     }
@@ -210,14 +217,21 @@ impl Screens {
         self.stack.last()?.focus
     }
 
+    /// The button that led away from the top screen, until the focus moves on. A tool from the
+    /// shop puts one more control on the screen below, so there its number alone can be wrong.
+    pub fn left_by(&self) -> Option<&Command> {
+        self.stack.last()?.left_by.as_ref()
+    }
+
     /// Remembers which control of the top screen has the focus.
     pub fn remember_focus(&mut self, index: usize) {
         if let Some(open) = self.stack.last_mut() {
             open.focus = Some(index);
+            open.left_by = None;
         }
     }
 
-    /// Shows how the attempt ended. Does nothing when no house is loaded.
+    /// Shows how the fight ended. Does nothing when no house is loaded.
     pub fn show_result(&mut self, ending: Ending) {
         if let Some(house) = self.house_position() {
             self.stack.truncate(house + 1);
@@ -232,27 +246,35 @@ impl Screens {
 
     /// Carries out a button press or a key like Escape.
     pub fn handle(&mut self, command: Command, settings: &mut Settings) -> Option<UiAction> {
+        let button = command.clone();
         match command {
             Command::Back => return self.back(),
-            Command::OpenHouses => self.push(Screen::Houses),
-            Command::OpenShop => self.push(Screen::Shop),
-            Command::OpenSettings => self.push(Screen::Settings),
-            Command::Ask(question) => self.push(Screen::Confirm(question)),
+            Command::OpenHouses => self.open(Screen::Houses, button),
+            Command::OpenShop => self.open(Screen::Shop, button),
+            Command::OpenSettings => self.open(Screen::Settings, button),
+            Command::Meet(house) => {
+                self.last_met = house;
+                self.open(Screen::Meet(house), button);
+            }
+            Command::MeetAgain => self.open(Screen::Meet(self.last_met), button),
+            Command::Buy(id) => return Some(UiAction::Buy(id)),
+            Command::Pack(id) => return Some(UiAction::Pack(id)),
+            Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
+                // A fight ends at the list of houses, also one that began after another.
+                if let Some(house) = self.house_position() {
+                    self.stack.truncate(house);
+                }
+                if matches!(self.top(), Screen::Meet(_)) {
+                    self.pop();
+                }
                 self.push(Screen::Playing);
                 return Some(UiAction::StartHouse(id));
             }
-            Command::Buy(equipment) => return Some(UiAction::Buy(equipment)),
             Command::Yes => return self.accept(settings),
             Command::PlayAgain => {
                 self.pop();
                 return Some(UiAction::RestartHouse);
-            }
-            Command::CashIn => return Some(UiAction::CashIn),
-            Command::SpendCoins => {
-                let action = self.leave_house();
-                self.push(Screen::Shop);
-                return Some(action);
             }
             Command::Flip(toggle) => {
                 settings.flip(toggle);
@@ -335,10 +357,18 @@ impl Screens {
             .position(|open| open.screen == Screen::Playing)
     }
 
+    fn open(&mut self, screen: Screen, button: Command) {
+        if let Some(below) = self.stack.last_mut() {
+            below.left_by = Some(button);
+        }
+        self.push(screen);
+    }
+
     fn push(&mut self, screen: Screen) {
         self.stack.push(Open {
             screen,
             focus: None,
+            left_by: None,
         });
     }
 
@@ -357,8 +387,14 @@ pub struct HouseCard {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// One short line about who guards it, or why it is locked.
-    pub remark: String,
+    /// Who lives there, such as "Pensioner".
+    pub who: String,
+    /// A hint at their weak point.
+    pub hint: String,
+    /// Id and name of the tool they like best.
+    pub favourite: Option<(String, String)>,
+    /// Coins for beating them now.
+    pub prize: u32,
     /// How big to draw it, 1 for a shed to 10 for a mansion.
     pub size: u8,
     /// Whether it can't be played yet.
@@ -368,14 +404,20 @@ pub struct HouseCard {
 /// The numbers for the result screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HouseReport {
-    /// The house's name.
+    /// The name of the neighbour's house.
     pub house: String,
     /// How it ended.
     pub ending: Ending,
-    /// How much collapsed, 0 to 1.
-    pub collapsed: f32,
-    /// Coins earned.
-    pub payout: u32,
+    /// How much of the neighbour's house fell, 0 to 1.
+    pub theirs: f32,
+    /// How much of the player's house fell, 0 to 1.
+    pub yours: f32,
+    /// What is left of the coins from the damage.
+    pub kept: u32,
+    /// Coins for the win.
+    pub prize: u32,
+    /// Names of what this win brought into the shop.
+    pub news: Vec<String>,
 }
 
 #[cfg(test)]
@@ -403,7 +445,7 @@ mod tests {
     fn in_house() -> Player {
         let mut player = at_title();
         player.does(Command::OpenHouses);
-        player.does(Command::Start("shed".to_owned()));
+        player.does(Command::Start("cottage".to_owned()));
         player
     }
 
@@ -412,8 +454,8 @@ mod tests {
         let mut player = at_title();
         player.does(Command::OpenHouses);
         assert_eq!(
-            player.does(Command::Start("shed".to_owned())),
-            Some(UiAction::StartHouse("shed".to_owned()))
+            player.does(Command::Start("cottage".to_owned())),
+            Some(UiAction::StartHouse("cottage".to_owned()))
         );
         assert_eq!(player.screens.top(), Screen::Playing);
     }
@@ -453,6 +495,9 @@ mod tests {
         assert_eq!(player.screens.focus(), None);
         player.does(Command::Back);
         assert_eq!(player.screens.focus(), Some(2));
+        assert_eq!(player.screens.left_by(), Some(&Command::OpenSettings));
+        player.screens.remember_focus(1);
+        assert_eq!(player.screens.left_by(), None);
     }
 
     #[test]
@@ -491,11 +536,45 @@ mod tests {
     }
 
     #[test]
-    fn result_leads_to_the_shop_and_then_to_the_houses() {
+    fn closing_a_result_goes_to_the_houses() {
         let mut player = in_house();
-        player.screens.show_result(Ending::Caught);
-        assert_eq!(player.does(Command::SpendCoins), Some(UiAction::LeaveHouse));
-        assert_eq!(player.screens.top(), Screen::Shop);
+        player.screens.show_result(Ending::Lost);
+        assert_eq!(player.does(Command::Back), Some(UiAction::LeaveHouse));
+        assert_eq!(player.screens.top(), Screen::Houses);
+    }
+
+    #[test]
+    fn getting_ready_comes_before_a_fight_and_not_after_it() {
+        let mut player = at_title();
+        player.does(Command::OpenHouses);
+        player.does(Command::Meet(2));
+        player.does(Command::OpenShop);
+        player.does(Command::Back);
+        assert_eq!(player.screens.top(), Screen::Meet(2));
+        player.does(Command::Start("cottage".to_owned()));
+        assert_eq!(player.screens.top(), Screen::Playing);
+        player.screens.show_result(Ending::Won);
+        player.does(Command::Back);
+        assert_eq!(player.screens.top(), Screen::Houses);
+    }
+
+    #[test]
+    fn a_lost_fight_can_be_prepared_again() {
+        let mut player = at_title();
+        player.does(Command::OpenHouses);
+        player.does(Command::Meet(2));
+        player.does(Command::Start("cottage".to_owned()));
+        player.screens.show_result(Ending::Lost);
+        player.does(Command::MeetAgain);
+        assert_eq!(player.screens.top(), Screen::Meet(2));
+        assert!(player.screens.is_paused(), "the old fight waits");
+        assert_eq!(
+            player.does(Command::Start("cottage".to_owned())),
+            Some(UiAction::StartHouse("cottage".to_owned()))
+        );
+        assert_eq!(player.screens.top(), Screen::Playing);
+        assert!(!player.screens.is_paused());
+        player.screens.show_result(Ending::Won);
         player.does(Command::Back);
         assert_eq!(player.screens.top(), Screen::Houses);
     }
@@ -518,26 +597,26 @@ mod tests {
     fn taken_key_offers_a_swap_and_yes_swaps() {
         let mut player = at_title();
         player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Sonar));
-        player.does(Command::Bind(Binding::Key("KeyM")));
+        player.does(Command::Listen(GameAction::Interact));
+        player.does(Command::Bind(Binding::Key("KeyR")));
         assert_eq!(
             player.screens.top(),
             Screen::Confirm(Question::SwapKeys {
-                action: GameAction::Sonar,
-                owner: GameAction::Map
+                action: GameAction::Interact,
+                owner: GameAction::Garden
             })
         );
         assert_eq!(player.does(Command::Yes), Some(UiAction::SettingsChanged));
         let controls = &player.settings.controls;
-        assert_eq!(controls.binding(GameAction::Sonar), Binding::Key("KeyM"));
-        assert_eq!(controls.binding(GameAction::Map), Binding::Key("KeyQ"));
+        assert_eq!(controls.binding(GameAction::Interact), Binding::Key("KeyR"));
+        assert_eq!(controls.binding(GameAction::Garden), Binding::Key("KeyE"));
     }
 
     #[test]
     fn escape_while_waiting_for_a_key_only_stops_waiting() {
         let mut player = at_title();
         player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Sonar));
+        player.does(Command::Listen(GameAction::Interact));
         player.does(Command::Back);
         assert_eq!(player.screens.listening(), None);
         assert_eq!(player.screens.top(), Screen::Settings);

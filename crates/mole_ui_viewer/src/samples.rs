@@ -1,0 +1,190 @@
+//! Fixed moments of a fight, to look at one state of the display for as long as you like.
+//! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#lost` and
+//! `#building` show the screens around a fight.
+
+use mole_tools::Item;
+use mole_ui::controls::GameAction;
+use mole_ui::fight::{
+    Aim, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+};
+use mole_ui::guide::{Height, Tip, Way, Word};
+use mole_ui::screens::Ending;
+
+const ROCKS: ToolView = tool(Tool::Rocks, ToolState::Ready);
+const PHONE: ToolView = tool(Tool::PLANE, ToolState::Ready);
+const CATAPULT: ToolView = tool(Tool::Item(Item::Catapult), ToolState::Ready);
+
+const fn tool(tool: Tool, state: ToolState) -> ToolView {
+    ToolView {
+        state,
+        price: if matches!(tool, Tool::PLANE) { 60 } else { 0 },
+        ..ToolView::new(tool)
+    }
+}
+
+const fn held(tool: ToolView) -> ToolView {
+    ToolView {
+        in_use: true,
+        ..tool
+    }
+}
+
+const fn house(destroyed: f32, cracking: u8) -> HouseView {
+    HouseView {
+        destroyed,
+        cracking,
+    }
+}
+
+/// How the fight ended, their share and then your share that fell, for the names of a result.
+pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
+    match name {
+        "won" => Some((Ending::Won, 0.74, 0.38)),
+        "perfect" => Some((Ending::Won, 0.71, 0.0)),
+        "lost" => Some((Ending::Lost, 0.46, 0.7)),
+        _ => None,
+    }
+}
+
+/// One moment.
+pub struct Sample {
+    pub view: FightView<'static>,
+    pub refusal: Option<Refusal>,
+    pub tip: Option<Tip>,
+}
+
+impl Sample {
+    pub fn named(name: &str) -> Option<Self> {
+        let start = FightView {
+            coins: 40,
+            planks: Some(3),
+            tools: const { &[held(ROCKS), PHONE, CATAPULT] },
+            ..FightView::default()
+        };
+        let middle = FightView {
+            yours: house(0.21, 0),
+            theirs: house(0.34, 0),
+            coins: 132,
+            ..start
+        };
+        let calling = FightView {
+            tools: const { &[ROCKS, held(PHONE), CATAPULT] },
+            ..middle
+        };
+        let way = |degrees, metres| Way {
+            degrees,
+            metres,
+            height: Height::Level,
+        };
+        let piano = Threat {
+            attack: Item::Plane,
+            way: way(0, 0),
+            on_you: true,
+            seconds: 3.4,
+        };
+        let mut refusal = None;
+        let mut tip = None;
+        let view = match name {
+            "start" => {
+                tip = Some(Tip {
+                    title: "Throw a rock",
+                    words: &[
+                        Word::Say("Hold"),
+                        Word::Key(GameAction::Use),
+                        Word::Say("for more power, then let go."),
+                    ],
+                    way: None,
+                    brief: false,
+                    done: false,
+                });
+                start
+            }
+            "power" => FightView {
+                aim: Aim::Power(0.6),
+                ..middle
+            },
+            "full-power" => FightView {
+                tools: const { &[ROCKS, PHONE, held(CATAPULT)] },
+                aim: Aim::Power(1.0),
+                prompt: Some((Prompt::LetGo, 0.0)),
+                ..middle
+            },
+            "phone" => FightView {
+                aim: Aim::Mark { allowed: true },
+                ..calling
+            },
+            "phone-elsewhere" => FightView {
+                aim: Aim::Mark { allowed: false },
+                ..calling
+            },
+            "phone-poor" => {
+                refusal = Some(Refusal::NotEnoughCoins);
+                FightView {
+                    coins: 45,
+                    aim: Aim::Mark { allowed: true },
+                    ..calling
+                }
+            }
+            "plane-coming" => FightView {
+                tools: const {
+                    &[
+                        ROCKS,
+                        held(tool(Tool::PLANE, ToolState::OnItsWay { seconds: 6.5 })),
+                        tool(Tool::Item(Item::Catapult), ToolState::Waiting { left: 0.6 }),
+                    ]
+                },
+                coins: 72,
+                ..middle
+            },
+            "attack" => FightView {
+                threat: Some(Threat {
+                    attack: Item::Catapult,
+                    way: way(-105, 6),
+                    on_you: false,
+                    seconds: 1.6,
+                }),
+                ..middle
+            },
+            "repair" => FightView {
+                yours: house(0.44, 1),
+                planks: Some(1),
+                tools: const {
+                    &[
+                        held(ROCKS),
+                        PHONE,
+                        tool(Tool::Item(Item::Catapult), ToolState::Broken),
+                    ]
+                },
+                prompt: Some((Prompt::HoldUpRoom, 0.55)),
+                ..middle
+            },
+            "down" => FightView {
+                down_s: 1.8,
+                ..middle
+            },
+            "end" => FightView {
+                yours: house(0.58, 0),
+                theirs: house(0.71, 0),
+                coins: 1284,
+                ..middle
+            },
+            // Everything that can show at once.
+            "crowded" => {
+                refusal = Some(Refusal::NoPlanks);
+                tip = Self::named("start")?.tip;
+                FightView {
+                    yours: house(0.55, 2),
+                    theirs: house(0.66, 11),
+                    coins: 1284,
+                    planks: Some(0),
+                    aim: Aim::Mark { allowed: true },
+                    prompt: Some((Prompt::NailPlanks, 0.3)),
+                    threat: Some(piano),
+                    ..calling
+                }
+            }
+            _ => return None,
+        };
+        Some(Self { view, refusal, tip })
+    }
+}

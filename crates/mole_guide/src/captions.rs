@@ -1,19 +1,16 @@
-//! Warning sounds in words, for players who can't hear them or play without sound.
+//! Sounds of the fight in words, for players who can't hear them or play without sound.
+//!
+//! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
-use mole_guards::{Action, Activity, GuardEvent, GuardKind, Happening, Mood};
-use mole_sim::{Event, STEP, Sim, UtilityKind, Vector};
+use mole_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector};
+use mole_tools::Event;
 use mole_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
 const LINE_SECONDS: f32 = 2.2;
-/// Voices carry this far, and footsteps this far, in metres.
-const VOICES: f32 = 16.0;
-const STEPS: f32 = 5.0;
-/// A blow that lands further away than this is no danger.
-const DANGER: f32 = 3.0;
-/// The house creaks again and again. One line in this many seconds is enough.
+/// A house creaks again and again. One line in this many seconds is enough.
 const CREAK_PAUSE: f32 = 7.0;
-/// Strain from which creaks are loud, and from which the house groans.
+/// Strain from which creaks are loud, and from which a house groans.
 const CREAKS: f32 = 0.3;
 const GROANS: f32 = 0.72;
 /// Smaller falls get no line of their own.
@@ -23,226 +20,221 @@ const LOUD_FALL: f32 = 0.03;
 struct Line {
     text: &'static str,
     at: Vector,
-    /// Nobody could hear where it comes from.
-    everywhere: bool,
-    urgency: u8,
+    /// Lines about the player's own house go before the others.
+    weight: u8,
     left: f32,
 }
 
 #[derive(Debug, Default)]
 pub struct Captions {
     lines: Vec<Line>,
-    /// Seconds until the house may creak in words again, and how loud it was.
+    /// Seconds until a house may creak in words again, and how loud it was.
     creak_wait: f32,
     groaned: bool,
 }
 
 impl Captions {
-    pub fn step(&mut self, sim: &Sim, events: &[GuardEvent]) {
+    pub fn step(&mut self, sim: &Sim, events: &[Event]) {
         for line in &mut self.lines {
             line.left -= STEP;
         }
         self.lines.retain(|line| line.left > 0.0);
-        self.listen_to_house(sim);
-        let ear = sim.mole().eye();
+        for event in sim.events() {
+            self.listen_to_houses(event);
+        }
+        self.listen_for_creaks(sim);
         for event in events {
-            self.listen_to_guard(event, ear);
+            self.listen_to_tools(event);
         }
     }
 
-    fn listen_to_house(&mut self, sim: &Sim) {
-        let fallen = sim.events().iter().find_map(|event| match *event {
-            Event::Fell { at, share } if share >= LOUD_FALL => Some(at),
-            _ => None,
-        });
-        if let Some(at) = fallen {
-            self.say("Part of the house falls", at, 1);
-        }
-        for event in sim.events() {
-            if let Event::UtilityBroke { at, kind, .. } = *event {
+    fn listen_to_houses(&mut self, event: &Seen) {
+        match *event {
+            Seen::Fell { at, owner, share } if share >= LOUD_FALL => {
+                self.say(
+                    of(
+                        owner,
+                        "Part of your house falls",
+                        "Part of their house falls",
+                    ),
+                    at,
+                    weight(owner),
+                );
+            }
+            Seen::Hit {
+                kind,
+                owner: Owner::Neighbour,
+                at,
+                material: Some(_),
+                ..
+            } => {
                 let text = match kind {
-                    UtilityKind::WaterPipe => "A pipe bursts",
-                    UtilityKind::PowerCable => "A cable crackles",
+                    MissileKind::Rock => "A rock hits your house",
+                    MissileKind::Potato => "A potato hits your house",
+                    MissileKind::Stone | MissileKind::Piano | MissileKind::Bathtub => {
+                        "A crash in your house"
+                    }
+                    MissileKind::Gnome => "A garden gnome shatters on your house",
+                    MissileKind::Shard => "Bits of gnome hit your house",
+                    MissileKind::BowlingBall => "A bowling ball rolls through your house",
+                    MissileKind::FlowerPot => "A flower pot smashes into your house",
+                    MissileKind::FryingPan => "A frying pan clangs against your house",
+                    MissileKind::Rocket => "A firework bangs on your house",
+                    MissileKind::Mower => "A lawnmower rams your house",
                 };
                 self.say(text, at, 1);
             }
+            Seen::KnockedOver {
+                owner: Owner::Neighbour,
+                at,
+            } => self.say("Neighbour: \u{201c}Oof!\u{201d}", at, 0),
+            _ => {}
         }
+    }
+
+    fn listen_for_creaks(&mut self, sim: &Sim) {
         self.creak_wait -= STEP;
         let strain = sim.strain();
         let groans = strain.worst >= GROANS;
         let louder = groans && !self.groaned;
-        // While it falls, everything creaks.
+        // While something falls, everything creaks.
         if strain.worst < CREAKS || sim.moving_bodies() > 0 {
             self.groaned = false;
         } else if self.creak_wait <= 0.0 || louder {
             self.groaned = groans;
             self.creak_wait = CREAK_PAUSE;
+            let owner = Owner::of_side(strain.at.z);
             let text = if groans {
-                "The house groans"
+                of(owner, "Your house groans", "Their house groans")
             } else {
-                "The house creaks"
+                of(owner, "Your house creaks", "Their house creaks")
             };
-            self.say(text, strain.at, 1);
+            self.say(text, strain.at, weight(owner));
         }
     }
 
-    fn listen_to_guard(&mut self, event: &GuardEvent, ear: Vector) {
-        let at = Vector::new(event.at.x, event.at.y, event.at.z);
-        let away = (at - ear).length();
-        if let Happening::Footstep { .. } = event.what {
-            if away < STEPS {
-                self.add("Footsteps above", at, 0, true);
-            }
-            return;
+    fn listen_to_tools(&mut self, event: &Event) {
+        const THEM: Owner = Owner::Neighbour;
+        match *event {
+            Event::WindUp { owner: THEM, at } => self.say("Their catapult creaks", at, 2),
+            Event::PlaneHeard {
+                owner: THEM, at, ..
+            } => self.say("A plane hums", at, 2),
+            Event::Hammered { owner: THEM, at } => self.say("Hammering next door", at, 0),
+            Event::CatapultLoaded {
+                owner: Owner::You,
+                at,
+            } => self.say("Your catapult is loaded", at, 1),
+            Event::MachineBroke { owner, at } => self.say(
+                of(owner, "Your catapult breaks", "Their catapult breaks"),
+                at,
+                weight(owner),
+            ),
+            _ => {}
         }
-        if let Happening::WindingUp { action, target, .. } = event.what {
-            let target = Vector::new(target.x, target.y, target.z);
-            let near = (target - ear).length() < DANGER;
-            if let Some(text) = blow(action).filter(|_| near) {
-                self.say(text, target, 2);
-            }
-            return;
-        }
-        if away < VOICES
-            && let Some(text) = voice(event)
-        {
-            self.say(text, at, 1);
-        }
-    }
-
-    fn say(&mut self, text: &'static str, at: Vector, urgency: u8) {
-        self.add(text, at, urgency, false);
     }
 
     /// The same sound again keeps its line up instead of adding another.
-    fn add(&mut self, text: &'static str, at: Vector, urgency: u8, everywhere: bool) {
+    fn say(&mut self, text: &'static str, at: Vector, weight: u8) {
         self.lines.retain(|line| line.text != text);
         self.lines.push(Line {
             text,
             at,
-            everywhere,
-            urgency,
+            weight,
             left: LINE_SECONDS,
         });
     }
 
-    pub fn view(&self, mole: [f32; 3], yaw: f32) -> [Option<Caption>; MAX_CAPTIONS] {
+    pub fn view(&self, eye: [f32; 3], yaw: f32) -> [Option<Caption>; MAX_CAPTIONS] {
         let mut shown = [None; MAX_CAPTIONS];
         let mut lines: Vec<&Line> = self.lines.iter().collect();
         // The sort keeps the order of equals, so that lines do not swap places. New ones go first
         // when there are too many.
         lines.reverse();
-        lines.sort_by_key(|line| std::cmp::Reverse(line.urgency));
+        lines.sort_by_key(|line| std::cmp::Reverse(line.weight));
         for (slot, line) in shown.iter_mut().zip(lines) {
             *slot = Some(Caption {
                 text: line.text,
-                side: (!line.everywhere).then(|| Side::new(mole, line.at.to_array(), yaw)),
-                urgent: line.urgency == 2,
+                side: Some(Side::new(eye, line.at.to_array(), yaw)),
+                urgent: false,
             });
         }
         shown
     }
 }
 
-/// A warning that means "move now".
-fn blow(action: Action) -> Option<&'static str> {
-    match action {
-        Action::Whack => Some("A broom goes up"),
-        Action::Pounce => Some("The dog is about to jump"),
-        Action::DigDown => Some("The dog starts to dig"),
-        Action::Hose => Some("The hose gurgles"),
-        Action::Smoke => Some("The smoke pump starts"),
-        // These do not hurt by themselves.
-        Action::SetTrap | Action::Scan => None,
+fn of(owner: Owner, yours: &'static str, theirs: &'static str) -> &'static str {
+    match owner {
+        Owner::You => yours,
+        Owner::Neighbour => theirs,
     }
 }
 
-fn voice(event: &GuardEvent) -> Option<&'static str> {
-    use GuardKind::{Dog, Gardener, Homeowner, PestController};
-    Some(match (event.what, event.kind) {
-        (Happening::MoodChanged(Mood::Curious), Homeowner) => "Homeowner: \u{201c}Hm?\u{201d}",
-        (Happening::MoodChanged(Mood::Curious), Dog) => "The dog growls",
-        (Happening::MoodChanged(Mood::Curious), Gardener) => "Gardener: \u{201c}Oh?\u{201d}",
-        (Happening::MoodChanged(Mood::Curious), PestController) => {
-            "Pest controller: \u{201c}Hm.\u{201d}"
-        }
-        (Happening::MoodChanged(Mood::Alert | Mood::Hunting) | Happening::CalledOut, kind) => {
-            match kind {
-                Homeowner => "Homeowner: \u{201c}Hey!\u{201d}",
-                Dog => "The dog barks",
-                Gardener => "Gardener: \u{201c}There!\u{201d}",
-                PestController => "Pest controller: \u{201c}Target!\u{201d}",
-            }
-        }
-        (Happening::ActivityStarted(Activity::Sniffing), _) => "The dog sniffs",
-        (Happening::ActivityStarted(Activity::Hose), _) => "Water runs into the ground",
-        (Happening::ActivityStarted(Activity::Scanner), _) => "The scanner beeps",
-        (Happening::ActivityStarted(Activity::Smoke), _) => "Smoke hisses",
-        (Happening::TrapPlaced { .. }, _) => "A trap clicks",
-        (Happening::TrapSprung { .. }, _) => "A trap snaps shut",
-        _ => return None,
-    })
+fn weight(owner: Owner) -> u8 {
+    match owner {
+        Owner::You => 2,
+        Owner::Neighbour => 1,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use mole_guards::Vec3;
-
     use super::*;
 
-    const EAR: Vector = Vector::new(0.0, -1.0, 0.0);
-
-    fn hear(captions: &mut Captions, x: f32, what: Happening) {
-        let event = GuardEvent {
-            guard: 0,
-            kind: GuardKind::Homeowner,
-            at: Vec3::new(x, 0.0, 0.0),
-            what,
-        };
-        captions.listen_to_guard(&event, EAR);
-    }
+    const EYE: [f32; 3] = [0.0, 1.6, 4.0];
+    const OVER_THERE: Vector = Vector::new(0.0, 1.0, -4.0);
+    const BEHIND: Vector = Vector::new(0.0, 1.0, 12.0);
 
     fn texts(captions: &Captions) -> Vec<&'static str> {
-        let shown = captions.view(EAR.to_array(), 0.0);
+        let shown = captions.view(EYE, 0.0);
         shown.iter().flatten().map(|caption| caption.text).collect()
     }
 
-    fn broom(x: f32) -> Happening {
-        Happening::WindingUp {
-            action: Action::Whack,
-            target: Vec3::new(x, 0.0, 0.0),
-            seconds: 1.0,
+    #[test]
+    fn an_attack_goes_before_everything_else() {
+        let mut captions = Captions::default();
+        let them = Owner::Neighbour;
+        captions.listen_to_tools(&Event::WindUp {
+            owner: them,
+            at: OVER_THERE,
+        });
+        captions.listen_to_tools(&Event::Hammered {
+            owner: them,
+            at: OVER_THERE,
+        });
+        captions.listen_to_houses(&Seen::Fell {
+            at: OVER_THERE,
+            owner: them,
+            share: 0.1,
+        });
+        assert_eq!(
+            texts(&captions),
+            ["Their catapult creaks", "Part of their house falls"]
+        );
+    }
+
+    #[test]
+    fn a_line_says_whose_house_it_is_and_where() {
+        let mut captions = Captions::default();
+        captions.listen_to_houses(&Seen::Fell {
+            at: BEHIND,
+            owner: Owner::You,
+            share: 0.1,
+        });
+        let line = captions.view(EYE, 0.0)[0].expect("there is a line");
+        assert_eq!(line.text, "Part of your house falls");
+        assert_eq!(line.side, Some(Side::Behind));
+    }
+
+    #[test]
+    fn hammering_takes_one_line() {
+        let mut captions = Captions::default();
+        for _ in 0..5 {
+            captions.listen_to_tools(&Event::Hammered {
+                owner: Owner::Neighbour,
+                at: OVER_THERE,
+            });
         }
-    }
-
-    const STEP_SOUND: Happening = Happening::Footstep { strength: 0.7 };
-
-    #[test]
-    fn a_blow_goes_before_everything_else() {
-        let mut captions = Captions::default();
-        hear(&mut captions, 1.0, broom(1.0));
-        hear(&mut captions, 1.0, Happening::CalledOut);
-        hear(&mut captions, 1.0, STEP_SOUND);
-        assert_eq!(texts(&captions), ["A broom goes up", "Homeowner: “Hey!”"]);
-        let first = captions.view(EAR.to_array(), 0.0)[0].expect("there is a line");
-        assert_eq!((first.side, first.urgent), (Some(Side::Right), true));
-    }
-
-    #[test]
-    fn a_blow_far_away_is_no_warning() {
-        let mut captions = Captions::default();
-        hear(&mut captions, 8.0, broom(8.0));
-        assert!(texts(&captions).is_empty());
-    }
-
-    #[test]
-    fn walking_takes_one_line_and_does_not_give_the_direction_away() {
-        let mut captions = Captions::default();
-        for x in [1.0, 2.0, 3.0] {
-            hear(&mut captions, x, STEP_SOUND);
-        }
-        hear(&mut captions, 9.0, STEP_SOUND);
-        assert_eq!(texts(&captions), ["Footsteps above"]);
-        assert_eq!(captions.view(EAR.to_array(), 0.0)[0].unwrap().side, None);
+        assert_eq!(texts(&captions), ["Hammering next door"]);
     }
 }

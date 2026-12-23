@@ -192,7 +192,7 @@ pub fn glass_villa(house: &House) -> Home {
             plant(1.6),
         ]],
     );
-    // The pool fills the place that the guards walk around.
+    // The pool fills the place that people walk around.
     for i in 0..4 {
         for k in [1.0f32, -1.0] {
             let x = if i == 0 {

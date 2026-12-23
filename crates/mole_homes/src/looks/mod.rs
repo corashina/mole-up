@@ -22,9 +22,11 @@ use mole_art::shader::Mood;
 use mole_levels::House;
 
 use crate::furniture::*;
-use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
+use crate::rooms::{Den, railing};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
 use crate::shell::{Style, Wing, chimney_top, fitting};
 use crate::things::*;
+use crate::trimmings::{Finish, Hanging, trimmings};
 
 /// A house on its way to getting its look.
 struct Site<'a> {
@@ -72,6 +74,22 @@ impl<'a> Site<'a> {
         }
     }
 
+    /// Wallpaper and furniture for the rooms of a house with a room plan.
+    fn dens(&mut self, thick: f32, all: Vec<(&str, (Rgb, Material), Fill)>) {
+        for (id, (color, material), fill) in all {
+            let den = fill(Den::new(self.house, id, thick));
+            self.home.rooms.push(den.paper(color, material));
+            self.home.fittings.extend(den.fittings);
+        }
+    }
+
+    /// Skirting, door frames, curtains and more for these rooms. `finish` gets the id of a room.
+    fn finish(&mut self, finish: impl Fn(&str) -> Finish) {
+        let rules = mole_levels::rules().expect("the rules load");
+        let parts = self.house.parts(&rules);
+        self.fit(trimmings(&parts, &self.house.rooms(), finish));
+    }
+
     fn put(&mut self, mesh: Mesh, x: f32, z: f32, yaw: f32) {
         self.home.things.push(Thing {
             mesh,
@@ -86,6 +104,8 @@ impl<'a> Site<'a> {
         }
     }
 }
+
+type Fill = fn(Den) -> Den;
 
 /// A light bend that suits a small house more than a large one.
 fn crook(house: &House, lean: (f32, f32), twist: f32, flare: f32, sag: f32) -> Crook {
@@ -159,9 +179,7 @@ pub fn home(house: &House) -> Home {
         _ => Home::default(),
     };
     let clear = &mut home.grounds.clear;
-    clear.extend(house.blocked());
-    let spots = house.viewpoints.iter().chain([&house.start]);
-    clear.extend(spots.map(|[x, z]| [x - 0.4, z - 0.4, x + 0.4, z + 0.4]));
+    clear.extend(house.footprints());
     for t in &home.things {
         let (lo, hi) = t.mesh.bounds().unwrap_or_default();
         let r = hi.max(-lo);

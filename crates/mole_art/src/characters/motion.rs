@@ -3,6 +3,7 @@
 //!
 //! To add an action, write one more `match` arm that edits a [`Stance`].
 
+use super::fight::{self, carry};
 use super::people::{DISH, GARDENER, HOMEOWNER, HOSE_FROM, HOSE_LONG, PEST, SMALL, TALL};
 use super::rig::*;
 use super::{Action, Kind, Turn};
@@ -105,7 +106,7 @@ fn trot(p: f32, lift: f32) -> Step {
     }
 }
 
-fn free(i: usize, at: [f32; 3], grip: Vec3) -> Hand {
+pub fn free(i: usize, at: [f32; 3], grip: Vec3) -> Hand {
     Hand::Free {
         at: sided(Vec3::from(at), i),
         grip: sided(grip, i),
@@ -113,7 +114,7 @@ fn free(i: usize, at: [f32; 3], grip: Vec3) -> Hand {
 }
 
 /// Arms hanging, feet flat, tool where it was modelled.
-fn stand(rig: &Rig) -> Stance {
+pub fn stand(rig: &Rig) -> Stance {
     let s = rig.shoulder;
     let y = s.y - (rig.arm.0 + rig.arm.1) * 0.93;
     let h = |i| free(i, [s.x * 1.12 + 0.03, y, 0.10], Vec3::Z);
@@ -138,7 +139,7 @@ fn stand(rig: &Rig) -> Stance {
 }
 
 /// Shared walk: bounce, sway and counter-swing. `p` is 0 when the left heel lands.
-fn stroll(s: &mut Stance, p: f32, stride: f32, lift: f32, bob: f32, sway: f32) {
+pub fn stroll(s: &mut Stance, p: f32, stride: f32, lift: f32, bob: f32, sway: f32) {
     s.feet = [
         tread(p, stride, lift),
         tread((p + 0.5).fract(), stride, lift),
@@ -236,7 +237,7 @@ fn listen(s: &mut Stance, t: f32) -> f32 {
 }
 
 /// Rises to 1 in 0.5 s and stays there, for actions that play once.
-fn ready(t: f32) -> f32 {
+pub fn ready(t: f32) -> f32 {
     key(
         t.max(0.0),
         &[(0.0, 0.0), (0.12, -0.08), (0.5, 1.0), (1e6, 1.0)],
@@ -288,39 +289,6 @@ fn reel(s: &mut Stance, rig: &Rig, t: f32) {
     s.feet[1].out = 0.4;
 }
 
-/// The homeowner's shovel over the head and down again. `lift` runs from 0
-/// (held ready) to 1 (behind the head), `slam` from 0 to 1 (in the lawn).
-fn shovel(s: &mut Stance, lift: f32, slam: f32, shake: f32) {
-    let mix = |a: f32, up: f32, down: f32| {
-        let v = a + (up - a) * lift;
-        v + (down - v) * slam
-    };
-    // The blade goes over the top, not past the knees.
-    let turn = mix(0.9, 2.55, 5.25);
-    let over = (slam * PI).sin().max(0.0);
-    s.tool = (
-        vec3(
-            mix(-0.05, -0.02, 0.0),
-            mix(1.05, 1.62, 0.70) + 0.10 * over,
-            mix(0.46, 0.20, 0.53) + 0.06 * over,
-        ),
-        vec3(turn + 0.05 * shake, 0.0, 0.04 * shake),
-        true,
-    );
-    let hold = |y: f32| Hand::Tool {
-        at: Vec3::Y * y,
-        grip: Vec3::NEG_Y,
-    };
-    s.hands = [hold(0.17), hold(-0.13)];
-    s.elbows = [vec3(1.0, 0.1, 0.4); 2];
-    s.lean = vec3(mix(0.05, -0.24, 0.42), 0.0, 0.0);
-    s.stretch = mix(1.0, 1.09, 0.90);
-    s.shift = vec3(0.0, mix(0.0, 0.03, -0.05), mix(0.0, -0.05, 0.06));
-    s.head = vec3(mix(0.0, 0.22, -0.22), 0.0, 0.03 * shake);
-    s.feet[0].at = vec3(0.05, 0.0, mix(0.05, 0.12, 0.16));
-    s.feet[1].at = vec3(-0.05, 0.0, mix(-0.03, -0.12, -0.12));
-}
-
 fn tilt(raise: f32, roll: f32) -> Turn {
     Turn {
         shift: Vec3::Y * raise,
@@ -346,21 +314,33 @@ pub fn person(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
     }
 }
 
-/// Fist round an upright handle.
-fn on_pole(y: f32) -> Hand {
-    Hand::Tool {
-        at: Vec3::Y * y,
-        grip: Vec3::Y,
-    }
-}
-
+/// Anger lowers the brows, and surprise lifts them.
 fn homeowner(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
     let rig = &HOMEOWNER;
-    let mut s = stand(rig);
+    let (mut s, root) = fight::stance(rig, action, t).unwrap_or_else(|| {
+        let mut s = stand(rig);
+        let (x, y) = (rig.shoulder.x, rig.shoulder.y);
+        carry(
+            &mut s,
+            vec3(-1.12 * x - 0.03, y - 0.52, 0.10),
+            Vec3::ZERO,
+            Vec3::Z,
+        );
+        (s, Turn::default())
+    });
     let breath = wave(t, 2.6, 0.0);
+    let hip = |s: &mut Stance| {
+        carry(
+            s,
+            vec3(-0.455, 0.80, 0.10),
+            Vec3::ZERO,
+            vec3(0.0, -0.35, 1.0),
+        );
+        s.elbows[1] = vec3(1.0, 0.2, -0.6);
+    };
     match action {
         Action::Idle => {
-            // Leaning on the shovel, scratching his belly, bare toes tapping.
+            // One fist on the hip, scratching the belly, bare toes tapping.
             let look = keys(
                 phase(t, 7.0),
                 &[
@@ -378,9 +358,7 @@ fn homeowner(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             s.lean = vec3(0.02, 0.0, 0.05 + 0.02 * wave(t, 5.2, 0.0));
             s.stretch = 1.0 + 0.012 * breath;
             s.head = vec3(0.02 + 0.02 * breath + look[1], look[0], -0.05);
-            s.tool = (vec3(-0.64, 0.86, 0.26), vec3(0.06, 0.2, 0.05), false);
-            s.hands[1] = on_pole(0.16);
-            s.elbows[1] = vec3(1.0, -0.5, -0.6);
+            hip(&mut s);
             let itch = key(
                 phase(t, 3.5),
                 &[(0.0, 0.0), (0.45, 0.0), (0.55, 1.0), (0.9, 1.0), (1.0, 0.0)],
@@ -412,216 +390,47 @@ fn homeowner(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             let p = phase(t, 0.94);
             stroll(&mut s, p, 0.17, 0.13, 0.030, 0.14);
             s.lean.x = 0.10;
-            let j = 0.025 * (2.0 * TAU * p - 1.6).cos();
-            s.tool = (
-                vec3(-0.02, 0.86 + j, 0.52),
-                vec3(0.0, 0.0, -0.95 + 0.06 * (TAU * p).sin()),
-                true,
-            );
-            s.hands = [on_pole(0.24), on_pole(-0.24)];
-            s.elbows = [vec3(1.0, -0.6, -0.4); 2];
+            let swing = 0.20 * (TAU * p - 0.4).cos();
+            let y = rig.shoulder.y - 0.49 + 0.3 * swing.abs();
+            s.hands[0] = free(0, [0.49, y, 0.08 - swing], Vec3::Z);
+            carry(&mut s, vec3(-0.49, y, 0.08 + swing), Vec3::ZERO, Vec3::Z);
             s.extra = tilt(-0.008, 0.0);
         }
         Action::Alert => {
             let look = listen(&mut s, t);
-            s.tool = (
-                vec3(-0.12, 0.98 + 0.01 * wave(t, 0.33, 0.0), 0.50),
-                vec3(0.25, 0.0, -0.50),
-                true,
-            );
-            s.hands = [on_pole(-0.20), on_pole(0.16)];
+            // Fists up.
+            let y = 0.98 + 0.01 * wave(t, 0.33, 0.0);
+            s.hands[0] = free(0, [0.24, y, 0.50], Vec3::Y);
+            carry(&mut s, vec3(-0.30, y - 0.04, 0.42), Vec3::ZERO, Vec3::Y);
             s.elbows = [vec3(1.0, -0.6, -0.4); 2];
             s.feet[0].at.z = 0.12;
             s.feet[1].at.z = -0.08;
             s.extra = tilt(0.035, 0.12 * look);
         }
-        Action::Work => {
-            let p = phase(t, 2.3);
-            // Stomp with the slipper, then haul the shovel up and stab.
-            let knee = key(
-                p,
-                &[
-                    (0.0, 0.0),
-                    (0.05, -0.05),
-                    (0.18, 1.0),
-                    (0.23, 1.0),
-                    (0.285, 0.0),
-                    (1.0, 0.0),
-                ],
-            )
-            .max(0.0);
-            let squash = key(
-                p,
-                &[
-                    (0.0, 0.0),
-                    (0.18, 0.045),
-                    (0.23, 0.05),
-                    (0.30, -0.12),
-                    (0.37, 0.04),
-                    (0.43, 0.0),
-                    (0.50, -0.06),
-                    (0.62, 0.07),
-                    (0.68, 0.08),
-                    (0.74, -0.13),
-                    (0.81, 0.03),
-                    (0.88, 0.0),
-                    (1.0, 0.0),
-                ],
-            );
-            let body = keys(
-                p,
-                &[
-                    (0.0, [0.0, 0.05, 0.0]),
-                    (0.18, [-0.07, -0.12, 0.13]),
-                    (0.23, [-0.07, -0.14, 0.14]),
-                    (0.30, [0.03, 0.12, -0.05]),
-                    (0.43, [0.0, 0.04, 0.0]),
-                    (0.62, [-0.03, -0.16, 0.05]),
-                    (0.68, [-0.03, -0.19, 0.05]),
-                    (0.74, [0.0, 0.42, 0.0]),
-                    (0.80, [0.0, 0.36, 0.0]),
-                    (0.90, [0.0, 0.34, 0.0]),
-                    (1.0, [0.0, 0.05, 0.0]),
-                ],
-            );
-            let tool = keys(
-                p,
-                &[
-                    (0.0, [0.90, 0.46, 0.10]),
-                    (0.20, [0.98, 0.44, -0.10]),
-                    (0.30, [0.88, 0.47, 0.06]),
-                    (0.45, [0.92, 0.46, 0.10]),
-                    (0.62, [1.27, 0.50, -0.16]),
-                    (0.68, [1.30, 0.50, -0.20]),
-                    (0.74, [0.70, 0.60, 0.10]),
-                    (0.90, [0.72, 0.60, 0.12]),
-                    (1.0, [0.90, 0.46, 0.10]),
-                ],
-            );
-            let shake = key(
-                p,
-                &[
-                    (0.0, 0.0),
-                    (0.735, 0.0),
-                    (0.75, 1.0),
-                    (0.90, 0.0),
-                    (1.0, 0.0),
-                ],
-            ) * wave(t, 0.09, 0.0);
-            s.shift.x = body[0];
-            s.lean = vec3(body[1], -0.28, body[2]);
-            s.stretch = 1.0 + squash;
-            s.feet[0].at = vec3(0.02, 0.22 * knee, 0.16 * knee);
-            s.feet[0].pitch = -0.35 * knee;
-            s.tool = (
-                vec3(-0.16, tool[0], tool[1]),
-                vec3(tool[2], 0.0, 0.06 + 0.03 * shake),
-                false,
-            );
-            s.hands = [on_pole(-0.13), on_pole(0.17)];
-            s.elbows = [vec3(1.0, -0.4, -0.3); 2];
-            s.head = vec3(0.12 - 0.5 * body[1], 0.20, 0.04 * shake);
-            s.lids = 0.10
-                + key(
-                    p,
-                    &[
-                        (0.0, 0.0),
-                        (0.25, 0.0),
-                        (0.29, 0.5),
-                        (0.36, 0.0),
-                        (0.70, 0.0),
-                        (0.745, 0.7),
-                        (0.80, 0.1),
-                        (1.0, 0.0),
-                    ],
-                );
-            s.mouth = vec3(
-                1.0,
-                1.0 + key(
-                    p,
-                    &[
-                        (0.0, 0.0),
-                        (0.50, 0.0),
-                        (0.62, 1.2),
-                        (0.72, 1.4),
-                        (0.80, 0.0),
-                        (1.0, 0.0),
-                    ],
-                ),
-                1.0,
-            );
-            s.extra = tilt(-0.012 + 0.02 * squash, 0.0);
-        }
         Action::Panic => {
             flee(&mut s, rig, t, 0.46, 0.20);
-            let w = wave(t, 0.92, 0.0);
-            s.tool = (
-                vec3(-0.54, 1.52 + 0.05 * wave(t, 0.23, 0.0), 0.10),
-                vec3(0.30 * w, 0.0, PI + 0.45 + 0.30 * wave(t, 0.46, 0.1)),
-                true,
-            );
-            // Blade in the air, like a flag.
-            s.hands[1] = Hand::Tool {
-                at: Vec3::Y * -0.05,
-                grip: Vec3::NEG_Y,
-            };
-            s.extra = tilt(0.04, 0.10 * w);
-        }
-        Action::WindUp => {
-            let up = ready(t);
-            shovel(&mut s, up, 0.0, up * wave(t, 0.11, 0.0));
-            s.lids = -0.35;
-            s.mouth = vec3(1.1, 1.0 + 0.9 * up.max(0.0), 1.0);
-            s.extra = tilt(0.03 * up, 0.0);
-        }
-        Action::Strike => {
-            let t = t.max(0.0);
-            let slam = key(
-                t,
-                &[(0.0, 0.0), (0.16, 1.0), (0.70, 1.0), (1.2, 0.0), (1e6, 0.0)],
-            );
-            let lift = key(t, &[(0.0, 1.0), (0.3, 1.0), (0.31, 0.0), (1e6, 0.0)]);
-            let shake = key(t, &[(0.0, 1.0), (0.16, 3.0), (0.5, 0.0), (1e6, 0.0)]);
-            // On the way back the blade goes down past the knees.
-            if t > 0.3 {
-                shovel(&mut s, 0.0, 1.0, shake * wave(t, 0.09, 0.0));
-                let back = 1.0 - slam;
-                let (at, turn, on) = s.tool;
-                s.tool = (
-                    at.lerp(vec3(-0.12, 0.98, 0.50), back),
-                    vec3(turn.x - TAU, 0.0, 0.0).lerp(vec3(-0.6, 0.0, 0.0), back),
-                    on,
-                );
-                s.lean.x *= slam;
-                s.stretch = 1.0 + (s.stretch - 1.0) * slam;
-                s.shift *= slam;
-                s.head *= slam;
-            } else {
-                shovel(&mut s, lift, slam, shake * wave(t, 0.09, 0.0));
+            if let Hand::Free { at, grip } = s.hands[1] {
+                carry(&mut s, at, Vec3::ZERO, grip);
             }
-            s.lids = 0.5 * slam;
-            s.extra = tilt(-0.015 * slam, 0.0);
+            s.extra = tilt(0.04, 0.10 * wave(t, 0.92, 0.0));
         }
         Action::Point => {
-            s.tool = (vec3(-0.64, 0.86, 0.26), vec3(0.06, 0.2, 0.05), false);
-            s.hands[1] = on_pole(0.16);
+            hip(&mut s);
             point(&mut s, rig, t);
-            s.elbows[1] = vec3(1.0, -0.5, -0.6);
         }
-        Action::Dazed => {
-            reel(&mut s, rig, t);
-            s.tool = (
-                vec3(-0.62, 0.86, 0.26),
-                vec3(0.08, 0.2, 0.10 + 0.06 * wave(t, 1.3, 0.2)),
-                false,
-            );
-            s.hands[1] = on_pole(0.16);
-            s.elbows[1] = vec3(1.0, -0.5, -0.6);
+        Action::Dazed => reel(&mut s, rig, t),
+        Action::Aim | Action::Throw | Action::Repair | Action::Operate => {
+            s.extra = tilt(-0.018, 0.0);
         }
+        Action::Fall | Action::Hide | Action::Run => s.extra = tilt(0.04, 0.05),
+        Action::Gloat => s.extra = tilt(0.03 * wave(t, 0.45, 0.0), 0.0),
+        _ => {}
     }
     blinks(&mut s, action, t + 1.9);
     s.sway = gown_lag(action, t, &s);
-    solve(rig, &s)
+    let mut turns = solve(rig, &s);
+    turns[0] = root;
+    turns
 }
 
 /// The skirt of the gown trails the body and lifts when it drops.
@@ -629,7 +438,8 @@ fn gown_lag(action: Action, t: f32, s: &Stance) -> Turn {
     let (beat, big) = match action {
         Action::Idle => (5.2, 0.02),
         Action::Walk => (0.94, 0.06),
-        Action::Panic => (0.46, 0.07),
+        Action::Panic | Action::Run => (0.46, 0.07),
+        Action::Gloat => (0.9, 0.06),
         _ => (1.15, 0.025),
     };
     let flare = 1.0 + 0.6 * (1.0 - s.stretch).clamp(-0.05, 0.12);
@@ -821,6 +631,8 @@ fn gardener(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             s.tool = (vec3(-0.36, 0.84, 0.28), vec3(0.95, 0.1, 0.0), true);
             brim = 0.09 * wave(t, 1.3, 0.3);
         }
+        // `super::turns` gives these moves to others only.
+        _ => brim = 0.0,
     }
     blinks(&mut s, action, t + 1.1);
     s.sway = Turn {
@@ -994,6 +806,8 @@ fn pest(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             s.tool = (vec3(-0.50, 0.62, 0.34), vec3(-0.10, 0.12, 0.0), false);
             slosh = 0.10 * wave(t, 1.3, 0.2);
         }
+        // `super::turns` gives these moves to others only.
+        _ => {}
     }
     blinks(&mut s, action, t + 0.3);
     s.sway = swing(vec3(0.4 * slosh, 0.0, slosh));
@@ -1136,6 +950,8 @@ fn tall(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             bun = 0.35 * wave(t, 0.44, 0.08);
             s.extra = tilt(0.035, 0.0);
         }
+        // `super::turns` gives these moves to others only.
+        _ => bun = 0.0,
     }
     blinks(&mut s, action, t + 0.7);
     s.sway = swing(vec3(bun, 0.0, 0.6 * bun));
@@ -1276,6 +1092,8 @@ fn small(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
             s.elbows[0] = vec3(1.0, -0.2, 0.1);
             flop = [0.16 * wave(t, 0.36, 0.05), 0.55 * wave(t, 0.36, 0.10)];
         }
+        // `super::turns` gives these moves to others only.
+        _ => {}
     }
     blinks(&mut s, action, t);
     s.sway = swing(vec3(0.4 * flop[0], 0.0, flop[0]));

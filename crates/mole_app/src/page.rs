@@ -3,7 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use mole_audio::{Ear, Scene};
-use mole_core::{AutoResolution, FixedStep};
+use mole_core::{AutoResolution, FixedStep, Owner};
+use mole_tools::Kit;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
     Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext,
@@ -13,7 +14,7 @@ use web_sys::{
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
 use crate::view::Moment;
-use crate::{Controls, Loading, Playing, Progress, Situation, View};
+use crate::{Controls, Loading, Playing, Progress, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -25,7 +26,7 @@ const MAX_PIXELS: f64 = 1920.0 * 1200.0;
 /// drawing, and changing the resolution costs a slow frame of its own.
 const WARM_UP_MS: f64 = 3000.0;
 
-/// While a house loads, a frame starts no more work after this. A single part can still take longer.
+/// While a fight loads, a frame starts no more work after this. A single part can still take longer.
 const LOAD_MS: f64 = 10.0;
 /// The simulation gets this much of each frame, which leaves enough for 30 FPS. A PC that needs more
 /// shows a large fall in slow motion. Catching up instead would make each frame slower still.
@@ -43,9 +44,9 @@ pub(crate) struct Page {
     pub controls: Controls,
     pub menus: Menus,
     pub playing: Option<Box<Playing>>,
-    /// The house being built or played, as its place in the campaign.
+    /// The houses being built or played, as its place in the campaign.
     pub house: usize,
-    /// Set until the house can be seen.
+    /// Set until the fight can be seen.
     pub loading: Option<Loading>,
     pub speaker: Speaker,
     pub last_time_ms: Option<f64>,
@@ -173,23 +174,26 @@ impl Page {
                 .frame(elapsed_ms / 1000.0, self.steps_ms / 1000.0);
         }
         self.follow_menus();
-        self.menus.steer(&mut self.controls);
+        let kit = self.playing.as_ref().map_or(Kit::new([]), |playing| {
+            *playing.fight.tools().kit(Owner::You)
+        });
+        self.menus.steer(&mut self.controls, &kit);
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
         } else if !self.menus.is_paused() {
-            if let Some(playing) = &mut self.playing {
-                self.menus.use_equipment(&mut playing.level);
+            if let Some(playing) = &mut self.playing
+                && self.menus.wants_home()
+            {
+                playing.go_home();
             }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
         self.fit_canvas();
         self.draw((elapsed_ms / 1000.0) as f32);
         self.finish_loading();
-        if let Some(playing) = &self.playing {
-            let yaw = self.controls.intent().yaw;
-            let kit = playing.level.gear().kit();
-            self.menus.show(&playing.situation(), yaw, kit);
+        if let Some(playing) = &mut self.playing {
+            self.menus.show(playing, &self.controls);
             self.show_help();
         }
 
@@ -226,20 +230,14 @@ impl Page {
 
     fn step(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.step(&mut self.controls, self.speaker.director());
+            playing.step(&self.controls.intent(), self.speaker.director());
         }
     }
 
     /// Speed of the world, where 1 is normal.
     fn pace(&self) -> f32 {
-        let feel = self.playing.as_ref().map(|p| p.handling.feel());
-        feel.map_or(1.0, |feel| feel.pace())
-    }
-
-    fn situation(&self) -> Situation {
-        self.playing
-            .as_ref()
-            .map_or_else(Situation::default, |playing| playing.situation())
+        let playing = self.playing.as_ref();
+        playing.map_or(1.0, |playing| playing.feel.pace())
     }
 
     fn show_help(&mut self) {
@@ -254,8 +252,7 @@ impl Page {
     }
 
     fn follow_menus(&mut self) {
-        let situation = self.situation();
-        for request in self.menus.take_requests(&situation) {
+        for request in self.menus.take_requests() {
             match request {
                 Request::Start(number) => self.start_house(number),
                 Request::Leave => {
@@ -269,37 +266,35 @@ impl Page {
         }
     }
 
-    /// Starts to build a house afresh, behind a sign.
+    /// Starts to build a fight afresh, behind a sign.
     fn start_house(&mut self, number: usize) {
         let old = self.playing.take().filter(|_| number == self.house);
         self.house = number;
         self.speaker.leave_house();
         self.loading = Some(Loading::new(
-            old.map(|playing| playing.level.into_sim()),
-            self.menus.kit(self.menus.house(number)),
+            old.map(|playing| playing.fight.into_sim()),
+            self.menus.kits(number),
             self.steps_run,
             self.menus.lessons(),
         ));
         self.menus.show_loading(Some(number));
     }
 
-    /// Builds as much of the house as fits into this frame.
+    /// Builds as much of the fight as fits into this frame.
     fn load(&mut self) {
         let Some(loading) = &mut self.loading else {
             return;
         };
-        let house = self.menus.house(self.house);
+        let houses = self.menus.houses(self.house);
         let clock = self.window.performance();
         let now = || clock.as_ref().map_or(f64::MAX, web_sys::Performance::now);
         let end = now() + LOAD_MS;
         loop {
-            match loading.step(house, self.menus.rules(), &mut self.view) {
+            match loading.step(houses, self.menus.rules(), &mut self.view) {
                 Ok(Progress::More) => {}
                 Ok(Progress::Wait) => return,
                 Ok(Progress::Ready(playing)) => {
-                    let [x, z] = house.start;
                     self.controls = Controls::default();
-                    self.controls.turn([(-x).atan2(z), 0.0]);
                     self.playing = Some(playing);
                     return;
                 }
@@ -316,7 +311,7 @@ impl Page {
         let drawing = self.loading.as_ref().is_some_and(Loading::only_draws);
         if drawing && self.view.ready() {
             self.loading = None;
-            self.menus.forget_equipment();
+            self.menus.forget_presses();
             self.menus.show_loading(None);
             if let Some(performance) = self.window.performance() {
                 let _ = performance.mark("mole:house-ready");
@@ -324,7 +319,7 @@ impl Page {
         }
     }
 
-    /// Whether the player is in a house and can see it.
+    /// Whether the player is in a fight and can see it.
     pub fn house_is_ready(&self) -> bool {
         self.menus.in_house() && self.loading.is_none()
     }
@@ -368,9 +363,8 @@ impl Page {
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
         let Playing {
-            level, handling, ..
+            fight, feel, hands, ..
         } = &mut **playing;
-        let feel = handling.feel_mut();
         feel.frame(seconds);
         let moment = Moment {
             size,
@@ -378,9 +372,9 @@ impl Page {
             blend: self.clock.blend(),
             seconds: seconds * feel.pace(),
             sway: feel.sway(self.menus.settings().reduce_shake),
-            paws: feel.paws(),
+            hands: hands.hands(fight, intent.tool),
         };
-        report(self.view.frame(level, &moment));
+        report(self.view.frame(fight, &moment));
     }
 }
 

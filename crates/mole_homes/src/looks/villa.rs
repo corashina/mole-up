@@ -82,7 +82,7 @@ pub fn garden_villa(house: &House) -> Home {
             let y = 0.3 + i as f32 * 0.5;
             let at = w.at(w.s + 0.05, y, c + 0.22 * (i as f32 * 1.7).sin());
             let mut leaf =
-                Shape::new().blob(at, v(0.34, 0.33, 0.13), cloth(p::HEDGE.mix(p::GRASS, 0.3)));
+                Shape::new().blob(at, v(0.34, 0.33, 0.13), leaves(p::HEDGE.mix(p::GRASS, 0.3)));
             mole_art::house::kit::blossom(
                 &mut leaf.0,
                 at + v(0.1, 0.08, 0.14),
@@ -164,7 +164,7 @@ pub fn garden_villa(house: &House) -> Home {
     s.put(rose_arch(), 0.0, 17.0, 0.0);
     s.put(fountain(1.3), 6.4, 12.4, 0.0);
     s.put(bench(p::TRIM_CREAM), 10.0, 14.2, -2.6);
-    // The pond that the guards walk around, and the long hedge.
+    // The pond that people walk around, and the long hedge.
     for (i, k) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
         s.put(
             water([2.5, 2.0], [i, k], true),

@@ -1,4 +1,6 @@
-# Mole game: subagent roles, online skills and research
+# Subagent roles, online skills and research
+
+Written for the first version of the game, in which the player was a mole. The choice of skills still holds.
 
 Checked 22 December 2026, before any skill was installed. Install counts come from skills.sh and measure popularity, not quality. The installed set is in `.claude/skills` on the foundation branch, and some picks below were left out there.
 

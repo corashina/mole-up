@@ -2,7 +2,7 @@
 //! made for the straight house of `mole_levels`; the renderer bends it together with the walls.
 
 use glam::{Affine3A, Quat, Vec3};
-use mole_art::home::{Fitting, Room};
+use mole_art::home::{Body, Fitting, Room};
 use mole_art::house::kit::slab;
 use mole_art::mesh::{Material, Mesh, Surface};
 use mole_art::palette::{self as p, Rgb};
@@ -288,9 +288,19 @@ impl<'a> Wing<'a> {
                         h * if stones { 0.88 } else { 1.0 },
                         w * if stones { 2.45 - big } else { 1.0 },
                     );
-                    let middle = corner(y0 + h * (j as f32 + 0.5))
-                        + inward * v(size.x * 0.5 - 0.05, 0.0, size.z * 0.5 - 0.05);
-                    shape = shape.slab(middle, size, s);
+                    // Two thin boards round the corner, so that nothing shows in the room.
+                    let at = corner(y0 + h * (j as f32 + 0.5));
+                    shape = shape
+                        .slab(
+                            at + inward * v(size.x * 0.5 - 0.05, 0.0, 0.0),
+                            v(size.x, size.y, 0.1),
+                            s,
+                        )
+                        .slab(
+                            at + inward * v(0.0, 0.0, size.z * 0.5 - 0.05),
+                            v(0.1, size.y, size.z),
+                            s,
+                        );
                 }
                 all.push(fitting(
                     shape.done(),
@@ -346,7 +356,7 @@ impl<'a> Wing<'a> {
         let back = deep(h);
         let top = 0.62;
         let mut s = Shape::new()
-            .slab(v(0.0, h * 0.5 - 0.1, -0.05), v(w, h + 0.2, 0.1), wall)
+            .slab(v(0.0, h * 0.5, -0.05), v(w, h, 0.1), wall)
             .slab(
                 v(0.0, h * 0.52, 0.02),
                 v(w * 0.66, h * 0.74, 0.08),
@@ -357,7 +367,7 @@ impl<'a> Wing<'a> {
         for x in [-1.0f32, 1.0] {
             let x = x * w * 0.5;
             let q = [
-                v(x, -0.1, 0.0),
+                v(x, -0.04, 0.0),
                 v(x, h, 0.0),
                 v(x, h, -back),
                 v(x, h, -back),
@@ -418,11 +428,15 @@ impl<'a> Wing<'a> {
             (Axis::Z, Side::South) | (Axis::X, Side::East) => 1.0,
             _ => -1.0,
         };
-        self.block
-            .doors
-            .iter()
-            .map(|d| (end(d.side), self.bay(d.bay)))
-            .collect()
+        let plain = self.block.doors.iter();
+        let plain = plain.map(|d| (end(d.side), self.bay(d.bay)));
+        let ends = |side: Side| match self.block.span {
+            Axis::Z => matches!(side, Side::North | Side::South),
+            Axis::X => matches!(side, Side::West | Side::East),
+        };
+        let planned = self.block.garden_doors();
+        let planned = planned.filter(|d| ends(d.side));
+        plain.chain(planned.map(|d| (end(d.side), d.at))).collect()
     }
 
     /// A little roof on brackets over a door.
@@ -647,12 +661,13 @@ impl<'a> Wing<'a> {
                 let along = line + inward * (0.2 + item.depth * 0.5);
                 let foot = self.at(along, room.floor, c);
                 let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
-                let (hold, foot) = if hangs {
-                    (self.at(line + inward * 0.05, room.floor + 1.5, c), foot)
+                let yaw = self.yaw(i == 0);
+                all.push(if hangs {
+                    let hold = self.at(line + inward * 0.05, room.floor + 1.5, c);
+                    inside(turned(&item.mesh, foot, yaw), hold)
                 } else {
-                    (foot - Vec3::Y * 0.1, foot)
-                };
-                all.push(inside(turned(&item.mesh, foot, self.yaw(i == 0)), hold));
+                    standing(&item.mesh, foot, yaw)
+                });
                 c += item.width * 0.5 + 0.1;
             }
         }
@@ -662,8 +677,12 @@ impl<'a> Wing<'a> {
             for (i, item) in row.into_iter().enumerate() {
                 let c = edge * (2.0 * (i as f32 + 0.5) / n - 1.0);
                 let foot = self.at(along, room.floor + up, c);
-                let hold = foot + Vec3::Y * if up > 0.0 { 0.1 } else { -0.1 };
-                all.push(inside(turned(&item.mesh, foot, self.yaw(true)), hold));
+                let yaw = self.yaw(true);
+                all.push(if up > 0.0 {
+                    inside(turned(&item.mesh, foot, yaw), foot + Vec3::Y * 0.1)
+                } else {
+                    standing(&item.mesh, foot, yaw)
+                });
             }
         }
         all
@@ -710,7 +729,7 @@ pub fn chimney_top(chimney: &Chimney, rim: Surface, pots: u32) -> Fitting {
     fitting(s.done(), v(x, y - 0.1, z))
 }
 
-fn turned(m: &Mesh, at: Vec3, yaw: f32) -> Mesh {
+pub fn turned(m: &Mesh, at: Vec3, yaw: f32) -> Mesh {
     let mut out = m.clone();
     out.transform_from(
         0,
@@ -724,13 +743,46 @@ pub fn fitting(mesh: Mesh, hold: Vec3) -> Fitting {
         mesh,
         hold,
         inside: false,
+        body: None,
     }
 }
 
-fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
+pub fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
     Fitting {
         mesh,
         hold,
         inside: true,
+        body: None,
     }
+}
+
+/// An object that stands on the floor at `foot`. It falls by itself, unless it is small.
+pub fn standing(mesh: &Mesh, foot: Vec3, yaw: f32) -> Fitting {
+    Fitting {
+        body: body(mesh, foot, yaw),
+        ..inside(turned(mesh, foot, yaw), foot - Vec3::Y * 0.1)
+    }
+}
+
+/// The box around a large object. Rugs and small things have none, and stay on the floor.
+fn body(mesh: &Mesh, foot: Vec3, yaw: f32) -> Option<Body> {
+    /// Smallest object with a box of its own: its height, and the space that it takes.
+    const LEAST: (f32, f32) = (0.3, 0.1);
+    /// The box is a little smaller, so that it does not press on walls beside it.
+    const SNUG: f32 = 0.94;
+    /// Furniture is mostly air. Kilograms for each cubic metre of its box.
+    const DENSITY: f32 = 110.0;
+    let (lo, hi) = mesh.bounds()?;
+    let size = hi - lo;
+    let space = size.x * size.y * size.z;
+    if size.y < LEAST.0 || space < LEAST.1 {
+        return None;
+    }
+    let half = size * 0.5 * Vec3::new(SNUG, 1.0, SNUG);
+    Some(Body {
+        middle: foot + Quat::from_rotation_y(yaw) * ((lo + hi) * 0.5),
+        half: half - Vec3::Y * 0.01,
+        yaw,
+        mass: (space * DENSITY).clamp(10.0, 150.0),
+    })
 }

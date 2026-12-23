@@ -1,4 +1,5 @@
-//! The game's only texture: a small tiling pattern made at start-up.
+//! A small tiling pattern for broad stains, wisps and dust, made at start-up. Close-up detail is in
+//! [`crate::detail`].
 
 /// Width and height in texels.
 pub const SIZE: usize = 128;
@@ -23,7 +24,7 @@ pub fn pattern() -> Vec<u8> {
     out
 }
 
-fn hash(x: u32, y: u32, seed: u32) -> f32 {
+pub(crate) fn hash(x: u32, y: u32, seed: u32) -> f32 {
     let mut h =
         x.wrapping_mul(0x8DA6_B343) ^ y.wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
     h = (h ^ (h >> 13)).wrapping_mul(0x5BD1_E995);
@@ -31,7 +32,7 @@ fn hash(x: u32, y: u32, seed: u32) -> f32 {
     ((h ^ (h >> 14)) & 0xFFFF) as f32 / 65535.0
 }
 
-fn noise(u: f32, v: f32, nx: u32, ny: u32, seed: u32) -> f32 {
+pub(crate) fn noise(u: f32, v: f32, nx: u32, ny: u32, seed: u32) -> f32 {
     let (x, y) = (u * nx as f32, v * ny as f32);
     let (xi, yi) = (x as u32, y as u32);
     let ease = |t: f32| t * t * (3.0 - 2.0 * t);
@@ -45,7 +46,7 @@ fn noise(u: f32, v: f32, nx: u32, ny: u32, seed: u32) -> f32 {
 }
 
 /// Rounded stones of mixed size, bright in the middle.
-fn pebbles(u: f32, v: f32, n: u32) -> f32 {
+pub(crate) fn pebbles(u: f32, v: f32, n: u32) -> f32 {
     let (x, y) = (u * n as f32, v * n as f32);
     let mut best = 0.0f32;
     for dy in 0..3 {

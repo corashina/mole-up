@@ -8,17 +8,14 @@ use mole_audio::{Bus, Command, LoopId, Sound, Voice};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     AudioBuffer, AudioBufferSourceNode, AudioNode, AudioParam, AudioScheduledSourceNode,
-    BaseAudioContext, BiquadFilterNode, BiquadFilterType, GainNode, StereoPannerNode,
+    BaseAudioContext, GainNode, StereoPannerNode,
 };
 
-/// A filter above this changes nothing that can be heard, so it is left out.
-const OPEN: f32 = 12_000.0;
 /// Time constant for steering running loops, short enough to follow and long enough not to click.
 const GLIDE: f64 = 0.05;
 
 struct Running {
     source: AudioBufferSourceNode,
-    filter: BiquadFilterNode,
     gain: GainNode,
     pan: StereoPannerNode,
 }
@@ -224,12 +221,7 @@ impl Speaker {
                 let source = self.context.create_buffer_source()?;
                 source.set_buffer(Some(buffer));
                 source.playback_rate().set_value(voice.rate);
-                let mut end: AudioNode = source.clone().into();
-                if voice.cutoff < OPEN {
-                    let filter = self.filter(voice.cutoff)?;
-                    end = end.connect_with_audio_node(&filter)?;
-                }
-                self.finish(&end, voice.gain, voice.pan, self.bus(bus))?;
+                self.finish(&source, voice.gain, voice.pan, self.bus(bus))?;
                 source.start_with_when(start.max(now))?;
             }
             Command::Note {
@@ -258,12 +250,7 @@ impl Speaker {
                 if let Some(running) = self.loops.get(&id) {
                     glide(&running.gain.gain(), voice.gain, now, GLIDE)?;
                     glide(&running.pan.pan(), voice.pan, now, GLIDE)?;
-                    glide(
-                        &running.filter.frequency(),
-                        voice.cutoff.min(OPEN),
-                        now,
-                        GLIDE,
-                    )?;
+                    glide(&running.source.playback_rate(), voice.rate, now, GLIDE)?;
                 } else {
                     self.start_loop(id, sound, voice, now)?;
                 }
@@ -304,20 +291,11 @@ impl Speaker {
         let source = self.context.create_buffer_source()?;
         source.set_buffer(Some(buffer));
         source.set_loop(true);
-        let filter = self.filter(voice.cutoff.min(OPEN))?;
-        source.connect_with_audio_node(&filter)?;
-        let (gain, pan) = self.finish(&filter, 0.0, voice.pan, &self.buses.effects)?;
+        source.playback_rate().set_value(voice.rate);
+        let (gain, pan) = self.finish(&source, 0.0, voice.pan, &self.buses.effects)?;
         glide(&gain.gain(), voice.gain, now, GLIDE)?;
         source.start_with_when(now)?;
-        self.loops.insert(
-            id,
-            Running {
-                source,
-                filter,
-                gain,
-                pan,
-            },
-        );
+        self.loops.insert(id, Running { source, gain, pan });
         Ok(())
     }
 
@@ -330,14 +308,6 @@ impl Speaker {
             .map(|id| Command::LoopStop { id: LoopId(id) })
             .collect();
         self.apply(&stops, now);
-    }
-
-    fn filter(&self, cutoff: f32) -> Result<BiquadFilterNode, JsValue> {
-        let filter = self.context.create_biquad_filter()?;
-        filter.set_type(BiquadFilterType::Lowpass);
-        filter.frequency().set_value(cutoff);
-        filter.q().set_value(0.0);
-        Ok(filter)
     }
 
     fn finish(

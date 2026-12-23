@@ -86,7 +86,7 @@ pub fn joints() -> Vec<Joint> {
 pub fn mesh() -> Mesh {
     let fur = pal::WOOD_LIGHT;
     let pale = pal::TRIM_CREAM;
-    let coat = |j| Surface::new(fur, Material::Soft).joint(j);
+    let coat = |j| Surface::new(fur, Material::Fur).joint(j);
     let paint = |c, j| Surface::paint(c).joint(j);
     let shiny = |c, j| Surface::new(c, Material::Shiny).joint(j);
     let mut m = Mesh::new();
@@ -218,7 +218,7 @@ pub fn mesh() -> Mesh {
         toward(vec3(-0.45, 0.15, 1.0)),
         1.7,
         (3, 11),
-        Surface::new(pal::HAIR_DARK, Material::Soft).joint(HEAD),
+        Surface::new(pal::HAIR_DARK, Material::Fur).joint(HEAD),
     );
     for i in 0..2 {
         let (c, r) = (sided(EYES, i), [0.062, 0.052][i]);
@@ -277,7 +277,7 @@ pub fn mesh() -> Mesh {
             vec3(0.042, 0.018, 0.022),
             Quat::from_rotation_z(-0.35 * side(i)),
             4,
-            Surface::new(lid, Material::Soft).joint(HEAD),
+            Surface::new(lid, Material::Fur).joint(HEAD),
         );
     }
     // Jaw stuck out in front, two proud teeth and a tongue.
@@ -334,7 +334,7 @@ pub fn mesh() -> Mesh {
         ear.loft(
             &r,
             10,
-            Surface::new(c, Material::Soft).joint(EAR[i]),
+            Surface::new(c, Material::Fur).joint(EAR[i]),
             |_, _| c,
         );
         let hang = Quat::from_rotation_z(0.32 * side(i)) * Quat::from_rotation_x(0.12);
@@ -367,7 +367,7 @@ pub fn mesh() -> Mesh {
             .collect();
         m.limb_painted(&path, 9, coat(LEG[i]), |k| if k == 3 { pale } else { fur });
         let at = p.with_y(0.0);
-        let s = Surface::new(pale, Material::Soft).joint(PAW[i]);
+        let s = Surface::new(pale, Material::Fur).joint(PAW[i]);
         m.foot(
             at,
             &[
@@ -720,6 +720,8 @@ pub fn turns(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
                 s.feet[i + 2].out = 0.35;
             }
         }
+        // `super::turns` gives these moves to others only.
+        _ => {}
     }
     solve(&s)
 }

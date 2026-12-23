@@ -1,0 +1,453 @@
+//! The machines, their loads and the player's hands: which models they need, and where these go.
+
+use glam::{Mat4, Quat, Vec3};
+use mole_art::characters::Held;
+use mole_art::mesh::Mesh;
+use mole_art::shader::MAX_JOINTS;
+use mole_art::things::{self, ThingKind};
+use mole_art::tools::hands::{self, Hand, Hold};
+use mole_art::tools::{catapult, drops, phone, plane, repair};
+use mole_art::{ao, coarse};
+
+use crate::gl::Model;
+
+/// Seconds from one stone to the next, as in the rules.
+const RELOAD: f32 = 8.0;
+/// Seconds in which a machine falls apart or stands up again.
+const BREAK: f32 = 0.6;
+/// Seconds from one way to hold something to the next.
+const SWAP: f32 = 0.22;
+/// A thrown rock leaves the hand this long after the throw began, in seconds.
+const LET_GO: f32 = 0.05;
+/// Seconds before a landing at which its shadow appears.
+const FORESEEN: f32 = 5.0;
+/// From this many times the radius of its ball on, a thing shows its copy with fewer corners.
+const DISTANT: f32 = 5.0;
+/// Size of the smallest parts in the copy, as a share of the longest side.
+const CELL: f32 = 0.022;
+/// Shadows that the shader draws at once.
+const MARKS: usize = 4;
+
+/// Something stiff that flies or stands in a garden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Thing {
+    pub kind: ThingKind,
+    pub position: [f32; 3],
+    /// x, y, z, w.
+    pub rotation: [f32; 4],
+    /// Makes it higher. 1 for all but a support, which has to reach the ceiling.
+    pub stretch: f32,
+}
+
+/// The machine in a garden. At yaw 0 it shoots along -Z, and a positive yaw turns it right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Catapult {
+    /// Where it stands on the lawn.
+    pub position: [f32; 3],
+    pub yaw: f32,
+    /// How far the arm is pulled, from 0 to 1.
+    pub power: f32,
+    /// Seconds since the last stone left. Below 0 while it creaks before a shot, and large if it
+    /// has not shot yet.
+    pub since: f32,
+    pub broken: bool,
+}
+
+/// The plane that somebody phoned for. It turns like the [`Catapult`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plane {
+    /// The middle of the load, which hangs below the plane.
+    pub position: [f32; 3],
+    pub yaw: f32,
+    /// Seconds until the drop, below 0 after it.
+    pub left: f32,
+    pub load: ThingKind,
+}
+
+/// The player's own hands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hands {
+    pub hold: Hold,
+    /// Double steps walked so far.
+    pub stride: f32,
+    /// How fast the player walks, from 0 to 1.
+    pub walk: f32,
+}
+
+/// Where something large is about to land. The spot gets a shadow that grows darker.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub position: [f32; 3],
+    pub radius: f32,
+    /// Seconds until it lands.
+    pub left: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Thing(ThingKind),
+    Catapult,
+    Plane,
+    Hands,
+    Phone,
+    Plank,
+    Hammer,
+}
+
+impl Shape {
+    const TOOLS: [Self; 6] = [
+        Self::Catapult,
+        Self::Plane,
+        Self::Hands,
+        Self::Phone,
+        Self::Plank,
+        Self::Hammer,
+    ];
+
+    fn all() -> impl Iterator<Item = Self> {
+        let things = ThingKind::ALL.iter().copied().map(Self::Thing);
+        Self::TOOLS.into_iter().chain(things)
+    }
+
+    fn mesh(self) -> Mesh {
+        let mut mesh = match self {
+            Self::Thing(kind) => return things::mesh(kind),
+            Self::Hands => return hands::build(),
+            Self::Catapult => catapult::build(),
+            Self::Plane => plane::build(),
+            Self::Phone => phone::build(),
+            Self::Plank => repair::plank(),
+            Self::Hammer => repair::hammer(),
+        };
+        ao::bake(&mut mesh, 0.1, 0.8, 0.7);
+        mesh
+    }
+}
+
+/// One model in this frame.
+pub struct Drawn {
+    pub shape: Shape,
+    pub joints: [Mat4; MAX_JOINTS],
+    /// Middle and radius of a ball around it.
+    pub ball: (Vec3, f32),
+}
+
+struct Stock {
+    shape: Shape,
+    model: Model,
+    /// A copy with fewer corners. It throws the shadow, and one sees it from far away.
+    coarse: Model,
+}
+
+/// All models, and what they need to remember between two frames.
+#[derive(Default)]
+pub struct Shed {
+    stock: Vec<Stock>,
+    /// Seconds. Moves propellers and breath.
+    clock: f32,
+    /// How far each catapult has fallen apart, from 0 to 1.
+    broken: Vec<f32>,
+    hold: Hold,
+    /// The hands when the hold last changed, and the seconds since then.
+    before: Option<([Hand; 2], f32)>,
+    last: Option<[Hand; 2]>,
+}
+
+impl Shed {
+    /// Makes one more model. True once all are there.
+    pub fn make(&mut self, gl: &glow::Context) -> Result<bool, String> {
+        let next = Shape::all().find(|s| self.find(*s).is_none());
+        if let Some(shape) = next {
+            self.add(gl, shape)?;
+        }
+        Ok(next.is_none())
+    }
+
+    fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
+        let mesh = shape.mesh();
+        // Light is as thin as a wire, so its copy would be gone.
+        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
+        let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
+        let cell = if light {
+            1e-3
+        } else {
+            (long * CELL).clamp(0.02, 0.2)
+        };
+        self.stock.push(Stock {
+            shape,
+            model: Model::new(gl, &mesh)?,
+            coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
+        });
+        Ok(())
+    }
+
+    fn find(&self, shape: Shape) -> Option<&Stock> {
+        self.stock.iter().find(|s| s.shape == shape)
+    }
+
+    /// The model for a look from `eye`.
+    pub fn model(&self, drawn: &Drawn, eye: Vec3) -> Option<&Model> {
+        let (middle, radius) = drawn.ball;
+        let far = eye.distance(middle) > radius * DISTANT;
+        self.find(drawn.shape)
+            .map(|s| if far { &s.coarse } else { &s.model })
+    }
+
+    pub fn shadow(&self, shape: Shape) -> Option<&Model> {
+        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+            return None;
+        }
+        self.find(shape).map(|s| &s.coarse)
+    }
+
+    /// Call once a frame, before the others.
+    pub fn pass(&mut self, dt: f32) {
+        self.clock += dt;
+        if let Some((_, since)) = &mut self.before {
+            *since += dt;
+        }
+    }
+
+    /// Everything that stands or flies on the plot.
+    pub fn outside(
+        &mut self,
+        things: &[Thing],
+        catapults: &[Catapult],
+        planes: &[Plane],
+        dt: f32,
+    ) -> Vec<Drawn> {
+        let stiff = |kind: ThingKind, place: Mat4| {
+            let (middle, radius) = kind.ball();
+            // A crane's arm or a beam is much longer than its model.
+            let stretch = place.y_axis.truncate().length().max(1.0);
+            Drawn {
+                shape: Shape::Thing(kind),
+                joints: [place; MAX_JOINTS],
+                ball: (place.transform_point3(middle), radius * stretch),
+            }
+        };
+        let mut out: Vec<Drawn> = things
+            .iter()
+            .map(|t| {
+                let turn = Quat::from_array(t.rotation);
+                let size = Vec3::new(1.0, t.stretch, 1.0);
+                let at = t.position.into();
+                let mut drawn = stiff(
+                    t.kind,
+                    Mat4::from_scale_rotation_translation(size, turn, at),
+                );
+                drawn.ball.1 *= t.stretch.max(1.0);
+                drawn
+            })
+            .collect();
+        self.broken.resize(catapults.len(), 0.0);
+        for (c, broken) in catapults.iter().zip(&mut self.broken) {
+            let step = if c.broken { dt } else { -dt } / BREAK;
+            *broken = (*broken + step).clamp(0.0, 1.0);
+            let after = c.since.max(0.0);
+            // It jumps back when it shoots, and shivers before that.
+            let back = 1.2 * after * (-6.0 * after).exp();
+            let creak = if c.since < 0.0 { 1.0 + c.since } else { 0.0 };
+            let shiver = 0.012 * creak.clamp(0.0, 1.0) * (self.clock * 70.0).sin();
+            let place = front(c.position.into(), c.yaw)
+                * Mat4::from_translation(Vec3::Z * back)
+                * Mat4::from_rotation_z(shiver);
+            let ready = catapult::wound(c.since, RELOAD);
+            let wound = ready * (0.72 + 0.28 * c.power);
+            out.push(Drawn {
+                shape: Shape::Catapult,
+                joints: catapult::pose(wound, -back, *broken, place),
+                ball: (place.transform_point3(Vec3::Y * 0.9), 2.2),
+            });
+            if ready > 0.97 && !c.broken {
+                let at = catapult::stone(wound, place);
+                out.push(stiff(ThingKind::Stone, Mat4::from_translation(at)));
+            }
+        }
+        for p in planes {
+            let high = if p.load == ThingKind::Piano {
+                drops::PIANO.y
+            } else {
+                drops::BATHTUB.y
+            };
+            let hang = plane::hook(Mat4::IDENTITY) - Vec3::Y * high * 0.5;
+            let sway = 0.10 * (p.left * 1.6).sin();
+            // Without its load it jumps up.
+            let light = (-p.left).clamp(0.0, 1.0);
+            let rise = Vec3::Y * 1.5 * light * light * (3.0 - 2.0 * light);
+            let level = front(p.position.into(), p.yaw);
+            let place = level * Mat4::from_translation(rise - hang);
+            out.push(Drawn {
+                shape: Shape::Plane,
+                joints: plane::pose(self.clock, sway, place),
+                ball: (place.transform_point3(Vec3::ZERO), 4.6),
+            });
+            if p.left > 0.0 {
+                out.push(stiff(p.load, level * Mat4::from_rotation_z(sway)));
+            }
+        }
+        out
+    }
+
+    /// The hands with what they hold. `eye` is the place of the camera, looking along -Z.
+    pub fn hands(&mut self, now: &Hands, eye: Mat4) -> Vec<Drawn> {
+        use std::mem::discriminant;
+        let throws = matches!(
+            (self.hold, now.hold),
+            (Hold::Rock { .. }, Hold::Thrown { .. })
+        );
+        if discriminant(&self.hold) != discriminant(&now.hold) && !throws {
+            self.before = self.last.map(|hands| (hands, 0.0));
+        }
+        self.hold = now.hold;
+        let mut pair =
+            [0, 1].map(|side| Hand::of(now.hold, side, self.clock, now.stride, now.walk));
+        match self.before {
+            Some((from, since)) if since < SWAP => {
+                pair = std::array::from_fn(|i| from[i].mix(&pair[i], since / SWAP));
+            }
+            _ => self.before = None,
+        }
+        self.last = Some(pair);
+
+        let near = |shape, joints| Drawn {
+            shape,
+            joints,
+            ball: (eye.w_axis.truncate(), 1.0),
+        };
+        let mut out = vec![near(Shape::Hands, hands::pose(&pair, eye))];
+        let rock = Shape::Thing(ThingKind::Rock);
+        let held = match now.hold {
+            Hold::Rock { .. } => Some((rock, hands::held_rock(&pair, eye))),
+            Hold::Thrown { since } if since < LET_GO => Some((rock, hands::held_rock(&pair, eye))),
+            Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
+            Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
+            Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
+            _ => None,
+        };
+        out.extend(held.map(|(shape, at)| near(shape, [at; MAX_JOINTS])));
+        out
+    }
+}
+
+/// What a neighbour holds. `hand` is where the grip is, with the handle along Y.
+pub fn held(held: Held, hand: Mat4) -> Drawn {
+    // Their fists are huge and would hide things that fit into yours.
+    let (shape, size, up) = match held {
+        Held::Rock => (Shape::Thing(ThingKind::Rock), 1.35, 0.12),
+        Held::Phone => (Shape::Phone, 1.8, 0.03),
+        Held::Hammer => (Shape::Hammer, 1.8, 0.0),
+    };
+    let place = Mat4::from_translation(Vec3::Y * up) * Mat4::from_scale(Vec3::splat(size));
+    Drawn {
+        shape,
+        joints: [hand * place; MAX_JOINTS],
+        ball: (hand.w_axis.truncate(), 0.4),
+    }
+}
+
+/// Stands at `at` and looks along -Z at yaw 0. A positive yaw turns right.
+fn front(at: Vec3, yaw: f32) -> Mat4 {
+    Mat4::from_rotation_translation(Quat::from_rotation_y(-yaw), at)
+}
+
+/// The nearest marks for the shader, one in each column: x, z, radius and strength.
+pub fn marks(all: &[Mark], eye: Vec3) -> Mat4 {
+    let mut near: Vec<&Mark> = all.iter().filter(|m| m.left < FORESEEN).collect();
+    near.sort_by(|a, b| {
+        let far = |m: &Mark| eye.distance_squared(m.position.into());
+        far(a).total_cmp(&far(b))
+    });
+    let mut out = [[0.0; 4]; MARKS];
+    for (column, m) in out.iter_mut().zip(near) {
+        let close = 1.0 - (m.left / FORESEEN).clamp(0.0, 1.0);
+        *column = [m.position[0], m.position[2], m.radius, 0.25 + 0.75 * close];
+    }
+    Mat4::from_cols_array_2d(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CATAPULT: Catapult = Catapult {
+        position: [3.0, 0.0, 6.0],
+        yaw: 0.0,
+        power: 0.0,
+        since: 100.0,
+        broken: false,
+    };
+
+    fn stones(shed: &mut Shed, c: Catapult) -> usize {
+        let drawn = shed.outside(&[], &[c], &[], 0.01);
+        let stone = Shape::Thing(ThingKind::Stone);
+        drawn.iter().filter(|d| d.shape == stone).count()
+    }
+
+    #[test]
+    fn the_stone_lies_in_a_loaded_catapult_only() {
+        let mut shed = Shed::default();
+        for (since, broken, want) in [
+            (100.0, false, 1),
+            (-0.5, false, 1),
+            (0.1, false, 0),
+            (4.0, false, 0),
+            (100.0, true, 0),
+        ] {
+            let c = Catapult {
+                since,
+                broken,
+                ..CATAPULT
+            };
+            assert_eq!(stones(&mut shed, c), want, "{since} s, broken: {broken}");
+        }
+    }
+
+    #[test]
+    fn a_plane_loses_its_load_at_the_place_it_was_told() {
+        let mut shed = Shed::default();
+        let plane = |left| Plane {
+            position: [1.0, 25.0, -9.0],
+            yaw: 0.7,
+            left,
+            load: ThingKind::Piano,
+        };
+        let before = shed.outside(&[], &[], &[plane(0.01)], 0.0);
+        let load = before.last().unwrap();
+        assert_eq!(load.shape, Shape::Thing(ThingKind::Piano));
+        let at = load.joints[0].w_axis.truncate();
+        assert!(at.distance(Vec3::new(1.0, 25.0, -9.0)) < 1e-4, "{at}");
+        assert_eq!(shed.outside(&[], &[], &[plane(-0.01)], 0.0).len(), 1);
+    }
+
+    #[test]
+    fn a_new_hold_starts_where_the_hands_were() {
+        let mut shed = Shed::default();
+        let hands = |hold| Hands {
+            hold,
+            ..Hands::default()
+        };
+        let place = |d: &[Drawn]| d[0].joints[1].w_axis.truncate();
+        let empty = place(&shed.hands(&hands(Hold::Empty), Mat4::IDENTITY));
+        let start = place(&shed.hands(&hands(Hold::Plank), Mat4::IDENTITY));
+        assert!(empty.distance(start) < 1e-4);
+        shed.pass(1.0);
+        let end = shed.hands(&hands(Hold::Plank), Mat4::IDENTITY);
+        assert!(empty.distance(place(&end)) > 0.02);
+        assert_eq!(end[1].shape, Shape::Plank);
+    }
+
+    #[test]
+    fn only_near_landings_get_a_shadow() {
+        let mark = |x: f32, left| Mark {
+            position: [x, 0.0, 0.0],
+            radius: 1.5,
+            left,
+        };
+        let all = [mark(9.0, 1.0), mark(2.0, 0.0), mark(1.0, 8.0)];
+        let m = marks(&all, Vec3::ZERO);
+        assert_eq!(m.x_axis.to_array(), [2.0, 0.0, 1.5, 1.0]);
+        assert_eq!(m.y_axis.x, 9.0);
+        assert_eq!(m.z_axis.w, 0.0);
+    }
+}

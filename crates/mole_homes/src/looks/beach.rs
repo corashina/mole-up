@@ -162,6 +162,6 @@ pub fn beach_house(house: &House) -> Home {
     s.put(sandcastle(), -7.4, 12.6, 0.3);
     s.put(life_ring(), 6.0, 15.4, 0.0);
     s.put(campfire(), 13.0, 3.4, 0.9);
-    s.put(fairy_lights(5.0), -12.0, 11.4, 0.3);
+    s.put(fairy_lights(5.0), -15.4, 8.4, 1.4);
     s.home
 }

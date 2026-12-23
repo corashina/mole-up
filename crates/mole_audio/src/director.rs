@@ -1,41 +1,21 @@
 //! Decides what is heard. The game reports what happens as [`Event`]s and the state of the level
 //! as a [`Scene`]; once per frame the director answers with [`Command`]s.
 //!
-//! It works out distance, direction and the muffling of soil, keeps the number of sounds down,
-//! times the creaks that warn of a collapse, and runs the music.
+//! It works out distance and direction, keeps the number of sounds down, times the creaks that warn
+//! of a collapse, and runs the music.
 
 use crate::dsp::{Rng, db};
-use crate::music::{self, BEATS_PER_BAR, BPM, Instrument, Layer, Mood, MoodTracker, Stinger};
+use crate::music::{
+    self, BEATS_PER_BAR, BPM, Instrument, Layer, Mood, MoodTracker, Pulse, Stinger,
+};
 use crate::sounds::Sound;
+
+mod fight;
+
+pub use fight::{BigTool, Fight, Ground, Line, Missile, Person, Side};
 
 /// A position in metres. Y points up and the lawn is at 0.
 pub type Vec3 = [f32; 3];
-
-/// What the mole can dig through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Soil {
-    Topsoil,
-    Clay,
-    Sand,
-    Gravel,
-    Rock,
-    /// Soil that a burst pipe has flooded.
-    Mud,
-}
-
-impl Soil {
-    fn sound(self) -> Sound {
-        match self {
-            Self::Topsoil => Sound::DigTopsoil,
-            Self::Clay => Sound::DigClay,
-            Self::Sand => Sound::DigSand,
-            Self::Gravel => Sound::DigGravel,
-            Self::Rock => Sound::DigRock,
-            Self::Mud => Sound::DigMud,
-        }
-    }
-}
 
 /// What the house is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,77 +44,6 @@ impl Material {
     }
 }
 
-/// Who protects the house.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Guard {
-    Homeowner,
-    Dog,
-    Gardener,
-    PestController,
-}
-
-/// What a guard thinks is going on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum GuardMood {
-    /// Nothing is wrong.
-    Calm,
-    /// Heard something.
-    Curious,
-    /// Knows there is a mole.
-    Alert,
-    /// Is after the mole.
-    Hunting,
-}
-
-/// What somebody who lives in the house has to say. They are scared, never hurt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Cry {
-    /// Wakes up.
-    Huh,
-    /// Runs for the door.
-    Scream,
-    /// Sees a part of the house fall.
-    Gasp,
-    /// Sees the mole.
-    Eek,
-    /// Is out and safe.
-    Phew,
-    /// Hops out of the way.
-    Hup,
-}
-
-/// Something a guard does for a while.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Activity {
-    Sniffing,
-    Digging,
-    Hose,
-    Scanner,
-    Smoke,
-}
-
-/// Something that sounds until it is stopped, other than a guard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LoopSound {
-    /// Water from a broken pipe.
-    Water,
-    /// Sparks from a cut cable.
-    CableArc,
-    /// The fuse of a charge.
-    Fuse,
-}
-
-/// What the sonar found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum SonarTarget {
-    Foundation,
-    Pipe,
-    Guard,
-}
-
 /// Menu sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[expect(missing_docs, reason = "the names say it all")]
@@ -145,24 +54,11 @@ pub enum Ui {
     Denied,
     Coin,
     Buy,
-    MapToggle,
-    SensorTick,
 }
 
 /// Something that just happened.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    /// A claw stroke that removed soil. `strength` is 0 to 1; quiet paws lower it.
-    Dig { soil: Soil, at: Vec3, strength: f32 },
-    /// The claws are too weak for this soil.
-    DigBlocked { at: Vec3 },
-    /// Dirt falls from a tunnel roof. `amount` is 0 to 1.
-    DirtFall { at: Vec3, amount: f32 },
-    /// The mole moved about a body length. `strength` is 0 to 1; quiet paws lower it.
-    Crawl { strength: f32 },
-    /// The mole broke through the lawn.
-    Surface,
-
     /// Parts of the house came apart. `pieces` is how many in this step.
     Break {
         material: Material,
@@ -177,81 +73,12 @@ pub enum Event {
     },
     /// A whole section let go. `size` is the share of the house that is falling, 0 to 1.
     Collapse { at: Vec3, size: f32 },
-    /// A water pipe burst. Follow it with a [`LoopSound::Water`].
-    PipeBurst { at: Vec3 },
-    /// A power cable was cut and the lights went out. Follow it with a [`LoopSound::CableArc`].
-    CableCut { at: Vec3 },
-    /// Starts a lasting sound, or moves it if this `id` is already playing.
-    LoopOn { id: u32, sound: LoopSound, at: Vec3 },
-    /// Stops a lasting sound.
-    LoopOff { id: u32 },
-
-    /// A foot came down. `strength` is 0 to 1.
-    Footstep {
-        guard: Guard,
-        at: Vec3,
-        strength: f32,
-    },
-    /// A guard changed its mind.
-    GuardMood {
-        guard: Guard,
-        at: Vec3,
-        mood: GuardMood,
-    },
-    /// A guard tells the others where the mole is.
-    CalledOut { guard: Guard, at: Vec3 },
-    /// A guard starts to do something, or keeps doing it somewhere else.
-    ActivityOn {
-        guard_id: u32,
-        activity: Activity,
-        at: Vec3,
-    },
-    /// A guard stops doing it.
-    ActivityOff { guard_id: u32, activity: Activity },
-    /// An attack comes in `seconds`. The most important cue there is.
-    WindingUp {
-        guard: Guard,
-        at: Vec3,
-        seconds: f32,
-    },
-    /// The attack happens.
-    Attack { guard: Guard, at: Vec3 },
-    /// A guard is dazed for a moment.
-    Dazed { at: Vec3 },
-    /// A trap was set.
-    TrapPlaced { at: Vec3 },
-    /// A trap snapped shut.
-    TrapSprung { at: Vec3 },
-    /// The mole lost one of its three hits.
-    MoleHit,
-
-    /// Somebody who lives in the house cries out. `voice` is the pitch: 1 for a grown-up, more
-    /// for somebody small. The same person keeps the same voice. `after` is how many seconds they
-    /// need to react, because people who scream at the very same moment sound like one.
-    Resident {
-        cry: Cry,
-        voice: f32,
-        after: f32,
-        at: Vec3,
-    },
-    /// Somebody bursts through a door.
-    DoorBurst { at: Vec3 },
-
-    /// The sonar was used.
-    SonarPing,
-    /// The sonar found something. The answer is timed by its distance.
-    SonarEcho { target: SonarTarget, at: Vec3 },
-    /// A charge went off.
+    /// Something went off with a bang.
     Explosion { at: Vec3 },
     /// Menu and display sounds.
     Ui(Ui),
-
-    /// The level is won.
-    HouseDown,
-    /// The mole is thrown out.
-    MoleCaught,
-    /// The homeowner sees the damage. Harmless and loud.
-    Despair { at: Vec3 },
+    /// Something in the fight between the two neighbours.
+    Fight(Fight),
 }
 
 /// Where the player listens from.
@@ -266,22 +93,22 @@ pub struct Ear {
 impl Default for Ear {
     fn default() -> Self {
         Self {
-            at: [0.0, -1.0, 0.0],
+            at: [0.0, 1.6, 0.0],
             right: [1.0, 0.0, 0.0],
         }
     }
 }
 
-/// The state of the level, reported every frame.
+/// The state of the fight, reported every frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scene {
-    /// How alarmed the guards are, 0 to 1.
-    pub alertness: f32,
-    /// How close the weakest part of the house is to letting go, 0 to 1.
+    /// How near the fight is to its end, 0 to 1: 1 when a house is as broken as it may be.
+    pub tension: f32,
+    /// How close the weakest part of a house is to letting go, 0 to 1.
     pub stress: f32,
     /// Where that part is.
     pub weakest: Vec3,
-    /// True while the house is coming down.
+    /// True while a whole house is coming down. A single room is not enough.
     pub collapsing: bool,
     /// True in menus, which have their own music and no creaks.
     pub menu: bool,
@@ -319,8 +146,6 @@ pub struct Voice {
     pub gain: f32,
     /// -1 is left, 1 is right.
     pub pan: f32,
-    /// Everything above this many hertz is cut off. [`f32::INFINITY`] means no filter.
-    pub cutoff: f32,
     /// Playback speed, 1 is normal.
     pub rate: f32,
 }
@@ -373,16 +198,19 @@ const MUSIC_LEVEL: f32 = 1.0;
 /// Voices each priority may use: texture gives way first, warnings always fit.
 const VOICES: [usize; 3] = [16, 22, 30];
 const RUMBLE: LoopId = LoopId(u32::MAX);
-/// Speed of the sonar's sound in metres a second. Far slower than real, so that distance can be
-/// heard as a delay.
-const SONAR_SPEED: f32 = 16.0;
-
 #[derive(Clone, Copy, Debug)]
 struct Running {
     id: LoopId,
     sound: Sound,
     at: Vec3,
+    pitch: f32,
     sent: Option<Voice>,
+    /// Distance in the last frame and the pitch that follows from it.
+    away: Option<f32>,
+    rate: f32,
+    /// 0 to 1. A plane comes out of the distance and goes back into it.
+    fade: f32,
+    leaving: bool,
 }
 
 /// See the [module documentation](self).
@@ -411,6 +239,7 @@ pub struct Director {
     /// Until when, and by how many dB, the music makes room.
     duck: (f64, f32),
     duck_sent: f32,
+    fight: fight::Mood,
     music: Music,
 }
 
@@ -449,10 +278,11 @@ impl Director {
             next_dust: 0.0,
             duck: (0.0, 0.0),
             duck_sent: 0.0,
+            fight: fight::Mood::default(),
             music: Music {
                 seed,
                 tracker: MoodTracker::new(),
-                playing: Mood::Sneak,
+                playing: Mood::Feud,
                 bar: 0,
                 next_bar: None,
                 notes: Vec::with_capacity(96),
@@ -489,16 +319,6 @@ impl Director {
     /// Reports something that just happened. It is heard from the next [`Self::update`] on.
     pub fn event(&mut self, event: Event) {
         match event {
-            Event::Dig { soil, at, strength } => {
-                self.play_at(soil.sound(), at, 0.35 + 0.65 * unit(strength), 1.0)
-            }
-            Event::DigBlocked { at } => self.play_at(Sound::DigBlocked, at, 1.0, 1.0),
-            Event::DirtFall { at, amount } => {
-                self.play_at(Sound::DirtFall, at, 0.4 + 0.6 * unit(amount), 1.0)
-            }
-            Event::Crawl { strength } => self.play_here(Sound::Crawl, 0.3 + 0.7 * unit(strength)),
-            Event::Surface => self.play_here(Sound::Surface, 1.0),
-
             Event::Break {
                 material,
                 at,
@@ -510,119 +330,6 @@ impl Director {
                 energy,
             } => self.landed(material, at, energy),
             Event::Collapse { at, size } => self.collapse(at, unit(size)),
-            Event::PipeBurst { at } => self.play_at(Sound::PipeBurst, at, 1.0, 1.0),
-            Event::CableCut { at } => {
-                self.play_at(Sound::CableSnap, at, 1.0, 1.0);
-                self.play_here(Sound::PowerDown, 1.0);
-            }
-            Event::LoopOn { id, sound, at } => {
-                let sound = match sound {
-                    LoopSound::Water => Sound::Water,
-                    LoopSound::CableArc => Sound::CableArc,
-                    LoopSound::Fuse => Sound::Fuse,
-                };
-                self.loop_on(LoopId(id << 3 | 7), sound, at);
-            }
-            Event::LoopOff { id } => self.loop_off(LoopId(id << 3 | 7)),
-
-            Event::Footstep {
-                guard,
-                at,
-                strength,
-            } => {
-                let sound = match guard {
-                    Guard::Homeowner => Sound::StepHomeowner,
-                    Guard::Dog => Sound::StepDog,
-                    Guard::Gardener => Sound::StepGardener,
-                    Guard::PestController => Sound::StepPestController,
-                };
-                self.play_at(sound, at, 0.4 + 0.6 * unit(strength), 1.0);
-            }
-            Event::GuardMood { guard, at, mood } => match mood {
-                GuardMood::Calm => {}
-                GuardMood::Curious => self.speak(guard, at, false),
-                GuardMood::Alert | GuardMood::Hunting => self.speak(guard, at, true),
-            },
-            Event::CalledOut { guard, at } => self.speak(guard, at, true),
-            Event::ActivityOn {
-                guard_id,
-                activity,
-                at,
-            } => {
-                let sound = match activity {
-                    Activity::Sniffing => Sound::Sniff,
-                    Activity::Digging => Sound::DigFromAbove,
-                    Activity::Hose => Sound::Hose,
-                    Activity::Scanner => Sound::Scanner,
-                    Activity::Smoke => Sound::Smoke,
-                };
-                self.loop_on(activity_loop(guard_id, activity), sound, at);
-            }
-            Event::ActivityOff { guard_id, activity } => {
-                self.loop_off(activity_loop(guard_id, activity))
-            }
-            Event::WindingUp { guard, at, seconds } => self.wind_up(guard, at, seconds),
-            Event::Attack { guard, at } => match guard {
-                Guard::Homeowner => {
-                    self.play_at(Sound::Stomp, at, 1.0, 1.0);
-                    self.play_at(Sound::Swing, at, 1.0, 1.0);
-                }
-                Guard::Dog | Guard::Gardener | Guard::PestController => {
-                    self.play_at(Sound::Swing, at, 1.0, 1.0)
-                }
-            },
-            Event::Dazed { at } => self.play_at(Sound::Dazed, at, 1.0, 1.0),
-            Event::TrapPlaced { at } => self.play_at(Sound::TrapPlaced, at, 1.0, 1.0),
-            Event::TrapSprung { at } => self.play_at(Sound::TrapSnap, at, 1.0, 1.0),
-            Event::MoleHit => self.play_here(Sound::MoleHurt, 1.0),
-
-            Event::Resident {
-                cry,
-                voice,
-                after,
-                at,
-            } => {
-                let sound = match cry {
-                    Cry::Huh => Sound::ResidentHuh,
-                    Cry::Scream => Sound::ResidentScream,
-                    Cry::Gasp => Sound::ResidentGasp,
-                    Cry::Eek => Sound::ResidentEek,
-                    Cry::Phew => Sound::ResidentPhew,
-                    Cry::Hup => Sound::ResidentHup,
-                };
-                let mut heard = self.place(sound, at, 1.0);
-                heard.rate = if voice.is_finite() {
-                    voice.clamp(0.6, 2.0)
-                } else {
-                    1.0
-                };
-                self.play(sound, Bus::Effects, heard, f64::from(after.max(0.0)));
-            }
-            Event::DoorBurst { at } => self.play_at(Sound::DoorBurst, at, 1.0, 1.0),
-
-            Event::SonarPing => self.play_here(Sound::SonarPing, 1.0),
-            Event::SonarEcho { target, at } => {
-                let sound = match target {
-                    SonarTarget::Foundation => Sound::EchoFoundation,
-                    SonarTarget::Pipe => Sound::EchoPipe,
-                    SonarTarget::Guard => Sound::EchoGuard,
-                };
-                let away = distance(at, self.ear.at);
-                let mut voice = self.place(sound, at, 1.0);
-                // The sonar is made to go through soil, so its answers are not muffled.
-                voice.cutoff = f32::INFINITY;
-                voice.gain = if away.is_finite() {
-                    db(-0.5 * away.min(24.0))
-                } else {
-                    0.0
-                };
-                self.play(
-                    sound,
-                    Bus::Effects,
-                    voice,
-                    f64::from(0.15 + 2.0 * away / SONAR_SPEED),
-                );
-            }
             Event::Explosion { at } => {
                 self.play_at(Sound::Explosion, at, 1.0, 1.0);
                 self.make_room(1.2, -7.0);
@@ -635,23 +342,13 @@ impl Director {
                     Ui::Denied => Sound::UiDenied,
                     Ui::Coin => Sound::Coin,
                     Ui::Buy => Sound::Buy,
-                    Ui::MapToggle => Sound::MapPaper,
-                    Ui::SensorTick => Sound::SensorTick,
                 };
                 self.play(sound, Bus::Interface, FLAT, 0.0);
                 if ui == Ui::Buy {
                     self.sting(Stinger::Purchase, false);
                 }
             }
-            Event::HouseDown => {
-                self.play_here(Sound::MoleHappy, 1.0);
-                self.sting(Stinger::HouseDown, true);
-            }
-            Event::MoleCaught => {
-                self.stop_everything();
-                self.sting(Stinger::Caught, true);
-            }
-            Event::Despair { at } => self.play_at(Sound::HomeownerDespair, at, 1.0, 1.0),
+            Event::Fight(event) => self.fight(event),
         }
     }
 
@@ -676,11 +373,12 @@ impl Director {
         self.impacts = (self.impacts + 26.0 * dt).min(8.0);
         self.breaks = (self.breaks + 9.0 * dt).min(5.0);
         self.rumble *= (-dt / 0.55).exp();
+        self.fight.cool(dt);
 
         if !scene.menu {
             self.creaks(scene);
         }
-        self.steer_loops();
+        self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
         self.run_music(dt, scene);
@@ -703,8 +401,8 @@ impl Director {
         let (i, spec) = (sound as usize, sound.spec());
         let start = self.now + delay;
         let full = self.playing.len() >= VOICES[usize::from(spec.priority.min(2))];
-        // Two of the same within a blink sound like one that is too loud. Echoes are exempt,
-        // because their delay is the information.
+        // Two of the same within a blink sound like one that is too loud. A delayed one is an
+        // answer to something, and it has to come.
         let too_soon = delay == 0.0 && start < self.last_start[i] + f64::from(spec.gap);
         if full || too_soon || !voice.gain.is_finite() || voice.gain < 0.004 || !start.is_finite() {
             return;
@@ -728,7 +426,7 @@ impl Director {
         });
     }
 
-    /// How a sound at `at` reaches the ear: quieter with distance, darker through soil.
+    /// How a sound at `at` reaches the ear: quieter with distance.
     fn place(&self, sound: Sound, at: Vec3, gain: f32) -> Voice {
         let ear = self.ear.at;
         let to: Vec3 = [at[0] - ear[0], at[1] - ear[1], at[2] - ear[2]];
@@ -738,22 +436,12 @@ impl Director {
             return Voice { gain: 0.0, ..FLAT };
         }
         let reach = sound.spec().reach;
-        let mut soil = away * buried_share(ear[1], at[1]);
-        if ear[1] < 0.0 && at[1] < 0.0 {
-            // Both underground: tunnels carry sound, so the soil between them counts only a bit.
-            soil = (soil * 0.4).min(1.6);
-        }
         let side =
             (to[0] * self.ear.right[0] + to[1] * self.ear.right[1] + to[2] * self.ear.right[2])
                 / away.max(0.8);
         Voice {
-            gain: gain * db(-1.2 * soil.min(6.0)) / (1.0 + away / reach),
+            gain: gain / (1.0 + away / reach),
             pan: (side * 0.85).clamp(-0.85, 0.85),
-            cutoff: if soil < 0.05 {
-                f32::INFINITY
-            } else {
-                (13_000.0 * (-0.75 * soil).exp()).max(750.0)
-            },
             rate: 1.0,
         }
     }
@@ -820,42 +508,6 @@ impl Director {
         self.make_room(0.9, -6.0);
     }
 
-    fn speak(&mut self, guard: Guard, at: Vec3, sure: bool) {
-        let sound = match (guard, sure) {
-            (Guard::Homeowner, false) => Sound::HomeownerHm,
-            (Guard::Homeowner, true) => Sound::HomeownerHey,
-            (Guard::Dog, false) => Sound::DogWuf,
-            (Guard::Dog, true) => Sound::DogBark,
-            (Guard::Gardener, false) => Sound::GardenerHm,
-            (Guard::Gardener, true) => Sound::GardenerHey,
-            (Guard::PestController, false) => Sound::PestHm,
-            (Guard::PestController, true) => Sound::PestHey,
-        };
-        self.play_at(sound, at, 1.0, 1.0);
-    }
-
-    fn wind_up(&mut self, guard: Guard, at: Vec3, seconds: f32) {
-        // The sounds are 0.8 s long. Stretching them makes the end line up with the blow.
-        let (sound, length) = match guard {
-            Guard::Homeowner => (Sound::WindupHomeowner, 0.7),
-            Guard::Dog => (Sound::WindupDog, 0.8),
-            Guard::Gardener => (Sound::WindupGardener, 0.8),
-            Guard::PestController => (Sound::WindupPest, 0.8),
-        };
-        let rate = if seconds.is_finite() {
-            (length / seconds.max(0.1)).clamp(0.6, 1.6)
-        } else {
-            1.0
-        };
-        let mut voice = self.place(sound, at, 1.0);
-        // Never let soil hide the one sound that says "move".
-        voice.cutoff = voice.cutoff.max(2200.0);
-        voice.gain = voice.gain.max(0.5);
-        voice.rate = rate;
-        self.play(sound, Bus::Effects, voice, 0.0);
-        self.make_room(f64::from(length / rate), -8.0);
-    }
-
     /// The warning before a collapse: rare and mild at first, then louder, closer together and
     /// joined by dust and groans.
     fn creaks(&mut self, scene: &Scene) {
@@ -890,15 +542,26 @@ impl Director {
 
     // ------------------------------------------------------------------------------------- loops
 
-    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3) {
+    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3, pitch: f32) {
+        if self.loops.iter().any(|l| l.id == id && l.sound != sound) {
+            // The same thing does something else now, such as a ball that rolls on into a house.
+            self.loop_off(id);
+        }
         if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
             running.at = at;
+            running.pitch = pitch;
+            running.leaving = false;
         } else {
             self.loops.push(Running {
                 id,
                 sound,
                 at,
+                pitch,
                 sent: None,
+                away: None,
+                rate: 1.0,
+                fade: 0.0,
+                leaving: false,
             });
         }
     }
@@ -911,26 +574,35 @@ impl Director {
         }
     }
 
-    fn steer_loops(&mut self) {
+    fn steer_loops(&mut self, dt: f32) {
         for i in 0..self.loops.len() {
             let Running {
                 id,
                 sound,
                 at,
+                pitch,
                 sent,
+                ..
             } = self.loops[i];
-            let voice = self.place(sound, at, 1.0);
+            let mut voice = self.place(sound, at, 1.0);
+            voice.rate = pitch;
+            // Only a plane is fast enough for its pitch to change.
+            if sound == Sound::Plane {
+                self.fly(i, dt, &mut voice);
+            }
             // Only changes that can be heard are worth a call into the browser.
             let changed = sent.is_none_or(|old| {
                 (voice.gain - old.gain).abs() > 0.02 * old.gain.max(0.02)
                     || (voice.pan - old.pan).abs() > 0.03
-                    || (voice.cutoff != old.cutoff
-                        && (voice.cutoff / old.cutoff - 1.0).abs() > 0.05)
+                    || (voice.rate - old.rate).abs() > 0.004
             });
             if changed {
                 self.loops[i].sent = Some(voice);
                 self.out.push(Command::Loop { id, sound, voice });
             }
+        }
+        while let Some(gone) = self.loops.iter().find(|l| l.leaving && l.fade <= 0.0) {
+            self.loop_off(gone.id);
         }
     }
 
@@ -953,8 +625,8 @@ impl Director {
         }
     }
 
-    /// Ends all lasting sounds, such as a fuse or running water. For when the player leaves the
-    /// house or starts it again, because nobody reports their end then.
+    /// Ends all lasting sounds, such as a plane. For when the player leaves the fight or starts it
+    /// again, because nobody reports their end then.
     pub fn stop_everything(&mut self) {
         while let Some(running) = self.loops.pop() {
             if running.sent.is_some() {
@@ -1019,9 +691,14 @@ impl Director {
 
     fn run_music(&mut self, dt: f32, scene: &Scene) {
         let now = self.now;
+        let pulse = Pulse {
+            heat: self.fight.heat,
+            danger: f32::from(u8::from(now < self.fight.danger_until)),
+            tension: unit(scene.stress).max(unit(scene.tension)),
+            collapsing: scene.collapsing,
+        };
         let m = &mut self.music;
-        m.tracker
-            .update(dt, scene.alertness, scene.stress, scene.collapsing);
+        m.tracker.update(dt, &pulse);
         let mood = if scene.menu {
             Mood::Shop
         } else {
@@ -1088,13 +765,8 @@ impl Director {
 const FLAT: Voice = Voice {
     gain: 1.0,
     pan: 0.0,
-    cutoff: f32::INFINITY,
     rate: 1.0,
 };
-
-fn activity_loop(guard_id: u32, activity: Activity) -> LoopId {
-    LoopId(guard_id << 3 | activity as u32)
-}
 
 fn unit(x: f32) -> f32 {
     if x.is_nan() { 0.0 } else { x.clamp(0.0, 1.0) }
@@ -1104,31 +776,19 @@ fn distance(a: Vec3, b: Vec3) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-/// Share of the straight line between two heights that runs below the lawn.
-fn buried_share(a: f32, b: f32) -> f32 {
-    let (low, high) = (a.min(b), a.max(b));
-    if high <= 0.0 {
-        1.0
-    } else if low >= 0.0 {
-        0.0
-    } else {
-        -low / (high - low)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    struct Game {
-        director: Director,
-        now: f64,
-        ear: Ear,
-        scene: Scene,
+    pub(super) struct Game {
+        pub director: Director,
+        pub now: f64,
+        pub ear: Ear,
+        pub scene: Scene,
     }
 
     impl Game {
-        fn new() -> Self {
+        pub fn new() -> Self {
             Self {
                 director: Director::new(3),
                 now: 0.0,
@@ -1137,7 +797,7 @@ mod tests {
             }
         }
 
-        fn frame(&mut self) -> Vec<Command> {
+        pub fn frame(&mut self) -> Vec<Command> {
             let mut commands = Vec::new();
             self.now += 1.0 / 60.0;
             self.director
@@ -1145,13 +805,13 @@ mod tests {
             commands
         }
 
-        fn run(&mut self, seconds: f64) -> Vec<Command> {
+        pub fn run(&mut self, seconds: f64) -> Vec<Command> {
             (0..(seconds * 60.0) as usize)
                 .flat_map(|_| self.frame())
                 .collect()
         }
 
-        fn hear(&mut self, event: Event) -> Voice {
+        pub fn hear(&mut self, event: Event) -> Voice {
             self.frame();
             self.director.event(event);
             plays(&self.frame())
@@ -1161,7 +821,7 @@ mod tests {
         }
     }
 
-    fn plays(commands: &[Command]) -> Vec<(Sound, Voice, f64)> {
+    pub(super) fn plays(commands: &[Command]) -> Vec<(Sound, Voice, f64)> {
         commands
             .iter()
             .filter_map(|c| match *c {
@@ -1177,34 +837,22 @@ mod tests {
     }
 
     fn step(at: Vec3) -> Event {
-        Event::Footstep {
-            guard: Guard::Homeowner,
+        Event::Fight(Fight::Step {
+            side: Side::Theirs,
+            ground: Ground::Lawn,
             at,
             strength: 1.0,
-        }
+        })
     }
 
     #[test]
-    fn deeper_means_quieter_and_darker() {
-        let mut last = Voice {
-            gain: f32::INFINITY,
-            cutoff: f32::INFINITY,
-            ..FLAT
-        };
-        for depth in [0.5, 1.0, 2.0, 3.0] {
-            let mut game = Game::new();
-            game.ear.at = [0.0, -depth, 0.0];
-            let voice = game.hear(step([0.0, 0.0, 0.0]));
-            assert!(
-                voice.gain < last.gain && voice.cutoff < last.cutoff,
-                "at {depth} m: {voice:?}"
-            );
-            last = voice;
+    fn farther_means_quieter() {
+        let mut last = f32::INFINITY;
+        for z in [-2.0, -6.0, -12.0, -24.0] {
+            let gain = Game::new().hear(step([0.0, 0.0, z])).gain;
+            assert!(gain < last && gain > 0.0, "{gain} at {z} m, {last} before");
+            last = gain;
         }
-        assert!(
-            last.gain > 0.2,
-            "steps three metres up must still be heard: {last:?}"
-        );
     }
 
     #[test]
@@ -1219,14 +867,13 @@ mod tests {
         let mut game = Game::new();
         let mut last = None;
         for _ in 0..200 {
-            game.director.event(Event::Dig {
-                soil: Soil::Clay,
-                at: [0.0, -1.0, 0.0],
-                strength: 1.0,
-            });
+            game.director.event(Event::Fight(Fight::Throw {
+                side: Side::Mine,
+                at: [0.0; 3],
+            }));
             for command in game.run(0.2) {
                 if let Command::Play {
-                    sound: Sound::DigClay,
+                    sound: Sound::Throw,
                     take,
                     ..
                 } = command
@@ -1289,45 +936,6 @@ mod tests {
     }
 
     #[test]
-    fn a_warning_is_heard_even_when_everything_is_busy() {
-        let mut game = Game::new();
-        for _ in 0..60 {
-            for soil in [
-                Soil::Clay,
-                Soil::Sand,
-                Soil::Rock,
-                Soil::Mud,
-                Soil::Gravel,
-                Soil::Topsoil,
-            ] {
-                game.director.event(Event::Dig {
-                    soil,
-                    at: [0.0, -1.0, 0.0],
-                    strength: 1.0,
-                });
-            }
-            game.frame();
-        }
-        game.director.event(Event::WindingUp {
-            guard: Guard::Dog,
-            at: [9.0, 0.0, 9.0],
-            seconds: 0.8,
-        });
-        let commands = game.frame();
-        let voice = plays(&commands)
-            .iter()
-            .find(|p| p.0 == Sound::WindupDog)
-            .expect("no warning")
-            .1;
-        assert!(voice.gain >= 0.5 && voice.cutoff >= 2200.0);
-        assert!(
-            commands
-                .iter()
-                .any(|c| matches!(c, Command::BusGain { bus: Bus::Duck, gain, .. } if *gain < 0.5))
-        );
-    }
-
-    #[test]
     fn creaks_speed_up_with_stress() {
         let count = |stress: f32| {
             let mut game = Game::new();
@@ -1365,38 +973,26 @@ mod tests {
     }
 
     #[test]
-    fn a_far_sonar_echo_arrives_later() {
-        let delay = |z: f32| {
-            let mut game = Game::new();
-            game.frame();
-            game.director.event(Event::SonarEcho {
-                target: SonarTarget::Pipe,
-                at: [0.0, -1.0, z],
-            });
-            let now = game.now;
-            plays(&game.frame())[0].2 - now
-        };
-        assert!(delay(-10.0) > delay(-2.0) + 0.8);
-    }
-
-    #[test]
     fn loops_start_move_and_stop_once() {
         let mut game = Game::new();
-        let on = |x| Event::ActivityOn {
-            guard_id: 2,
-            activity: Activity::Sniffing,
-            at: [x, 0.0, 0.0],
+        let side = Side::Theirs;
+        let winding = |x| {
+            Event::Fight(Fight::Winding {
+                side,
+                at: [x, 0.0, 0.0],
+            })
         };
-        game.director.event(on(0.0));
+        game.director.event(winding(0.0));
         let started = game.frame();
-        game.director.event(on(0.0));
+        game.director.event(winding(0.0));
         let still = game.frame();
-        game.director.event(on(5.0));
+        game.director.event(winding(5.0));
         let moved = game.frame();
-        game.director.event(Event::ActivityOff {
-            guard_id: 2,
-            activity: Activity::Sniffing,
-        });
+        game.director.event(Event::Fight(Fight::Wound {
+            side,
+            at: [5.0, 0.0, 0.0],
+            ready: false,
+        }));
         let stopped = game.run(1.0);
         let steers = |c: &[Command]| {
             c.iter()
@@ -1407,13 +1003,8 @@ mod tests {
             (steers(&started), steers(&still), steers(&moved)),
             (1, 0, 1)
         );
-        assert_eq!(
-            stopped
-                .iter()
-                .filter(|c| matches!(c, Command::LoopStop { .. }))
-                .count(),
-            1
-        );
+        let stops = |c: &&Command| matches!(c, Command::LoopStop { .. });
+        assert_eq!(stopped.iter().filter(stops).count(), 1);
     }
 
     #[test]
@@ -1460,7 +1051,7 @@ mod tests {
     fn the_collapse_changes_the_music() {
         let mut game = Game::new();
         game.run(5.0);
-        assert_eq!(game.director.music.playing, Mood::Sneak);
+        assert_eq!(game.director.music.playing, Mood::Feud);
         game.scene.collapsing = true;
         game.run(3.0);
         assert_eq!(game.director.music.playing, Mood::Collapse);
@@ -1471,7 +1062,7 @@ mod tests {
         let mut game = Game::new();
         let nan = f32::NAN;
         game.scene = Scene {
-            alertness: nan,
+            tension: nan,
             stress: nan,
             weakest: [nan; 3],
             ..Scene::default()
@@ -1483,30 +1074,6 @@ mod tests {
                 energy,
             });
         }
-        game.director.event(Event::Dig {
-            soil: Soil::Rock,
-            at: [0.0; 3],
-            strength: nan,
-        });
-        game.director.event(Event::WindingUp {
-            guard: Guard::Dog,
-            at: [0.0; 3],
-            seconds: 0.0,
-        });
-        game.director.event(Event::Footstep {
-            guard: Guard::Dog,
-            at: [nan; 3],
-            strength: 1.0,
-        });
-        game.director.event(Event::SonarEcho {
-            target: SonarTarget::Pipe,
-            at: [nan; 3],
-        });
-        game.director.event(Event::LoopOn {
-            id: 1,
-            sound: LoopSound::Water,
-            at: [f32::INFINITY; 3],
-        });
         game.director.event(Event::Collapse {
             at: [nan; 3],
             size: nan,
@@ -1523,14 +1090,13 @@ mod tests {
     }
 
     #[test]
-    fn a_fuse_falls_silent_when_the_player_leaves() {
+    fn the_plane_falls_silent_when_the_player_leaves() {
         let mut game = Game::new();
-        game.director.event(Event::LoopOn {
-            id: 0,
-            sound: LoopSound::Fuse,
-            at: [2.0, -1.0, 0.0],
-        });
-        let started = game.frame();
+        game.director.event(Event::Fight(Fight::PlaneAt {
+            side: Side::Mine,
+            at: [2.0, 9.0, 0.0],
+        }));
+        let started = game.run(0.5);
         assert!(started.iter().any(|c| matches!(c, Command::Loop { .. })));
         game.director.stop_everything();
         let left = game.frame();

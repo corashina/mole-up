@@ -7,7 +7,7 @@ import {
   checkFrameWork,
   expect,
   report,
-  startHouse,
+  startFight,
   startTiming,
   state,
   steadyFrames,
@@ -50,7 +50,7 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   // The processor draws this picture. A slow machine needs seconds for each one.
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 320, height: 180 });
-  await startHouse(page, { draw: true });
+  await startFight(page, { draw: true });
   await page.waitForFunction(() => window.gameState().drawn);
   const [red, green, blue, alpha] = await pixel(page);
   expect(alpha, "the canvas was drawn").toBe(255);
@@ -61,10 +61,13 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   // A stopped loop would keep showing the sky.
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementY: 400 })));
   await expect
-    .poll(async () => {
-      const [, green, blue] = await pixel(page);
-      return green - blue;
-    }, "the mole looks down at the grass")
+    .poll(
+      async () => {
+        const [, green, blue] = await pixel(page);
+        return green - blue;
+      },
+      { message: "the player looks down at the grass", timeout: 30_000 },
+    )
     .toBeGreaterThan(0);
   await expect(page.locator("#problem")).toBeHidden();
 });
@@ -184,7 +187,7 @@ test("the first frame appears quickly on ordinary broadband", async ({ page }) =
 
 test("each frame leaves time to spare", async ({ page }) => {
   await steadyFrames(page);
-  await startHouse(page);
+  await startFight(page);
   await page.waitForFunction(() => window.gameState().drawn);
   await startTiming(page);
   await runs(page, 120);

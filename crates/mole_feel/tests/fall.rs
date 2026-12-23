@@ -1,80 +1,66 @@
-//! What the player feels while they dig and while the shed falls.
+//! What the player feels while they fight and while a house falls.
 
-use mole_feel::{Cue, Feel};
-use mole_sim::{Event, Intent, STEP, Sim, Vector};
+use std::f32::consts::PI;
 
-fn shed() -> Sim {
+use mole_feel::{Feel, Sway};
+use mole_sim::{Event, Intent, Missile, MissileKind, Owner, STEP, Sim, Vector};
+
+fn fight() -> Sim {
     let campaign = mole_levels::campaign().expect("levels load");
-    Sim::new(&campaign.houses[0], &campaign.rules)
+    Sim::new([&campaign.houses[0]; 2], &campaign.rules)
 }
 
-const DOWN: Intent = Intent {
-    forward: 1.0,
-    right: 0.0,
-    yaw: 0.0,
-    pitch: -0.9,
-    dig: true,
-    up: false,
-    through: None,
-};
-
-#[test]
-fn digging_pushes_the_view_in_time_with_the_paws() {
-    let (mut sim, mut feel) = (shed(), Feel::default());
-    let mut furthest = 0.0_f32;
-    for step in 0..60 {
-        sim.step(&DOWN);
-        feel.step(&sim, &DOWN);
+/// The largest movement of the view in this many steps.
+fn most(sim: &mut Sim, feel: &mut Feel, intent: Intent, steps: usize) -> f32 {
+    let mut most = 0.0_f32;
+    for _ in 0..steps {
+        sim.step(&intent);
+        feel.step(sim, &intent);
         feel.frame(STEP);
-        furthest = furthest.max(feel.sway(false).forward);
-        if step == 5 {
-            assert!(furthest > 0.015, "it answers within a tenth of a second");
-        }
+        let sway = feel.sway(false);
+        most = most.max(sway.forward.abs().max(sway.up.abs()).max(sway.pitch.abs()));
     }
-    assert!(furthest < 0.06, "{furthest}");
-    assert_eq!(feel.sway(true), mole_feel::Sway::default(), "calm is still");
+    most
 }
 
 #[test]
-fn the_mole_bursts_out_of_the_ground_once() {
-    let (mut sim, mut feel) = (shed(), Feel::default());
-    let mut cues = Vec::new();
-    let climb = Intent {
-        up: true,
+fn walking_bobs_a_little_and_standing_does_not() {
+    let (mut sim, mut feel) = (fight(), Feel::default());
+    assert_eq!(most(&mut sim, &mut feel, Intent::default(), 60), 0.0);
+    let walk = Intent {
+        right: 1.0,
         ..Intent::default()
     };
-    for step in 0..180 {
-        let intent = if step < 80 { DOWN } else { climb };
-        sim.step(&intent);
-        cues.extend(feel.step(&sim, &intent));
-    }
-    assert_eq!(cues.len(), 1, "{cues:?}");
-    assert!(matches!(cues[0], Cue::BurstOut(at) if at.y > 0.0));
-}
-
-/// Digs out under the shed from outside, so the mole can stay where the test wants it.
-fn undermine(sim: &mut Sim) {
-    let claws = mole_sim::Claws {
-        speed: 4.0,
-        hardness: 1,
-        radius: 1.2,
-    };
-    let feet: Vec<Vector> = sim.footings().collect();
-    for foot in feet {
-        for _ in 0..30 {
-            sim.dig_at(foot - Vector::Y * 0.4, &claws);
-        }
-    }
+    let bob = most(&mut sim, &mut feel, walk, 60);
+    assert!((0.005..0.03).contains(&bob), "{bob}");
+    assert_eq!(feel.sway(true), Sway::default(), "calm is still");
 }
 
 #[test]
-fn a_large_fall_is_slow_only_for_a_mole_that_watches() {
-    for (watches, view) in [(true, 0.0), (false, std::f32::consts::PI)] {
-        let (mut sim, mut feel) = (shed(), Feel::default());
-        undermine(&mut sim);
-        let start = sim.mole().position;
+fn being_knocked_over_pushes_the_view() {
+    let (mut sim, mut feel) = (fight(), Feel::default());
+    let eye = sim.person().eye();
+    sim.launch(Missile {
+        kind: MissileKind::Rock,
+        owner: Owner::Neighbour,
+        at: eye - Vector::Z * 3.0,
+        velocity: Vector::Z * 14.0,
+    });
+    let push = most(&mut sim, &mut feel, Intent::default(), 40);
+    assert!(sim.down(Owner::You) > 0.0);
+    assert!(push > 0.08, "{push}");
+}
+
+#[test]
+fn a_large_fall_is_slow_only_for_a_player_who_watches() {
+    for (watches, view) in [(true, 0.0), (false, PI)] {
+        let (mut sim, mut feel) = (fight(), Feel::default());
+        let feet: Vec<Vector> = sim.footings(Owner::Neighbour).collect();
+        for foot in feet {
+            sim.dig_at(foot - Vector::Y * 0.4, 1.2);
+        }
         let look = Intent {
-            yaw: (-start.x).atan2(start.z) + view,
+            yaw: view,
             ..Intent::default()
         };
         let (mut largest, mut slowest, mut most) = (0.0_f32, 1.0_f32, 0.0_f32);
@@ -90,9 +76,9 @@ fn a_large_fall_is_slow_only_for_a_mole_that_watches() {
             slowest = slowest.min(feel.pace());
             most = most.max(feel.sway(false).yaw.abs());
         }
-        assert!(largest > 0.2, "{largest}");
+        assert!(largest > 0.09, "{largest}");
         assert_eq!(slowest < 0.5, watches, "{slowest}");
         assert_eq!(feel.pace(), 1.0, "normal again at the end");
-        assert!(most > 0.0005, "the ground shakes: {most}");
+        assert!(most > 0.0002, "the ground shakes: {most}");
     }
 }

@@ -5,9 +5,14 @@
 //! [`bar`] writes one bar of music at a time, so music costs almost no memory.
 //!
 //! Everything is in D minor at one tempo, over one shared 32-bar form (A A B A). The hook, "peek
-//! and duck", jumps up a sixth and slides back down in semitones: a mole popping out of a hole,
-//! seeing somebody, and sinking again. It opens the tune on the home chord, returns one semitone
-//! higher, and comes back in F major when the house falls.
+//! over the fence", jumps up a sixth and slides back down in semitones: somebody looks over, is
+//! seen, and sinks again. It opens the tune on the home chord, returns one semitone higher, and
+//! comes back in F major when a house falls.
+//!
+//! The fight has its own piece over the same harmony, see [`Mood::Feud`]: a tango, because that is
+//! a dance for two people who cannot let go of each other. Its tune is an argument. The clarinet
+//! nags on one side of the stage, the bassoon mocks it on the other, and in the last bars of each
+//! round they shout at the same time.
 //!
 //! How to play it: at every bar line call [`bar`] with the mood from [`MoodTracker::mood`], and
 //! multiply each note by the gain of its [`Layer`] from [`MoodTracker::layer_gains`].
@@ -479,13 +484,13 @@ fn bowed(hz: f32) -> Vec<f32> {
 pub enum Layer {
     /// Bass line and quiet harmony. Always on.
     Bed,
-    /// Light percussion. Comes in when somebody gets curious.
+    /// Light percussion. Comes in when the fight gets lively.
     Groove,
     /// The melody and its answers.
     Tune,
-    /// Nervous strings and brass while guards are hunting.
+    /// Nervous strings while a big attack is on its way.
     Danger,
-    /// Drum rolls when the house is close to falling, and the whole band when it falls.
+    /// Drum rolls when a house is close to falling, and the whole band when it falls.
     Collapse,
 }
 
@@ -536,26 +541,23 @@ impl Note {
 pub enum Mood {
     /// Relaxed and cheerful. Also used for the title screen.
     Shop,
-    /// Quiet digging, with long gaps so that the player can listen.
-    Sneak,
-    /// Somebody is hunting the mole.
-    Alert,
     /// The house is coming down.
     Collapse,
+    /// Two neighbours fight. How much of it is heard follows how lively the fight is.
+    Feud,
 }
 
 impl Mood {
     /// Every mood.
-    pub const ALL: &[Self] = &[Self::Shop, Self::Sneak, Self::Alert, Self::Collapse];
+    pub const ALL: &[Self] = &[Self::Shop, Self::Collapse, Self::Feud];
 
     /// Layer gains for playing this mood without a [`MoodTracker`], such as in the shop.
     #[must_use]
     pub fn default_gains(self) -> [f32; 5] {
         match self {
             Self::Shop => [1.0, 1.0, 1.0, 0.0, 0.0],
-            Self::Sneak => [1.0, 0.0, CALM_TUNE, 0.0, 0.0],
-            Self::Alert => [1.0, 1.0, 1.0, 1.0, 0.0],
             Self::Collapse => [1.0, 1.0, 1.0, 0.0, 1.0],
+            Self::Feud => [1.0, 1.0, 1.0, 0.0, 0.0],
         }
     }
 }
@@ -563,19 +565,19 @@ impl Mood {
 /// Short one-off phrases for big moments. They ignore the layer gains.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Stinger {
-    /// The house is down: the level is won.
+    /// Their house is down: the fight is won.
     HouseDown,
-    /// The mole was caught: the level is lost.
-    Caught,
+    /// Your house is down: the fight is lost.
+    Lost,
     /// Something was bought in the shop.
     Purchase,
-    /// A guard has just noticed the mole.
-    Spotted,
+    /// The neighbour is about to do something big.
+    BigAttack,
 }
 
 impl Stinger {
     /// Every stinger.
-    pub const ALL: &[Self] = &[Self::HouseDown, Self::Caught, Self::Purchase, Self::Spotted];
+    pub const ALL: &[Self] = &[Self::HouseDown, Self::Lost, Self::Purchase, Self::BigAttack];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -844,9 +846,123 @@ const ROMP: Phrase = Phrase {
     ],
 };
 
+/// The argument: "da-da-DEE-da, DUM", said once by each side, then again with less patience, and
+/// then by both together. Who plays which bar is in [`TALKERS`].
+const QUARREL: Phrase = Phrase {
+    chords: [DM, DM, A7, A7, GM, DM, EB, A7],
+    tune: [
+        &[
+            (0.0, 69),
+            (0.75, 69),
+            (1.0, 70),
+            (1.5, 69),
+            (2.0, 74),
+            (3.0, 69),
+        ],
+        &[(0.0, 77), (0.75, 76), (1.0, 74), (1.5, 72), (2.0, 69)],
+        &[
+            (0.0, 73),
+            (0.75, 73),
+            (1.0, 74),
+            (1.5, 73),
+            (2.0, 76),
+            (3.0, 73),
+        ],
+        &[(0.0, 79), (0.75, 77), (1.0, 76), (1.5, 74), (2.0, 73)],
+        &[(0.0, 70), (0.75, 70), (1.0, 72), (1.5, 70), (2.0, 74)],
+        &[(0.0, 69), (0.75, 69), (1.0, 70), (1.5, 69), (2.0, 77)],
+        &[
+            (0.0, 75),
+            (0.5, 74),
+            (1.0, 75),
+            (1.5, 74),
+            (2.0, 79),
+            (3.0, 75),
+        ],
+        &[(0.0, 73), (0.5, 76), (1.0, 73), (1.5, 70), (2.0, 69)],
+    ],
+};
+
+/// As [`QUARREL`], but somebody has the last word.
+const QUARREL_END: Phrase = Phrase {
+    chords: [DM, DM, A7, A7, GM, DM, A7, DM],
+    tune: [
+        QUARREL.tune[0],
+        QUARREL.tune[1],
+        QUARREL.tune[2],
+        QUARREL.tune[3],
+        QUARREL.tune[4],
+        QUARREL.tune[5],
+        &[
+            (0.0, 76),
+            (0.5, 74),
+            (1.0, 73),
+            (1.5, 70),
+            (2.0, 69),
+            (3.0, 73),
+        ],
+        &[(0.0, 74), (0.75, 69), (1.0, 65), (1.5, 69), (2.0, 62)],
+    ],
+};
+
+/// Middle section: long, smug lines about what a nice house one has.
+const BRAG: Phrase = Phrase {
+    chords: [BB, F, C7, F, GM, DM, EB, A7],
+    tune: [
+        &[(0.0, 74), (1.5, 75), (2.0, 74), (3.0, 70)],
+        &[(0.0, 72), (1.5, 74), (2.0, 72), (3.0, 69)],
+        &[(0.0, 70), (1.5, 72), (2.0, 70), (3.0, 67)],
+        &[
+            (0.0, 69),
+            (1.0, 72),
+            (1.5, 71),
+            (2.0, 72),
+            (3.0, 77),
+            (3.5, 76),
+        ],
+        &[(0.0, 74), (0.75, 74), (1.0, 75), (1.5, 74), (2.0, 79)],
+        &[(0.0, 77), (0.75, 76), (1.0, 74), (1.5, 73), (2.0, 74)],
+        &[(0.0, 75), (1.0, 79), (1.5, 78), (2.0, 75)],
+        &[
+            (0.0, 73),
+            (0.5, 74),
+            (1.0, 76),
+            (1.5, 77),
+            (2.0, 79),
+            (3.0, 73),
+        ],
+    ],
+};
+
+/// Who plays each bar of a phrase in [`Mood::Feud`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Talker {
+    You,
+    Them,
+    Both,
+    /// Somebody thinks of an answer.
+    Nobody,
+}
+
+use Talker::{Both, Nobody, Them, You};
+const TALKERS: [[Talker; 8]; 5] = [
+    [You, You, Them, Them, You, Them, Both, Both],
+    [Them, Them, You, You, Them, You, Both, Both],
+    [You, You, Them, Them, You, Them, Both, Nobody],
+    [Them, Nobody, You, Nobody, Them, You, Both, Both],
+    [You, Them, You, Them, Both, Both, Nobody, Both],
+];
+
 /// The eight-bar phrase that a bar belongs to.
 fn phrase(mood: Mood, bar_index: u32) -> &'static Phrase {
     let section = bar_index / 8;
+    if mood == Mood::Feud {
+        return match section % 4 {
+            0 | 1 => &QUARREL,
+            2 => &BRAG,
+            _ => &QUARREL_END,
+        };
+    }
     if mood == Mood::Collapse {
         if section.is_multiple_of(2) {
             &TUMBLE
@@ -883,6 +999,10 @@ fn swing(beat: f32) -> f32 {
 struct Page {
     notes: Vec<Note>,
     rng: Rng,
+    /// Plays the beats as written, without the limp.
+    straight: bool,
+    /// Moves the players to one side of the stage.
+    lean: f32,
 }
 
 impl Page {
@@ -890,6 +1010,8 @@ impl Page {
         Self {
             notes: Vec::with_capacity(48),
             rng: Rng::new(seed),
+            straight: false,
+            lean: 0.0,
         }
     }
 
@@ -904,11 +1026,11 @@ impl Page {
             0.0
         };
         self.notes.push(Note {
-            beat: swing(beat) + self.rng.range(0.0, 0.012),
+            beat: if self.straight { beat } else { swing(beat) } + self.rng.range(0.0, 0.012),
             instrument,
             midi: midi + octaves * 12.0,
             gain: gain * self.rng.range(0.88, 1.0),
-            pan: instrument.seat(),
+            pan: (instrument.seat() + self.lean).clamp(-0.8, 0.8),
             layer,
         });
     }
@@ -938,13 +1060,6 @@ type Bass = &'static [(f32, Step)];
 
 // Pattern lists have lengths 3, 5 and 7, which never line up with the eight-bar phrases, so the
 // accompaniment under a tune is different each time the tune comes round.
-const TIPTOE: [Bass; 5] = [
-    &[(0.0, Step::Root), (2.0, Step::Fifth)],
-    &[(0.0, Step::Root), (1.0, Step::Third), (2.0, Step::Fifth)],
-    &[(0.0, Step::Root), (3.5, Step::Lead)],
-    &[(0.0, Step::Root), (2.0, Step::Fifth), (2.5, Step::Root)],
-    &[(0.0, Step::Root), (1.5, Step::Fifth), (2.0, Step::Root)],
-];
 const STROLL: [Bass; 5] = [
     &[(0.0, Step::Root), (2.0, Step::Fifth), (3.5, Step::Lead)],
     &[(0.0, Step::Root), (1.5, Step::Root), (2.0, Step::Fifth)],
@@ -962,35 +1077,50 @@ const STROLL: [Bass; 5] = [
         (3.5, Step::Lead),
     ],
 ];
-const HURRY: [Bass; 3] = [
+/// The limping bass of a tango.
+const TANGO: [Bass; 5] = [
     &[
         (0.0, Step::Root),
-        (0.5, Step::Root),
-        (1.0, Step::Fifth),
-        (1.5, Step::Root),
+        (1.5, Step::Fifth),
         (2.0, Step::Root),
-        (2.5, Step::Third),
         (3.0, Step::Fifth),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.5, Step::Root),
+        (2.0, Step::Fifth),
         (3.5, Step::Lead),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.0, Step::Root),
+        (2.0, Step::Fifth),
+        (3.0, Step::Root),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.5, Step::Third),
+        (2.0, Step::Fifth),
+        (3.0, Step::Lead),
     ],
     &[
         (0.0, Step::Root),
         (0.5, Step::Fifth),
-        (1.0, Step::Root),
         (2.0, Step::Root),
-        (2.5, Step::Fifth),
-        (3.0, Step::Root),
+        (3.0, Step::Fifth),
         (3.5, Step::Lead),
     ],
-    &[
-        (0.0, Step::Root),
-        (1.0, Step::Third),
-        (1.5, Step::Third),
-        (2.0, Step::Fifth),
-        (2.5, Step::Fifth),
-        (3.0, Step::Root),
-        (3.5, Step::Lead),
-    ],
+];
+
+/// Castanet rhythms on the woodblock, as beats and pitch offsets.
+const CASTANETS: [&[(f32, f32)]; 7] = [
+    &[(0.5, 0.0), (0.75, 0.0), (1.0, 4.0), (3.0, 0.0)],
+    &[(1.5, 0.0), (1.75, 0.0), (2.0, 4.0)],
+    &[(0.5, 0.0), (1.0, 4.0), (2.5, 0.0), (2.75, 0.0), (3.0, 4.0)],
+    &[(1.0, 0.0), (3.0, 4.0), (3.5, 0.0)],
+    &[(0.5, 0.0), (0.75, 0.0), (1.0, 4.0), (2.5, 0.0), (3.0, 0.0)],
+    &[(2.5, 0.0), (2.75, 0.0), (3.0, 4.0), (3.5, 0.0)],
+    &[(1.0, 4.0), (1.5, 0.0), (3.0, 0.0), (3.25, 0.0), (3.5, 4.0)],
 ];
 
 /// Woodblock rhythms as beats and pitch offsets.
@@ -1053,9 +1183,8 @@ pub fn bar(mood: Mood, bar_index: u32, seed: u32) -> Vec<Note> {
     };
     match mood {
         Mood::Shop => shop(&mut page, &place),
-        Mood::Sneak => sneak(&mut page, &place),
-        Mood::Alert => alert(&mut page, &place),
         Mood::Collapse => collapse(&mut page, &place),
+        Mood::Feud => feud(&mut page, &place),
     }
     page.finish()
 }
@@ -1118,69 +1247,7 @@ fn tune(
     }
 }
 
-fn sneak(page: &mut Page, place: &Place) {
-    use Instrument::*;
-    // Bars that the tune plays in each phrase. The gaps are for listening.
-    const PEEKS: [[bool; 8]; 3] = [
-        [true, true, false, false, true, true, false, false],
-        [true, false, true, true, false, false, false, true],
-        [true, true, false, false, false, false, true, true],
-    ];
-    // Short grumpy replies from below, as beats and chord notes. A new one in every phrase, so that
-    // phrases without a tune still differ.
-    const REPLIES: [&[(f32, usize)]; 4] = [
-        &[(2.0, 2), (3.0, 0)],
-        &[(2.0, 0), (2.5, 2), (3.0, 0)],
-        &[(2.0, 0), (3.5, 0)],
-        &[(1.5, 2), (2.0, 0)],
-    ];
-    let turn = place.index.wrapping_add(place.shift);
-
-    // Bars 4 and 8 of each phrase are left almost empty.
-    let hush = place.at % 4 == 3;
-    if !hush {
-        bass(page, place, pick(&TIPTOE, turn), PizzLow, 0.0, 0.15);
-    } else if place.at == 3 {
-        page.play(Layer::Bed, PizzLow, 0.0, f32::from(place.chord.bass), 0.13);
-    }
-
-    // Every fifth phrase has no tune at all.
-    let resting = place.section % 5 == 3;
-    let peeking = pick(&pick(&PEEKS, place.section), place.at);
-    if peeking && !resting {
-        let (player, octave, gain) = match place.section % 4 {
-            0 => (PizzHigh, 0.0, 0.28),
-            1 => (ClarinetShort, 0.0, 0.075),
-            2 => (Bassoon, -12.0, 0.125),
-            _ => (Marimba, 0.0, 0.17),
-        };
-        tune(
-            page,
-            place,
-            player,
-            octave,
-            gain,
-            if place.section == 0 { 0.0 } else { 0.6 },
-        );
-    } else if place.at == 2 || (resting && place.at == 5) {
-        for &(beat, degree) in pick(&REPLIES, place.section) {
-            let midi = place.chord.tone(degree, 48.0);
-            page.play(Layer::Tune, Bassoon, beat, midi, 0.1);
-        }
-    }
-
-    for &(beat, up) in pick(&TICKS, turn) {
-        page.tap(Layer::Groove, Woodblock, beat, up, 0.07);
-    }
-    if place.at % 2 == 1 {
-        page.tap(Layer::Groove, Shaker, 2.0, 0.0, 0.05);
-        page.tap(Layer::Groove, Shaker, 3.5, 0.0, 0.04);
-    }
-    danger(page, place, 0.05);
-    omen(page, place);
-}
-
-/// Strings that creep in while somebody is suspicious.
+/// Strings that creep in while a big attack is on its way.
 fn danger(page: &mut Page, place: &Place, gain: f32) {
     let degree = pick(&[1, 2, 1, 0, 2], place.index);
     page.play(
@@ -1258,68 +1325,6 @@ fn shop(page: &mut Page, place: &Place) {
             page.tap(Layer::Groove, Shaker, beat, 0.0, 0.07);
         }
     }
-}
-
-fn alert(page: &mut Page, place: &Place) {
-    use Instrument::*;
-    let turn = place.index.wrapping_add(place.shift);
-    bass(page, place, pick(&HURRY, turn), PizzLow, 0.0, 0.27);
-    page.play(
-        Layer::Bed,
-        Tuba,
-        0.0,
-        f32::from(place.chord.bass) - 12.0,
-        0.2,
-    );
-
-    // Bar 6 has no tune, so that the chase can breathe.
-    if place.at != 5 {
-        let loose = if place.section == 0 { 0.2 } else { 0.7 };
-        match place.section % 3 {
-            0 => tune(page, place, ClarinetShort, 0.0, 0.125, loose),
-            1 => {
-                tune(page, place, PizzHigh, 0.0, 0.38, loose);
-                tune(page, place, Bassoon, -12.0, 0.12, 0.0);
-            }
-            _ => tune(page, place, Marimba, 0.0, 0.25, loose),
-        }
-    }
-
-    for half in 0..8 {
-        let beat = half as f32 * 0.5;
-        let gain = if half % 2 == 1 { 0.1 } else { 0.06 };
-        page.tap(Layer::Groove, Shaker, beat, 0.0, gain);
-    }
-    for &(beat, up) in pick(&TICKS, turn) {
-        page.tap(Layer::Groove, Woodblock, beat, up, 0.13);
-    }
-    page.tap(Layer::Groove, Snare, 1.0, 0.0, 0.16);
-    page.tap(Layer::Groove, Snare, 3.0, 0.0, 0.18);
-    if place.at % 4 == 3 {
-        page.tap(Layer::Groove, Snare, 3.5, 0.0, 0.08);
-        page.tap(Layer::Groove, Snare, 3.75, 0.0, 0.09);
-    }
-
-    danger(page, place, 0.1);
-    if place.index % 2 == 1 {
-        // Brass barks on an off-beat.
-        let beat = pick(&[1.5, 2.5, 3.5], turn / 2);
-        page.play(
-            Layer::Danger,
-            Trombone,
-            beat,
-            place.chord.tone(0, 53.0),
-            0.11,
-        );
-        page.play(
-            Layer::Danger,
-            Trombone,
-            beat,
-            place.chord.tone(1, 57.0),
-            0.09,
-        );
-    }
-    omen(page, place);
 }
 
 fn collapse(page: &mut Page, place: &Place) {
@@ -1419,6 +1424,88 @@ fn collapse(page: &mut Page, place: &Place) {
     }
 }
 
+fn feud(page: &mut Page, place: &Place) {
+    use Instrument::*;
+    // How far apart the two stand. The neighbour is not always on the right in the game, but an
+    // argument needs two sides.
+    const APART: f32 = 0.42;
+    page.straight = true;
+    let turn = place.index.wrapping_add(place.shift);
+    let root = f32::from(place.chord.bass);
+    let who = pick(&pick(&TALKERS, place.section), place.at);
+
+    bass(page, place, pick(&TANGO, turn), PizzLow, 0.0, 0.24);
+    // Short chords that shrug on the off-beats.
+    let shrugs: &[f32] = pick(&[&[1.0, 3.0], &[0.75, 3.0], &[1.0, 2.5, 3.0]], turn);
+    for &beat in shrugs {
+        page.play(Layer::Bed, PizzHigh, beat, place.chord.tone(1, 62.0), 0.1);
+        page.play(Layer::Bed, PizzHigh, beat, place.chord.tone(2, 66.0), 0.1);
+    }
+
+    // The first time round it is as written. Later they ornament, and lend their seats to others.
+    let loose = if place.section == 0 { 0.0 } else { 0.65 };
+    let (you, them) = pick(
+        &[
+            ((ClarinetShort, 0.0, 0.12), (Bassoon, -12.0, 0.22)),
+            ((PizzHigh, 0.0, 0.36), (Trombone, -12.0, 0.15)),
+            ((ClarinetShort, 0.0, 0.12), (Trombone, -12.0, 0.15)),
+            ((Marimba, 0.0, 0.26), (Bassoon, -12.0, 0.22)),
+        ],
+        place.section,
+    );
+    if who == You || who == Both {
+        page.lean = -APART;
+        tune(page, place, you.0, you.1, you.2, loose);
+    }
+    if who == Them || who == Both {
+        page.lean = APART;
+        // When both shout, this side only hits the words that matter.
+        tune(
+            page,
+            place,
+            them.0,
+            them.1,
+            them.2,
+            if who == Both { 1.0 } else { loose },
+        );
+    }
+    if who == Nobody {
+        // Fingers drum on the fence.
+        page.lean = APART;
+        for (i, beat) in [2.5, 2.75, 3.0, 3.25].into_iter().enumerate() {
+            page.tap(Layer::Tune, Woodblock, beat, -8.0 + 2.0 * i as f32, 0.1);
+        }
+    }
+    page.lean = 0.0;
+
+    // The livelier the fight, the more people join in.
+    for &(beat, up) in pick(&CASTANETS, turn) {
+        page.tap(Layer::Groove, Woodblock, beat, up, 0.13);
+    }
+    for (beat, gain) in [(0.0, 0.1), (1.5, 0.12), (2.0, 0.09), (3.0, 0.14)] {
+        page.tap(Layer::Groove, Snare, beat, 0.0, gain);
+    }
+    if place.at % 4 == 3 {
+        page.tap(Layer::Groove, Snare, 3.5, 0.0, 0.1);
+        page.tap(Layer::Groove, Snare, 3.75, 0.0, 0.12);
+    }
+    page.play(Layer::Groove, Tuba, 0.0, root - 12.0, 0.22);
+    page.play(
+        Layer::Groove,
+        Tuba,
+        2.0,
+        place.chord.low_fifth() - 12.0,
+        0.17,
+    );
+
+    // Something big is coming: strings hold their breath and the kettledrum walks closer.
+    danger(page, place, 0.13);
+    for (i, beat) in [0.0, 1.0, 2.0, 2.5, 3.0, 3.5].into_iter().enumerate() {
+        page.play(Layer::Danger, Timpani, beat, root, 0.1 + 0.02 * i as f32);
+    }
+    omen(page, place);
+}
+
 /// Writes a stinger, sorted by beat. It may run past one bar and fits over any chord change if
 /// the background music is stopped or turned down while it plays.
 #[must_use]
@@ -1455,7 +1542,7 @@ pub fn stinger(kind: Stinger) -> Vec<Note> {
             page.play(layer, Glockenspiel, 5.0, 89.0, 0.13);
             page.tap(layer, Cymbal, 5.0, 0.0, 0.22);
         }
-        Stinger::Caught => {
+        Stinger::Lost => {
             // A hopeful peek, a tumble down the stairs, a thump, and one last star.
             page.play(layer, ClarinetShort, 0.0, 62.0, 0.22);
             page.play(layer, ClarinetShort, 0.5, 71.0, 0.24);
@@ -1482,20 +1569,22 @@ pub fn stinger(kind: Stinger) -> Vec<Note> {
             page.tap(layer, Woodblock, 1.5, 0.0, 0.2);
             page.tap(layer, Woodblock, 1.75, 5.0, 0.24);
         }
-        Stinger::Spotted => {
-            // The home chord with the semitone above squeezed against it.
-            for (instrument, midi, gain) in [
-                (PizzHigh, 74.0, 0.26),
-                (PizzHigh, 75.0, 0.2),
-                (Trombone, 57.0, 0.24),
-                (Trombone, 63.0, 0.2),
-                (Tuba, 38.0, 0.3),
-                (Timpani, 38.0, 0.26),
-            ] {
-                page.play(layer, instrument, 0.0, midi, gain);
+        Stinger::BigAttack => {
+            // "Chan-CHAAN": two steps of a tango, the second a semitone too high.
+            page.straight = true;
+            for (beat, up, gain) in [(0.0, 0.0, 0.75), (0.5, 1.0, 1.0)] {
+                for (instrument, midi, level) in [
+                    (Trombone, 50.0, 0.24),
+                    (Trombone, 57.0, 0.2),
+                    (PizzHigh, 74.0, 0.24),
+                    (Tuba, 38.0, 0.3),
+                    (Timpani, 38.0, 0.28),
+                ] {
+                    page.play(layer, instrument, beat, midi + up, level * gain);
+                }
             }
-            page.play(layer, Strings, 0.5, 69.0, 0.16);
-            page.play(layer, Strings, 0.5, 63.0, 0.13);
+            page.play(layer, Strings, 0.5, 63.0, 0.18);
+            page.play(layer, Strings, 0.5, 69.0, 0.15);
         }
     }
     page.finish()
@@ -1509,26 +1598,37 @@ pub fn stinger(kind: Stinger) -> Vec<Note> {
 const STEP: f32 = 1.0 / 120.0;
 /// Longest frame that is followed. After a longer pause the rest is skipped.
 const LONGEST_FRAME: f32 = 2.0;
-/// Alertness above which the chase starts, and below which it can end.
-const ALERT_ON: f32 = 0.6;
-const ALERT_OFF: f32 = 0.35;
-/// Shortest chase and shortest celebration, in seconds.
-const ALERT_HOLD: f32 = 4.0;
+/// Shortest celebration of a house that comes down, in seconds.
 const COLLAPSE_HOLD: f32 = 6.0;
-/// Gain of the tune while nobody suspects anything.
+/// Gain of the tune while nothing much happens.
 const CALM_TUNE: f32 = 0.7;
 
-/// Turns the state of the game into a [`Mood`] and layer gains that never flicker.
+/// What the music follows, all from 0 to 1. Values that are out of range or not numbers are
+/// treated as the nearest sensible value.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pulse {
+    /// How lively the fight is.
+    pub heat: f32,
+    /// 1 while a big attack is on its way.
+    pub danger: f32,
+    /// How near the end is: a part that is about to fall, or a house that is nearly gone.
+    pub tension: f32,
+    /// True while a house is coming down.
+    pub collapsing: bool,
+}
+
+/// Turns the state of the fight into a [`Mood`] and layer gains that never flicker.
 ///
-/// It chooses between Sneak, Alert and Collapse. The game picks [`Mood::Shop`] itself, together
-/// with [`Mood::default_gains`].
+/// It chooses between Feud and Collapse. The game picks [`Mood::Shop`] itself, together with
+/// [`Mood::default_gains`].
 #[derive(Clone, Debug)]
 pub struct MoodTracker {
     mood: Mood,
-    alertness: f32,
-    stress: f32,
+    heat: f32,
+    danger: f32,
+    tension: f32,
     gains: [f32; 5],
-    /// Seconds before the current mood is allowed to end.
+    /// Seconds before the present mood is allowed to end.
     hold: f32,
     /// Time not yet used up by a whole step.
     spare: f32,
@@ -1541,68 +1641,57 @@ impl Default for MoodTracker {
 }
 
 impl MoodTracker {
-    /// A tracker at the start of a level: sneaking, nobody alarmed.
+    /// A tracker at the start of a fight, when nothing has been thrown yet.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            mood: Mood::Sneak,
-            alertness: 0.0,
-            stress: 0.0,
-            gains: Mood::Sneak.default_gains(),
+            mood: Mood::Feud,
+            heat: 0.0,
+            danger: 0.0,
+            tension: 0.0,
+            gains: [1.0, 0.0, CALM_TUNE, 0.0, 0.0],
             hold: 0.0,
             spare: 0.0,
         }
     }
 
-    /// Advances by `dt` seconds. `alertness` is how alarmed the guards are and `stress` how close
-    /// the house is to falling, both from 0 to 1. Set `collapsing` while the house is coming down.
-    /// Values that are out of range or not numbers are treated as the nearest sensible value.
-    pub fn update(&mut self, dt: f32, alertness: f32, stress: f32, collapsing: bool) {
+    /// Advances by `dt` seconds.
+    pub fn update(&mut self, dt: f32, pulse: &Pulse) {
         self.spare += tidy(dt, LONGEST_FRAME);
-        let (alertness, stress) = (tidy(alertness, 1.0), tidy(stress, 1.0));
+        let pulse = Pulse {
+            heat: tidy(pulse.heat, 1.0),
+            danger: tidy(pulse.danger, 1.0),
+            tension: tidy(pulse.tension, 1.0),
+            collapsing: pulse.collapsing,
+        };
         while self.spare >= STEP {
             self.spare -= STEP;
-            self.step(alertness, stress, collapsing);
+            self.step(&pulse);
         }
     }
 
-    fn step(&mut self, alertness: f32, stress: f32, collapsing: bool) {
-        // Tension rises quickly and settles slowly.
-        glide(&mut self.alertness, alertness, 0.3, 2.0);
-        glide(&mut self.stress, stress, 0.5, 1.5);
+    fn step(&mut self, pulse: &Pulse) {
+        // Everything rises quickly and settles slowly.
+        glide(&mut self.heat, pulse.heat, 0.3, 2.0);
+        glide(&mut self.danger, pulse.danger, 0.4, 1.2);
+        glide(&mut self.tension, pulse.tension, 0.5, 1.5);
 
         self.hold = (self.hold - STEP).max(0.0);
-        if collapsing {
+        if pulse.collapsing {
             self.mood = Mood::Collapse;
             self.hold = COLLAPSE_HOLD;
-        } else if self.mood == Mood::Alert {
-            if self.alertness < ALERT_OFF && self.hold == 0.0 {
-                self.mood = Mood::Sneak;
-            }
         } else if self.hold == 0.0 {
-            if self.alertness > ALERT_ON {
-                self.mood = Mood::Alert;
-                self.hold = ALERT_HOLD;
-            } else {
-                self.mood = Mood::Sneak;
-            }
+            self.mood = Mood::Feud;
         }
 
         let target = match self.mood {
-            Mood::Collapse => Mood::Collapse.default_gains(),
-            Mood::Alert => [
+            Mood::Collapse | Mood::Shop => self.mood.default_gains(),
+            Mood::Feud => [
                 1.0,
-                1.0,
-                1.0,
-                ramp(self.alertness, 0.2, 0.7),
-                ramp(self.stress, 0.5, 0.95),
-            ],
-            Mood::Sneak | Mood::Shop => [
-                1.0,
-                ramp(self.alertness, 0.1, 0.45),
-                CALM_TUNE + (1.0 - CALM_TUNE) * ramp(self.alertness, 0.1, 0.45),
-                ramp(self.alertness, 0.25, 0.7),
-                ramp(self.stress, 0.5, 0.95),
+                ramp(self.heat, 0.15, 0.6),
+                CALM_TUNE + (1.0 - CALM_TUNE) * ramp(self.heat, 0.1, 0.4),
+                self.danger,
+                ramp(self.tension, 0.5, 0.95),
             ],
         };
         for (gain, target) in self.gains.iter_mut().zip(target) {
@@ -1616,7 +1705,7 @@ impl MoodTracker {
         self.mood
     }
 
-    /// Current gain of each layer, `0..=1`, in the order of [`Layer::ALL`].
+    /// Present gain of each layer, `0..=1`, in the order of [`Layer::ALL`].
     #[must_use]
     pub fn layer_gains(&self) -> [f32; 5] {
         self.gains
@@ -1802,44 +1891,46 @@ mod tests {
     }
 
     #[test]
-    fn sneaking_leaves_silence_and_starts_with_the_hook() {
-        let gains = Mood::Sneak.default_gains();
-        let count = |i| {
-            bar(Mood::Sneak, i, 1)
-                .iter()
-                .filter(|n| gains[n.layer.index()] > 0.0)
-                .count()
+    fn the_music_follows_the_fight() {
+        let gains_after = |pulse: Pulse| {
+            let mut tracker = MoodTracker::new();
+            for _ in 0..60 * 8 {
+                tracker.update(1.0 / 60.0, &pulse);
+            }
+            assert_eq!(tracker.mood(), Mood::Feud);
+            tracker.layer_gains().map(|g| (g * 100.0).round() / 100.0)
         };
-        let quiet = (0..160).filter(|&i| count(i) <= 1).count();
-        assert!(quiet >= 16, "only {quiet} of 160 bars are nearly empty");
-        let busiest = (0..160).map(count).max().unwrap_or(0);
-        assert!(busiest <= 11, "{busiest} notes in one bar");
-        let hook: Vec<f32> = bar(Mood::Sneak, 0, 1)
-            .iter()
-            .filter(|n| n.layer == Layer::Tune)
-            .map(|n| n.midi)
-            .collect();
-        assert_eq!(hook, [62.0, 71.0, 70.0, 69.0]);
+        let pulse = Pulse::default();
+        assert_eq!(gains_after(pulse), [1.0, 0.0, 0.7, 0.0, 0.0]);
+        let lively = Pulse { heat: 0.8, ..pulse };
+        assert_eq!(gains_after(lively), [1.0, 1.0, 1.0, 0.0, 0.0]);
+        let warned = Pulse {
+            danger: 1.0,
+            ..pulse
+        };
+        assert_eq!(gains_after(warned), [1.0, 0.0, 0.7, 1.0, 0.0]);
+        let last_wall = Pulse {
+            tension: 1.0,
+            ..pulse
+        };
+        assert_eq!(gains_after(last_wall), [1.0, 0.0, 0.7, 0.0, 1.0]);
     }
 
     #[test]
-    fn tracker_does_not_flicker_near_a_threshold() {
-        for centre in [ALERT_ON, ALERT_OFF, 0.45] {
-            let mut tracker = MoodTracker::new();
-            let mut rng = Rng::new(1);
-            let (mut changes, mut before) = (0, tracker.mood());
-            let mut gains = tracker.layer_gains();
-            for _ in 0..60 * 60 {
-                tracker.update(1.0 / 60.0, centre + rng.range(-0.15, 0.15), 0.5, false);
-                changes += i32::from(tracker.mood() != before);
-                before = tracker.mood();
-                for (old, new) in gains.iter().zip(tracker.layer_gains()) {
-                    assert!((old - new).abs() < 0.05, "gain jumped from {old} to {new}");
-                }
-                gains = tracker.layer_gains();
-            }
-            assert!(changes <= 1, "{changes} mood changes around {centre}");
+    fn the_celebration_is_not_cut_short() {
+        let mut tracker = MoodTracker::new();
+        let mut pulse = Pulse {
+            collapsing: true,
+            ..Pulse::default()
+        };
+        tracker.update(0.1, &pulse);
+        pulse.collapsing = false;
+        for _ in 0..50 {
+            tracker.update(0.1, &pulse);
+            assert_eq!(tracker.mood(), Mood::Collapse);
         }
+        tracker.update(1.5, &pulse);
+        assert_eq!(tracker.mood(), Mood::Feud);
     }
 
     #[test]
@@ -1849,17 +1940,18 @@ mod tests {
             let mut moods = Vec::new();
             for frame in 0..fps * 30 {
                 let second = frame / fps;
-                let (alertness, stress) = match second {
-                    0..5 => (0.1, 0.0),
-                    5..12 => (0.9, 0.6),
-                    _ => (0.2, 0.8),
+                let (heat, danger, tension) = match second {
+                    0..5 => (0.1, 0.0, 0.0),
+                    5..12 => (0.9, 1.0, 0.6),
+                    _ => (0.2, 0.0, 0.8),
                 };
-                tracker.update(
-                    1.0 / fps as f32,
-                    alertness,
-                    stress,
-                    (22..24).contains(&second),
-                );
+                let pulse = Pulse {
+                    heat,
+                    danger,
+                    tension,
+                    collapsing: (22..24).contains(&second),
+                };
+                tracker.update(1.0 / fps as f32, &pulse);
                 if frame % fps == fps - 1 {
                     moods.push((tracker.mood(), tracker.layer_gains()));
                 }
@@ -1867,9 +1959,7 @@ mod tests {
             moods
         };
         let (slow, fast) = (run(30), run(144));
-        assert!(
-            slow.iter().any(|m| m.0 == Mood::Alert) && slow.iter().any(|m| m.0 == Mood::Collapse)
-        );
+        assert!(slow.iter().any(|m| m.0 == Mood::Collapse));
         for (a, b) in slow.iter().zip(&fast) {
             assert_eq!(a.0, b.0);
             for (x, y) in a.1.iter().zip(b.1) {
@@ -1882,8 +1972,14 @@ mod tests {
     fn tracker_survives_nonsense() {
         let mut tracker = MoodTracker::new();
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, 1e30] {
-            tracker.update(bad, bad, bad, false);
-            tracker.update(0.1, bad, bad, false);
+            let pulse = Pulse {
+                heat: bad,
+                danger: bad,
+                tension: bad,
+                collapsing: false,
+            };
+            tracker.update(bad, &pulse);
+            tracker.update(0.1, &pulse);
             assert!(
                 tracker
                     .layer_gains()

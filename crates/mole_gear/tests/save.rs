@@ -4,12 +4,11 @@ use mole_gear::progress::{HouseResult, Progress};
 use mole_gear::save::{
     Loaded, MemoryStore, SaveDocument, SaveError, SaveStore, StoreError, load, save,
 };
-use mole_gear::{Equipment, GearBalance, shop};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const KEY: &str = "mole-up.progress";
-const BACKUP: &str = "mole-up.progress.backup";
+const KEY: &str = "fence-feud.progress";
+const BACKUP: &str = "fence-feud.progress.backup";
 
 /// Stores JSON the way an earlier or later version of the game would have.
 fn put(store: &mut MemoryStore, key: &str, json: &str) {
@@ -37,13 +36,14 @@ fn first_visit_finds_nothing() {
 #[test]
 fn everything_comes_back_after_a_reload() {
     let mut before = progress(500);
+    before.tools.insert("plane".to_owned(), 2);
+    before.at_home.insert("plane".to_owned());
     before.finish_house(HouseResult {
-        house_id: "garden_shed",
+        house_id: "brick_cottage",
         completed: true,
         collapsed: 0.83,
         payout: 120,
     });
-    shop::buy(&GearBalance::placeholder(), &mut before, Equipment::Map).unwrap();
     let mut store = MemoryStore::default();
     save(&mut store, &before).unwrap();
     assert_eq!(load(&store), Ok(Loaded::Latest(before)));
@@ -116,7 +116,7 @@ fn unreadable_save_is_set_aside_before_it_is_replaced() {
     let mut store = MemoryStore::default();
     store.write(KEY, "garbage").unwrap();
     save(&mut store, &progress(1)).unwrap();
-    let kept = store.read("mole-up.progress.damaged").unwrap();
+    let kept = store.read("fence-feud.progress.damaged").unwrap();
     assert_eq!(kept.as_deref(), Some("garbage"));
 }
 
@@ -160,7 +160,8 @@ fn backup_key_is_stable() {
 #[test]
 fn released_saves_still_load() {
     let released = [
-        r#"{"version":1,"data":{"money":620,"loadout":{"claws":2,"sonar":1,"map":1,"vibration_sensor":0,"quiet_paws":0,"explosives":0},"houses":{"garden_shed":{"completed":true,"best_collapse_percent":83}}}}"#,
+        r#"{"version":1,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}}}}"#,
+        r#"{"version":2,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"plane":2},"at_home":["plane"]}}"#,
     ];
     for text in released {
         let mut store = MemoryStore::default();
@@ -168,7 +169,8 @@ fn released_saves_still_load() {
         let Ok(Loaded::Latest(progress)) = load::<Progress>(&store) else {
             panic!("no longer loads: {text}");
         };
-        assert_eq!(progress.loadout.level(Equipment::Claws), 2);
+        assert_eq!(progress.money, 620);
+        assert!(progress.house("brick_cottage").is_some_and(|r| r.completed));
     }
 }
 

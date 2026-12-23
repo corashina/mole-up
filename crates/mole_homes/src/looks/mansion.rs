@@ -46,7 +46,7 @@ pub fn grand_mansion(house: &House) -> Home {
     s.coat(
         "hall",
         Coat {
-            wall: (stone, Material::Grit),
+            wall: (stone, Material::Stone),
             door: p::WALL_NAVY,
             ..wing
         },
@@ -244,18 +244,17 @@ pub fn grand_mansion(house: &House) -> Home {
             ],
         );
     }
-    // The fountain and the hedges fill the places that the guards walk around.
+    // The fountain and the hedges fill the places that people walk around.
     s.put(fountain(2.35), 0.0, 15.5, 0.0);
-    for (from, to) in [(-24.0, -10.0), (10.0, 20.0f32)] {
-        let n = ((to - from) / 3.3) as i32;
-        for i in 0..n {
-            let x = from + (to - from) * (i as f32 + 0.5) / n as f32;
-            s.put(
-                box_hedge((to - from) / n as f32, 1.7, 1.9, 80 + i as u32),
-                x,
-                -19.0,
-                0.0,
-            );
+    // The mole starts behind the first one, which is low so that the house shows above it.
+    for (from, to, heights) in [
+        (-24.0, -10.0, &[0.45, 0.45, 1.1, 1.7][..]),
+        (10.0, 20.0f32, &[1.7, 1.7, 1.7]),
+    ] {
+        let w = (to - from) / heights.len() as f32;
+        for (i, h) in heights.iter().enumerate() {
+            let x = from + w * (i as f32 + 0.5);
+            s.put(box_hedge(w, *h, 1.9, 80 + i as u32), x, -19.0, 0.0);
         }
     }
     for x in [-1.0f32, 1.0] {
@@ -264,7 +263,7 @@ pub fn grand_mansion(house: &House) -> Home {
         s.put(street_lamp(), x * 5.4, 9.9, 0.0);
         s.put(urn(), x * 3.4, 6.75, 0.0);
     }
-    // The residents wait to the left of the fountain.
+    // Room to stand to the left of the fountain.
     s.put(bench(p::TRIM_CREAM), 5.2, 19.2, -2.5);
     s.put(bench(p::TRIM_CREAM), -8.4, 19.0, 2.3);
     s.home

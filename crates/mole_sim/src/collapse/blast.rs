@@ -1,9 +1,9 @@
-//! What charges, mud and sliding sand do to the house and its rubble.
+//! What explosions and mud do to a house and its rubble.
 
 use rapier3d::prelude::*;
 
 use super::{Before, Collapse, KICK, MOST_SPEED, index, loosen};
-use crate::{Event, soil::CELL, soil::Soil};
+use crate::{Event, soil::Soil};
 
 /// A charge reaches this many times as far into the house as into the soil.
 const REACH: f32 = 2.2;
@@ -19,7 +19,7 @@ const THROW: f32 = 6.7;
 const HEAVY: f32 = 400.0;
 
 impl Collapse {
-    /// Breaks and throws what is close to a charge.
+    /// Breaks and throws what is close to an explosion.
     pub fn blast(
         &mut self,
         soil: &Soil,
@@ -59,7 +59,7 @@ impl Collapse {
         }
         self.measure_footing(soil);
         self.report_cracks(&broken, events);
-        self.release_loose(events);
+        self.review_rooms(soil, true, events);
         self.split(&hit);
         self.throw(at, reach * THROW_REACH, power);
         self.check_support = true;
@@ -87,39 +87,9 @@ impl Collapse {
         }
     }
 
-    /// Tells the physics about cells of soil that filled up.
-    pub fn soil_filled(&mut self, cells: &[IVector]) {
-        if cells.is_empty() {
-            return;
-        }
-        let shape = self.world.colliders.get_mut(self.soil).expect("soil stays");
-        let shape = shape
-            .shape_mut()
-            .as_voxels_mut()
-            .expect("soil is made of voxels");
-        for cell in cells {
-            shape.set_voxel(*cell, true);
-        }
-    }
-
     /// Looks again at what the footings stand on, after soil turned to mud.
     pub fn soil_softened(&mut self, soil: &Soil) {
         self.measure_footing(soil);
         self.check_support = true;
-    }
-
-    /// Whether a fallen piece touches a soil cell.
-    pub fn rubble_near(&self, cell: Vector) -> bool {
-        let fallen = |_: ColliderHandle, c: &Collider| c.parent().is_some_and(|b| b != self.base);
-        let w = &self.world;
-        w.broad_phase
-            .as_query_pipeline(
-                w.narrow_phase.query_dispatcher(),
-                &w.bodies,
-                &w.colliders,
-                QueryFilter::default().predicate(&fallen),
-            )
-            .project_point(cell, CELL, true)
-            .is_some()
     }
 }

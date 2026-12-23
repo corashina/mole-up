@@ -1,74 +1,26 @@
 //! The shapes of the data files. Units are metres, y is up, the lawn is y = 0
-//! and every house is centred near x = 0, z = 0.
+//! and every house is centred near x = 0, z = 0, with its front to the south. [`crate::Plot`] puts
+//! two of them into the world.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// One level: a house, the ground under it and whoever protects it.
+/// The house of one neighbour. In a fight you get the same one.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct House {
     /// Stable id used in saved games. Never change one after release.
     pub id: String,
     pub name: String,
-    /// The one new thing this house teaches, in the player's words.
-    pub teaches: String,
-    /// Money for just reaching the winning collapse share.
+    /// Coins for winning with just the winning share of damage.
     pub payout: u32,
-    /// Claw level the player must own before the house can be brought down.
-    /// Level 1 is what the mole starts with.
-    #[serde(default = "first_level")]
-    pub claws_needed: usize,
-    pub ground: Ground,
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub chimneys: Vec<Chimney>,
     /// Parts that are rotten or badly built, and so give way sooner.
     #[serde(default)]
     pub soft_spots: Vec<SoftSpot>,
-    #[serde(default)]
-    pub utilities: Vec<Utility>,
-    #[serde(default)]
-    pub guards: Vec<Guard>,
-    /// Ponds and hedges guards walk around: x min, z min, x max, z max.
-    #[serde(default)]
-    pub obstacles: Vec<[f32; 4]>,
-    /// Multiplies how far guards hear in this house.
-    #[serde(default = "one")]
-    pub hearing: f32,
-    /// Where the mole starts, on the lawn: x, z.
-    pub start: [f32; 2],
-    /// Lawn spots with a good view of the collapse: x, z.
-    pub viewpoints: Vec<[f32; 2]>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Ground {
-    /// Width (x) and length (z) of the garden, centred on the origin.
-    pub plot: [f32; 2],
-    /// Layers from the lawn down. Below the last one is solid bedrock.
-    pub layers: Vec<Layer>,
-    /// Boxes of another soil inside the layers. Later ones win.
-    #[serde(default)]
-    pub pockets: Vec<Pocket>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Layer {
-    pub soil: String,
-    /// Depth of the bottom of this layer below the lawn.
-    pub to: f32,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pocket {
-    pub soil: String,
-    pub min: [f32; 3],
-    pub max: [f32; 3],
 }
 
 /// A rectangular piece of a house. [`crate::House::parts`] turns it into walls,
@@ -96,6 +48,72 @@ pub struct Block {
     pub roof: Roof,
     #[serde(default)]
     pub doors: Vec<Door>,
+    /// Real rooms, one entry for each storey from the ground up. They replace `inner_walls`, `doors`
+    /// and the windows that every second bay gets.
+    #[serde(default)]
+    pub plan: Vec<Storey>,
+}
+
+/// The rooms of one storey. All places are x and z, measured from the middle of the block.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Storey {
+    pub rooms: Vec<PlanRoom>,
+    pub doors: Vec<PlanDoor>,
+    #[serde(default)]
+    pub stairs: Option<Stairs>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanRoom {
+    pub id: String,
+    /// x min, z min, x max, z max. Rooms touch and fill the block.
+    pub area: [f32; 4],
+    /// One entry for each window. Naming a side twice gives it two.
+    #[serde(default)]
+    pub windows: Vec<Side>,
+}
+
+/// An open doorway to the next room, or a door to the garden.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanDoor {
+    pub room: String,
+    pub side: Side,
+    /// Its middle along the wall: x in a north or south wall, z in the others.
+    pub at: f32,
+}
+
+/// Straight stairs along z to the next storey.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stairs {
+    /// Lowest and highest x.
+    pub x: [f32; 2],
+    /// z where the first step starts, and where the last one meets the floor above.
+    pub foot: f32,
+    pub top: f32,
+    /// Rises, the last one onto the floor above included.
+    pub steps: u32,
+}
+
+impl Block {
+    /// Doors of a room plan that lead to the garden.
+    pub fn garden_doors(&self) -> impl Iterator<Item = &PlanDoor> {
+        let [w, d] = self.size.map(|s| s / 2.0 - 0.01);
+        self.plan.first().into_iter().flat_map(move |storey| {
+            storey.doors.iter().filter(move |door| {
+                let room = storey.rooms.iter().find(|r| r.id == door.room);
+                room.is_some_and(|r| match door.side {
+                    Side::West => r.area[0] <= -w,
+                    Side::North => r.area[1] <= -d,
+                    Side::East => r.area[2] >= w,
+                    Side::South => r.area[3] >= d,
+                })
+            })
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -173,76 +191,31 @@ pub struct SoftSpot {
     pub strength: f32,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UtilityKind {
-    WaterPipe,
-    PowerCable,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Utility {
-    pub id: String,
-    pub kind: UtilityKind,
-    /// Corners of the run, underground.
-    pub path: Vec<[f32; 3]>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GuardKind {
-    Homeowner,
-    Dog,
-    Gardener,
-    PestController,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Guard {
-    pub kind: GuardKind,
-    /// x, z.
-    pub spawn: [f32; 2],
-    /// Lawn points walked in a loop: x, z.
-    pub patrol: Vec<[f32; 2]>,
-    /// Alertness from 0 to 1 at which this guard comes out. 0 is from the start.
-    #[serde(default)]
-    pub joins_at: f32,
-}
-
 /// Numbers shared by every house.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rules {
-    /// Share of the building's mass that must fall to win.
+    /// Share of the other house's mass that must fall to win.
     pub win_share: f32,
     /// Payout multiplier when everything falls. It grows evenly from 1 at `win_share`.
     pub full_collapse_bonus: f32,
-    /// Share of the payout for beating a house again without a better result.
+    /// Share of the payout for beating a neighbour again without a better result.
     pub repeat_share: f32,
-    /// Half the width of a tunnel dug with the starting claws, in metres.
-    pub tunnel_radius: f32,
-    pub soils: BTreeMap<String, Soil>,
+    pub plot: PlotRules,
     pub materials: BTreeMap<String, Material>,
-    pub utilities: BTreeMap<UtilityKind, Break>,
 }
 
+/// Sizes of the gardens, in metres.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct Soil {
-    /// Claws dig soil up to their own hardness.
-    pub hardness: u32,
-    /// Seconds to dig one cubic metre with the starting claws.
-    pub seconds_per_m3: f32,
-    /// Multiplies digging noise.
-    pub noise: f32,
-    /// Seconds before an unsupported tunnel roof falls in. Absent means never.
-    #[serde(default)]
-    pub caves_in_after: Option<f32>,
-    /// What it becomes when flooded. Absent means water changes nothing.
-    #[serde(default)]
-    pub flooded: Option<String>,
+pub struct PlotRules {
+    /// From the front of one house to the front of the other. The fence is in the middle.
+    pub between_houses: f32,
+    pub beside_house: f32,
+    pub behind_house: f32,
+    /// Below this is bedrock.
+    pub soil_depth: f32,
+    pub fence_height: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -253,57 +226,4 @@ pub struct Material {
     /// How many times its normal load a part carries before it breaks.
     pub safety: f32,
     pub wall_thickness: f32,
-}
-
-/// What happens when a pipe or cable is broken.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Break {
-    /// Seconds the flood or blackout lasts.
-    pub seconds: f32,
-    /// Metres around the break that are flooded. 0 for a blackout.
-    pub flood_radius: f32,
-    /// Multiplies how far guards see while it lasts.
-    pub guard_sight: f32,
-    /// Whether the pest controller's scanner stops working.
-    pub scanner_off: bool,
-    /// Which guard leaves the hunt to deal with it.
-    pub distracts: GuardKind,
-    /// Multiplies the mole's speed inside the flood.
-    pub mole_speed: f32,
-}
-
-/// The part of `data/equipment.json` that levels depend on. The equipment crate
-/// reads the whole file through [`crate::EQUIPMENT_JSON`].
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Shop {
-    /// The first entry is what the mole starts with.
-    pub claws: Vec<Claws>,
-    pub sonar: Vec<Priced>,
-    pub map: Vec<Priced>,
-    pub vibration_sensor: Vec<Priced>,
-    pub quiet_paws: Vec<Priced>,
-    pub explosives: Vec<Priced>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-pub struct Claws {
-    pub price: u32,
-    pub dig_speed: f32,
-    pub max_hardness: u32,
-}
-
-/// One level of an item, ignoring what it does.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Priced {
-    pub price: u32,
-}
-
-fn first_level() -> usize {
-    1
-}
-
-fn one() -> f32 {
-    1.0
 }

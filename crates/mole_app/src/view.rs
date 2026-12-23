@@ -1,23 +1,34 @@
-//! Hands the state of a level to the renderer. It knows nothing about the browser.
+//! Hands the state of a fight to the renderer. It knows nothing about the browser.
 
-use mole_feel::{Paws, Sway};
-use mole_levels::{House, PartKind, UtilityKind};
+use std::f32::consts::PI;
+
+use mole_art::home::Body;
+use mole_core::Owner;
+use mole_feel::Sway;
+use mole_levels::{House, PartKind, Plot, Rules};
 use mole_render::{
-    Charge, Cloud, CloudKind, Frame, Level as Garden, Person, Piece, PieceKind, PieceMaterial,
-    PieceVertex, Pipe, Place, Renderer, Service, Soil, SoilVertex, Trap,
+    Action, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind, PieceMaterial,
+    PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
-use mole_sim::{Flood, Pose, SoilMesh, Vector};
+use mole_rival::Doing;
+use mole_sim::{Furniture, Pose, SoilMesh, Vector};
+use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
 
-use crate::{Level, career};
+use crate::Fight;
+use crate::things::{flies, thing};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
-/// While a level loads, the page looks at the time after this many.
+/// While a fight loads, the page looks at the time after this many.
 const CHUNKS_PER_LOAD: usize = 32;
-/// Strength of the water from a burst pipe. The mole digs in it, so it must see the soil.
-const CLEAR_WATER: f32 = 0.3;
+/// The models of rooms' supports are this high, in metres.
+const SUPPORT: f32 = 2.4;
+/// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
+const LONG_AGO: f32 = 100.0;
+/// Seconds for which the neighbour's arm follows a rock.
+const THROW: f32 = 0.6;
 
-/// What a picture needs to know besides the level.
+/// What a picture needs to know besides the fight.
 #[derive(Clone, Copy, Debug)]
 pub struct Moment {
     /// Size of the picture in pixels.
@@ -30,7 +41,7 @@ pub struct Moment {
     /// Seconds in the world since the last picture.
     pub seconds: f32,
     pub sway: Sway,
-    pub paws: Paws,
+    pub hands: Option<Hands>,
 }
 
 impl Moment {
@@ -50,16 +61,15 @@ pub struct View {
     mesh: SoilMesh,
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
-    people: Vec<Person>,
-    traps: Vec<Trap>,
-    charges: Vec<Charge>,
-    clouds: Vec<Cloud>,
-    soils: Vec<Soil>,
-    /// The house whose model the renderer has, by its id.
-    house: Option<String>,
-    house_due: bool,
-    /// Which pipes and cables are shown broken.
-    broken: Vec<bool>,
+    things: Vec<Thing>,
+    /// The same for what newer tools show.
+    parts: Vec<Part>,
+    /// Furniture of both houses that falls by itself, where it stands at the start.
+    furniture: Vec<Body>,
+    /// The two houses whose models the renderer has, by their ids.
+    houses: Option<[String; 2]>,
+    /// Houses that the renderer does not have yet.
+    houses_due: usize,
 }
 
 impl View {
@@ -71,76 +81,78 @@ impl View {
             mesh: SoilMesh::default(),
             vertices: Vec::new(),
             places: Vec::new(),
-            people: Vec::new(),
-            traps: Vec::new(),
-            charges: Vec::new(),
-            clouds: Vec::new(),
-            soils: Vec::new(),
-            house: None,
-            house_due: false,
-            broken: Vec::new(),
+            things: Vec::new(),
+            parts: Vec::new(),
+            furniture: Vec::new(),
+            houses: None,
+            houses_due: 0,
         })
     }
 
-    /// Starts to show a new level. [`View::load_next`] does the work.
-    pub fn load(&mut self, house: &House, level: &Level) {
-        self.soils = level.dust().soils().to_vec();
-        if self.house.as_ref() == Some(&house.id) {
+    /// Starts to show a new fight between yours and the neighbour's house. [`View::load_next`] does
+    /// the work.
+    pub fn load(&mut self, houses: [&House; 2], rules: &Rules) {
+        let ids = houses.map(|house| house.id.clone());
+        if self.houses.as_ref() == Some(&ids) && self.houses_due == 0 {
             self.renderer.restart();
-            self.lay_pipes(house);
             return;
         }
-        self.house = Some(house.id.clone());
-        self.house_due = true;
-        let [plot_x, plot_z] = house.ground.plot;
-        let [[west, north], _, [east, south], _] = career::outline(house);
-        self.renderer.set_level(Garden {
-            half: (plot_x / 2.0, plot_z / 2.0),
-            // The garden leaves room for a house around the middle.
-            house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
-            home: mole_homes::home(house),
+        self.houses = Some(ids);
+        self.houses_due = houses.len();
+        let plot = Plot::new(houses, rules);
+        let [x, z] = plot.half;
+        let homes = houses.map(mole_homes::home);
+        self.furniture.clear();
+        for (owner, home) in Owner::BOTH.into_iter().zip(&homes) {
+            self.furniture
+                .extend(mole_homes::furniture(home, &plot, owner));
+        }
+        let mut homes = homes.into_iter();
+        self.renderer.set_level(Level {
+            half: (x, z),
+            fence_height: plot.fence_height,
+            sites: Owner::BOTH.map(|owner| {
+                let house = houses[owner.index()];
+                let [west, back, east, front] = house.outline();
+                Site {
+                    // The garden leaves room for a house around the middle.
+                    house: (2.0 * east.max(-west), 2.0 * front.max(-back)),
+                    middle: plot.middle[owner.index()] * owner.sign(),
+                    home: homes.next().expect("each house has a look"),
+                }
+            }),
         });
-        self.lay_pipes(house);
     }
 
-    fn lay_pipes(&mut self, house: &House) {
-        let pipes: Vec<Pipe> = house
-            .utilities
-            .iter()
-            .map(|utility| Pipe {
-                kind: match utility.kind {
-                    UtilityKind::WaterPipe => Service::Water,
-                    UtilityKind::PowerCable => Service::PowerCable,
-                },
-                path: &utility.path,
-            })
-            .collect();
-        self.renderer.set_pipes(&pipes);
-        self.broken = vec![false; pipes.len()];
+    /// The furniture that falls by itself, for [`mole_sim::Sim::furnish`].
+    #[must_use]
+    pub fn furniture(&self) -> Vec<Furniture> {
+        self.furniture.iter().map(boxed).collect()
     }
 
-    /// Loads the next part of a level: some of the soil, or the house. Returns whether there was
-    /// anything left to load. The garden comes by itself, in the first pictures.
+    /// Loads the next part of a fight: some of the soil, or one house. Returns whether there was
+    /// anything left to load. The gardens come by themselves, in the first pictures.
     ///
     /// # Errors
     /// If the graphics card is out of memory.
-    pub fn load_next(&mut self, level: &mut Level) -> Result<bool, String> {
-        if self.draw_soil(level, CHUNKS_PER_LOAD)? > 0 {
+    pub fn load_next(&mut self, fight: &mut Fight) -> Result<bool, String> {
+        if self.draw_soil(fight, CHUNKS_PER_LOAD)? > 0 {
             return Ok(true);
         }
-        if std::mem::take(&mut self.house_due) {
-            self.load_house(level)?;
+        if self.houses_due > 0 {
+            let owner = Owner::BOTH[Owner::BOTH.len() - self.houses_due];
+            self.houses_due -= 1;
+            self.load_house(fight, owner)?;
             return Ok(true);
         }
         Ok(false)
     }
 
-    fn load_house(&mut self, level: &Level) -> Result<(), String> {
-        let sim = level.sim();
+    fn load_house(&mut self, fight: &Fight, owner: Owner) -> Result<(), String> {
+        let sim = fight.sim();
         let materials: Vec<PieceMaterial> = sim.materials().map(material).collect();
-        let corners: Vec<Vec<PieceVertex>> = sim
-            .pieces()
-            .iter()
+        let own = || sim.pieces().iter().filter(|piece| piece.owner == owner);
+        let corners: Vec<Vec<PieceVertex>> = own()
             .map(|piece| {
                 let corners = piece.slab.mesh();
                 corners
@@ -155,9 +167,7 @@ impl View {
             .collect();
         let most = corners.iter().map(Vec::len).max().unwrap_or(0);
         let indices: Vec<u32> = (0..most as u32).collect();
-        let pieces: Vec<Piece> = sim
-            .pieces()
-            .iter()
+        let pieces: Vec<Piece> = own()
             .zip(&corners)
             .map(|(piece, vertices)| {
                 let Place {
@@ -173,20 +183,20 @@ impl View {
                 }
             })
             .collect();
-        self.renderer.set_pieces(&pieces)
+        self.renderer.set_house(owner.index(), &pieces)
     }
 
     /// Returns how many chunks it drew.
-    fn draw_soil(&mut self, level: &mut Level, limit: usize) -> Result<usize, String> {
-        let chunks = level.take_changed_chunks(limit);
+    fn draw_soil(&mut self, fight: &mut Fight, limit: usize) -> Result<usize, String> {
+        let chunks = fight.take_changed_chunks(limit);
         for &chunk in &chunks {
-            level.sim().soil().mesh_chunk(chunk, &mut self.mesh);
+            fight.sim().soil().mesh_chunk(chunk, &mut self.mesh);
             self.vertices.clear();
             self.vertices
                 .extend(self.mesh.corners.iter().map(|corner| SoilVertex {
                     position: corner.position.to_array(),
                     normal: corner.normal.to_array(),
-                    soil: self.soils[usize::from(corner.kind)],
+                    soil: if corner.wet { Soil::Mud } else { Soil::Topsoil },
                 }));
             self.renderer
                 .set_soil(chunk, &self.vertices, &self.mesh.indices)?;
@@ -209,31 +219,16 @@ impl View {
     ///
     /// # Errors
     /// If the graphics driver refuses a shader or is out of memory.
-    pub fn frame(&mut self, level: &mut Level, moment: &Moment) -> Result<(), String> {
+    pub fn frame(&mut self, fight: &mut Fight, moment: &Moment) -> Result<(), String> {
         let blend = moment.blend;
-        self.draw_soil(level, CHUNKS_PER_FRAME)?;
-        for (burst, at, direction) in level.dust_mut().take() {
+        self.draw_soil(fight, CHUNKS_PER_FRAME)?;
+        for (burst, at, direction) in fight.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
         }
-        let guards = level.guards();
-        self.people.clear();
-        // Residents first: their number never changes, but guards can join later.
-        self.people.extend(level.residents().people(blend));
-        self.people.extend(guards.people(blend));
-        self.traps.clear();
-        self.traps.extend(guards.traps());
-        self.charges.clear();
-        self.charges.extend(level.gear().charges());
-        self.clouds.clear();
-        self.clouds.extend(guards.clouds());
-        let sim = level.sim();
-        self.clouds.extend(sim.floods().iter().map(water));
-        for (i, (utility, broken)) in sim.utilities().iter().zip(&mut self.broken).enumerate() {
-            if let (Some(at), false) = (utility.broken_at, *broken) {
-                self.renderer.break_pipe(i, at.to_array());
-                *broken = true;
-            }
+        for piece in fight.take_patched() {
+            self.renderer.patch(piece);
         }
+        let sim = fight.sim();
         self.places.clear();
         self.places.extend((0..sim.pieces().len()).map(|piece| {
             place(
@@ -241,43 +236,163 @@ impl View {
                 sim.piece_cracks(piece),
             )
         }));
-        for (piece, pose) in level.residents().open_doors(sim, blend) {
-            self.places[piece] = place(pose, sim.piece_cracks(piece));
-        }
+        self.places.extend(
+            (0..sim.furniture().len())
+                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0)),
+        );
+        self.things.clear();
+        self.things.extend(things(fight, blend));
+        self.parts.clear();
+        fight.tools().show(&mut self.parts);
+        self.things.extend(self.parts.iter().map(thing));
+        let marks: Vec<Mark> = Owner::BOTH
+            .iter()
+            .flat_map(|side| fight.tools().threats(*side))
+            // Without a radius it is only news.
+            .filter(|threat| threat.radius > 0.0)
+            .map(|threat| Mark {
+                position: threat.at.to_array(),
+                radius: threat.radius,
+                left: threat.left,
+            })
+            .collect();
+        let planes: Vec<Plane> = Owner::BOTH
+            .iter()
+            .filter_map(|owner| plane(fight.tools().plane(*owner)?))
+            .collect();
+        let catapults: Vec<Catapult> = Owner::BOTH
+            .into_iter()
+            .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
+            .map(|owner| catapult(fight.tools().catapult(owner)))
+            .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
-            eye: moment.eye(sim.mole().eye_between(blend)).to_array(),
+            eye: moment.eye(sim.person().eye_between(blend)).to_array(),
             yaw: moment.look[0] + moment.sway.yaw,
             pitch: moment.look[1] + moment.sway.pitch,
             dt: moment.seconds,
-            dig: f32::from(u8::from(moment.paws.digging)),
-            scoop: Some(moment.paws.scoop),
-            walk: moment.paws.walking,
-            stride: moment.paws.stride,
             places: &self.places,
-            people: &self.people,
-            traps: &self.traps,
-            charges: &self.charges,
-            clouds: &self.clouds,
-            sonar: level.gear().pulse(),
+            people: &[neighbour(fight, blend)],
+            things: &self.things,
+            catapults: &catapults,
+            planes: &planes,
+            marks: &marks,
+            hands: moment.hands,
         })
     }
 
     /// Whether everything has loaded. Until then the picture may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        self.renderer.ready()
+        self.houses_due == 0 && self.renderer.ready()
+    }
+
+    /// What the last picture cost.
+    #[must_use]
+    pub fn stats(&self) -> mole_render::Stats {
+        self.renderer.stats()
     }
 }
 
-/// Water from a burst pipe. It thins out in its last second.
-fn water(flood: &Flood) -> Cloud {
-    Cloud {
-        kind: CloudKind::Water,
-        position: flood.at.to_array(),
-        radius: flood.radius,
-        strength: flood.left.clamp(0.0, 1.0) * CLEAR_WATER,
+fn neighbour(fight: &Fight, blend: f32) -> Person {
+    let seen = fight.neighbour(blend);
+    let action = match seen.doing {
+        Doing::Standing => Action::Idle,
+        Doing::Walking => Action::Walk,
+        Doing::Running => Action::Run,
+        Doing::Using(
+            Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
+        ) => Action::Aim,
+        Doing::Using(
+            Weapon::Catapult
+            | Weapon::Cannon
+            | Weapon::Laser
+            | Weapon::Slingshot
+            | Weapon::Fireworks
+            | Weapon::Lawnmower,
+        ) => Action::Operate,
+        Doing::Using(Weapon::Phone) => Action::Phone,
+        Doing::Repairing => Action::Repair,
+        Doing::Hiding => Action::Hide,
+        Doing::Gloating => Action::Gloat,
+        Doing::Down => Action::Fall,
+    };
+    let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
+    let (action, seconds) = if throws {
+        (Action::Throw, fight.since_throw())
+    } else {
+        (action, seen.seconds)
+    };
+    Person {
+        kind: Kind::Homeowner,
+        action,
+        seconds,
+        position: seen.at.to_array(),
+        // The models face the other way.
+        yaw: PI - seen.yaw,
     }
+}
+
+/// Everything stiff that flies or stands on the plot for the fight.
+fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
+    let sim = fight.sim();
+    let flying = sim.flying().iter().map(move |one| Thing {
+        kind: flies(one.missile.kind),
+        position: one.at_between(blend).to_array(),
+        rotation: one.rotation().to_array(),
+        stretch: 1.0,
+    });
+    let supports = sim.rooms().iter().filter_map(move |room| {
+        let at = room.post?;
+        // It stands in the room below, or in the room itself if there is none.
+        let below = sim.room_at(at - Vector::Y);
+        let stands = below.map_or(room, |below| &sim.rooms()[below]);
+        Some(Thing {
+            kind: ThingKind::Support,
+            position: at.with_y(stands.min.y).to_array(),
+            rotation: turned(0.0),
+            stretch: (stands.max.y - stands.min.y) / SUPPORT,
+        })
+    });
+    flying.chain(supports)
+}
+
+/// The plane while it is in sight.
+fn plane(called: &Called) -> Option<Plane> {
+    Some(Plane {
+        position: called.position()?.to_array(),
+        yaw: called.heading.x.atan2(-called.heading.z),
+        left: called.left,
+        load: match called.load {
+            Load::Bathtub => ThingKind::Bathtub,
+            _ => ThingKind::Piano,
+        },
+    })
+}
+
+fn catapult(machine: &Machine) -> Catapult {
+    Catapult {
+        position: machine.at.to_array(),
+        yaw: machine.yaw,
+        power: machine.power,
+        since: match machine.state {
+            CatapultState::WindingUp { left } => -left,
+            CatapultState::Loading { left } => machine.load - left,
+            CatapultState::Ready | CatapultState::Broken => LONG_AGO,
+        },
+        broken: machine.state == CatapultState::Broken,
+    }
+}
+
+/// A turn to the right, as x, y, z, w.
+fn turned(yaw: f32) -> [f32; 4] {
+    let (sin, cos) = (-yaw / 2.0).sin_cos();
+    [0.0, sin, 0.0, cos]
+}
+
+fn boxed(body: &Body) -> Furniture {
+    let (middle, half) = (body.middle.to_array(), body.half.to_array());
+    Furniture::new(middle, body.yaw, half, body.mass)
 }
 
 fn place(pose: Pose, crack: f32) -> Place {

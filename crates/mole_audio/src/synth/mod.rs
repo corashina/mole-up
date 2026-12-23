@@ -1,7 +1,12 @@
 //! The recipes behind the sounds, grouped by what makes the noise in the game.
 
-pub mod digging;
-pub mod gear;
-pub mod guards;
+pub mod animals;
+pub mod fight;
+pub mod garden;
 pub mod house;
-pub mod residents;
+mod loops;
+pub mod machines;
+pub mod menu;
+pub mod neighbour;
+pub mod people;
+mod voice;

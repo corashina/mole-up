@@ -25,7 +25,7 @@ pub enum Word {
     Key(GameAction),
 }
 
-/// Whether a place is higher or lower than the mole.
+/// Whether a place is higher or lower than the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it all")]
 pub enum Height {
@@ -36,7 +36,7 @@ pub enum Height {
     StraightUp,
 }
 
-/// Where a place is, seen from the mole and rounded to what a player can use.
+/// Where a place is, seen from the player and rounded to what a player can use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Way {
     /// 0 is ahead and right is positive, from -180 to 180.
@@ -48,7 +48,7 @@ pub struct Way {
 }
 
 impl Way {
-    /// The way from one place to another, for a mole that looks along `heading`. Zero looks along
+    /// The way from one place to another, for a player who looks along `heading`. Zero looks along
     /// negative z, and turning right makes it larger.
     pub fn new(from: [f32; 3], to: [f32; 3], heading: f32) -> Self {
         let [x, y, z] = [0, 1, 2].map(|axis| to[axis] - from[axis]);
@@ -109,9 +109,9 @@ pub enum Side {
 }
 
 impl Side {
-    /// The side on which a sound at `at` is, for a mole that looks along `heading`.
-    pub fn new(mole: [f32; 3], at: [f32; 3], heading: f32) -> Self {
-        match turn(at[0] - mole[0], at[2] - mole[2], heading, 90.0) {
+    /// The side on which a sound at `at` is, for a player who looks along `heading`.
+    pub fn new(player: [f32; 3], at: [f32; 3], heading: f32) -> Self {
+        match turn(at[0] - player[0], at[2] - player[2], heading, 90.0) {
             0 => Self::Ahead,
             90 => Self::Right,
             -90 => Self::Left,
@@ -155,27 +155,27 @@ mod tests {
     use super::*;
     use std::f32::consts::FRAC_PI_2;
 
-    const MOLE: [f32; 3] = [1.0, -1.0, 1.0];
+    const PLAYER: [f32; 3] = [1.0, -1.0, 1.0];
 
     #[test]
-    fn arrow_turns_with_the_mole() {
+    fn arrow_turns_with_the_player() {
         let east = [6.0, -1.0, 1.0];
-        assert_eq!(Way::new(MOLE, east, 0.0).degrees, 90);
-        assert_eq!(Way::new(MOLE, east, FRAC_PI_2).degrees, 0);
-        assert_eq!(Way::new(MOLE, east, FRAC_PI_2 * 2.0).degrees, -90);
+        assert_eq!(Way::new(PLAYER, east, 0.0).degrees, 90);
+        assert_eq!(Way::new(PLAYER, east, FRAC_PI_2).degrees, 0);
+        assert_eq!(Way::new(PLAYER, east, FRAC_PI_2 * 2.0).degrees, -90);
     }
 
     #[test]
     fn small_turn_does_not_move_the_arrow() {
         let there = [6.0, -1.0, -4.0];
-        let way = Way::new(MOLE, there, 0.0);
-        assert_eq!(way, Way::new(MOLE, there, 0.05));
+        let way = Way::new(PLAYER, there, 0.0);
+        assert_eq!(way, Way::new(PLAYER, there, 0.05));
         assert_eq!((way.degrees, way.metres), (45, 7));
     }
 
     #[test]
     fn height_is_mentioned_only_when_it_matters() {
-        let height = |to| Way::new(MOLE, to, 0.0).height;
+        let height = |to| Way::new(PLAYER, to, 0.0).height;
         assert_eq!(height([1.0, -3.0, 3.0]), Height::Below);
         assert_eq!(height([1.0, -3.0, 1.5]), Height::StraightDown);
         assert_eq!(height([1.0, 1.0, 3.0]), Height::Above);
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn sound_is_on_one_of_four_sides() {
-        let side = |to| Side::new(MOLE, to, 0.0);
+        let side = |to| Side::new(PLAYER, to, 0.0);
         assert_eq!(side([1.0, 0.0, -9.0]), Side::Ahead);
         assert_eq!(side([9.0, 0.0, 2.0]), Side::Right);
         assert_eq!(side([0.0, 0.0, 9.0]), Side::Behind);

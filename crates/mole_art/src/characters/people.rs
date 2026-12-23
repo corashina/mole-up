@@ -14,13 +14,16 @@ pub use residents::{SMALL, TALL, resident_small, resident_tall};
 use super::rig::*;
 use super::shape::{HALF, Ring, Sculpt, refine, toward};
 use crate::ao;
-use crate::mesh::{Grain, Material, Mesh, Surface};
+use crate::mesh::{Material, Mesh, Surface};
 use crate::palette::{self as pal, Rgb};
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
-const fn soft(c: Rgb) -> Surface {
-    Surface::new(c, Material::Soft)
+const fn cloth(c: Rgb) -> Surface {
+    Surface::new(c, Material::Cloth)
+}
+const fn fur(c: Rgb) -> Surface {
+    Surface::new(c, Material::Fur)
 }
 const fn shiny(c: Rgb) -> Surface {
     Surface::new(c, Material::Shiny)

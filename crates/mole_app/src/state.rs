@@ -1,5 +1,6 @@
 //! What the game says about itself, for tests and bug reports. Reading it never changes the game.
 
+use mole_core::Owner;
 use wasm_bindgen::prelude::*;
 
 use crate::Playing;
@@ -11,9 +12,9 @@ use crate::page::{Page, with_page};
 pub fn game_state() -> String {
     let fields = with_page(|page| {
         let mut fields = page_fields(page);
-        // Nothing of this without a house, so that a test cannot read an old one by mistake.
+        // Nothing of this without a fight, so that a test cannot read an old one by mistake.
         if let (Some(playing), None) = (&page.playing, &page.loading) {
-            fields.extend(house_fields(playing));
+            fields.extend(fight_fields(playing));
         }
         fields
     })
@@ -36,11 +37,14 @@ fn page_fields(page: &Page) -> Vec<Field> {
         ("right", intent.right.to_string()),
         ("yaw", format!("{:.4}", intent.yaw)),
         ("pitch", format!("{:.4}", intent.pitch)),
-        ("dig", intent.dig.to_string()),
-        ("climb", intent.climb.to_string()),
-        ("surface", intent.surface.to_string()),
+        ("jump", intent.jump.to_string()),
+        ("fire", intent.fire.to_string()),
+        ("act", intent.act.to_string()),
+        ("phone", intent.tool.is_phone().to_string()),
         ("house", page.house_is_ready().to_string()),
         ("paused", page.menus.is_paused().to_string()),
+        ("draw_calls", page.view.stats().draws.to_string()),
+        ("triangles", page.view.stats().triangles.to_string()),
         ("scale", page.resolution.scale().to_string()),
         ("sounds", format!("{:.3}", page.speaker.ready())),
         (
@@ -50,39 +54,26 @@ fn page_fields(page: &Page) -> Vec<Field> {
     ]
 }
 
-fn house_fields(playing: &Playing) -> Vec<Field> {
-    let level = &playing.level;
-    let sim = level.sim();
-    let squad = level.guards().squad();
-    let guards: Vec<String> = squad
-        .guards()
-        .map(|guard| format!("[{:.2},{:.2}]", guard.at.x, guard.at.z))
-        .collect();
-    let residents: Vec<String> = level
-        .residents()
-        .people(1.0)
-        .map(|person| format!("[{:.2},{:.2}]", person.position[0], person.position[2]))
-        .collect();
-    let mole = level.mole_position();
-    let kit = level.gear().kit();
-    let echoes = kit.sonar().map_or(0, |sonar| sonar.echoes().len());
-    let weak_points = kit.map().map_or(0, |map| map.marks().len());
+fn fight_fields(playing: &Playing) -> Vec<Field> {
+    let fight = &playing.fight;
+    let sim = fight.sim();
+    let place = |[x, y, z]: [f32; 3]| format!("[{x:.3},{y:.3},{z:.3}]");
+    let winner = match fight.winner() {
+        None => "null",
+        Some((Owner::You, _)) => r#""you""#,
+        Some((Owner::Neighbour, _)) => r#""neighbour""#,
+    };
     vec![
-        (
-            "mole",
-            format!("[{:.3},{:.3},{:.3}]", mole.x, mole.y, mole.z),
-        ),
-        ("collapsed", format!("{:.4}", sim.damage_share())),
-        ("strain", format!("{:.3}", sim.strain().worst)),
-        ("floods", sim.floods().len().to_string()),
-        ("blackout", format!("{:.1}", sim.blackout())),
+        ("you", place(sim.person().feet.to_array())),
+        ("neighbour", place(fight.neighbour(1.0).at.to_array())),
+        ("yours", format!("{:.4}", fight.damage(Owner::You))),
+        ("theirs", format!("{:.4}", fight.damage(Owner::Neighbour))),
+        ("coins", fight.coins(Owner::You).to_string()),
+        ("planks", fight.tools().planks(Owner::You).to_string()),
+        ("down", format!("{:.2}", sim.down(Owner::You))),
+        ("flying", sim.flying().len().to_string()),
+        ("pieces", sim.pieces().len().to_string()),
         ("moving", sim.moving_bodies().to_string()),
-        ("won", level.won().to_string()),
-        ("hits_left", squad.hits_left().to_string()),
-        ("alertness", format!("{:.3}", squad.alertness())),
-        ("guards", format!("[{}]", guards.join(","))),
-        ("residents", format!("[{}]", residents.join(","))),
-        ("echoes", echoes.to_string()),
-        ("weak_points", weak_points.to_string()),
+        ("winner", winner.to_owned()),
     ]
 }

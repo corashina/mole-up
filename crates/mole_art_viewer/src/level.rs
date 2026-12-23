@@ -1,8 +1,7 @@
 //! Hands `mole_sim`'s soil and house pieces to `mole_render`.
 
-use mole_art::soil::{Service, Soil};
-use mole_levels::{PartKind, UtilityKind};
-use mole_render::{PieceKind, PieceMaterial, PieceVertex, Place, SoilVertex};
+use mole_levels::PartKind;
+use mole_render::{PieceKind, PieceMaterial, PieceVertex, Place, Soil, SoilVertex};
 use mole_sim::{Pose, Sim, SoilMesh};
 
 /// One piece, with its corners in the form that `mole_render` takes.
@@ -14,7 +13,7 @@ pub struct Slab {
     pub kind: PieceKind,
 }
 
-/// Every piece of the standing house.
+/// Every piece of both houses, as they stand at first.
 pub fn slabs(sim: &Sim) -> Vec<Slab> {
     let materials: Vec<_> = sim.materials().map(material).collect();
     sim.pieces()
@@ -49,26 +48,13 @@ pub fn place(pose: Pose, crack: f32) -> Place {
     }
 }
 
-/// The names that `mole_levels` uses, in the order of `Soil::kinds`.
-pub fn soils(sim: &Sim) -> Vec<Soil> {
-    let look = |name: &str| match name {
-        "clay" => Soil::Clay,
-        "sand" => Soil::Sand,
-        "mud" => Soil::Mud,
-        "gravel" => Soil::Gravel,
-        "topsoil" => Soil::Topsoil,
-        _ => Soil::Rock,
-    };
-    sim.soil().kinds().iter().map(|k| look(&k.name)).collect()
-}
-
-pub fn soil_vertices(mesh: &SoilMesh, soils: &[Soil]) -> Vec<SoilVertex> {
+pub fn soil_vertices(mesh: &SoilMesh) -> Vec<SoilVertex> {
     mesh.corners
         .iter()
         .map(|c| SoilVertex {
             position: c.position.to_array(),
             normal: c.normal.to_array(),
-            soil: soils[usize::from(c.kind)],
+            soil: if c.wet { Soil::Mud } else { Soil::Topsoil },
         })
         .collect()
 }
@@ -96,13 +82,6 @@ fn kind(kind: PartKind) -> PieceKind {
     }
 }
 
-pub fn service(kind: UtilityKind) -> Service {
-    match kind {
-        UtilityKind::WaterPipe => Service::Water,
-        UtilityKind::PowerCable => Service::PowerCable,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,7 +91,7 @@ mod tests {
     fn every_face_points_out_of_its_piece() {
         let campaign = mole_levels::campaign().unwrap();
         for house in &campaign.houses[..3] {
-            for slab in slabs(&Sim::new(house, &campaign.rules)) {
+            for slab in slabs(&Sim::new([house, house], &campaign.rules)) {
                 for t in slab.vertices.chunks(3) {
                     let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(t[i].position));
                     let around = (b - a).cross(c - a);

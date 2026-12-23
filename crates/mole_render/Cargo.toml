@@ -1,6 +1,6 @@
 [package]
 name = "mole_render"
-description = "Draws the game with WebGL2: soil, house pieces, characters, paws and dust"
+description = "Draws the game with WebGL2: soil, house pieces, characters, tools, hands and dust"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

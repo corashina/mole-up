@@ -1,39 +1,51 @@
-//! Soil, houses and the mole, without any browser code.
+//! Two houses that break, the soil below them, you, and things that fly, without any browser code.
 //!
-//! [`Sim`] is one level while it is played. Call [`Sim::step`] 60 times a second, then read
-//! [`Sim::events`] and the state for drawing.
+//! [`Sim`] is one fight. Call [`Sim::step`] 60 times a second, then read [`Sim::events`] and the
+//! state for drawing.
 //!
 //! ```
-//! use mole_sim::{Intent, Sim};
+//! use mole_sim::{Intent, Missile, MissileKind, Owner, Sim, Vector};
 //!
 //! let campaign = mole_levels::campaign().unwrap();
-//! let mut sim = Sim::new(&campaign.houses[0], &campaign.rules);
-//! sim.step(&Intent { forward: 1.0, dig: true, ..Intent::default() });
-//! assert_eq!(sim.damage_share(), 0.0);
+//! let house = &campaign.houses[0];
+//! let mut sim = Sim::new([house, house], &campaign.rules);
+//! sim.launch(Missile {
+//!     kind: MissileKind::Rock,
+//!     owner: Owner::You,
+//!     at: sim.person().eye(),
+//!     velocity: Vector::new(0.0, 5.0, -14.0),
+//! });
+//! sim.step(&Intent { forward: 1.0, ..Intent::default() });
+//! assert_eq!(sim.flying().len(), 1);
+//! assert_eq!(sim.damage_share(Owner::Neighbour), 0.0);
 //! ```
 
+mod board;
 mod builder;
 mod collapse;
 mod event;
-mod hazards;
-mod mole;
+mod flood;
+mod missile;
+mod person;
 mod random;
-mod sand;
 mod sim;
 mod slab;
 mod soil;
 mod soil_mesh;
 mod structure;
 
+pub use board::Board;
 pub use builder::SimBuilder;
+pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
 pub use event::{Event, Strain};
-pub use hazards::{Flood, Utility};
-pub use mole::{Intent, Mole, RADIUS as MOLE_RADIUS};
-pub use mole_levels::UtilityKind;
+pub use flood::Flood;
+pub use missile::{Flying, Missile, MissileKind, Strike};
+pub use mole_core::Owner;
+pub use person::{HEIGHT as PERSON_HEIGHT, Intent, Person, RADIUS as PERSON_RADIUS};
 pub use rapier3d::math::{Pose, Rotation, Vector};
-pub use sim::Sim;
+pub use sim::{Aim, Sim};
 pub use slab::{Corner, Slab};
-pub use soil::{CELL, Claws, Dug, Kind, Soil};
+pub use soil::{CELL, Soil};
 pub use soil_mesh::{SoilCorner, SoilMesh};
 pub use structure::Piece;
 

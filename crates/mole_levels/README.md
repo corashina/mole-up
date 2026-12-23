@@ -1,41 +1,26 @@
 # mole_levels
 
-The ten houses, the ground under them, who guards them, what they pay and what equipment costs. Everything is plain data with no engine types.
+The houses, the plot that two of them share, prizes and building materials. Everything is plain data with no engine types.
 
 | File | Holds |
 |---|---|
-| `data/houses/*.json` | One level each, in playing order |
-| `data/rules.json` | Soils, building materials, broken pipes and cables, payouts |
-| `data/equipment.json` | Prices and stats, in the format `mole_gear` reads |
+| `data/houses/*.json` | One neighbour's house each. You live in the brick cottage, see `Campaign::pair` |
+| `data/rules.json` | Winning share, prizes, sizes of the gardens, building materials |
+| `src/parts.rs` | Turns a house into boxes: footings, floors, walls, roof |
+| `src/plan.rs` | The same for a house that describes its rooms: walls, doors, stairs, ceilings |
+| `src/rooms.rs` | The rooms of a house and which boxes belong to each |
+| `src/plot.rs` | Puts two houses front to front, with the fence at z = 0 |
+| `src/support.rs` | A quick estimate of what stands, for the checks |
+| `src/check.rs` | Finds mistakes in the data |
 
-Units are metres and seconds. y is up, the lawn is y = 0, and south (+z) is the front of the house.
+A house is described around x = 0, z = 0 with its front to the south (+z), and it needs a door there.
 
-## Using it
+## Houses with rooms
 
-- `campaign()` loads everything.
-- `House::parts(&rules)` turns a house into boxes: footings, posts, floors, walls, roof sections and chimneys.
-- `House::blocked()` lists what guards walk around.
-- `Ground::soil_at(point)` says which soil is there.
-- `Rules::payout(house, share, best)` is the money for a win. Call it on replays too.
+`garden_shed` and `brick_cottage` are 10 x 8 m with two floors. The other eight still have to change. Such a house has a `plan` in its block, with one entry for each floor:
 
-## Changing a level
+- `rooms`: an `id`, an `area` as `[west, north, east, south]`, and the sides that have a `windows` entry. A side can come twice for two windows. The rooms of a floor must fill the block without gaps. They meet in the middle of the wall between them.
+- `doors`: the `room`, one of its sides, and the place `at` along the wall. A door on an outer side leads to the garden. One on an inner side is an open passage.
+- `stairs`: their place in x, where the `foot` and the `top` are in z, and the number of `steps`.
 
-Edit the JSON, then run:
-
-```
-cargo test -p mole_levels
-cargo run -p mole_levels --example report
-cargo run -p mole_levels --example preview
-```
-
-The report is a table of all levels. The preview redraws `preview.html`, which shows every house and garden; open it in a browser.
-
-The tests fail with a sentence that names the house and the mistake. They catch overlapping boxes, a house that falls before anyone digs, pipes through foundations, guards inside walls, patrols through houses, gaps too narrow for guards, a cheapest route that is mostly out of the guards' reach, and claws that cost more than a player has earned.
-
-A house `id` is stored in saved games. Never change one after release.
-
-## What the checks cannot tell you
-
-`Support` and `plan` are a quick, rough model: loads run straight down, and nothing holds sideways. They catch a house that cannot stand or cannot be won, and compare how large the houses are. They do not tell which footings bring a house down. The physics in `mole_sim` decides that. There a house falls when its weight is no longer above the footings that are left, and most houses need more digging than `plan` says. Test each change of a house or of a material's `safety` in `mole_sim` too.
-
-Only playing shows whether a level is fun. `dig_seconds` leaves out guards, wrong turns and looking around.
+`House::rooms` gives each room as a box. Its ids, such as `cottage.s0.living`, are the start of the ids of its walls and its floor. `tests/rooms.rs` checks that a person can walk to every room, also up the stairs. Furniture and wallpaper for the rooms are in `mole_homes/src/looks`.
