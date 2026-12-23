@@ -110,6 +110,9 @@
 .mole-ui .signpost .sign:nth-child(even) { transform: rotate(.8deg); }
 .mole-ui [data-c]:not([aria-disabled]):hover { filter: brightness(1.07); }
 .mole-ui .sign:active { translate: .1em .14em; box-shadow: .06em .08em 0 var(--ink); }
+/* The pressed plank moves, but the mouse must stay on it, or a click near its edge does nothing. */
+.mole-ui .sign { position: relative; }
+.mole-ui .sign:active::after { content: ""; position: absolute; inset: -.5em; }
 /* Focus is blue and doubled so that it stands out on paper and wood, and
    is always shown: it is where Enter goes. */
 .mole-ui [data-c]:focus { outline: .24em solid var(--focus); outline-offset: .16em; box-shadow: 0 0 0 .18em var(--paper), .16em .22em 0 .1em var(--ink); }

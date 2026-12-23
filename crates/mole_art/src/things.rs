@@ -108,8 +108,7 @@ things! {
 
     // ---- Tools from the house.
 
-    // ---- What comes by phone.
-    /// Vehicles stand on their origin.
+    // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
     /// The thick jet of the truck, one metre along +Y, to be stretched.
     Water: ([0.0, 0.5, 0.0], 0.75), calls::water();
@@ -117,7 +116,7 @@ things! {
     Crane: ([0.0, 1.4, 0.0], 3.6), calls::crane();
     CraneArm: ([0.0, 0.5 * calls::ARM, 0.0], 0.52 * calls::ARM), calls::crane_arm();
     /// 1 m long.
-    Cable: ([0.0, 0.5, 0.0], 1.0), calls::cable();
+    Cable: ([0.0, 0.5, 0.0], 0.55), calls::cable();
     WreckingBall: ([0.0, 0.0, 0.0], 0.8), calls::wrecking_ball();
     Courier: ([0.0, 0.95, 0.0], 1.4), calls::courier();
 }

@@ -19,9 +19,12 @@ const EVERY: f32 = 0.2;
 /// A wall gets wet this far around the water, in metres, and dries after this many seconds.
 const RADIUS: f32 = 1.1;
 const DRIES: f32 = 12.0;
-/// Drops that show the water, and seconds in the air between two of them.
-const DROPS: u32 = 14;
-const APART: f32 = 0.08;
+/// The jet is shown in parts, each this many seconds in the air long.
+const APART: f32 = 0.16;
+/// The nozzle in the hand is this far to the right and above the start of the jet, in metres, and
+/// the water is where the rules have it after this many seconds.
+const NOZZLE: (f32, f32) = (0.17, 0.2);
+const JOINS: f32 = 0.4;
 
 /// The water in the air.
 #[derive(Clone, Copy, Debug, Default)]
@@ -94,16 +97,22 @@ impl Gadget for Hose {
     fn show(&self, _body: Option<&Body>, out: &mut Vec<Part>) {
         let Some(jet) = &self.jet else { return };
         out.push(Part::new(Model::Splash, jet.end, 0.0));
-        for i in 0..DROPS {
-            let t = i as f32 * APART + jet.age % APART;
-            if t > jet.seconds {
-                return;
+        let right = jet.velocity.cross(Vec3::Y).normalize_or_zero();
+        let nozzle = right * NOZZLE.0 + Vec3::Y * NOZZLE.1;
+        let place = |t: f32| {
+            let way = jet.velocity * t - Vec3::Y * GRAVITY * t * t / 2.0;
+            jet.from + way + nozzle * (1.0 - t / JOINS).max(0.0)
+        };
+        // The first part begins at the nozzle, and the others run along the jet.
+        let moved = jet.age % APART;
+        let mut from = 0.0;
+        while from < jet.seconds {
+            let to = if from < moved { moved } else { from + APART };
+            let to = to.min(jet.seconds);
+            if to - from > 0.01 {
+                out.push(Part::between(Model::Jet, place(from), place(to)));
             }
-            let at = jet.from + jet.velocity * t - Vec3::Y * GRAVITY * t * t / 2.0;
-            let way = jet.velocity - Vec3::Y * GRAVITY * t;
-            let mut drop = Part::new(Model::Water, at, libm::atan2f(way.x, -way.z));
-            drop.pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
-            out.push(drop);
+            from = to;
         }
     }
 }
