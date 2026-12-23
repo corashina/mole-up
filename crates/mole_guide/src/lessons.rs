@@ -16,6 +16,10 @@ pub enum Lesson {
     Hit,
     /// The house comes down and the mole should go and look.
     Watch,
+    /// A water pipe is near.
+    Pipe,
+    /// A power cable is near.
+    Cable,
     Homeowner,
     Dog,
     Gardener,
@@ -45,10 +49,12 @@ pub enum Lesson {
 }
 
 impl Lesson {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Strike,
         Self::Hit,
         Self::Watch,
+        Self::Pipe,
+        Self::Cable,
         Self::Homeowner,
         Self::Dog,
         Self::Gardener,
@@ -88,6 +94,8 @@ impl Lesson {
             Self::Mud => "mud",
             Self::Gravel => "gravel",
             Self::Rock => "rock",
+            Self::Pipe => "pipe",
+            Self::Cable => "cable",
             Self::Walk => "walk",
             Self::Dive => "dive",
             Self::Climb => "climb",

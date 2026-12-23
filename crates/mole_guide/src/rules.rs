@@ -1,6 +1,7 @@
 //! When each hint is wanted and when it has done its job.
 
 use mole_guards::Mood;
+use mole_sim::Vector;
 
 use crate::facts::Facts;
 use crate::{Lesson, Lessons};
@@ -41,6 +42,8 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
             // Bringing down the first house comes first.
             after(Lesson::Undermine) && facts.digs(lesson)
         }
+        Lesson::Pipe => after(Lesson::Undermine) && facts.pipe.is_some(),
+        Lesson::Cable => after(Lesson::Undermine) && facts.cable.is_some(),
         Lesson::Walk => true,
         Lesson::Dive => after(Lesson::Walk),
         Lesson::Climb => after(Lesson::Dive) && facts.deep > TOO_DEEP_SECONDS && !facts.won,
@@ -71,6 +74,8 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Undermine => facts.damage >= COMING_DOWN,
         Lesson::Watch => facts.damage >= COMING_DOWN && facts.mole.y > 0.0,
         Lesson::Seen => facts.burrowed && facts.mole.y < -IN_THE_GROUND,
+        Lesson::Pipe => facts.burst.within(0.5),
+        Lesson::Cable => facts.cut.within(0.5),
         // News is not done but read.
         _ => false,
     }
@@ -101,23 +106,27 @@ pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
 /// A more urgent card takes the place of a less urgent one.
 pub fn urgency(lesson: Lesson) -> u8 {
     match lesson {
-        Lesson::Hit => 3,
-        Lesson::Strike | Lesson::Seen | Lesson::Watch => 2,
+        Lesson::Hit => 4,
+        Lesson::Strike | Lesson::Seen | Lesson::Watch => 3,
+        // The mole is past them in a few seconds. Other news can wait.
+        Lesson::Pipe | Lesson::Cable => 2,
         Lesson::Climb => 1,
         lesson if crate::words::is_news(lesson) => 1,
         _ => 0,
     }
 }
 
-/// Whether the card comes with an arrow to the next footing.
-pub fn has_arrow(lesson: Lesson) -> bool {
-    matches!(
-        lesson,
+/// Where the arrow of a card points, if it has one.
+pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
+    match lesson {
         Lesson::Climb
-            | Lesson::Approach
-            | Lesson::Undermine
-            | Lesson::Creaks
-            | Lesson::Rest
-            | Lesson::Lost
-    )
+        | Lesson::Approach
+        | Lesson::Undermine
+        | Lesson::Creaks
+        | Lesson::Rest
+        | Lesson::Lost => facts.goal(),
+        Lesson::Pipe => facts.pipe,
+        Lesson::Cable => facts.cable,
+        _ => None,
+    }
 }

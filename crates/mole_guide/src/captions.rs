@@ -1,7 +1,7 @@
 //! Warning sounds in words, for players who can't hear them or play without sound.
 
 use mole_guards::{Action, Activity, GuardEvent, GuardKind, Happening, Mood};
-use mole_sim::{Event, STEP, Sim, Vector};
+use mole_sim::{Event, STEP, Sim, UtilityKind, Vector};
 use mole_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
@@ -57,6 +57,15 @@ impl Captions {
         });
         if let Some(at) = fallen {
             self.say("Part of the house falls", at, 1);
+        }
+        for event in sim.events() {
+            if let Event::UtilityBroke { at, kind, .. } = *event {
+                let text = match kind {
+                    UtilityKind::WaterPipe => "A pipe bursts",
+                    UtilityKind::PowerCable => "A cable crackles",
+                };
+                self.say(text, at, 1);
+            }
         }
         self.creak_wait -= STEP;
         let strain = sim.strain();

@@ -1,7 +1,7 @@
 //! What has happened in this house so far, as far as the hints care.
 
 use mole_guards::{Action, GuardEvent, Happening, Mood, Squad};
-use mole_sim::{CELL, Event, STEP, Sim, Vector};
+use mole_sim::{CELL, Event, STEP, Sim, UtilityKind, Vector};
 
 use crate::Lesson;
 use crate::rules::TOO_DEEP;
@@ -20,6 +20,8 @@ const NEARER: f32 = 0.8;
 const NEAR: f32 = 5.0;
 /// A fall of this share of the house is worth looking at.
 const LARGE_FALL: f32 = 0.08;
+/// A pipe or cable this close to a mole in the ground is worth a word, in metres.
+const PIPE_NEAR: f32 = 3.0;
 /// Strain from which a large part of the house falls within seconds.
 const LETS_GO: f32 = 0.6;
 
@@ -84,6 +86,11 @@ pub struct Facts {
     pub fell: Since,
     /// The last moment in which the mole had to get out.
     pub danger: Since,
+    /// The nearest point of an unbroken water pipe and power cable, if it is close.
+    pub pipe: Option<Vector>,
+    pub cable: Option<Vector>,
+    pub burst: Since,
+    pub cut: Since,
     /// The soils, and when each was dug last.
     pub soils: Vec<(Option<Lesson>, Since)>,
 }
@@ -133,6 +140,10 @@ impl Facts {
             hit: Since::NEVER,
             fell: Since::NEVER,
             danger: Since::NEVER,
+            pipe: None,
+            cable: None,
+            burst: Since::NEVER,
+            cut: Since::NEVER,
             soils: sim
                 .soil()
                 .kinds()
@@ -149,6 +160,8 @@ impl Facts {
             &mut self.hit,
             &mut self.fell,
             &mut self.danger,
+            &mut self.burst,
+            &mut self.cut,
         ]
         .into_iter()
         .chain(self.soils.iter_mut().map(|(_, since)| since))
@@ -160,6 +173,7 @@ impl Facts {
         self.follow_guards(squad, events);
         if self.steps.is_multiple_of(LOOK_STEPS) {
             self.look_at_footings(sim);
+            self.look_at_utilities(sim);
         }
         self.steps = self.steps.wrapping_add(1);
     }
@@ -174,8 +188,15 @@ impl Facts {
         self.mole = mole.position;
         self.burrowed = mole.burrowed;
         for event in sim.events() {
-            if let Event::Dug { soil, .. } | Event::TooHard { soil, .. } = *event {
-                self.soils[soil].1 = Since::NOW;
+            match *event {
+                Event::Dug { soil, .. } | Event::TooHard { soil, .. } => {
+                    self.soils[soil].1 = Since::NOW;
+                }
+                Event::UtilityBroke { kind, .. } => match kind {
+                    UtilityKind::WaterPipe => self.burst = Since::NOW,
+                    UtilityKind::PowerCable => self.cut = Since::NOW,
+                },
+                _ => {}
             }
         }
     }
@@ -260,6 +281,15 @@ impl Facts {
                 && nearest.is_some_and(|nearest| distance(nearest) + NEARER > distance(next))
         });
         self.next = stays.or(nearest);
+    }
+
+    fn look_at_utilities(&mut self, sim: &Sim) {
+        let near = |kind| {
+            let (_, at) = sim.nearest_utility(kind, self.mole)?;
+            (self.mole.y < 0.0 && at.distance(self.mole) < PIPE_NEAR).then_some(at)
+        };
+        self.pipe = near(UtilityKind::WaterPipe);
+        self.cable = near(UtilityKind::PowerCable);
     }
 
     /// Where to dig next.
