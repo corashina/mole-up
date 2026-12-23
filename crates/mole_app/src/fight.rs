@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn you_stand_behind_the_catapult_that_you_hold() {
-        let mut fight = cottage();
+        let mut fight = first();
         let at = fight.tools.catapult(Owner::You).at;
         while fight.sim.person().feet.x > at.x + 0.5 {
             let right = -1.0;

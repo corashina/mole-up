@@ -21,7 +21,7 @@ struct Ended {
 /// `pause` is the time between two throws.
 fn play(house: usize, seed: u64, pause: f32) -> Ended {
     let campaign = campaign().expect("the levels load");
-    let houses = [&campaign.houses[house]; 2];
+    let houses = campaign.pair(house);
     let sim = Sim::new(houses, &campaign.rules);
     let mut fight = Fight::new(sim, houses, &campaign.rules, seed);
     let steps = |seconds: f32| (seconds / STEP) as usize;
@@ -93,7 +93,7 @@ fn a_player_who_keeps_attacking_wins_the_first_fight() {
 #[test]
 fn a_player_who_does_nothing_loses() {
     let campaign = campaign().expect("the levels load");
-    let houses = [&campaign.houses[0]; 2];
+    let houses = campaign.pair(0);
     let mut fight = Fight::new(
         Sim::new(houses, &campaign.rules),
         houses,
