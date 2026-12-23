@@ -11,8 +11,10 @@ use mole_render::{
     PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
-use mole_sim::{Furniture, Pose, SoilMesh, Vector};
-use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
+use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
+use mole_tools::{
+    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Weapon,
+};
 
 use crate::Fight;
 use crate::things::{flies, thing};
@@ -244,6 +246,18 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
+        let eye = moment.eye(sim.person().eye_between(blend));
+        let look = [
+            moment.look[0] + moment.sway.yaw,
+            moment.look[1] + moment.sway.pitch,
+        ];
+        let in_hand = |part: &&mut Part| {
+            part.model == Model::Vacuum && Owner::of_side(part.at.z) == Owner::You
+        };
+        // What you hold turns with the picture and not with the steps of the fight.
+        if let Some(part) = self.parts.iter_mut().find(in_hand) {
+            (part.at, part.yaw, part.pitch) = (eye, look[0], look[1]);
+        }
         self.things.extend(self.parts.iter().map(thing));
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
@@ -267,9 +281,9 @@ impl View {
             .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
-            eye: moment.eye(sim.person().eye_between(blend)).to_array(),
-            yaw: moment.look[0] + moment.sway.yaw,
-            pitch: moment.look[1] + moment.sway.pitch,
+            eye: eye.to_array(),
+            yaw: look[0],
+            pitch: look[1],
             dt: moment.seconds,
             places: &self.places,
             people: &[neighbour(fight, blend)],
@@ -337,7 +351,12 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
 /// Everything stiff that flies or stands on the plot for the fight.
 fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
-    let flying = sim.flying().iter().map(move |one| Thing {
+    // Its house draws flying furniture.
+    let flying = sim
+        .flying()
+        .iter()
+        .filter(|one| !matches!(one.missile.kind, MissileKind::Furniture(_)));
+    let flying = flying.map(move |one| Thing {
         kind: flies(one.missile.kind),
         position: one.at_between(blend).to_array(),
         rotation: one.rotation().to_array(),

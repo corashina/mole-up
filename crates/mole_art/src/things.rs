@@ -4,7 +4,7 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, garden, repair, rock};
+use crate::tools::{arms, calls, drops, garden, house, repair, rock};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -107,6 +107,14 @@ things! {
     Gust: ([0.0, 0.5, 0.0], 0.62), garden::gust();
 
     // ---- Tools from the house.
+    TennisBall: ([0.0, 0.0, 0.0], 0.12), house::tennis_ball();
+    TennisMachine: ([0.0, 0.8, 0.0], 1.4), house::tennis_machine();
+    /// It turns about its origin.
+    TennisBarrel: ([0.0, 0.0, 0.0], 0.8), house::tennis_barrel();
+    /// The origin is the eye of whoever holds it.
+    Vacuum: ([0.0, -0.3, -0.7], 1.0), house::vacuum();
+    Washer: ([0.0, 0.8, 0.0], 1.4), house::washer();
+    Magnet: ([0.0, 0.8, 0.0], 1.4), house::magnet();
 
     // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();

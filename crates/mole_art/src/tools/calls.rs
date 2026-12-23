@@ -12,7 +12,7 @@ use std::f32::consts::TAU;
 pub const ARM: f32 = 10.0;
 
 /// A bar with four sides and open ends, for 8 triangles.
-fn rod(m: &mut Mesh, a: Vec3, b: Vec3, wide: f32, s: Surface) {
+pub(super) fn rod(m: &mut Mesh, a: Vec3, b: Vec3, wide: f32, s: Surface) {
     let (x, _, z) = frame(b - a);
     let ring = |at: Vec3| {
         [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)]
@@ -26,7 +26,7 @@ fn rod(m: &mut Mesh, a: Vec3, b: Vec3, wide: f32, s: Surface) {
 }
 
 /// A box with sharp edges, for 12 triangles.
-fn slab(m: &mut Mesh, c: Vec3, size: Vec3, s: Surface) {
+pub(super) fn slab(m: &mut Mesh, c: Vec3, size: Vec3, s: Surface) {
     let half = size * 0.5;
     for (axis, u, w) in [
         (Vec3::X, Vec3::Y, Vec3::Z),
@@ -49,7 +49,7 @@ fn slab(m: &mut Mesh, c: Vec3, size: Vec3, s: Surface) {
 }
 
 /// A wheel that turns about X, for 120 triangles. Its inner side, away from `side`, is open.
-fn tyre(m: &mut Mesh, at: Vec3, r: f32, side: f32) {
+pub(super) fn tyre(m: &mut Mesh, at: Vec3, r: f32, side: f32) {
     let w = r * 0.4;
     // Profiles run from left to right, so the ones for the right side go backwards.
     let mut turned = |profile: &[(f32, f32)], segs, s| {
