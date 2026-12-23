@@ -12,7 +12,7 @@ use crate::shader::MAX_JOINTS;
 const FLOOR: f32 = -0.32;
 const SIZE: f32 = 0.18;
 /// Joints: the bomb is 0, then the fuse from the bomb to its tip, then the flame.
-const LENGTHS: usize = 8;
+const LENGTHS: usize = 6;
 const FLAME: usize = LENGTHS + 1;
 
 /// Points on the fuse, from 0 at the bomb to 1 at the tip.
@@ -40,11 +40,11 @@ pub fn build() -> Mesh {
             })
             .collect()
     };
-    m.lathe(middle, &round(0.0, 1.0, SIZE), 18, bomb);
+    m.lathe(middle, &round(0.0, 1.0, SIZE), 14, bomb);
     m.lathe(
         middle,
         &round(0.42, 0.58, SIZE * 1.035),
-        18,
+        14,
         Surface::paint(palette::CLAW),
     );
     m.lathe(
@@ -56,7 +56,7 @@ pub fn build() -> Mesh {
     for i in 0..LENGTHS {
         let ends = [i, i + 1].map(|k| (fuse(k as f32 / LENGTHS as f32), 0.014));
         let rope = Surface::new(palette::WOOD_LIGHT, Material::Soft);
-        m.tube(&ends, 6, rope.joint(i as u8 + 1));
+        m.tube(&ends, 5, rope.joint(i as u8 + 1));
     }
     let glow = |color| Surface::new(color, Material::Glow).joint(FLAME as u8);
     m.ball(
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn the_fuse_gets_shorter() {
         let m = build();
-        assert!(m.triangle_count() < 1_500, "{}", m.triangle_count());
+        assert!(m.triangle_count() < 1_100, "{}", m.triangle_count());
         let (low, _) = m.bounds().expect("it has corners");
         assert!((low.y - FLOOR).abs() < 0.01, "it lies on the floor: {low}");
         assert!(top(1.0) > top(0.4) && top(0.4) > top(0.1));

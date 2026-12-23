@@ -173,6 +173,23 @@ mod tests {
     }
 
     #[test]
+    fn a_metre_costs_little() {
+        for kind in [Service::Water, Service::PowerCable] {
+            let length = Length {
+                pipe: 0,
+                kind,
+                from: Vec3::ZERO,
+                to: Vec3::X * LENGTH,
+                bare: true,
+            };
+            let mut mesh = Mesh::new();
+            length.build(None, &mut mesh);
+            let each = mesh.triangle_count() as f32 / LENGTH;
+            assert!(each < 200.0, "{kind:?}: {each}");
+        }
+    }
+
+    #[test]
     fn a_break_leaves_a_hole_with_two_open_ends() {
         let mut pipes = pipes();
         pipes.lengths.iter_mut().for_each(|l| l.bare = true);
