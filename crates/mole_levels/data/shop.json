@@ -37,7 +37,7 @@
     { "id": "lawnmower", "name": "Runaway lawnmower", "kind": "machine", "price": 400, "after": 6,
       "about": "Drives into walls and machines. It also cuts the grass.",
       "improvements": [{ "price": 300, "wait": 0.75 }] },
-    { "id": "vacuum", "name": "Vacuum cleaner", "kind": "machine", "price": 450, "after": 7,
+    { "id": "vacuum", "name": "Vacuum cleaner", "kind": "hand", "price": 450, "after": 7,
       "about": "Sucks in your own furniture and shoots it.",
       "improvements": [{ "price": 300, "wait": 0.75 }] },
     { "id": "laser", "name": "Laser", "kind": "machine", "price": 500, "after": 7,

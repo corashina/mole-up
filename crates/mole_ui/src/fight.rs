@@ -144,6 +144,8 @@ pub enum Refusal {
     NoPlanks,
     PlaneOnItsWay,
     LineBusy,
+    NothingToSuck,
+    NoMetal,
     AnimalsOut,
     AnimalsRest,
     NoWood,

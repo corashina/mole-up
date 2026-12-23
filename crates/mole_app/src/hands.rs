@@ -89,6 +89,10 @@ impl Follow {
             Tool::Rocks => false,
         };
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
+        // The model of the vacuum cleaner has its own hands.
+        if tool == Tool::Item(Item::Vacuum) && tools.holds(you).is_none() && self.worked <= 0.0 {
+            return None;
+        }
         let hold = if tools.holds(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {

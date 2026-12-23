@@ -53,6 +53,8 @@ fn kind(load: Load) -> MissileKind {
         Load::FryingPan => MissileKind::FryingPan,
         Load::Rocket => MissileKind::Rocket,
         Load::Mower => MissileKind::Mower,
+        Load::TennisBall => MissileKind::TennisBall,
+        Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }
 
@@ -70,6 +72,8 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::FryingPan => Load::FryingPan,
         MissileKind::Rocket => Load::Rocket,
         MissileKind::Mower => Load::Mower,
+        MissileKind::TennisBall => Load::TennisBall,
+        MissileKind::Furniture(parcel) => Load::Furniture(parcel),
     }
 }
 
@@ -122,8 +126,8 @@ const ANIMALS: usize = 3;
 
 fn which(kind: MissileKind) -> usize {
     match kind {
-        MissileKind::Rock | MissileKind::Potato => 0,
-        MissileKind::Stone => 1,
+        MissileKind::Rock | MissileKind::Potato | MissileKind::TennisBall => 0,
+        MissileKind::Stone | MissileKind::Furniture(_) => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
         // The neighbour does not use the other tools yet.
         _ => 0,
@@ -260,6 +264,8 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     ..
                 } => sim.swing(at, direction, energy),
                 Order::KnockOver { who } => sim.knock_over(who),
+                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,
                     coins: handed,

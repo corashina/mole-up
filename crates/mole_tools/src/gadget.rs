@@ -16,6 +16,7 @@ use crate::{
     Threat, Tuning, World,
     animals::Animals,
     calls::{Crane, Line, Pizza, WaterTruck},
+    house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
 /// One tool of one person, for a whole fight.
@@ -93,6 +94,10 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Cannon => Some(Box::new(Cannon::new(tuning))),
         Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
         Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
+        Item::TennisMachine => Some(Box::new(TennisMachine::default())),
+        Item::Vacuum => Some(Box::new(Vacuum::default())),
+        Item::Washer => Some(Box::new(Washer::default())),
+        Item::Magnet => Some(Box::new(Magnet::default())),
         Item::Moles | Item::Dog | Item::Goats | Item::Bees => {
             Some(Box::new(Animals::new(item, owner)))
         }
@@ -130,6 +135,9 @@ pub struct Context<'a> {
     /// Every box that stops things, on both sides, as it was before this step. See
     /// [`crate::Tools::solids`].
     pub solids: &'a [(u32, Solid)],
+    /// The machines and shields in both gardens, without the catapults, as they were before this
+    /// step.
+    pub bodies: &'a [Body],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
@@ -167,6 +175,9 @@ pub enum Effect {
     Singe { from: Vec3, to: Vec3, reach: f32 },
     /// Takes one hit off this thing of a person.
     Wear { owner: Owner, item: Item },
+    /// Holds a machine of this person somewhere else, where nobody can use it. It is back at home
+    /// in the first step without this.
+    Pull { owner: Owner, item: Item, at: Vec3 },
     /// Takes the pile of planks, or a part of a machine, which breaks.
     Steal(Loot),
     /// Brings back what was stolen.
@@ -387,6 +398,13 @@ pub enum Model {
     MattressTorn,
     Mirror,
     MirrorBroken,
+    TennisMachine,
+    /// The origin is where it turns on the machine.
+    TennisBarrel,
+    /// In the hands. The origin is the eye.
+    Vacuum,
+    Washer,
+    Magnet,
     /// A heap of soil that moles pushed up.
     Molehill,
 }

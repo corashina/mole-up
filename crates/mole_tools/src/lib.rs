@@ -13,6 +13,7 @@
 use std::f32::consts::{PI, TAU};
 
 use mole_core::Owner;
+pub use mole_core::Parcel;
 
 pub mod aim;
 mod animals;
@@ -22,6 +23,7 @@ mod catapult;
 mod event;
 mod gadget;
 mod garden;
+mod house;
 mod intent;
 mod kit;
 mod load;

@@ -49,6 +49,10 @@ pub enum Order {
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
     Burn { owner: Owner, from: Vec3, to: Vec3 },
+    /// Hold a piece of furniture with its middle at this place, instead of where it was.
+    Carry { object: u16, at: Vec3 },
+    /// Let go of what was carried.
+    Drop { object: u16 },
     /// Dig the ground away below the footings of the house on this side that are between `from` and
     /// `to` metres from the corner.
     Undermine {
@@ -174,6 +178,10 @@ pub enum Refusal {
     NoPlanks,
     /// Whoever this person phones for is still out.
     LineBusy,
+    /// There is no furniture where this person points the vacuum cleaner.
+    NothingToSuck,
+    /// The magnet finds no metal there.
+    NoMetal,
     /// These animals are still out.
     AnimalsOut,
     /// They came home a short time ago.
