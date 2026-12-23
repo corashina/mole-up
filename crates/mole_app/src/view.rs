@@ -11,7 +11,7 @@ use mole_render::{
     PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
-use mole_sim::{Furniture, MissileKind, Pose, Rotation, Sim, SoilMesh, Vector};
+use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
 use mole_tools::{Catapult as Machine, CatapultState, Load, Plane as Called};
 
 use crate::Fight;
@@ -118,23 +118,10 @@ impl View {
         });
     }
 
-    /// The furniture that falls by itself, for [`Sim::furnish`]. `sim` has the names of the
-    /// materials.
+    /// The furniture that falls by itself, for [`mole_sim::Sim::furnish`].
     #[must_use]
-    pub fn furniture(&self, sim: &Sim) -> Vec<Furniture> {
-        let wood = sim.materials().position(|name| name == "wood");
-        self.furniture
-            .iter()
-            .map(|body| Furniture {
-                pose: Pose::from_parts(
-                    Vector::from_array(body.middle.to_array()),
-                    Rotation::from_rotation_y(body.yaw),
-                ),
-                half: Vector::from_array(body.half.to_array()),
-                mass: body.mass,
-                material: wood.unwrap_or_default(),
-            })
-            .collect()
+    pub fn furniture(&self) -> Vec<Furniture> {
+        self.furniture.iter().map(boxed).collect()
     }
 
     /// Loads the next part of a fight: some of the soil, or one house. Returns whether there was
@@ -378,6 +365,11 @@ fn catapult(machine: &Machine) -> Catapult {
 fn turned(yaw: f32) -> [f32; 4] {
     let (sin, cos) = (-yaw / 2.0).sin_cos();
     [0.0, sin, 0.0, cos]
+}
+
+fn boxed(body: &Body) -> Furniture {
+    let (middle, half) = (body.middle.to_array(), body.half.to_array());
+    Furniture::new(middle, body.yaw, half, body.mass)
 }
 
 fn place(pose: Pose, crack: f32) -> Place {

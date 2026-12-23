@@ -322,6 +322,8 @@ pub struct Collapse {
     pub damage_share: [f32; 2],
     check_support: bool,
     objects: Vec<furniture::Object>,
+    /// What furniture sounds like when it lands.
+    furniture_material: Option<usize>,
     pub rooms: Vec<RoomState>,
     /// The room each piece belongs to now. A wall goes to the room that keeps it standing.
     room_of: Vec<usize>,
@@ -497,6 +499,7 @@ impl Collapse {
             damage_share: [0.0; 2],
             check_support: true,
             objects: Vec::new(),
+            furniture_material: None,
             rooms: Vec::new(),
             room_of,
             room_turn: 0,

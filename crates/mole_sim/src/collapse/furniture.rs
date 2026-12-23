@@ -14,6 +14,8 @@ const SHOVED: f32 = 0.1;
 /// Share of the energy of a hit that pushes each object, and its fastest speed in metres per second.
 const PUSH: f32 = 0.1;
 const FASTEST: f32 = 6.0;
+/// The material that furniture sounds like when it lands.
+const FURNITURE: &str = "wood";
 
 /// One object in the finished house.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,8 +25,19 @@ pub struct Furniture {
     pub half: Vector,
     /// Kilograms.
     pub mass: f32,
-    /// What it sounds like when it lands, as an index in [`crate::Sim::materials`].
-    pub material: usize,
+}
+
+impl Furniture {
+    /// An upright box around `middle`, turned to the left by `yaw`.
+    #[must_use]
+    pub fn new(middle: [f32; 3], yaw: f32, half: [f32; 3], mass: f32) -> Self {
+        let turn = Rotation::from_rotation_y(yaw);
+        Self {
+            pose: Pose::from_parts(middle.into(), turn),
+            half: half.into(),
+            mass,
+        }
+    }
 }
 
 pub(super) struct Object {
@@ -39,6 +52,8 @@ impl Collapse {
     /// Puts furniture into the finished houses. Objects that have no floor below them stay out, and
     /// stand still for ever.
     pub fn furnish(&mut self, all: &[Furniture]) {
+        let materials = &self.structure.materials;
+        self.furniture_material = materials.iter().position(|m| m.name == FURNITURE);
         for &furniture in all {
             let number = self.structure.pieces.len() + self.objects.len();
             let body = self.world.bodies.insert(
@@ -145,7 +160,7 @@ impl Collapse {
         if push > mass * 0.3 && speed > LANDING_SPEED {
             events.push(Event::Impact {
                 at,
-                material: object.furniture.material,
+                material: self.furniture_material.unwrap_or_default(),
                 energy: (push * push / (2.0 * mass)).min(mass * speed * speed / 2.0),
             });
         }

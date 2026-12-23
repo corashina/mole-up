@@ -205,7 +205,6 @@ fn furnish(sim: &mut Sim) -> [usize; 2] {
             pose: Pose::from_translation(middle.with_y(room.min.y + 0.21 + half.y)),
             half,
             mass: 70.0,
-            material: 0,
         }
     });
     sim.furnish(&cupboards);

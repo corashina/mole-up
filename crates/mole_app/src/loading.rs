@@ -61,7 +61,7 @@ impl Loading {
                 None => (Stage::Build(builder), Progress::More),
                 Some(mut sim) => {
                     view.load(houses, rules);
-                    sim.furnish(&view.furniture(&sim));
+                    sim.furnish(&view.furniture());
                     let playing = Box::new(Playing::new(
                         sim,
                         houses,
