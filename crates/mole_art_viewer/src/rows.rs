@@ -128,3 +128,30 @@ pub fn yard(clock: f32) -> Vec<Thing> {
     ));
     all
 }
+
+/// Whoever comes when somebody phones.
+pub fn calls(clock: f32) -> Vec<Thing> {
+    let turn = |a: f32| Quat::from_rotation_y(a);
+    let sway = 0.35 * (clock * 1.4).sin();
+    let mut all = vec![
+        thing(ThingKind::WaterTruck, -4.0, 0.0, -0.4, turn(0.5)),
+        thing(ThingKind::Crane, 3.6, 0.0, 1.0, turn(-0.4)),
+        thing(ThingKind::Courier, -0.6, 0.0, -1.2, turn(0.7)),
+    ];
+    let foot = Vec3::new(3.6, 2.4, 1.0);
+    let top = foot + Vec3::new(-2.6, 7.6, -5.2);
+    let ball = top + Vec3::new(sway * 3.0, -7.8, 0.0);
+    all.push(Thing {
+        stretch: foot.distance(top) / mole_art::tools::calls::ARM,
+        ..between(ThingKind::CraneArm, foot, top)
+    });
+    all.push(between(ThingKind::Cable, ball, top));
+    all.push(thing(
+        ThingKind::WreckingBall,
+        ball.x,
+        ball.y,
+        ball.z,
+        turn(0.3),
+    ));
+    all
+}
