@@ -34,7 +34,8 @@ impl Viewer {
             .ok_or_else(|| JsError::new("This browser has no WebGL2"))?
             .dyn_into::<WebGl2RenderingContext>()
             .map_err(fail)?;
-        let houses = [0, 1];
+        // The brick cottage and the garden shed, as in the first fight.
+        let houses = [2, 0];
         let gl = glow::Context::from_webgl2_context(context.clone());
         Ok(Viewer {
             fight: Fight::new(gl, houses).map_err(fail)?,
