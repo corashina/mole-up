@@ -21,6 +21,10 @@ const SWAP: f32 = 0.22;
 const LET_GO: f32 = 0.05;
 /// Seconds before a landing at which its shadow appears.
 const FORESEEN: f32 = 5.0;
+/// From this many times the radius of its ball on, a thing shows its copy with fewer corners.
+const DISTANT: f32 = 5.0;
+/// Size of the smallest parts in the copy, as a share of the longest side.
+const CELL: f32 = 0.022;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
 
@@ -131,8 +135,8 @@ pub struct Drawn {
 struct Stock {
     shape: Shape,
     model: Model,
-    /// A cheaper copy that throws the shadow.
-    shadow: Model,
+    /// A copy with fewer corners. It throws the shadow, and one sees it from far away.
+    coarse: Model,
 }
 
 /// All models, and what they need to remember between two frames.
@@ -161,10 +165,12 @@ impl Shed {
 
     fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
         let mesh = shape.mesh();
+        let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
+        let cell = (long * CELL).clamp(0.02, 0.2);
         self.stock.push(Stock {
             shape,
             model: Model::new(gl, &mesh)?,
-            shadow: Model::new(gl, &coarse::coarse(&mesh, 0.06))?,
+            coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
         });
         Ok(())
     }
@@ -173,12 +179,16 @@ impl Shed {
         self.stock.iter().find(|s| s.shape == shape)
     }
 
-    pub fn model(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.model)
+    /// The model for a look from `eye`.
+    pub fn model(&self, drawn: &Drawn, eye: Vec3) -> Option<&Model> {
+        let (middle, radius) = drawn.ball;
+        let far = eye.distance(middle) > radius * DISTANT;
+        self.find(drawn.shape)
+            .map(|s| if far { &s.coarse } else { &s.model })
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.shadow)
+        self.find(shape).map(|s| &s.coarse)
     }
 
     /// Call once a frame, before the others.
