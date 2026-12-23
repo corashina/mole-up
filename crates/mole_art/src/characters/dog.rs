@@ -720,6 +720,8 @@ pub fn turns(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
                 s.feet[i + 2].out = 0.35;
             }
         }
+        // `super::turns` gives these moves to others only.
+        _ => {}
     }
     solve(&s)
 }
