@@ -4,8 +4,8 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Event, Flood, Flying, Intent, Missile, Person, Piece, RoomState, STEP, SimBuilder, Soil,
-    Strain, collapse::Collapse, flood::Floods, structure::Structure,
+    Event, Flood, Flying, Furniture, Intent, Missile, Person, Piece, RoomState, STEP, SimBuilder,
+    Soil, Strain, collapse::Collapse, flood::Floods, structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -251,6 +251,29 @@ impl Sim {
     #[must_use]
     pub fn damage_share(&self, owner: Owner) -> f32 {
         self.house.damage_share[owner.index()]
+    }
+
+    /// Puts large furniture into both houses, once and before the first step.
+    pub fn furnish(&mut self, all: &[Furniture]) {
+        self.house.furnish(all);
+    }
+
+    /// The furniture as it stood at the start, in the order of [`Sim::furnish`].
+    pub fn furniture(&self) -> impl Iterator<Item = Furniture> + '_ {
+        self.house.furniture()
+    }
+
+    /// Where the middle of an object is now.
+    #[must_use]
+    pub fn furniture_pose(&self, object: usize) -> Pose {
+        self.house.furniture_pose(object)
+    }
+
+    /// Like [`Sim::furniture_pose`], but on the way between two steps as in
+    /// [`Sim::piece_pose_between`].
+    #[must_use]
+    pub fn furniture_pose_between(&self, object: usize, blend: f32) -> Pose {
+        self.house.furniture_pose_between(object, blend)
     }
 
     /// Every room of both houses, in the order that pieces and events use.

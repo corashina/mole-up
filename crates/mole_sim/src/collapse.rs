@@ -7,12 +7,14 @@
 //! Pieces that nothing holds up become rigid bodies, and break further when they land.
 
 mod blast;
+mod furniture;
 mod hit;
 mod people;
 mod rooms;
 #[cfg(test)]
 mod tests;
 
+pub use furniture::Furniture;
 pub use rooms::{RoomState, RoomStatus};
 
 use std::sync::Mutex;
@@ -313,6 +315,7 @@ pub struct Collapse {
     strain_turn: usize,
     pub damage_share: [f32; 2],
     check_support: bool,
+    objects: Vec<furniture::Object>,
     pub rooms: Vec<RoomState>,
     /// The room each piece belongs to now. A wall goes to the room that keeps it standing.
     room_of: Vec<usize>,
@@ -485,6 +488,7 @@ impl Collapse {
             strain_turn: 0,
             damage_share: [0.0; 2],
             check_support: true,
+            objects: Vec::new(),
             rooms: Vec::new(),
             room_of,
             room_turn: 0,
@@ -639,6 +643,7 @@ impl Collapse {
             || std::mem::take(&mut self.check_support)
             || self.pieces.iter().any(sinks);
         self.review_rooms(soil, changed, events);
+        self.tip_furniture();
         let mut split = Vec::new();
         for &bond in &broken {
             let body = self.pieces[self.structure.bonds[bond].a].body;
@@ -722,7 +727,11 @@ impl Collapse {
         self.turn = (self.turn + 1) % CHECK_TURNS;
         let mut resting = Vec::new();
         let mut hanging = Vec::new();
+        let standing: Vec<RigidBodyHandle> = self.standing_furniture().collect();
         for (handle, body) in self.world.bodies.iter() {
+            if standing.contains(&handle) {
+                continue;
+            }
             if handle != self.base && body.is_fixed() {
                 if index(handle) % CHECK_TURNS == self.turn && self.hangs(handle, body) {
                     hanging.push(handle);
@@ -1077,6 +1086,10 @@ impl Collapse {
             }
             let start = shape.user_data as usize;
             let at = shape.position().translation;
+            if let Some(object) = start.checked_sub(self.pieces.len()) {
+                self.land_furniture(object, at, hit.impulse, by_moving, events);
+                continue;
+            }
             self.pieces[start].touch = 0.25;
             let mass = self.structure.pieces[start].mass;
             // Things at rest also press on each other. Only what goes beyond that is a hit.
@@ -1222,15 +1235,18 @@ impl Collapse {
             return now;
         }
         let handle = self.pieces[i].body;
-        let (before, body) = (
-            &self.before[index(handle)],
-            self.world.bodies[handle].position(),
-        );
-        let between = Pose::from_parts(
-            before.pose.translation.lerp(body.translation, blend),
-            before.pose.rotation.slerp(body.rotation, blend),
-        );
-        between * body.inverse() * now
+        let body = self.world.bodies[handle].position();
+        self.body_between(handle, blend) * body.inverse() * now
+    }
+
+    /// Where a body is on the way from the step before (0) to the last step (1).
+    fn body_between(&self, handle: RigidBodyHandle, blend: f32) -> Pose {
+        let before = &self.before[index(handle)].pose;
+        let body = self.world.bodies[handle].position();
+        Pose::from_parts(
+            before.translation.lerp(body.translation, blend),
+            before.rotation.slerp(body.rotation, blend),
+        )
     }
 
     /// How cracked a piece looks, from 0 to 1.

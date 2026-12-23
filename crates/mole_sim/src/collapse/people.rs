@@ -31,13 +31,15 @@ pub struct Wall {
 }
 
 impl Collapse {
-    /// Runs a question about all pieces, but without soil and without doors that still stand,
+    /// Runs a question about all pieces, but without soil, furniture, and doors that still stand,
     /// because those are open.
     fn ask<T>(&self, question: impl FnOnce(QueryPipeline<'_>) -> T) -> T {
         let solid = |_: ColliderHandle, c: &Collider| {
-            let piece = c.user_data as usize;
-            c.user_data == NOT_A_PIECE
-                || !(self.structure.pieces[piece].door && self.standing(piece))
+            let number = c.user_data as usize;
+            match self.structure.pieces.get(number) {
+                Some(piece) => !(piece.door && self.standing(number)),
+                None => c.user_data == NOT_A_PIECE,
+            }
         };
         let filter = QueryFilter::default()
             .exclude_collider(self.soil)
