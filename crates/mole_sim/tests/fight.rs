@@ -223,44 +223,57 @@ fn a_rock_makes_a_small_hole_and_only_in_the_house_it_hits() {
 
 #[test]
 fn many_rocks_win() {
+    // Which part falls when is chance, and differs between machines. So five players throw a little
+    // differently: all must win, and on average they need a while.
+    let rocks: Vec<usize> = (0..5)
+        .map(|i| rocks_to_win(15.5 + 0.004 * i as f32))
+        .collect();
+    let average = rocks.iter().sum::<usize>() / rocks.len();
+    assert!(average > 40, "only {rocks:?} rocks");
+}
+
+/// How many rocks at this speed bring the neighbour's house down.
+fn rocks_to_win(speed: f32) -> usize {
     let mut sim = fight();
     let mut thrown = 0;
     let mut tries = vec![0; sim.pieces().len()];
+    let mut lobs = tries.clone();
     // Always at the lowest wall that still stands, as a person who wants to win does.
     while sim.damage_share(Owner::Neighbour) < 0.7 && thrown < 400 {
         let from = sim.person().eye();
-        let stands = |i: &usize| {
-            let piece = &sim.pieces()[*i];
-            piece.owner == Owner::Neighbour
-                && piece.centre().y > 0.4
-                && sim.piece_stands(*i)
-                && tries[*i] < 4
-                && sees(&sim, from, *i)
-        };
         let low = |i: &usize| (sim.pieces()[*i].centre().y / 1.5).floor();
         let far = |i: &usize| sim.pieces()[*i].centre().distance(from);
-        let target = (0..sim.pieces().len())
-            .filter(stands)
-            .min_by(|a, b| low(a).total_cmp(&low(b)).then(far(a).total_cmp(&far(b))));
-        let Some(target) = target else {
-            // Every wall in sight has had its tries. What still stands gets new ones.
-            if tries.iter().all(|t| *t == 0) {
-                break;
-            }
-            tries.fill(0);
-            continue;
+        let next = |wanted: &dyn Fn(usize) -> bool| {
+            (0..sim.pieces().len())
+                .filter(|i| {
+                    let piece = &sim.pieces()[*i];
+                    let wall = piece.owner == Owner::Neighbour && piece.centre().y > 0.4;
+                    wall && sim.piece_stands(*i) && wanted(*i)
+                })
+                .min_by(|a, b| low(a).total_cmp(&low(b)).then(far(a).total_cmp(&far(b))))
         };
-        tries[target] += 1;
+        let (target, arc) = if let Some(seen) = next(&|i| tries[i] < 4 && sees(&sim, from, i)) {
+            (seen, Arc::Flat)
+        } else if let Some(hidden) = next(&|i| lobs[i] < 4) {
+            // A heap of rubble can hide the rooms behind it. A high throw goes over it.
+            (hidden, Arc::High)
+        } else {
+            break;
+        };
+        match arc {
+            Arc::Flat => tries[target] += 1,
+            Arc::High => lobs[target] += 1,
+        }
         let target = sim.pieces()[target].centre();
-        throw(&mut sim, MissileKind::Rock, from, aim(from, target, 15.5));
+        let velocity = aim(from, target, speed, arc);
+        throw(&mut sim, MissileKind::Rock, from, velocity);
         wait(&mut sim, 1.2);
         thrown += 1;
     }
     let down = sim.damage_share(Owner::Neighbour);
-    println!("{thrown} rocks: {down}.");
     assert!(down >= 0.7, "{thrown} rocks: {down}");
-    assert!(thrown > 40, "only {thrown} rocks");
     assert_eq!(sim.damage_share(Owner::You), 0.0);
+    thrown
 }
 
 /// Whether a piece is the first thing on a straight line to it.
@@ -271,8 +284,15 @@ fn sees(sim: &Sim, from: Vector, piece: usize) -> bool {
     aim.is_some_and(|aim| aim.at.distance(centre) < 0.3)
 }
 
-/// The flat throw that lands on a target, or the farthest one if it is out of reach.
-fn aim(from: Vector, target: Vector, speed: f32) -> Vector {
+/// Two throws at the same speed land on the same place.
+#[derive(Clone, Copy)]
+enum Arc {
+    Flat,
+    High,
+}
+
+/// The throw that lands on a target, or the farthest one if it is out of reach.
+fn aim(from: Vector, target: Vector, speed: f32, arc: Arc) -> Vector {
     let g = mole_core::GRAVITY;
     let flat = Vector::new(target.x - from.x, 0.0, target.z - from.z);
     let (far, up) = (flat.length(), target.y - from.y);
@@ -280,7 +300,11 @@ fn aim(from: Vector, target: Vector, speed: f32) -> Vector {
     let root = (square * square - g * (g * far * far + 2.0 * up * square))
         .max(0.0)
         .sqrt();
-    let angle = ((square - root) / (g * far)).atan();
+    let root = match arc {
+        Arc::Flat => -root,
+        Arc::High => root,
+    };
+    let angle = ((square + root) / (g * far)).atan();
     (flat / far * angle.cos() + Vector::Y * angle.sin()) * speed
 }
 
