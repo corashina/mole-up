@@ -30,7 +30,7 @@ export const test = base.extend({
 });
 
 /** The first house of the game, and where the browser keeps the progress. */
-export const FIRST = "Brick cottage";
+export const FIRST = "Garden shed";
 export const PROGRESS = "fence-feud.progress";
 
 /** What the game says about itself. */

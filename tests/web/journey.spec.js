@@ -27,7 +27,7 @@ test("a damaged save falls back to the one before it", async ({ page }) => {
       localStorage.setItem(`${key}.backup`, older);
       localStorage.setItem(key, damaged);
     },
-    [PROGRESS, saveOf(["brick_cottage"], { money: 333 }), saveOf(["brick_cottage"], { money: 500 }).slice(0, -9)],
+    [PROGRESS, saveOf(["garden_shed"], { money: 333 }), saveOf(["garden_shed"], { money: 500 }).slice(0, -9)],
   );
   await page.goto("./");
   await expect(page.getByText("older save")).toBeVisible();
