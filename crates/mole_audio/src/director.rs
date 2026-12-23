@@ -8,6 +8,10 @@ use crate::dsp::{Rng, db};
 use crate::music::{self, BEATS_PER_BAR, BPM, Instrument, Layer, Mood, MoodTracker, Stinger};
 use crate::sounds::Sound;
 
+mod fight;
+
+pub use fight::{BigTool, Fight, Ground, Line, Missile, Side};
+
 /// A position in metres. Y points up and the lawn is at 0.
 pub type Vec3 = [f32; 3];
 
@@ -245,6 +249,8 @@ pub enum Event {
     Explosion { at: Vec3 },
     /// Menu and display sounds.
     Ui(Ui),
+    /// Something in the fight between the two neighbours.
+    Fight(Fight),
 
     /// The level is won.
     HouseDown,
@@ -285,6 +291,8 @@ pub struct Scene {
     pub collapsing: bool,
     /// True in menus, which have their own music and no creaks.
     pub menu: bool,
+    /// True in a fight between neighbours, which has its own music.
+    pub fight: bool,
 }
 
 /// Volume groups. `Duck` sits between `Music` and the output, so that turning the music down
@@ -383,6 +391,12 @@ struct Running {
     sound: Sound,
     at: Vec3,
     sent: Option<Voice>,
+    /// Distance in the last frame and the pitch that follows from it.
+    away: Option<f32>,
+    rate: f32,
+    /// 0 to 1. A plane comes out of the distance and goes back into it.
+    fade: f32,
+    leaving: bool,
 }
 
 /// See the [module documentation](self).
@@ -411,6 +425,7 @@ pub struct Director {
     /// Until when, and by how many dB, the music makes room.
     duck: (f64, f32),
     duck_sent: f32,
+    fight: fight::Mood,
     music: Music,
 }
 
@@ -449,6 +464,7 @@ impl Director {
             next_dust: 0.0,
             duck: (0.0, 0.0),
             duck_sent: 0.0,
+            fight: fight::Mood::default(),
             music: Music {
                 seed,
                 tracker: MoodTracker::new(),
@@ -651,6 +667,7 @@ impl Director {
                 self.stop_everything();
                 self.sting(Stinger::Caught, true);
             }
+            Event::Fight(event) => self.fight(event),
             Event::Despair { at } => self.play_at(Sound::HomeownerDespair, at, 1.0, 1.0),
         }
     }
@@ -676,11 +693,12 @@ impl Director {
         self.impacts = (self.impacts + 26.0 * dt).min(8.0);
         self.breaks = (self.breaks + 9.0 * dt).min(5.0);
         self.rumble *= (-dt / 0.55).exp();
+        self.fight.cool(dt);
 
         if !scene.menu {
             self.creaks(scene);
         }
-        self.steer_loops();
+        self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
         self.run_music(dt, scene);
@@ -893,12 +911,17 @@ impl Director {
     fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3) {
         if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
             running.at = at;
+            running.leaving = false;
         } else {
             self.loops.push(Running {
                 id,
                 sound,
                 at,
                 sent: None,
+                away: None,
+                rate: 1.0,
+                fade: 0.0,
+                leaving: false,
             });
         }
     }
@@ -911,19 +934,25 @@ impl Director {
         }
     }
 
-    fn steer_loops(&mut self) {
+    fn steer_loops(&mut self, dt: f32) {
         for i in 0..self.loops.len() {
             let Running {
                 id,
                 sound,
                 at,
                 sent,
+                ..
             } = self.loops[i];
-            let voice = self.place(sound, at, 1.0);
+            let mut voice = self.place(sound, at, 1.0);
+            // Only a plane is fast enough for its pitch to change.
+            if sound == Sound::Plane {
+                self.fly(i, dt, &mut voice);
+            }
             // Only changes that can be heard are worth a call into the browser.
             let changed = sent.is_none_or(|old| {
                 (voice.gain - old.gain).abs() > 0.02 * old.gain.max(0.02)
                     || (voice.pan - old.pan).abs() > 0.03
+                    || (voice.rate - old.rate).abs() > 0.004
                     || (voice.cutoff != old.cutoff
                         && (voice.cutoff / old.cutoff - 1.0).abs() > 0.05)
             });
@@ -931,6 +960,9 @@ impl Director {
                 self.loops[i].sent = Some(voice);
                 self.out.push(Command::Loop { id, sound, voice });
             }
+        }
+        while let Some(gone) = self.loops.iter().find(|l| l.leaving && l.fade <= 0.0) {
+            self.loop_off(gone.id);
         }
     }
 
@@ -1019,9 +1051,20 @@ impl Director {
 
     fn run_music(&mut self, dt: f32, scene: &Scene) {
         let now = self.now;
+        let danger = if now < self.fight.danger_until {
+            1.0
+        } else {
+            0.0
+        };
+        let heat = self.fight.heat;
         let m = &mut self.music;
-        m.tracker
-            .update(dt, scene.alertness, scene.stress, scene.collapsing);
+        if scene.fight {
+            m.tracker
+                .feud(dt, heat, danger, scene.stress, scene.collapsing);
+        } else {
+            m.tracker
+                .update(dt, scene.alertness, scene.stress, scene.collapsing);
+        }
         let mood = if scene.menu {
             Mood::Shop
         } else {
@@ -1120,15 +1163,15 @@ fn buried_share(a: f32, b: f32) -> f32 {
 mod tests {
     use super::*;
 
-    struct Game {
-        director: Director,
-        now: f64,
-        ear: Ear,
-        scene: Scene,
+    pub(super) struct Game {
+        pub director: Director,
+        pub now: f64,
+        pub ear: Ear,
+        pub scene: Scene,
     }
 
     impl Game {
-        fn new() -> Self {
+        pub fn new() -> Self {
             Self {
                 director: Director::new(3),
                 now: 0.0,
@@ -1137,7 +1180,7 @@ mod tests {
             }
         }
 
-        fn frame(&mut self) -> Vec<Command> {
+        pub fn frame(&mut self) -> Vec<Command> {
             let mut commands = Vec::new();
             self.now += 1.0 / 60.0;
             self.director
@@ -1145,13 +1188,13 @@ mod tests {
             commands
         }
 
-        fn run(&mut self, seconds: f64) -> Vec<Command> {
+        pub fn run(&mut self, seconds: f64) -> Vec<Command> {
             (0..(seconds * 60.0) as usize)
                 .flat_map(|_| self.frame())
                 .collect()
         }
 
-        fn hear(&mut self, event: Event) -> Voice {
+        pub fn hear(&mut self, event: Event) -> Voice {
             self.frame();
             self.director.event(event);
             plays(&self.frame())
@@ -1161,7 +1204,7 @@ mod tests {
         }
     }
 
-    fn plays(commands: &[Command]) -> Vec<(Sound, Voice, f64)> {
+    pub(super) fn plays(commands: &[Command]) -> Vec<(Sound, Voice, f64)> {
         commands
             .iter()
             .filter_map(|c| match *c {
