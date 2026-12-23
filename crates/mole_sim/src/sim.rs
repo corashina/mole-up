@@ -3,7 +3,7 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Claws, Event, Flood, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, Utility,
+    Claws, Event, Flood, Hole, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, Utility,
     collapse::Collapse, hazards::Hazards, sand::Sand, structure::Structure,
 };
 
@@ -246,6 +246,25 @@ impl Sim {
     #[must_use]
     pub fn piece_cracks(&self, piece: usize) -> f32 {
         self.house.cracks(piece)
+    }
+
+    /// Gaps in the house that planks can close. This looks at the whole house, so ask a few times
+    /// a second and not in every step.
+    #[must_use]
+    pub fn holes(&self) -> Vec<Hole> {
+        self.house.holes()
+    }
+
+    /// Closes the hole with this [`Hole::id`]. The damage stays as it is. Returns false when that
+    /// hole is not there any more.
+    pub fn patch(&mut self, hole: usize) -> bool {
+        self.house.patch(hole)
+    }
+
+    /// Whether a piece was lost and planks stand in its place now. Draw it as planks.
+    #[must_use]
+    pub fn piece_patched(&self, piece: usize) -> bool {
+        self.house.patched(piece)
     }
 
     /// Number of bodies that fall, roll or slide.

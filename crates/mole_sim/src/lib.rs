@@ -26,6 +26,7 @@ mod soil_mesh;
 mod structure;
 
 pub use builder::SimBuilder;
+pub use collapse::Hole;
 pub use event::{Event, Strain};
 pub use hazards::{Flood, Utility};
 pub use mole::{Intent, Mole, RADIUS as MOLE_RADIUS};
