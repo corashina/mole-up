@@ -434,7 +434,12 @@ impl State {
         if let (Some(at), Some(scroller)) = (scrolled, layer.query_selector(".scroller")?) {
             scroller.set_scroll_top(at);
         }
-        let focus = self.screens.focus().unwrap_or(self.controls.first);
+        let left_by = self.screens.left_by().and_then(|button| {
+            let is_it = |control: &Control| matches!(control, Control::Press(c) if c == button);
+            self.controls.list.iter().position(|(_, c)| is_it(c))
+        });
+        let focus = left_by.or(self.screens.focus());
+        let focus = focus.unwrap_or(self.controls.first);
         self.focus(focus)
     }
 

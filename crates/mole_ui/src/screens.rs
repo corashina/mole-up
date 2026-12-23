@@ -146,10 +146,12 @@ pub enum Command {
     ResetControls,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Open {
     screen: Screen,
     focus: Option<usize>,
+    /// The button that opened the screen above this one.
+    left_by: Option<Command>,
 }
 
 /// The open screens.
@@ -165,6 +167,7 @@ impl Default for Screens {
         let title = Open {
             screen: Screen::Title,
             focus: None,
+            left_by: None,
         };
         Self {
             stack: vec![title],
@@ -214,10 +217,17 @@ impl Screens {
         self.stack.last()?.focus
     }
 
+    /// The button that led away from the top screen, until the focus moves on. A tool from the
+    /// shop puts one more control on the screen below, so there its number alone can be wrong.
+    pub fn left_by(&self) -> Option<&Command> {
+        self.stack.last()?.left_by.as_ref()
+    }
+
     /// Remembers which control of the top screen has the focus.
     pub fn remember_focus(&mut self, index: usize) {
         if let Some(open) = self.stack.last_mut() {
             open.focus = Some(index);
+            open.left_by = None;
         }
     }
 
@@ -236,19 +246,20 @@ impl Screens {
 
     /// Carries out a button press or a key like Escape.
     pub fn handle(&mut self, command: Command, settings: &mut Settings) -> Option<UiAction> {
+        let button = command.clone();
         match command {
             Command::Back => return self.back(),
-            Command::OpenHouses => self.push(Screen::Houses),
-            Command::OpenShop => self.push(Screen::Shop),
-            Command::OpenSettings => self.push(Screen::Settings),
+            Command::OpenHouses => self.open(Screen::Houses, button),
+            Command::OpenShop => self.open(Screen::Shop, button),
+            Command::OpenSettings => self.open(Screen::Settings, button),
             Command::Meet(house) => {
                 self.last_met = house;
-                self.push(Screen::Meet(house));
+                self.open(Screen::Meet(house), button);
             }
-            Command::MeetAgain => self.push(Screen::Meet(self.last_met)),
+            Command::MeetAgain => self.open(Screen::Meet(self.last_met), button),
             Command::Buy(id) => return Some(UiAction::Buy(id)),
             Command::Pack(id) => return Some(UiAction::Pack(id)),
-            Command::Ask(question) => self.push(Screen::Confirm(question)),
+            Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
                 // A fight ends at the list of houses, also one that began after another.
                 if let Some(house) = self.house_position() {
@@ -346,10 +357,18 @@ impl Screens {
             .position(|open| open.screen == Screen::Playing)
     }
 
+    fn open(&mut self, screen: Screen, button: Command) {
+        if let Some(below) = self.stack.last_mut() {
+            below.left_by = Some(button);
+        }
+        self.push(screen);
+    }
+
     fn push(&mut self, screen: Screen) {
         self.stack.push(Open {
             screen,
             focus: None,
+            left_by: None,
         });
     }
 
@@ -476,6 +495,9 @@ mod tests {
         assert_eq!(player.screens.focus(), None);
         player.does(Command::Back);
         assert_eq!(player.screens.focus(), Some(2));
+        assert_eq!(player.screens.left_by(), Some(&Command::OpenSettings));
+        player.screens.remember_focus(1);
+        assert_eq!(player.screens.left_by(), None);
     }
 
     #[test]
