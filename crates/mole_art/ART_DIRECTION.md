@@ -25,6 +25,10 @@ More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.j
 
 ![All ten houses](../../docs/art/houses.jpg)
 
+The garden shed and the brick cottage are now 10 x 8 m with two floors and ten rooms each. They keep their colours and marks:
+
+![Both houses of the first fight, their rooms, and one after two pianos](../../docs/art/two-houses.jpg)
+
 Each house must be recognisable from its outline and from its main colour alone. `mole_homes::home` describes the look of a level and `mole_render` draws it.
 
 | House | Outline | Colours | Garden | Light |
