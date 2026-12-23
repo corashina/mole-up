@@ -288,9 +288,19 @@ impl<'a> Wing<'a> {
                         h * if stones { 0.88 } else { 1.0 },
                         w * if stones { 2.45 - big } else { 1.0 },
                     );
-                    let middle = corner(y0 + h * (j as f32 + 0.5))
-                        + inward * v(size.x * 0.5 - 0.05, 0.0, size.z * 0.5 - 0.05);
-                    shape = shape.slab(middle, size, s);
+                    // Two thin boards round the corner, so that nothing shows in the room.
+                    let at = corner(y0 + h * (j as f32 + 0.5));
+                    shape = shape
+                        .slab(
+                            at + inward * v(size.x * 0.5 - 0.05, 0.0, 0.0),
+                            v(size.x, size.y, 0.1),
+                            s,
+                        )
+                        .slab(
+                            at + inward * v(0.0, 0.0, size.z * 0.5 - 0.05),
+                            v(0.1, size.y, size.z),
+                            s,
+                        );
                 }
                 all.push(fitting(
                     shape.done(),
@@ -346,7 +356,7 @@ impl<'a> Wing<'a> {
         let back = deep(h);
         let top = 0.62;
         let mut s = Shape::new()
-            .slab(v(0.0, h * 0.5 - 0.1, -0.05), v(w, h + 0.2, 0.1), wall)
+            .slab(v(0.0, h * 0.5, -0.05), v(w, h, 0.1), wall)
             .slab(
                 v(0.0, h * 0.52, 0.02),
                 v(w * 0.66, h * 0.74, 0.08),
@@ -357,7 +367,7 @@ impl<'a> Wing<'a> {
         for x in [-1.0f32, 1.0] {
             let x = x * w * 0.5;
             let q = [
-                v(x, -0.1, 0.0),
+                v(x, -0.04, 0.0),
                 v(x, h, 0.0),
                 v(x, h, -back),
                 v(x, h, -back),

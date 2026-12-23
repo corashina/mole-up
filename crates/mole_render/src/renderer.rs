@@ -809,9 +809,15 @@ impl House {
             mut mesh,
             shadow,
             outside,
+            inner,
             mut rooms,
         } = dress::pieces(&own, home);
         ao::bake(&mut mesh, 0.25, 1.2, 0.55);
+        // Walls have few corners, so full shading would lie on them in large blots.
+        for i in inner {
+            let shade = &mut mesh.vertices[i as usize].color[3];
+            *shade = 255 - (255 - *shade) / 3;
+        }
         if let Some(crook) = &home.crook {
             crook.bend(&mut mesh);
         }

@@ -11,7 +11,7 @@ use mole_art::palette::{self as p, Rgb};
 use mole_levels::{Opening, Part, PartKind, Room};
 
 use crate::furniture::curtain;
-use crate::shape::{Shape, cloth, paint, shiny, v, wood};
+use crate::shape::{Shape, cloth, paint, pole, shiny, v, wood};
 
 /// About the size of a piece of wall, so that little hangs over a break.
 const LENGTH: f32 = 0.5;
@@ -64,17 +64,21 @@ pub fn trimmings(parts: &[Part], rooms: &[Room], finish: impl Fn(&str) -> Finish
     let roof = rooms.iter().map(|r| r.max[1]).fold(f32::MIN, f32::max);
     for room in rooms {
         let look = finish(&room.id);
-        for (i, wall) in parts.iter().enumerate() {
-            let Some(side) = Side::of(wall, room) else {
-                continue;
-            };
+        let mut sides: Vec<(usize, Side)> = parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, wall)| Some((i, Side::of(wall, room)?)))
+            .collect();
+        Side::fit(&mut sides);
+        for (i, side) in &sides {
+            let wall = side.wall;
             let hole = wall.hole();
             side.boards(hole, &look, room.max[1] < roof - 0.1, &mut all);
             let Some((lo, hi)) = hole else { continue };
             match wall.opening {
                 Some(Opening::Window) => side.window(lo, hi, look.windows, &mut all),
-                Some(Opening::Passage) if !framed.contains(&i) => {
-                    framed.push(i);
+                Some(Opening::Passage) if !framed.contains(i) => {
+                    framed.push(*i);
                     side.doorway(lo, hi, look.trim, &mut all);
                 }
                 _ => {}
@@ -117,22 +121,44 @@ impl<'a> Side<'a> {
         } else {
             return None;
         };
-        // The other walls of the room are as thick as this one.
-        let inner = |edge: f32, way: f32| {
-            let outer =
-                (edge - wall.min[along]).abs() < 0.01 || (edge - wall.max[along]).abs() < 0.01;
-            edge + way * thick * if outer { 1.0 } else { 0.5 }
-        };
-        let from = wall.min[along].max(inner(room.min[along], 1.0));
-        let to = wall.max[along].min(inner(room.max[along], -1.0));
-        (to - from > 0.05).then_some(Self {
+        Some(Self {
             wall,
             along,
             inward,
             face: if inward > 0.0 { hi } else { lo },
-            from,
-            to,
+            from: wall.min[along],
+            to: wall.max[along],
         })
+    }
+
+    /// Ends all walls of a room at the faces of the walls that they meet.
+    fn fit(sides: &mut Vec<(usize, Self)>) {
+        // For both axes, the faces on the low and on the high side of the room.
+        let mut inner = [[f32::MIN, f32::MAX]; 3];
+        for (_, s) in sides.iter() {
+            let [lo, hi] = &mut inner[2 - s.along];
+            if s.inward > 0.0 {
+                *lo = lo.max(s.face);
+            } else {
+                *hi = hi.min(s.face);
+            }
+        }
+        for (_, s) in sides.iter_mut() {
+            let [lo, hi] = inner[s.along];
+            (s.from, s.to) = (s.from.max(lo), s.to.min(hi));
+        }
+        sides.retain(|(_, s)| s.to - s.from > 0.05);
+        // The end of a wall behind may lie between two lengths of this one.
+        let starts: Vec<_> = sides
+            .iter()
+            .map(|(_, s)| (s.along, s.face, s.from))
+            .collect();
+        for (_, s) in sides.iter_mut() {
+            let next = starts.iter().find(|(along, face, from)| {
+                (*along, *face) == (s.along, s.face) && (0.01..0.4).contains(&(from - s.to))
+            });
+            s.to = next.map_or(s.to, |(_, _, from)| *from);
+        }
     }
 
     /// A point on the face: along the wall and up, in house space. `out` leads into the room.
@@ -208,18 +234,18 @@ impl<'a> Side<'a> {
         let (floor, top) = (lo[1], hi[1]);
         let across = 2 - self.along;
         let thick = hi[across] - lo[across];
-        let color = wood(trim);
+        let (upright, level) = (pole(trim), wood(trim));
         for (edge, way) in [(l, -1.0), (r, 1.0)] {
             for (y, h) in lengths(floor, top) {
                 // The side of the shape that looks into the doorway.
                 let inner = -way * self.turn();
-                let shape = jamb(h, thick, inner, color);
+                let shape = jamb(h, thick, inner, upright);
                 let a = edge + way * FRAME * 0.5;
                 self.put(shape, (a, y), (a, y), all);
             }
         }
         for (a, w) in lengths(l - FRAME, r + FRAME) {
-            let shape = lintel(w, thick, color);
+            let shape = lintel(w, thick, level);
             let y = top + FRAME * 0.5;
             self.put(shape, (a, y), (a, y), all);
         }
