@@ -345,7 +345,8 @@ fn a_house_that_loses_its_ground_creaks_falls_and_goes_quiet() {
     let (east, west) = (feet[0].x, feet[feet.len() - 1].x);
     fight.run(1.0);
     let mut fell = None;
-    for step in 0..30 * 60 {
+    // The last rooms creak for four seconds after the last footing has gone, and then they fall.
+    for step in 0..35 * 60 {
         let reach = west - 0.1 + (step as f32 * STEP * 0.6).min(east - west + 0.2);
         while feet.last().is_some_and(|f| f.x <= reach) {
             let at = feet.pop().unwrap() - Vector::Y * 0.7;
