@@ -37,6 +37,8 @@ pub struct Menus {
     lessons: Lessons,
     /// The house being fought at, as its place in the campaign.
     house: Option<usize>,
+    /// The result of this fight is saved, and the player sees it or has seen it.
+    finished: bool,
 }
 
 impl Menus {
@@ -56,6 +58,7 @@ impl Menus {
             progress,
             lessons: load_lessons(),
             house: None,
+            finished: false,
         })
     }
 
@@ -174,6 +177,7 @@ impl Menus {
 
     fn start(&mut self, number: usize) -> Request {
         self.house = Some(number);
+        self.finished = false;
         Request::Start(number)
     }
 
@@ -189,9 +193,10 @@ impl Menus {
         let fight = &playing.fight;
         let display = Display::new(fight, intent.tool, intent.yaw);
         self.ui.update_fight(&display.view());
+        // Whoever pauses now sees the result at once. The pause menu would let them leave without it.
         if let Some((winner, seconds)) = fight.winner()
-            && seconds > SEE_THE_END
-            && self.ui.is_playing()
+            && !self.finished
+            && (seconds > SEE_THE_END || self.ui.is_paused())
         {
             self.finish(winner, fight);
         }
@@ -215,6 +220,7 @@ impl Menus {
         let Some(number) = self.house else {
             return;
         };
+        self.finished = true;
         let house = &self.campaign.houses[number];
         let theirs = fight.damage(Owner::Neighbour);
         let won = winner == Owner::You;

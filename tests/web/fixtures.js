@@ -116,6 +116,24 @@ export const steadyFrames = (page) =>
       });
   });
 
+/**
+ * Runs a fight as fast as the machine can, until somebody has won. Each frame claims to be so long
+ * that the game takes as many steps as it does at most. Only for tests that measure no time.
+ */
+export const hurry = (page) =>
+  page.addInitScript(() => {
+    const original = window.requestAnimationFrame.bind(window);
+    let now = 0;
+    window.requestAnimationFrame = (callback) => {
+      const hurries = window.gameState?.().winner === null;
+      const frame = () => {
+        now += hurries ? 1000 / 15 : 1000 / 60;
+        callback(now);
+      };
+      return hurries ? setTimeout(frame) : original(frame);
+    };
+  });
+
 /** Starts to time the frames. Do not wait once per frame after this, or those waits count too. */
 export const startTiming = (page) =>
   page.context().browser().startTracing(page, { categories: ["-*", "devtools.timeline"] });
