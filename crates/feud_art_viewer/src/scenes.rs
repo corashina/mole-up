@@ -1,0 +1,126 @@
+//! Where the camera stands, and what the hands do in front of it.
+
+use feud_render::{Hold, ThingKind};
+use glam::Vec3;
+
+/// A place to look from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scene {
+    pub name: &'static str,
+    /// The middle of the picture, or the eye if `inside`.
+    pub at: Vec3,
+    /// Turn to the left and downwards, in radians.
+    pub yaw: f32,
+    pub pitch: f32,
+    /// From the eye to `at`.
+    pub distance: f32,
+    /// The camera turns on the spot.
+    pub inside: bool,
+}
+
+const fn around(name: &'static str, at: Vec3, yaw: f32, pitch: f32, distance: f32) -> Scene {
+    Scene {
+        name,
+        at,
+        yaw,
+        pitch,
+        distance,
+        inside: false,
+    }
+}
+
+const fn eye(name: &'static str, at: Vec3, yaw: f32) -> Scene {
+    Scene {
+        name,
+        at,
+        yaw,
+        pitch: 0.0,
+        distance: 1.0,
+        inside: true,
+    }
+}
+
+/// The middle of the row in which the newer machines stand.
+pub const ARMS: Vec3 = Vec3::new(5.5, 0.0, 4.5);
+
+/// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
+pub const SCENES: [Scene; 12] = [
+    around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
+    around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
+    around("arms", Vec3::new(ARMS.x - 0.7, 0.9, ARMS.z), -2.9, 0.2, 3.3),
+    around(
+        "yard",
+        Vec3::new(ARMS.x + 0.2, 0.75, ARMS.z),
+        -2.95,
+        0.2,
+        2.9,
+    ),
+    around(
+        "home",
+        Vec3::new(ARMS.x - 0.4, 0.8, ARMS.z),
+        -2.85,
+        0.16,
+        3.2,
+    ),
+    around(
+        "calls",
+        Vec3::new(ARMS.x - 0.9, 1.7, ARMS.z),
+        -2.75,
+        0.14,
+        8.2,
+    ),
+    around(
+        "animals",
+        Vec3::new(ARMS.x - 0.6, 0.6, ARMS.z),
+        -2.75,
+        0.2,
+        3.1,
+    ),
+    around("neighbour", Vec3::new(0.8, 0.95, -3.6), 0.35, 0.08, 2.6),
+    around("lineup", Vec3::new(3.0, 0.95, 1.2), 0.0, 0.06, 5.6),
+    eye("hands", Vec3::new(2.5, 1.6, 5.0), 0.0),
+    eye("garden", Vec3::new(2.5, 1.6, 6.5), 0.0),
+    eye("room", Vec3::new(1.0, 1.6, 8.0), 2.6),
+];
+
+/// The scene of that name, or the first.
+pub fn find(name: &str) -> Scene {
+    *SCENES.iter().find(|s| s.name == name).unwrap_or(&SCENES[0])
+}
+
+/// Every way to hold something.
+pub const HOLDS: [&str; 12] = [
+    "empty", "rock", "gnome", "ball", "pan", "phone", "plank", "hammer", "machine", "hose",
+    "blower", "vacuum",
+];
+
+/// What the hands do, `s` seconds after somebody asked for it.
+pub fn hold(name: &str, s: f32) -> Hold {
+    // Rest, pull and throw, again and again.
+    let throw = |kind| match s % 4.0 {
+        s if s < 1.6 => Hold::Thing { kind, pull: 0.0 },
+        s if s < 2.8 => Hold::Thing {
+            kind,
+            pull: ((s - 1.6) / 0.6).min(1.0),
+        },
+        s => Hold::Thrown { since: s - 2.8 },
+    };
+    let tool = |kind| Hold::Tool {
+        kind,
+        on: (s * 1.5).sin().max(0.0),
+    };
+    match name {
+        "rock" => throw(ThingKind::Rock),
+        "gnome" => throw(ThingKind::Gnome),
+        "ball" => throw(ThingKind::BowlingBall),
+        "pan" => throw(ThingKind::FryingPan),
+        "phone" => Hold::Phone,
+        "plank" => Hold::Plank,
+        "hammer" => Hold::Hammer { beat: s },
+        "machine" => Hold::Machine,
+        "hose" => tool(ThingKind::Nozzle),
+        "blower" => tool(ThingKind::LeafBlower),
+        "vacuum" => tool(ThingKind::Vacuum),
+        _ => Hold::Empty,
+    }
+}

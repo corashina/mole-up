@@ -1,0 +1,10 @@
+[package]
+name = "feud_core"
+description = "Engine-free basics shared by the game crates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

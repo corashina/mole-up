@@ -1,0 +1,32 @@
+//! What each level looks like: colours, roof shapes, rooms with furniture, garden things and time
+//! of day. It holds no rules. Furniture and garden things are decoration, so they pay nothing and
+//! block nobody. Large furniture falls by itself: `feud_art::home::Home::bodies` lists it for the
+//! simulation. `feud_render` draws the result.
+
+pub mod furniture;
+mod looks;
+mod rooms;
+mod shape;
+mod shell;
+pub mod things;
+pub mod trimmings;
+
+use std::f32::consts::PI;
+
+use feud_art::home::{Body, Home};
+use feud_core::Owner;
+use feud_levels::Plot;
+
+pub use looks::home;
+
+/// The furniture of a house that falls by itself, where it stands on the plot.
+pub fn furniture(home: &Home, plot: &Plot, owner: Owner) -> impl Iterator<Item = Body> {
+    home.bodies().map(move |body| Body {
+        middle: plot.place(owner, body.middle.to_array()).into(),
+        yaw: match owner {
+            Owner::You => body.yaw + PI,
+            Owner::Neighbour => body.yaw,
+        },
+        ..*body
+    })
+}

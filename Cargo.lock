@@ -115,6 +115,213 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
 
 [[package]]
+name = "feud_app"
+version = "0.1.0"
+dependencies = [
+ "feud_art",
+ "feud_audio",
+ "feud_audio_events",
+ "feud_audio_web",
+ "feud_core",
+ "feud_feel",
+ "feud_gear",
+ "feud_guide",
+ "feud_homes",
+ "feud_levels",
+ "feud_render",
+ "feud_rival",
+ "feud_sim",
+ "feud_tools",
+ "feud_ui",
+ "glow",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "feud_art"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+]
+
+[[package]]
+name = "feud_art_viewer"
+version = "0.1.0"
+dependencies = [
+ "feud_art",
+ "feud_core",
+ "feud_homes",
+ "feud_levels",
+ "feud_render",
+ "feud_sim",
+ "glam 0.34.4",
+ "glow",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "feud_audio"
+version = "0.1.0"
+
+[[package]]
+name = "feud_audio_events"
+version = "0.1.0"
+dependencies = [
+ "feud_audio",
+ "feud_core",
+ "feud_levels",
+ "feud_rival",
+ "feud_sim",
+ "feud_tools",
+]
+
+[[package]]
+name = "feud_audio_viewer"
+version = "0.1.0"
+dependencies = [
+ "feud_audio",
+ "feud_audio_web",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "feud_audio_web"
+version = "0.1.0"
+dependencies = [
+ "feud_audio",
+ "js-sys",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "feud_core"
+version = "0.1.0"
+
+[[package]]
+name = "feud_feel"
+version = "0.1.0"
+dependencies = [
+ "feud_levels",
+ "feud_sim",
+]
+
+[[package]]
+name = "feud_gear"
+version = "0.1.0"
+dependencies = [
+ "feud_levels",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feud_guide"
+version = "0.1.0"
+dependencies = [
+ "feud_gear",
+ "feud_levels",
+ "feud_rival",
+ "feud_sim",
+ "feud_tools",
+ "feud_ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feud_homes"
+version = "0.1.0"
+dependencies = [
+ "feud_art",
+ "feud_core",
+ "feud_levels",
+ "glam 0.34.4",
+]
+
+[[package]]
+name = "feud_levels"
+version = "0.1.0"
+dependencies = [
+ "feud_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "feud_render"
+version = "0.1.0"
+dependencies = [
+ "feud_art",
+ "glam 0.34.4",
+ "glow",
+]
+
+[[package]]
+name = "feud_rival"
+version = "0.1.0"
+dependencies = [
+ "feud_core",
+ "feud_levels",
+ "feud_sim",
+ "feud_tools",
+ "libm",
+]
+
+[[package]]
+name = "feud_sim"
+version = "0.1.0"
+dependencies = [
+ "feud_core",
+ "feud_levels",
+ "libm",
+ "rapier3d",
+]
+
+[[package]]
+name = "feud_tools"
+version = "0.1.0"
+dependencies = [
+ "feud_core",
+ "feud_levels",
+ "feud_sim",
+ "glam 0.33.12",
+ "libm",
+]
+
+[[package]]
+name = "feud_ui"
+version = "0.1.0"
+dependencies = [
+ "feud_gear",
+ "feud_levels",
+ "feud_tools",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "feud_ui_viewer"
+version = "0.1.0"
+dependencies = [
+ "feud_gear",
+ "feud_levels",
+ "feud_tools",
+ "feud_ui",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -308,213 +515,6 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
-
-[[package]]
-name = "mole_app"
-version = "0.1.0"
-dependencies = [
- "glow",
- "js-sys",
- "mole_art",
- "mole_audio",
- "mole_audio_events",
- "mole_audio_web",
- "mole_core",
- "mole_feel",
- "mole_gear",
- "mole_guide",
- "mole_homes",
- "mole_levels",
- "mole_render",
- "mole_rival",
- "mole_sim",
- "mole_tools",
- "mole_ui",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "mole_art"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.4",
-]
-
-[[package]]
-name = "mole_art_viewer"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.4",
- "glow",
- "mole_art",
- "mole_core",
- "mole_homes",
- "mole_levels",
- "mole_render",
- "mole_sim",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "mole_audio"
-version = "0.1.0"
-
-[[package]]
-name = "mole_audio_events"
-version = "0.1.0"
-dependencies = [
- "mole_audio",
- "mole_core",
- "mole_levels",
- "mole_rival",
- "mole_sim",
- "mole_tools",
-]
-
-[[package]]
-name = "mole_audio_viewer"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "mole_audio",
- "mole_audio_web",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "mole_audio_web"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "mole_audio",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "mole_core"
-version = "0.1.0"
-
-[[package]]
-name = "mole_feel"
-version = "0.1.0"
-dependencies = [
- "mole_levels",
- "mole_sim",
-]
-
-[[package]]
-name = "mole_gear"
-version = "0.1.0"
-dependencies = [
- "mole_levels",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mole_guide"
-version = "0.1.0"
-dependencies = [
- "mole_gear",
- "mole_levels",
- "mole_rival",
- "mole_sim",
- "mole_tools",
- "mole_ui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mole_homes"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.4",
- "mole_art",
- "mole_core",
- "mole_levels",
-]
-
-[[package]]
-name = "mole_levels"
-version = "0.1.0"
-dependencies = [
- "mole_core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mole_render"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.4",
- "glow",
- "mole_art",
-]
-
-[[package]]
-name = "mole_rival"
-version = "0.1.0"
-dependencies = [
- "libm",
- "mole_core",
- "mole_levels",
- "mole_sim",
- "mole_tools",
-]
-
-[[package]]
-name = "mole_sim"
-version = "0.1.0"
-dependencies = [
- "libm",
- "mole_core",
- "mole_levels",
- "rapier3d",
-]
-
-[[package]]
-name = "mole_tools"
-version = "0.1.0"
-dependencies = [
- "glam 0.33.12",
- "libm",
- "mole_core",
- "mole_levels",
- "mole_sim",
-]
-
-[[package]]
-name = "mole_ui"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "mole_gear",
- "mole_levels",
- "mole_tools",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "mole_ui_viewer"
-version = "0.1.0"
-dependencies = [
- "mole_gear",
- "mole_levels",
- "mole_tools",
- "mole_ui",
- "wasm-bindgen",
- "web-sys",
-]
 
 [[package]]
 name = "nalgebra"

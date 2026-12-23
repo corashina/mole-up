@@ -4,14 +4,14 @@ A browser game written in Rust. Two neighbours live in two equal houses, and eac
 
 ![A fight](docs/art/first-fight.jpg)
 
-The rules are in [docs/plan.md](docs/plan.md). The crates still carry the name of the first version, in which the player was a mole.
+The rules are in [docs/plan.md](docs/plan.md).
 
 ## Run it
 
 You need [Rust](https://rustup.rs). It installs the right version for this project by itself.
 
 ```sh
-cargo xtask web      # build into dist/mole_app
+cargo xtask web      # build into dist/feud_app
 cargo xtask serve    # then open http://127.0.0.1:8080
 ```
 
@@ -47,16 +47,16 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 
 | Folder | What it holds |
 |---|---|
-| `crates/mole_app` | The page: start-up, frame loop, one fight and all wiring |
-| `crates/mole_sim` | Houses that break, soil, people and things that fly |
-| `crates/mole_tools` | Rules of all tools, from rocks to bees, and of repairs |
-| `crates/mole_rival` | The neighbour played by the computer |
-| `crates/mole_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
-| `crates/mole_gear` | Coins, results, the shop, the five tools you take along, and saves |
-| `crates/mole_ui`, `crates/mole_guide` | Menus and display, and hints for new players |
-| `crates/mole_art`, `crates/mole_homes`, `crates/mole_render` | Models, the look of each house, and drawing |
-| `crates/mole_audio*` | Sounds and music made from code |
-| `crates/mole_feel`, `crates/mole_core` | Camera movements, and the fixed time step |
+| `crates/feud_app` | The page: start-up, frame loop, one fight and all wiring |
+| `crates/feud_sim` | Houses that break, soil, people and things that fly |
+| `crates/feud_tools` | Rules of all tools, from rocks to bees, and of repairs |
+| `crates/feud_rival` | The neighbour played by the computer |
+| `crates/feud_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
+| `crates/feud_gear` | Coins, results, the shop, the five tools you take along, and saves |
+| `crates/feud_ui`, `crates/feud_guide` | Menus and display, and hints for new players |
+| `crates/feud_art`, `crates/feud_homes`, `crates/feud_render` | Models, the look of each house, and drawing |
+| `crates/feud_audio*` | Sounds and music made from code |
+| `crates/feud_feel`, `crates/feud_core` | Camera movements, and the fixed time step |
 | `crates/*_viewer` | Pages to look at or listen to one part. Not in the game |
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
@@ -64,11 +64,11 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 
 ## Add a crate
 
-Create `crates/mole_<name>`. The workspace finds it without any edit to a root file.
+Create `crates/feud_<name>`. The workspace finds it without any edit to a root file.
 
 ```toml
 [package]
-name = "mole_<name>"
+name = "feud_<name>"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -81,6 +81,6 @@ workspace = true
 - Units are metres, seconds and radians. Y points up and the lawn is at `y = 0`.
 - Keep game rules free of browser and engine code, so they can be tested with `cargo test`.
 - A crate with a page needs `crate-type = ["cdylib"]` and a `web/index.html`. Build it with
-  `cargo xtask web mole_<name>`. CI builds every such page.
+  `cargo xtask web feud_<name>`. CI builds every such page.
 - Unsafe code is refused by default. A module that needs it, for example for WebGL, starts with
   `#![expect(unsafe_code, reason = "...")]`.

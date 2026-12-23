@@ -1,0 +1,623 @@
+//! Thin helpers over WebGL2: programs, meshes and textures.
+#![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
+
+use std::ops::Range;
+
+use feud_art::effects::{MAX_SPRITES, Sprite};
+use feud_art::mesh::{Material, Mesh, Vertex};
+use feud_art::shader::{POSE_WIDTH, SHADOW_SIZE};
+use feud_art::{detail, texture};
+use glam::{Mat4, Vec3, Vec4};
+use glow::HasContext;
+
+pub struct Program {
+    pub id: glow::Program,
+    at: Vec<(String, glow::UniformLocation)>,
+}
+
+/// A program that the driver may still be compiling.
+pub struct Pending {
+    id: glow::Program,
+    shaders: [glow::Shader; 2],
+}
+
+impl Program {
+    /// Starts compiling. Drivers do this beside other work until [`Pending::finish`].
+    pub fn start(gl: &glow::Context, vertex: &str, fragment: &str) -> Result<Pending, String> {
+        // SAFETY: the context is alive and used only on this thread.
+        unsafe {
+            let id = gl.create_program()?;
+            let compile = |kind, source: &str| -> Result<glow::Shader, String> {
+                let shader = gl.create_shader(kind)?;
+                gl.shader_source(shader, source);
+                gl.compile_shader(shader);
+                gl.attach_shader(id, shader);
+                Ok(shader)
+            };
+            let shaders = [
+                compile(glow::VERTEX_SHADER, vertex)?,
+                compile(glow::FRAGMENT_SHADER, fragment)?,
+            ];
+            gl.link_program(id);
+            Ok(Pending { id, shaders })
+        }
+    }
+
+    fn find(&self, name: &str) -> Option<&glow::UniformLocation> {
+        self.at.iter().find(|(n, _)| n == name).map(|(_, l)| l)
+    }
+
+    /// Makes this the current program and tells it which texture slot each sampler reads.
+    pub fn bind(&self, gl: &glow::Context, samplers: &[(&str, i32)]) {
+        // SAFETY: the program belongs to this context.
+        unsafe {
+            gl.use_program(Some(self.id));
+            for (name, slot) in samplers {
+                gl.uniform_1_i32(self.find(name), *slot);
+            }
+        }
+    }
+
+    /// Sets a vec3, a vec4 or matrices, by length. The program must be bound.
+    pub fn set(&self, gl: &glow::Context, name: &str, v: &[f32]) {
+        let at = self.find(name);
+        // SAFETY: the shaders declare these uniforms with the same sizes.
+        unsafe {
+            match v.len() {
+                3 => gl.uniform_3_f32_slice(at, v),
+                4 => gl.uniform_4_f32_slice(at, v),
+                _ => gl.uniform_matrix_4_f32_slice(at, false, v),
+            }
+        }
+    }
+}
+
+impl Pending {
+    /// Waits for the driver if it has to.
+    pub fn finish(self, gl: &glow::Context) -> Result<Program, String> {
+        // SAFETY: the program and shaders came from this context.
+        unsafe {
+            if !gl.get_program_link_status(self.id) {
+                let logs = self.shaders.map(|s| gl.get_shader_info_log(s)).join("\n");
+                return Err(format!("{}\n{logs}", gl.get_program_info_log(self.id)));
+            }
+            for shader in self.shaders {
+                gl.delete_shader(shader);
+            }
+            let mut at = Vec::new();
+            for i in 0..gl.get_active_uniforms(self.id) {
+                if let Some(uniform) = gl.get_active_uniform(self.id, i)
+                    && let Some(place) = gl.get_uniform_location(self.id, &uniform.name)
+                {
+                    at.push((uniform.name.trim_end_matches("[0]").to_owned(), place));
+                }
+            }
+            Ok(Program { id: self.id, at })
+        }
+    }
+}
+
+/// A mesh on the graphics card.
+pub struct Model {
+    array: glow::VertexArray,
+    buffers: [glow::Buffer; 2],
+    count: i32,
+}
+
+impl Model {
+    pub fn new(gl: &glow::Context, mesh: &Mesh) -> Result<Self, String> {
+        // SAFETY: the attribute layout matches `Vertex`.
+        unsafe {
+            let array = gl.create_vertex_array()?;
+            let buffers = [gl.create_buffer()?, gl.create_buffer()?];
+            gl.bind_vertex_array(Some(array));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffers[0]));
+            gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(buffers[1]));
+            describe_vertices(gl);
+            let mut model = Self {
+                array,
+                buffers,
+                count: 0,
+            };
+            model.replace(gl, mesh);
+            Ok(model)
+        }
+    }
+
+    /// Puts another mesh in the same buffers.
+    pub fn replace(&mut self, gl: &glow::Context, mesh: &Mesh) {
+        // SAFETY: the array and buffers came from this context.
+        unsafe {
+            gl.bind_vertex_array(Some(self.array));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffers[0]));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&mesh.vertices), glow::STATIC_DRAW);
+            gl.buffer_data_u8_slice(
+                glow::ELEMENT_ARRAY_BUFFER,
+                bytes(&mesh.indices),
+                glow::STATIC_DRAW,
+            );
+            gl.bind_vertex_array(None);
+        }
+        self.count = mesh.indices.len() as i32;
+    }
+
+    pub fn triangles(&self) -> u32 {
+        self.count as u32 / 3
+    }
+
+    pub fn draw(&self, gl: &glow::Context) {
+        self.draw_first(gl, self.triangles());
+    }
+
+    pub fn draw_first(&self, gl: &glow::Context, triangles: u32) {
+        self.draw_range(gl, 0..triangles);
+    }
+
+    pub fn draw_range(&self, gl: &glow::Context, triangles: Range<u32>) {
+        let from = self.count.min(triangles.start as i32 * 3);
+        let count = self.count.min(triangles.end as i32 * 3) - from;
+        // SAFETY: the bound buffer holds at least `from + count` indices of four bytes.
+        unsafe {
+            gl.bind_vertex_array(Some(self.array));
+            gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_INT, from * 4);
+        }
+    }
+
+    pub fn free(self, gl: &glow::Context) {
+        // SAFETY: the array and buffers came from this context.
+        unsafe {
+            gl.delete_vertex_array(self.array);
+            for buffer in self.buffers {
+                gl.delete_buffer(buffer);
+            }
+        }
+    }
+}
+
+/// Position and quaternion of every house piece, read by the vertex shader.
+pub struct Poses {
+    texture: glow::Texture,
+    rows: i32,
+}
+
+impl Poses {
+    pub fn new(gl: &glow::Context, pieces: usize) -> Result<Self, String> {
+        let rows = (pieces * 2).div_ceil(POSE_WIDTH as usize).max(1) as i32;
+        // SAFETY: the context is alive; the storage has the size that `write` fills.
+        unsafe {
+            let texture = gl.create_texture()?;
+            gl.active_texture(glow::TEXTURE2);
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA32F, POSE_WIDTH as i32, rows);
+            for side in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, side, glow::NEAREST as i32);
+            }
+            Ok(Self { texture, rows })
+        }
+    }
+
+    /// Floats that [`Self::write`] needs.
+    pub fn len(&self) -> usize {
+        self.rows as usize * POSE_WIDTH as usize * 4
+    }
+
+    /// The next model with poses uses these.
+    pub fn bind(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe {
+            gl.active_texture(glow::TEXTURE2);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+        }
+    }
+
+    pub fn write(&self, gl: &glow::Context, texels: &[f32]) {
+        assert_eq!(texels.len(), self.len());
+        self.bind(gl);
+        // SAFETY: the length was just checked against the texture's size.
+        unsafe {
+            gl.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                POSE_WIDTH as i32,
+                self.rows,
+                glow::RGBA,
+                glow::FLOAT,
+                glow::PixelUnpackData::Slice(Some(bytes(texels))),
+            );
+        }
+    }
+
+    pub fn free(self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe { gl.delete_texture(self.texture) }
+    }
+}
+
+struct ShadowMap {
+    texture: glow::Texture,
+    target: glow::Framebuffer,
+}
+
+impl ShadowMap {
+    /// Empty, which means full sun. Leaves its texture bound.
+    fn new(gl: &glow::Context) -> Result<Self, String> {
+        // SAFETY: the context is alive.
+        unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.bind_texture(TEXTURE_2D, Some(texture));
+            let n = SHADOW_SIZE as i32;
+            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, n, n);
+            for (key, value) in [
+                (TEXTURE_MIN_FILTER, LINEAR),
+                (TEXTURE_MAG_FILTER, LINEAR),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+                (TEXTURE_COMPARE_MODE, COMPARE_REF_TO_TEXTURE),
+                (TEXTURE_COMPARE_FUNC, LEQUAL),
+            ] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
+            }
+            let target = gl.create_framebuffer()?;
+            gl.bind_framebuffer(FRAMEBUFFER, Some(target));
+            let depth = Some(texture);
+            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, depth, 0);
+            gl.clear(DEPTH_BUFFER_BIT);
+            gl.bind_framebuffer(FRAMEBUFFER, None);
+            Ok(Self { texture, target })
+        }
+    }
+}
+
+/// The surface pattern and the shadow maps, with everything else that never changes.
+pub struct Fixed {
+    pub pattern: glow::Texture,
+    pub detail: Detail,
+    /// What the picture reads.
+    shadows: ShadowMap,
+    /// Only what stands still. Copying it is far cheaper than drawing it again.
+    still_shadows: ShadowMap,
+    pub empty: glow::VertexArray,
+    pub sprites: (glow::VertexArray, glow::Buffer),
+}
+
+impl Fixed {
+    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+        // SAFETY: the context is alive, and the sizes match the data.
+        unsafe {
+            use glow::*;
+            let pattern = gl.create_texture()?;
+            gl.active_texture(TEXTURE0);
+            gl.bind_texture(TEXTURE_2D, Some(pattern));
+            let n = texture::SIZE as i32;
+            let texels = texture::pattern();
+            gl.tex_image_2d(
+                TEXTURE_2D,
+                0,
+                RGBA8 as i32,
+                n,
+                n,
+                0,
+                RGBA,
+                UNSIGNED_BYTE,
+                PixelUnpackData::Slice(Some(&texels)),
+            );
+            gl.generate_mipmap(TEXTURE_2D);
+            gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
+
+            let detail = Detail::new(gl)?;
+
+            gl.active_texture(TEXTURE1);
+            let shadows = ShadowMap::new(gl)?;
+            let still_shadows = ShadowMap::new(gl)?;
+
+            let sprites = (gl.create_vertex_array()?, gl.create_buffer()?);
+            gl.bind_vertex_array(Some(sprites.0));
+            gl.bind_buffer(ARRAY_BUFFER, Some(sprites.1));
+            let step = size_of::<Sprite>() as i32;
+            gl.buffer_data_size(ARRAY_BUFFER, step * MAX_SPRITES as i32, DYNAMIC_DRAW);
+            gl.vertex_attrib_pointer_f32(0, 4, FLOAT, false, step, 0);
+            gl.vertex_attrib_pointer_f32(1, 4, UNSIGNED_BYTE, true, step, 16);
+            gl.vertex_attrib_pointer_f32(2, 3, FLOAT, false, step, 20);
+            for i in 0..3 {
+                gl.enable_vertex_attrib_array(i);
+                gl.vertex_attrib_divisor(i, 1);
+            }
+            gl.bind_vertex_array(None);
+            Ok(Self {
+                pattern,
+                detail,
+                shadows,
+                still_shadows,
+                empty: gl.create_vertex_array()?,
+                sprites,
+            })
+        }
+    }
+
+    /// Clears the map of still things and draws into it until [`Self::end_shadows`].
+    pub fn begin_still_shadows(&self, gl: &glow::Context, empty: bool) {
+        self.begin_shadows(gl, &self.still_shadows);
+        if empty {
+            // SAFETY: a plain call on a live context.
+            unsafe { gl.clear(glow::DEPTH_BUFFER_BIT) };
+        }
+    }
+
+    /// Starts the picture's map from the still things. More can be drawn on top until
+    /// [`Self::end_shadows`].
+    pub fn begin_moving_shadows(&self, gl: &glow::Context) {
+        self.begin_shadows(gl, &self.shadows);
+        let n = SHADOW_SIZE as i32;
+        // SAFETY: both maps have this size and the same format.
+        unsafe {
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.still_shadows.target));
+            let (bits, filter) = (glow::DEPTH_BUFFER_BIT, glow::NEAREST);
+            gl.blit_framebuffer(0, 0, n, n, 0, 0, n, n, bits, filter);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.shadows.target));
+        }
+    }
+
+    fn begin_shadows(&self, gl: &glow::Context, map: &ShadowMap) {
+        // SAFETY: the framebuffer came from this context.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(map.target));
+            gl.viewport(0, 0, SHADOW_SIZE as i32, SHADOW_SIZE as i32);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_mask(true);
+            gl.disable(glow::BLEND);
+            // The lawn has no underside, so both faces must block the sun.
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::POLYGON_OFFSET_FILL);
+            gl.polygon_offset(2.0, 4.0);
+        }
+    }
+
+    pub fn end_shadows(&self, gl: &glow::Context) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.disable(glow::POLYGON_OFFSET_FILL);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+    }
+
+    /// Clears the picture and sets the state for solid models.
+    pub fn begin_picture(&self, gl: &glow::Context, size: (u32, u32), clear: [f32; 3]) {
+        // SAFETY: plain state changes on a live context; the textures came from it.
+        unsafe {
+            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+            gl.depth_mask(true);
+            gl.clear_color(clear[0], clear[1], clear[2], 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.enable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+            self.detail.bind(gl);
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.pattern));
+        }
+    }
+
+    /// Fills what is still empty with the bound sky program.
+    pub fn draw_sky(&self, gl: &glow::Context) {
+        // SAFETY: the sky's vertex shader needs no buffers.
+        unsafe {
+            gl.bind_vertex_array(Some(self.empty));
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        }
+    }
+
+    /// From here on, one sees through the models.
+    pub fn begin_glass(&self, gl: &glow::Context, strength: f32) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.enable(glow::BLEND);
+            gl.blend_color(0.0, 0.0, 0.0, strength);
+            gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
+            gl.depth_mask(false);
+        }
+    }
+
+    pub fn end_glass(&self, gl: &glow::Context) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.disable(glow::BLEND);
+            gl.depth_mask(true);
+        }
+    }
+
+    /// From here on, models cover everything that was drawn before.
+    pub fn begin_hands(&self, gl: &glow::Context) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.clear(glow::DEPTH_BUFFER_BIT);
+            gl.enable(glow::CULL_FACE);
+            gl.disable(glow::BLEND);
+        }
+    }
+
+    /// Draws sprites with the bound sprite program, over the finished picture.
+    pub fn draw_sprites(&self, gl: &glow::Context, sprites: &[Sprite]) {
+        let sprites = &sprites[..sprites.len().min(MAX_SPRITES)];
+        // SAFETY: the buffer holds MAX_SPRITES.
+        unsafe {
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.depth_mask(false);
+            gl.disable(glow::CULL_FACE);
+            gl.bind_vertex_array(Some(self.sprites.0));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.sprites.1));
+            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes(sprites));
+            gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, sprites.len() as i32);
+            gl.depth_mask(true);
+        }
+    }
+}
+
+/// The layers of [`detail`]. They start plain and are made one by one, because all of them at once
+/// take a tenth of a second.
+pub struct Detail {
+    texture: glow::Texture,
+    made: usize,
+}
+
+impl Detail {
+    /// Texture slot that the shaders read it from.
+    pub const SLOT: u32 = 3;
+
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+        let n = detail::SIZE as i32;
+        let levels = detail::SIZE.ilog2() as i32 + 1;
+        // SAFETY: the context is alive and used only on this thread.
+        let texture = unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + Self::SLOT);
+            gl.bind_texture(TEXTURE_2D_ARRAY, Some(texture));
+            gl.tex_storage_3d(TEXTURE_2D_ARRAY, levels, RGBA8, n, n, detail::LAYERS as i32);
+            let set = |name, value| gl.tex_parameter_i32(TEXTURE_2D_ARRAY, name, value);
+            set(TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
+            // Floors and walls stay sharp when seen at a slant.
+            if gl
+                .supported_extensions()
+                .contains("EXT_texture_filter_anisotropic")
+            {
+                set(TEXTURE_MAX_ANISOTROPY_EXT, 4);
+            }
+            texture
+        };
+        let new = Self { texture, made: 0 };
+        let plain = detail::PLAIN.repeat(detail::SIZE * detail::SIZE);
+        for layer in 0..detail::LAYERS {
+            new.set(gl, layer, &plain);
+        }
+        new.shrink(gl);
+        Ok(new)
+    }
+
+    fn set(&self, gl: &glow::Context, layer: usize, texels: &[u8]) {
+        let n = detail::SIZE as i32;
+        // SAFETY: a layer has this size.
+        unsafe {
+            use glow::*;
+            gl.active_texture(TEXTURE0 + Self::SLOT);
+            gl.bind_texture(TEXTURE_2D_ARRAY, Some(self.texture));
+            gl.tex_sub_image_3d(
+                TEXTURE_2D_ARRAY,
+                0,
+                0,
+                0,
+                layer as i32,
+                n,
+                n,
+                1,
+                RGBA,
+                UNSIGNED_BYTE,
+                PixelUnpackData::Slice(Some(texels)),
+            );
+        }
+    }
+
+    /// Makes the smaller copies for surfaces far away.
+    fn shrink(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(self.texture));
+            gl.generate_mipmap(glow::TEXTURE_2D_ARRAY);
+        }
+    }
+
+    /// Makes the next `count` layers. True once all are there.
+    pub fn make(&mut self, gl: &glow::Context, count: usize) -> bool {
+        let end = (self.made + count).min(detail::LAYERS);
+        for layer in self.made..end {
+            self.set(gl, layer, &detail::layer(Material::ALL[layer]));
+        }
+        if self.made < end && end == detail::LAYERS {
+            self.shrink(gl);
+        }
+        self.made = end;
+        end == detail::LAYERS
+    }
+
+    pub fn bind(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(self.texture));
+        }
+    }
+}
+
+/// Tells the bound vertex array how a [`Vertex`] in the bound buffer is laid out.
+pub fn describe_vertices(gl: &glow::Context) {
+    let step = Vertex::STRIDE as i32;
+    // SAFETY: offsets and types match `Vertex`.
+    unsafe {
+        gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, step, 0);
+        gl.vertex_attrib_pointer_f32(1, 4, glow::BYTE, true, step, 12);
+        gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, step, 16);
+        gl.vertex_attrib_pointer_f32(3, 4, glow::UNSIGNED_BYTE, false, step, 20);
+        for i in 0..4 {
+            gl.enable_vertex_attrib_array(i);
+        }
+    }
+}
+
+/// Middle and radius of a ball around a mesh.
+pub fn ball(mesh: &Mesh) -> (Vec3, f32) {
+    let (lo, hi) = mesh.bounds().unwrap_or_default();
+    ((lo + hi) * 0.5, (hi - lo).length() * 0.5)
+}
+
+pub fn ball_seen(view_proj: &Mat4, middle: Vec3, radius: f32) -> bool {
+    let w = view_proj.row(3);
+    (0..3).map(|i| view_proj.row(i)).all(|side| {
+        [w + side, w - side].iter().all(|plane: &Vec4| {
+            plane.dot(middle.extend(1.0)) >= -radius * plane.truncate().length()
+        })
+    })
+}
+
+/// Plain data that may be read as bytes: no padding and no pointers.
+pub trait Plain: Copy {}
+impl Plain for Vertex {}
+impl Plain for Sprite {}
+impl Plain for u32 {}
+impl Plain for f32 {}
+
+pub fn bytes<T: Plain>(v: &[T]) -> &[u8] {
+    // SAFETY: `Plain` types have no padding, and the length is the size of the slice.
+    unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), size_of_val(v)) }
+}
+
+/// Matrices as the numbers that WebGL takes.
+pub fn floats(m: &[Mat4]) -> &[f32] {
+    // SAFETY: Mat4 is sixteen f32 in column order.
+    unsafe { std::slice::from_raw_parts(m.as_ptr().cast(), m.len() * 16) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::camera::rh::{proj::opengl, view};
+
+    #[test]
+    fn balls_behind_and_beside_the_eye_are_skipped() {
+        let look = view::look_to_mat4(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y);
+        let camera = opengl::perspective(1.2, 1.5, 0.1, 100.0) * look;
+        let seen = |x, z, r| ball_seen(&camera, Vec3::new(x, 0.0, z), r);
+        assert!(seen(0.0, -5.0, 1.0));
+        assert!(!seen(0.0, 5.0, 1.0));
+        assert!(!seen(20.0, -5.0, 1.0));
+        assert!(seen(0.0, 5.0, 6.0), "the eye is inside this one");
+    }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "feud_feel"
+description = "How the game feels: small camera movements and slow motion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+feud_sim = { path = "../feud_sim" }
+
+[dev-dependencies]
+feud_levels = { path = "../feud_levels" }
+
+[lints]
+workspace = true

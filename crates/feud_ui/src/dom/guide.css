@@ -1,0 +1,50 @@
+
+/* The card for new players: a sheet of paper between the two houses at the top. In a small window or
+   with large text it hangs below them. */
+.feud-ui .hud { position: absolute; inset: 0; container-type: size; }
+@container (max-width: 66em) {
+  .feud-ui .hud .tip { top: 6.4em; max-width: min(32em, 100% - 2.4em); }
+}
+/* The phone in the hand takes the corner, so the lines move above it. */
+@container (max-width: 56em) and (min-height: 27.01em) {
+  .feud-ui .hud:has(.phone:not([hidden])) .captions { bottom: 11em; }
+}
+/* A low window has little room, so the card gets smaller and shares its place with the lines for sounds.
+   The lines wait for the card and for a warning, which says the same and more. */
+@container (max-height: 27em) {
+  .feud-ui .hud .tip { top: 7.3em; font-size: .85em; max-width: min(46em, 100% - 2.4em); padding: .2em .9em .3em; }
+  .feud-ui .hud .tip .arrow { width: 2em; height: 2em; }
+  .feud-ui .hud .captions { top: 6.2em; bottom: auto; }
+  .feud-ui .hud:has(:is(.tip, .threat):not([hidden])) .captions { visibility: hidden; }
+}
+.feud-ui .tip {
+  position: absolute; top: 1.1em; left: 50%; translate: -50% 0; rotate: -.5deg;
+  display: flex; align-items: center; gap: .8em;
+  width: max-content; max-width: 32em;
+  padding: .55em 1em .65em; background: var(--paper);
+  border: var(--line); border-radius: .5em 1em .6em .9em / .9em .5em 1em .6em;
+  box-shadow: .2em .26em 0 var(--ink);
+}
+.feud-ui .tip .says > b { display: block; font-weight: 900; font-size: 1.1em; line-height: 1.15; }
+.feud-ui .tip .keys { white-space: nowrap; }
+.feud-ui .tip .way { display: none; flex-direction: column; align-items: center; flex: none; min-width: 4em; }
+.feud-ui .tip .way b { font-weight: 800; font-size: .9em; white-space: nowrap; }
+.feud-ui .tip .arrow { width: 2.6em; height: 2.6em; }
+.feud-ui .tip[data-way]:not([data-done]) .way { display: flex; }
+.feud-ui .tip .tick { display: none; width: 2.2em; height: 2.2em; flex: none; }
+.feud-ui .tip .tick path { stroke: var(--grass-dark); stroke-width: 8; }
+.feud-ui .tip[data-done] .tick { display: block; }
+.feud-ui .tip[data-kick=a] { animation: tip-a .25s cubic-bezier(.3, 1.5, .6, 1); }
+.feud-ui .tip[data-kick=b] { animation: tip-b .25s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes tip-a { from { opacity: 0; translate: -50% -1em; } }
+@keyframes tip-b { from { opacity: 0; translate: -50% -1em; } }
+
+/* Sounds in words, at the bottom */
+.feud-ui .captions { position: absolute; bottom: 4.6em; left: 50%; translate: -50% 0; display: flex; flex-direction: column-reverse; align-items: center; gap: .3em; }
+.feud-ui .caption { display: flex; align-items: center; gap: .45em; padding: .15em .8em .2em; background: rgb(42 32 48 / .88); color: var(--paper); border-radius: .4em .7em; width: max-content; max-width: 94cqw; font-weight: 700; }
+.feud-ui .caption .arrow { width: 1.1em; height: 1.1em; flex: none; }
+.feud-ui .caption .side:empty { display: none; }
+.feud-ui .caption .side { font-size: .9em; opacity: .9; }
+.feud-ui .caption[data-urgent] { background: var(--accent); color: var(--ink); border: var(--line); font-weight: 900; font-size: 1.15em; }
+.feud-ui .caption[data-urgent][data-kick=a] { animation: pop-a .25s ease-out; }
+.feud-ui .caption[data-urgent][data-kick=b] { animation: pop-b .25s ease-out; }

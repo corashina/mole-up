@@ -40,7 +40,7 @@ export default defineConfig({
     { name: "webkit", testMatch: PLAYED_EVERYWHERE, use: { browserName: "webkit" } },
   ],
   webServer: {
-    command: `cargo xtask serve mole_app ${port}`,
+    command: `cargo xtask serve feud_app ${port}`,
     url: `http://127.0.0.1:${port}/`,
     timeout: 120_000,
     reuseExistingServer: false,

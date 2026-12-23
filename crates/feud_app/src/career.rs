@@ -1,0 +1,209 @@
+//! The player's way through the ten neighbours: which are open, what they pay, and the tools for
+//! the next fight.
+
+use feud_gear::progress::HouseResult;
+use feud_gear::{Progress, Shop};
+use feud_levels::{Campaign, House, Improvement, Pay};
+use feud_tools::{Item, Kit, Tuning};
+use feud_ui::screens::HouseCard;
+
+/// The shop with the tools that the game has.
+#[must_use]
+pub fn shop(campaign: &Campaign) -> Shop {
+    Shop::new(campaign, |id| Item::from_id(id).is_some())
+}
+
+/// The houses as cards to pick from. Each one opens once the one before it is down.
+#[must_use]
+pub fn house_cards(campaign: &Campaign, progress: &Progress) -> Vec<HouseCard> {
+    let mut open = true;
+    (1..)
+        .zip(&campaign.houses)
+        .map(|(size, house)| {
+            let neighbour = campaign.neighbour(&house.id).cloned();
+            let (who, hint, favourite) =
+                neighbour.map_or_else(Default::default, |n| (n.who, n.hint, n.favourite));
+            let goods = campaign.stock.goods.iter().find(|one| one.id == favourite);
+            let share = campaign.rules.win_share;
+            let card = HouseCard {
+                id: house.id.clone(),
+                name: house.name.clone(),
+                who,
+                hint,
+                favourite: goods.map(|one| (one.id.clone(), one.name.clone())),
+                prize: pay(campaign, progress, house, share, 0, true).prize,
+                size,
+                locked: !open,
+            };
+            open = progress.house(&house.id).is_some_and(|past| past.completed);
+            card
+        })
+        .collect()
+}
+
+/// What you and the neighbour of this house bring into the fight.
+#[must_use]
+pub fn kits(campaign: &Campaign, shop: &Shop, progress: &Progress, house: &House) -> [Kit; 2] {
+    let goods = shop.packed(progress).chain(shop.shields(progress));
+    let yours = goods.filter_map(|one| {
+        let better = shop.improvement(progress, &one.id);
+        Some((Item::from_id(&one.id)?, tuning(better)))
+    });
+    let neighbour = campaign.neighbour(&house.id);
+    let brings = neighbour.into_iter().flat_map(|one| &one.brings);
+    // The data names tools that are still to come.
+    let theirs = brings.filter_map(|id| Item::from_id(id));
+    [Kit::tuned(yours), Kit::new(theirs)]
+}
+
+fn tuning(better: Improvement) -> Tuning {
+    Tuning {
+        wait: better.wait,
+        health: better.health,
+        price: better.call_price,
+        amount: better.amount,
+    }
+}
+
+fn pay(
+    campaign: &Campaign,
+    progress: &Progress,
+    house: &House,
+    collapsed: f32,
+    left: u32,
+    won: bool,
+) -> Pay {
+    let past = progress.house(&house.id).filter(|past| past.completed);
+    let best = past.map(|past| f32::from(past.best_collapse_percent) / 100.0);
+    campaign.rules.pay(house, won, collapsed, left, best)
+}
+
+/// Ends a fight and returns the coins that go home with the player. `collapsed` is the share of the
+/// neighbour's house that came down, and `left` is what the player has in the purse.
+pub fn finish(
+    campaign: &Campaign,
+    progress: &mut Progress,
+    house: &House,
+    collapsed: f32,
+    left: u32,
+    won: bool,
+) -> Pay {
+    let pay = pay(campaign, progress, house, collapsed, left, won);
+    progress.finish_house(HouseResult {
+        house_id: &house.id,
+        completed: won,
+        collapsed,
+        payout: pay.total(),
+    });
+    pay
+}
+
+/// Whether the player has won against every neighbour of the street.
+#[must_use]
+pub fn beat_everybody(campaign: &Campaign, progress: &Progress) -> bool {
+    let mut houses = campaign.houses.iter();
+    houses.all(|house| progress.house(&house.id).is_some_and(|past| past.completed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn campaign() -> Campaign {
+        feud_levels::campaign().expect("the levels load")
+    }
+
+    #[test]
+    fn a_new_player_can_only_fight_the_first_neighbour() {
+        let campaign = campaign();
+        let cards = house_cards(&campaign, &Progress::default());
+        let open: Vec<_> = cards.iter().filter(|card| !card.locked).collect();
+        assert_eq!(cards.len(), 10);
+        assert_eq!((open.len(), &open[0].id), (1, &campaign.houses[0].id));
+    }
+
+    #[test]
+    fn winning_pays_and_opens_the_next_house() {
+        let campaign = campaign();
+        let first = &campaign.houses[0];
+        let mut progress = Progress::default();
+        let paid = finish(&campaign, &mut progress, first, 0.7, 390, true);
+        assert_eq!((paid.kept, paid.prize), (390, first.payout));
+        assert_eq!(progress.money, 390 + first.payout);
+        assert!(!house_cards(&campaign, &progress)[1].locked);
+    }
+
+    #[test]
+    fn the_tenth_win_beats_the_whole_street() {
+        let campaign = campaign();
+        let mut progress = Progress::default();
+        let (last, others) = campaign.houses.split_last().expect("there are houses");
+        for house in others {
+            finish(&campaign, &mut progress, house, 0.7, 0, true);
+        }
+        finish(&campaign, &mut progress, last, 0.6, 0, false);
+        assert!(!beat_everybody(&campaign, &progress));
+        finish(&campaign, &mut progress, last, 0.7, 0, true);
+        assert!(beat_everybody(&campaign, &progress));
+    }
+
+    #[test]
+    fn losing_keeps_the_coins_and_opens_nothing() {
+        let campaign = campaign();
+        let mut progress = Progress::default();
+        let paid = finish(
+            &campaign,
+            &mut progress,
+            &campaign.houses[0],
+            0.4,
+            120,
+            false,
+        );
+        assert_eq!((paid.total(), progress.money), (120, 120));
+        assert!(house_cards(&campaign, &progress)[1].locked);
+    }
+
+    #[test]
+    fn winning_again_pays_a_quarter() {
+        let campaign = campaign();
+        let first = &campaign.houses[0];
+        let mut progress = Progress::default();
+        finish(&campaign, &mut progress, first, 0.8, 400, true);
+        let card = &house_cards(&campaign, &progress)[0];
+        assert_eq!(card.prize, first.payout / 4);
+        let again = finish(&campaign, &mut progress, first, 0.8, 400, true);
+        assert_eq!((again.kept, again.prize), (100, first.payout / 4));
+    }
+
+    #[test]
+    fn the_shop_fills_the_kit() {
+        let campaign = campaign();
+        let shop = shop(&campaign);
+        let first = &campaign.houses[0];
+        let mut progress = Progress::default();
+        let yours = |progress: &Progress| kits(&campaign, &shop, progress, first)[0];
+        assert_eq!(yours(&progress), Kit::new([Item::Catapult]));
+
+        progress.money = 10_000;
+        for id in ["plane", "catapult"] {
+            shop.buy(&mut progress, id).expect("for sale");
+        }
+        let kit = yours(&progress);
+        assert!(kit.has(Item::Plane));
+        assert!(kit.tuning(Item::Catapult).wait < 1.0);
+        shop.pack(&mut progress, "catapult").expect("packed");
+        assert!(!yours(&progress).has(Item::Catapult));
+    }
+
+    #[test]
+    fn the_shop_sells_every_tool_of_the_game() {
+        let campaign = campaign();
+        let shop = shop(&campaign);
+        for item in Item::ALL {
+            let goods = shop.goods(item.id());
+            let goods = goods.unwrap_or_else(|| panic!("{} has no price", item.id()));
+            assert_eq!(goods.name, item.name(), "one tool has two names");
+        }
+        assert_eq!(shop.places(), feud_tools::PLACES);
+    }
+}
