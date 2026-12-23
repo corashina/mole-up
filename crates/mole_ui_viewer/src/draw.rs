@@ -1,157 +1,193 @@
-//! Draws the stand-in world from above, with the mole in the middle.
+//! Draws the stand-in garden through the player's eyes: flat shapes, far ones first.
 
-use crate::world::{CELL_M, COLUMNS, HALF_PLOT, ROWS, World};
-use mole_ui::hud::LIVES;
+use crate::world::{CATAPULT, FRONT, HOUSE_HALF, PILE, Point, WALLS, World};
 use std::f64::consts::TAU;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{CanvasRenderingContext2d as Pen, HtmlCanvasElement};
 
-/// Resolution of the soil picture.
-const SOIL_PX_PER_M: f64 = 32.0;
-/// How much of the plot fits on the shorter side of the window.
-const VIEW_M: f64 = 13.0;
-const SOILS: [&str; 3] = ["#8a5734", "#c46a3d", "#6e7391"];
+const INK: &str = "#2a2030";
+/// Nothing closer to the eye than this is drawn.
+const NEAR_M: f32 = 0.2;
+/// Height of the picture in units of its distance.
+const ZOOM: f64 = 0.8;
 
 pub struct Canvas {
     canvas: HtmlCanvasElement,
     pen: Pen,
-    /// Soil and tunnels. Holes are added as they are dug, so it is never redrawn.
-    soil: HtmlCanvasElement,
-    soil_pen: Pen,
+}
+
+/// Turns points in the garden into points on the screen.
+struct Camera {
+    eye: Point,
+    yaw: (f32, f32),
+    pitch: (f32, f32),
+    size: [f64; 2],
+}
+
+impl Camera {
+    /// Right, up and ahead, seen from the eye.
+    fn seen(&self, point: Point) -> Point {
+        let [x, y, z] = [0, 1, 2].map(|axis| point[axis] - self.eye[axis]);
+        let (sin, cos) = self.yaw;
+        let (right, ahead) = (x * cos + z * sin, x * sin - z * cos);
+        let (sin, cos) = self.pitch;
+        [right, y * cos - ahead * sin, ahead * cos + y * sin]
+    }
+
+    fn screen(&self, [right, up, ahead]: Point) -> [f64; 2] {
+        let scale = self.size[1] * ZOOM / f64::from(ahead);
+        [
+            self.size[0] / 2.0 + f64::from(right) * scale,
+            self.size[1] / 2.0 - f64::from(up) * scale,
+        ]
+    }
+
+    /// The corners on the screen, cut off where they pass behind the eye.
+    fn outline(&self, corners: &[Point]) -> Vec<[f64; 2]> {
+        let mut shown = Vec::new();
+        for (index, corner) in corners.iter().enumerate() {
+            let here = self.seen(*corner);
+            let next = self.seen(corners[(index + 1) % corners.len()]);
+            if here[2] > NEAR_M {
+                shown.push(self.screen(here));
+            }
+            if (here[2] > NEAR_M) != (next[2] > NEAR_M) {
+                let part = (NEAR_M - here[2]) / (next[2] - here[2]);
+                let cut = [0, 1, 2].map(|axis| here[axis] + (next[axis] - here[axis]) * part);
+                shown.push(self.screen(cut));
+            }
+        }
+        shown
+    }
 }
 
 impl Canvas {
     pub fn new(canvas: HtmlCanvasElement) -> Result<Self, JsValue> {
-        let soil: HtmlCanvasElement = canvas.clone_node()?.dyn_into()?;
-        Ok(Self {
-            pen: pen(&canvas)?,
-            soil_pen: pen(&soil)?,
-            canvas,
-            soil,
-        })
+        let pen = canvas.get_context("2d")?.ok_or("no 2d canvas")?;
+        let pen: Pen = pen.dyn_into()?;
+        Ok(Self { canvas, pen })
     }
 
-    pub fn draw(&mut self, world: &mut World) -> Result<(), JsValue> {
-        self.draw_soil(world)?;
+    pub fn draw(&self, world: &World) -> Result<(), JsValue> {
         let (width, height) = (self.canvas.client_width(), self.canvas.client_height());
-        // Setting a size wipes the canvas and is slow, so only when it changed.
+        // Setting a size is slow, so only when it changed.
         if self.canvas.width() != width as u32 || self.canvas.height() != height as u32 {
             self.canvas.set_width(width as u32);
             self.canvas.set_height(height as u32);
         }
-        let (width, height) = (f64::from(width), f64::from(height));
+        let size = [f64::from(width), f64::from(height)];
+        let camera = Camera {
+            eye: world.eye(),
+            yaw: world.yaw.sin_cos(),
+            pitch: world.pitch.sin_cos(),
+            size,
+        };
         let pen = &self.pen;
-        pen.reset_transform()?;
-        fill_rect(pen, "#2f7d4f", [0.0, 0.0, width, height]);
-        let scale = width.min(height) / VIEW_M;
-        let [mole_x, _, mole_z] = world.mole.map(f64::from);
-        pen.translate(width / 2.0, height / 2.0)?;
-        pen.scale(scale, scale)?;
-        pen.translate(-mole_x, -mole_z)?;
-
-        let [w, d] = HALF_PLOT.map(f64::from);
-        pen.draw_image_with_html_canvas_element_and_dw_and_dh(
-            &self.soil,
-            -w,
-            -d,
-            w * 2.0,
-            d * 2.0,
-        )?;
-
         pen.set_line_join("round");
-        pen.set_stroke_style_str("#2a2030");
-        pen.set_line_width(0.16);
-        pen.begin_path();
-        for [x, z] in world.outline {
-            pen.line_to(x.into(), z.into());
-        }
-        pen.close_path();
-        pen.set_global_alpha(0.3 * f64::from(1.0 - world.collapsed()));
-        pen.set_fill_style_str("#3fa39a");
-        pen.fill();
-        pen.set_global_alpha(1.0);
-        pen.stroke();
-        for post in &world.posts {
-            let standing = post.strain < 1.0;
-            let [x, _, z] = post.position.map(f64::from);
-            // A post shakes as its soil goes.
-            let shake = (mole_x * 90.0 + mole_z * 70.0).sin() * 0.06 * f64::from(post.strain);
-            let size = if standing { 0.42 } else { 0.7 };
-            pen.set_fill_style_str(if standing { "#cdb994" } else { "#7a3b5d" });
-            pen.begin_path();
-            pen.rect(x - size + shake, z - size, size * 2.0, size * 2.0);
-            pen.fill();
-            pen.stroke();
-        }
+        pen.set_fill_style_str("#79c3d6");
+        pen.fill_rect(0.0, 0.0, size[0], size[1]);
+        let horizon = size[1] / 2.0 + f64::from(world.pitch.tan()) * size[1] * ZOOM;
+        pen.set_fill_style_str("#6db544");
+        pen.fill_rect(0.0, horizon, size[0], (size[1] - horizon).max(0.0));
 
-        for charge in world.kit.explosives().map_or(&[][..], |e| e.planted()) {
-            let [x, _, z] = charge.position.map(f64::from);
-            let lit = (charge.fuse_left_s * 2.0).fract() < 0.5;
-            dot(pen, x, z, 0.28, if lit { "#ff4b3a" } else { "#2a2030" })?;
+        self.house(&camera, -FRONT, "#e5b98a", &world.their_holes)?;
+        if let Some((_, [x, _, z])) = world.plane {
+            // The shadow of what is about to fall.
+            let spot = [[-1.0, -0.6], [1.0, -0.6], [1.0, 0.6], [-1.0, 0.6]];
+            let spot = spot.map(|[right, back]| [x + right, 0.02, z.max(-FRONT + 0.8) + back]);
+            self.shape(&camera, &spot, "#2f7d4f", 2.0);
         }
-        let [x, _, z] = world.guard.position.map(f64::from);
-        dot(pen, x, z, 0.45, "#ff4b3a")?;
-
-        pen.translate(mole_x, mole_z)?;
-        pen.rotate(world.heading.into())?;
-        dot(pen, -0.3, -0.25, 0.17, "#f29a9b")?;
-        dot(pen, 0.3, -0.25, 0.17, "#f29a9b")?;
-        let dizzy = world.hits_left < LIVES;
-        dot(
-            pen,
-            0.0,
-            0.0,
-            0.42,
-            if dizzy { "#7a6a96" } else { "#4b3f63" },
-        )?;
-        dot(pen, 0.0, -0.42, 0.13, "#f29a9b")
-    }
-
-    fn draw_soil(&self, world: &mut World) -> Result<(), JsValue> {
-        let pen = &self.soil_pen;
-        let [w, d] = HALF_PLOT.map(f64::from);
-        if world.is_new {
-            world.is_new = false;
-            self.soil.set_width((w * 2.0 * SOIL_PX_PER_M) as u32);
-            self.soil.set_height((d * 2.0 * SOIL_PX_PER_M) as u32);
-            pen.scale(SOIL_PX_PER_M, SOIL_PX_PER_M)?;
-            pen.translate(w, d)?;
-            let cell = f64::from(CELL_M);
-            for index in 0..COLUMNS * ROWS {
-                let x = (index % COLUMNS) as f32 * CELL_M - HALF_PLOT[0];
-                let z = (index / COLUMNS) as f32 * CELL_M - HALF_PLOT[1];
-                let soil = usize::from(World::hardness([x, z])) - 1;
-                // A hair larger, so no seams show between squares.
-                let square = [x.into(), z.into(), cell + 0.02, cell + 0.02];
-                fill_rect(pen, SOILS[soil], square);
-            }
+        for post in -16..16 {
+            let x = post as f32 * 0.6;
+            self.board(&camera, [x, 0.0, 0.0], [0.42, 1.2], "#fbefd5");
         }
-        for ([x, z], radius) in world.fresh_holes.drain(..) {
-            pen.set_fill_style_str("#4a3340");
-            pen.begin_path();
-            pen.arc(x.into(), z.into(), f64::from(radius) + 0.05, 0.0, TAU)?;
-            pen.fill();
+        self.board(&camera, CATAPULT, [1.6, 0.6], "#c98b4e");
+        self.board(&camera, CATAPULT, [0.25, 1.7], "#c98b4e");
+        self.board(&camera, PILE, [1.8, 0.5], "#c98b4e");
+        self.house(&camera, FRONT, "#b9cf9b", &world.your_holes)?;
+        for stone in &world.stones {
+            let radius = if stone.large { 0.4 } else { 0.15 };
+            self.dot(&camera, stone.at, radius, "#cdb994")?;
         }
         Ok(())
     }
-}
 
-fn pen(canvas: &HtmlCanvasElement) -> Result<Pen, JsValue> {
-    let pen = canvas.get_context("2d")?.ok_or("no 2d canvas")?;
-    Ok(pen.dyn_into()?)
-}
+    fn house(
+        &self,
+        camera: &Camera,
+        z: f32,
+        walls: &str,
+        holes: &[(Point, f32)],
+    ) -> Result<(), JsValue> {
+        let wall = |[left, right]: [f32; 2], [low, high]: [f32; 2]| {
+            [
+                [left, low, z],
+                [right, low, z],
+                [right, high, z],
+                [left, high, z],
+            ]
+        };
+        let w = HOUSE_HALF;
+        self.shape(camera, &wall([-w, w], [0.0, WALLS]), walls, 4.0);
+        let roof = [
+            [-w - 0.5, WALLS, z],
+            [w + 0.5, WALLS, z],
+            [0.0, WALLS + 2.6, z],
+        ];
+        self.shape(camera, &roof, "#ff6b4f", 4.0);
+        self.shape(camera, &wall([-0.6, 0.6], [0.0, 2.1]), "#7b4a2c", 3.0);
+        for x in [-3.2, 3.2] {
+            for y in [1.0, 3.3] {
+                let window = wall([x - 0.7, x + 0.7], [y, y + 1.1]);
+                self.shape(camera, &window, "#2f9fe0", 3.0);
+            }
+        }
+        for ([x, y, _], radius) in holes {
+            self.dot(camera, [*x, y.max(0.8), z], *radius, "#4a3340")?;
+        }
+        Ok(())
+    }
 
-fn fill_rect(pen: &Pen, colour: &str, [x, y, w, h]: [f64; 4]) {
-    pen.set_fill_style_str(colour);
-    pen.fill_rect(x, y, w, h);
-}
+    /// A flat board that stands on the lawn.
+    fn board(&self, camera: &Camera, [x, y, z]: Point, [width, height]: [f32; 2], colour: &str) {
+        let half = width / 2.0;
+        let corners = [
+            [x - half, y, z],
+            [x + half, y, z],
+            [x + half, y + height, z],
+            [x - half, y + height, z],
+        ];
+        self.shape(camera, &corners, colour, 2.0);
+    }
 
-fn dot(pen: &Pen, x: f64, y: f64, radius: f64, colour: &str) -> Result<(), JsValue> {
-    pen.begin_path();
-    pen.arc(x, y, radius, 0.0, TAU)?;
-    pen.set_fill_style_str(colour);
-    pen.fill();
-    pen.set_line_width(0.09);
-    pen.stroke();
-    Ok(())
+    fn shape(&self, camera: &Camera, corners: &[Point], colour: &str, line: f64) {
+        let pen = &self.pen;
+        pen.begin_path();
+        for [x, y] in camera.outline(corners) {
+            pen.line_to(x, y);
+        }
+        pen.close_path();
+        self.paint(colour, line);
+    }
+
+    fn dot(&self, camera: &Camera, at: Point, radius: f32, colour: &str) -> Result<(), JsValue> {
+        let seen = camera.seen(at);
+        if seen[2] < NEAR_M {
+            return Ok(());
+        }
+        let [x, y] = camera.screen(seen);
+        let radius = f64::from(radius / seen[2]) * camera.size[1] * ZOOM;
+        self.pen.begin_path();
+        self.pen.arc(x, y, radius, 0.0, TAU)?;
+        self.paint(colour, 2.0);
+        Ok(())
+    }
+
+    fn paint(&self, colour: &str, line: f64) {
+        self.pen.set_fill_style_str(colour);
+        self.pen.fill();
+        self.pen.set_stroke_style_str(INK);
+        self.pen.set_line_width(line);
+        self.pen.stroke();
+    }
 }
