@@ -6,7 +6,7 @@ use mole_core::Owner;
 use mole_levels::PartKind;
 use rapier3d::prelude::*;
 
-use super::Collapse;
+use super::{Collapse, RoomStatus};
 
 /// One load of planks closes about this much, in square metres. A larger gap takes several.
 const PLANKS_COVER: f32 = 3.0;
@@ -37,10 +37,13 @@ pub struct Hole {
 }
 
 impl Collapse {
-    /// Whether planks can stand in for a piece.
+    /// Whether planks can stand in for a piece. A room that has fallen stays lost.
     fn can_patch(&self, i: usize) -> bool {
         let kind = self.structure.pieces[i].kind;
-        !self.standing(i) && matches!(kind, PartKind::Wall | PartKind::Floor | PartKind::Roof)
+        let lost = self.rooms[self.room_of[i]].status == RoomStatus::Fallen;
+        !lost
+            && !self.standing(i)
+            && matches!(kind, PartKind::Wall | PartKind::Floor | PartKind::Roof)
     }
 
     /// The gaps with something standing around them. This looks at the whole house, so ask a few

@@ -46,7 +46,7 @@ impl MissileKind {
     pub fn mass(self) -> f32 {
         match self {
             Self::Rock => 3.0,
-            Self::Stone => 25.0,
+            Self::Stone => 50.0,
             Self::Piano => 220.0,
             Self::Bathtub => 90.0,
         }

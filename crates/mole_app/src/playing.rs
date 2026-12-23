@@ -11,12 +11,13 @@ use mole_sim::Sim;
 use mole_ui::fight::Refusal;
 use mole_ui::guide::GuideView;
 
-use crate::{Fight, Intent, display};
+use crate::{Fight, Intent, display, hands::Follow};
 
 pub struct Playing {
     pub fight: Fight,
     pub feel: Feel,
     pub guide: Guide,
+    pub hands: Follow,
     sound: SoundLink,
     refusal: Option<Refusal>,
 }
@@ -28,6 +29,7 @@ impl Playing {
     pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, seed: u64, lessons: Lessons) -> Self {
         Self {
             feel: Feel::default(),
+            hands: Follow::default(),
             guide: Guide::new(&sim, lessons),
             sound: SoundLink::new(&sim, rules.win_share),
             refusal: None,
@@ -41,6 +43,7 @@ impl Playing {
         let before = fight.winner();
         fight.step(intent);
         self.feel.step(fight.sim(), &intent.walk());
+        self.hands.step(fight);
         let used = fight.tool_events();
         self.refusal = display::refusal(used).or(self.refusal);
         self.guide.step(

@@ -5,8 +5,8 @@ const SLOWEST: f32 = 0.35;
 /// Seconds of the player's time that it stays slow, and that it then takes to speed up again.
 const HOLD: f32 = 0.9;
 const RELEASE: f32 = 0.7;
-/// A house falls in several parts. Only the first one in this many seconds slows the world.
-const REST: f32 = 8.0;
+/// Rooms often fall one after the other. Only the first one in this many seconds slows the world.
+const REST: f32 = 15.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Slow {
@@ -55,7 +55,7 @@ mod tests {
             slow.update(1.0 / 60.0);
         }
         assert_eq!(slow.pace(), 1.0);
-        for _ in 0..420 {
+        for _ in 0..840 {
             slow.update(1.0 / 60.0);
         }
         slow.begin();

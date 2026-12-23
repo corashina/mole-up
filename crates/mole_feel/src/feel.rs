@@ -5,8 +5,8 @@ use mole_sim::{Event, Intent, Owner, STEP, Sim, Vector};
 use crate::camera::{Camera, Sway};
 use crate::slow::Slow;
 
-/// A part of a house this large is worth slow motion.
-const BIG_FALL: f32 = 0.2;
+/// A part of a house this large is worth slow motion. A room is about a tenth.
+const BIG_FALL: f32 = 0.09;
 /// Seconds after which such a fall is mostly over.
 const WORTH_SEEING: f32 = 2.5;
 /// Landings with this many joules shake the view as much as a landing can.
