@@ -17,6 +17,8 @@ pub enum Lesson {
     Prop,
     /// The player holds on to the catapult.
     Shoot,
+    /// How to let go of the catapult. The phone and planks need free hands.
+    LetGo,
     Walk,
     Throw,
     /// What the damage numbers mean.
@@ -31,11 +33,12 @@ pub enum Lesson {
 }
 
 impl Lesson {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Dodge,
         Self::Hit,
         Self::Prop,
         Self::Shoot,
+        Self::LetGo,
         Self::Walk,
         Self::Throw,
         Self::Damage,
@@ -53,6 +56,7 @@ impl Lesson {
             Self::Hit => "hit",
             Self::Prop => "prop",
             Self::Shoot => "shoot",
+            Self::LetGo => "let_go",
             Self::Walk => "walk",
             Self::Throw => "throw",
             Self::Damage => "damage",

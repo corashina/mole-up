@@ -60,6 +60,14 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
                 Say("to pull, and let go. A longer pull flies farther."),
             ],
         ),
+        Lesson::LetGo => (
+            "Now it loads for a while",
+            &[
+                Say("Press"),
+                Key(USE),
+                Say("to let go. You need free hands for rocks, planks and the phone."),
+            ],
+        ),
         Lesson::Phone => (
             "Call a plane",
             &[

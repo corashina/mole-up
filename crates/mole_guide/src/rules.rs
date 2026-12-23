@@ -19,6 +19,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Hit => facts.just(Deed::WasHit),
         Lesson::Prop => facts.cracking.is_some(),
         Lesson::Shoot => facts.on_catapult,
+        Lesson::LetGo => facts.on_catapult && lessons.knows(Lesson::Shoot),
         Lesson::Walk => true,
         Lesson::Throw => lessons.knows(Lesson::Walk),
         Lesson::Damage => can_throw,
@@ -27,7 +28,12 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Pile => facts.just(Deed::LackedPlanks),
         Lesson::Catapult => lessons.knows(Lesson::Damage) && !facts.catapult_broken,
         // The second large tool can wait until the first one has been used.
-        Lesson::Phone => lessons.knows(Lesson::Shoot) && facts.coins >= CALL_PRICE && !facts.plane,
+        Lesson::Phone => {
+            lessons.knows(Lesson::Shoot)
+                && facts.coins >= CALL_PRICE
+                && !facts.plane
+                && !facts.on_catapult
+        }
     }
 }
 
@@ -37,6 +43,7 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Dodge => !facts.in_danger,
         Lesson::Prop => facts.just(Deed::Propped),
         Lesson::Shoot => facts.just(Deed::Shot),
+        Lesson::LetGo => facts.just(Deed::LetGo),
         Lesson::Walk => facts.turned > TURNED && facts.walked > WALKED,
         Lesson::Throw => facts.just(Deed::HitHouse),
         Lesson::Fix => facts.just(Deed::Fixed),
@@ -59,11 +66,11 @@ pub fn needs_no_card(lesson: Lesson, facts: &Facts) -> bool {
 pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
     match lesson {
         Lesson::Prop => facts.cracking.is_some(),
-        Lesson::Shoot => facts.on_catapult,
+        Lesson::Shoot | Lesson::LetGo => facts.on_catapult,
         Lesson::Fix => facts.catapult_broken,
         Lesson::Planks => facts.hole.is_some() && facts.planks > 0,
         Lesson::Catapult => !facts.catapult_broken,
-        Lesson::Phone => facts.coins >= CALL_PRICE,
+        Lesson::Phone => facts.coins >= CALL_PRICE && !facts.on_catapult,
         _ => true,
     }
 }
@@ -74,7 +81,7 @@ pub fn urgency(lesson: Lesson) -> u8 {
         Lesson::Dodge => 4,
         Lesson::Hit => 3,
         Lesson::Prop => 2,
-        Lesson::Shoot | Lesson::Pile => 1,
+        Lesson::Shoot | Lesson::LetGo | Lesson::Pile => 1,
         _ => 0,
     }
 }
@@ -97,6 +104,11 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         Lesson::Planks => facts.hole,
         Lesson::Prop => facts.cracking,
         // An arrow would point at the danger, and people run where arrows point.
-        Lesson::Dodge | Lesson::Hit | Lesson::Shoot | Lesson::Walk | Lesson::Damage => None,
+        Lesson::Dodge
+        | Lesson::Hit
+        | Lesson::Shoot
+        | Lesson::LetGo
+        | Lesson::Walk
+        | Lesson::Damage => None,
     }
 }
