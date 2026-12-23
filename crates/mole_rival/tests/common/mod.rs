@@ -2,7 +2,7 @@
 
 use mole_core::Owner;
 use mole_rival::Yard;
-use mole_tools::{Kit, Tools, Vec3, World};
+use mole_tools::{Kit, Tools, Vec3, Wall, World};
 
 /// A box of the house on one side, as smallest and largest corner.
 pub fn house(owner: Owner) -> (Vec3, Vec3) {
@@ -45,6 +45,16 @@ impl World for Plot {
         let pick = |i: usize| if near[i] < middle[i] { min[i] } else { max[i] };
         Some(Vec3::new(pick(0), 0.0, pick(2)))
     }
+
+    /// The front of a house is all wood.
+    fn wood(&self, side: Owner, near: Vec3) -> Option<Wall> {
+        let (min, max) = house(side);
+        let front = if side == Owner::You { min.z } else { max.z };
+        Some(Wall {
+            at: Vec3::new(near.x.clamp(min.x, max.x), 1.0, front),
+            out: Vec3::Z * -side.sign(),
+        })
+    }
 }
 
 pub fn yard(owner: Owner) -> Yard {
@@ -62,15 +72,14 @@ pub fn yard(owner: Owner) -> Yard {
 
 #[allow(dead_code, reason = "not every test file uses it")]
 pub fn tools(seed: u32) -> Tools {
-    tools_with(Kit::default(), seed)
+    tools_with([Kit::default(); 2], seed)
 }
 
-/// Both people take the same tools.
-pub fn tools_with(kit: Kit, seed: u32) -> Tools {
+pub fn tools_with(kits: [Kit; 2], seed: u32) -> Tools {
     let yard = |owner| mole_tools::Yard {
         catapult: turned(owner, Vec3::new(-3.0, 0.0, 4.0)),
         planks: turned(owner, Vec3::new(8.0, 0.0, 6.0)),
         ..mole_tools::Yard::new(owner)
     };
-    Tools::with_kits(Owner::BOTH.map(yard), [kit; 2], seed)
+    Tools::with_kits(Owner::BOTH.map(yard), kits, seed)
 }

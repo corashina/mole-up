@@ -1,10 +1,11 @@
-//! What the neighbour does about the player's animals: a rock beside them sends them home, and
-//! bees are something to run from.
+//! What the neighbour does with animals. A rock beside the player's animals sends them home, and
+//! bees are something to run from. Their own animals go where they do the most harm.
 
-use mole_tools::{Item, Threat, Vec3, World};
+use mole_core::Owner;
+use mole_tools::{Item, Readiness, Threat, Vec3, World};
 
 use crate::math::Ground;
-use crate::rival::{CLEARANCE, EYES, sees};
+use crate::rival::{CLEARANCE, EYES, sees, sees_wall};
 use crate::{Rival, Scene};
 
 /// They throw at animals up to this far away, in metres.
@@ -12,7 +13,62 @@ const THROW: f32 = 16.0;
 /// Bees this far behind are forgotten.
 const FAR_BEHIND: f32 = 5.0;
 
+/// Whether a rock beside them sends these animals home.
+pub(crate) fn can_scare(item: Item) -> bool {
+    matches!(item, Item::Moles | Item::Dog | Item::Goats)
+}
+
 impl Rival {
+    /// Animals to send now, where to stand for that, and the place to point at.
+    pub(crate) fn outing(
+        &mut self,
+        scene: &Scene,
+        world: &impl World,
+    ) -> Option<(Item, Vec3, Vec3)> {
+        let owner = self.owner;
+        let ready = |item| {
+            scene.tools.kit(owner).has(item)
+                && scene.tools.readiness(owner, item) == Readiness::Ready
+        };
+        let mut found = Vec::new();
+        for item in [Item::Moles, Item::Dog, Item::Goats, Item::Bees] {
+            if !ready(item) {
+                continue;
+            }
+            let Some(target) = self.prey(item, scene, world) else {
+                continue;
+            };
+            let sees = |spot: &Vec3| sees_wall(world, *spot + EYES, target);
+            if let Some(stand) = [self.at, self.start].into_iter().find(sees) {
+                found.push((item, stand, target));
+            }
+        }
+        // Without a choice there is nothing to leave to chance.
+        match found.len() {
+            0 | 1 => found.pop(),
+            many => Some(found[(self.rng.unit() * many as f32) as usize % many]),
+        }
+    }
+
+    /// What these animals should go for.
+    fn prey(&mut self, item: Item, scene: &Scene, world: &impl World) -> Option<Vec3> {
+        let foe = self.owner.other();
+        match item {
+            Item::Moles => self.weak_corner(scene.targets),
+            Item::Goats => {
+                let corner = self.weak_corner(scene.targets)?;
+                world.wood(foe, corner).map(|wall| wall.at)
+            }
+            // Without a machine they can't attack, and without planks they can't repair.
+            Item::Dog => {
+                let loot = scene.tools.loot().iter().filter(|loot| loot.owner == foe);
+                let best = loot.max_by_key(|loot| loot.item.is_some())?;
+                Some(best.at)
+            }
+            _ => (!scene.foe.safe && Owner::of_side(scene.foe.at.z) == foe).then_some(scene.foe.at),
+        }
+    }
+
     /// Where animals of the player are now that the neighbour has noticed and can see. A rock does
     /// nothing to bees.
     pub(crate) fn intruders(&self, scene: &Scene, world: &impl World) -> Option<Vec3> {
@@ -25,7 +81,7 @@ impl Rival {
         let sees = |threat: &Threat| sees(world, self.at + EYES, threat.at.with_y(0.3));
         let mut threats = scene.tools.threats(self.owner);
         let animals = threats.find(|threat| {
-            matches!(threat.item, Item::Moles | Item::Dog | Item::Goats)
+            can_scare(threat.item)
                 && threat.at.ground_distance(self.at) < THROW
                 && noticed(threat)
                 && sees(threat)

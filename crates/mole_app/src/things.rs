@@ -8,8 +8,7 @@ pub fn thing(part: &Part) -> Thing {
     Thing {
         kind: match part.model {
             Model::Planks => ThingKind::Planks,
-            // The model of the hill is on its way.
-            Model::Molehill => ThingKind::Stone,
+            Model::Molehill => ThingKind::Molehill,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
@@ -18,7 +17,7 @@ pub fn thing(part: &Part) -> Thing {
 }
 
 /// The turn of a [`Part`], as x, y, z, w.
-fn turned([yaw, pitch, roll]: [f32; 3]) -> [f32; 4] {
+pub fn turned([yaw, pitch, roll]: [f32; 3]) -> [f32; 4] {
     let ((ys, yc), (xs, xc), (zs, zc)) = (
         (-yaw / 2.0).sin_cos(),
         (pitch / 2.0).sin_cos(),

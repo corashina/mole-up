@@ -6,7 +6,8 @@ use common::{Plot, tools_with, yard};
 use mole_core::Owner;
 use mole_rival::{Character, Event, Foe, Rival, Scene};
 use mole_tools::{
-    AnimalAction, Intent, Item, Kit, Load, Order, Person, STEP, Tool, Tools, Vec3, aim::landing,
+    AnimalAction, Intent, Item, Kit, Load, Moment, Order, Person, STEP, Tool, Tools, Vec3,
+    aim::landing,
 };
 
 const ME: Owner = Owner::Neighbour;
@@ -24,19 +25,24 @@ struct Garden {
 impl Garden {
     /// After the time without attacks. The player stands at the fence.
     fn new(seed: u64) -> Self {
-        let mut garden = Self {
+        let mut garden = Self::with([Kit::new([Item::Moles, Item::Bees]), Kit::default()], seed);
+        garden.run(12.0);
+        garden.startled = 0;
+        garden
+    }
+
+    /// At the start of a fight.
+    fn with(kits: [Kit; 2], seed: u64) -> Self {
+        Self {
             rival: Rival::new(ME, Character::pensioner(), yard(ME), seed),
-            tools: tools_with(Kit::new([Item::Moles, Item::Bees]), 1),
+            tools: tools_with(kits, 1),
             player: Person {
                 eye: Vec3::new(0.0, 1.6, 4.0),
                 ..Person::default()
             },
             rocks: Vec::new(),
             startled: 0,
-        };
-        garden.run(12.0);
-        garden.startled = 0;
-        garden
+        }
     }
 
     fn step(&mut self) {
@@ -144,4 +150,32 @@ fn the_neighbour_runs_from_bees() {
         free / 60.0
     );
     assert!((25..=50).contains(&startled), "ran {startled} times of 60");
+}
+
+/// Seconds until the neighbour has sent these animals, or `None` if they never do.
+fn sends(item: Item, seed: u64) -> Option<f32> {
+    let mut garden = Garden::with([Kit::default(), Kit::new([item])], seed);
+    let mut seconds = 0.0;
+    while seconds < 60.0 {
+        garden.step();
+        seconds += STEP;
+        let set_out = |e: &mole_tools::Event| {
+            matches!(e, mole_tools::Event::Used { owner: ME, item: which, moment: Moment::Fires, .. }
+                if *which == item)
+        };
+        if garden.tools.events().iter().any(set_out) {
+            return Some(seconds);
+        }
+    }
+    None
+}
+
+#[test]
+fn the_neighbour_sends_the_animals_they_have() {
+    for item in [Item::Moles, Item::Dog, Item::Goats, Item::Bees] {
+        let times: Vec<f32> = (0..20).filter_map(|seed| sends(item, seed)).collect();
+        assert!(times.len() >= 18, "{item:?} went out {} times", times.len());
+        let first = times.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(first > 10.0, "{item:?} after {first} s, before the attacks");
+    }
 }

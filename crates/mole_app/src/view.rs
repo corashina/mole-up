@@ -15,6 +15,7 @@ use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
 use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
 
 use crate::Fight;
+use crate::animals;
 use crate::things::thing;
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
@@ -245,6 +246,11 @@ impl View {
         self.parts.clear();
         fight.tools().show(&mut self.parts);
         self.things.extend(self.parts.iter().map(thing));
+        let animals = fight.tools().animals();
+        self.things
+            .extend(animals.iter().filter_map(animals::thing));
+        let mut people = vec![neighbour(fight, blend)];
+        people.extend(animals.iter().filter_map(animals::dog));
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
             .flat_map(|side| fight.tools().threats(*side))
@@ -272,7 +278,7 @@ impl View {
             pitch: moment.look[1] + moment.sway.pitch,
             dt: moment.seconds,
             places: &self.places,
-            people: &[neighbour(fight, blend)],
+            people: &people,
             things: &self.things,
             catapults: &catapults,
             planes: &planes,

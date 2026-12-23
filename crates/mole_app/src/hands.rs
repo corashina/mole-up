@@ -68,6 +68,8 @@ impl Follow {
             }
         } else if tool.is_phone() {
             Hold::Phone
+        } else if tool.marks() {
+            Hold::Empty
         } else if self.thrown < THROW {
             Hold::Thrown { since: self.thrown }
         } else if let Some(pull) = tools.power(you) {

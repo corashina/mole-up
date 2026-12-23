@@ -3,7 +3,7 @@
 
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{drops, repair, rock};
+use crate::tools::{animals, drops, repair, rock};
 use glam::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,16 +18,28 @@ pub enum ThingKind {
     Planks,
     /// Holds up a cracking room. It stands on its origin and is [`repair::SUPPORT`] metres high.
     Support,
+    /// One plank along X. The origin is its middle.
+    Plank,
+    /// Animals and what they leave. All stand on their origin but the bees, who are around it.
+    Molehill,
+    Mole,
+    Goat,
+    Bees,
 }
 
 impl ThingKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
         Self::Rock,
         Self::Stone,
         Self::Piano,
         Self::Bathtub,
         Self::Planks,
         Self::Support,
+        Self::Plank,
+        Self::Molehill,
+        Self::Mole,
+        Self::Goat,
+        Self::Bees,
     ];
 
     /// Middle and radius of a ball around it.
@@ -38,6 +50,11 @@ impl ThingKind {
             Self::Piano | Self::Bathtub => (Vec3::ZERO, 1.2),
             Self::Planks => (Vec3::ZERO, 1.2),
             Self::Support => (Vec3::Y * 1.2, 1.4),
+            Self::Plank => (Vec3::ZERO, 0.8),
+            Self::Molehill => (Vec3::ZERO, 0.7),
+            Self::Mole => (Vec3::Y * 0.12, 0.45),
+            Self::Goat => (Vec3::Y * 0.65, 0.95),
+            Self::Bees => (Vec3::ZERO, 1.2),
         }
     }
 }
@@ -50,6 +67,11 @@ pub fn mesh(kind: ThingKind) -> Mesh {
         ThingKind::Bathtub => drops::bathtub(),
         ThingKind::Planks => repair::pile(),
         ThingKind::Support => repair::support(),
+        ThingKind::Plank => repair::plank(),
+        ThingKind::Molehill => animals::molehill(),
+        ThingKind::Mole => animals::mole(),
+        ThingKind::Goat => animals::goat(),
+        ThingKind::Bees => animals::swarm(),
     };
     ao::bake(&mut mesh, 0.1, 0.8, 0.7);
     mesh

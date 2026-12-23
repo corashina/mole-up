@@ -195,7 +195,7 @@ impl Animals {
     /// Seconds from coming home until they can go out again.
     fn tired(&self) -> f32 {
         match self.item {
-            Item::Moles => 30.0,
+            Item::Moles => 45.0,
             Item::Bees => 20.0,
             _ => 25.0,
         }

@@ -1,13 +1,16 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house] [fights] [beginner | average]
+//! Usage: duel [id of a house] [fights] [beginner | average] [the neighbour's tools...]
+//! For example `duel brick_cottage 8 average catapult moles`. The player has the usual tools.
 
 use mole_core::Owner;
 use mole_levels::{Campaign, House, PartKind, Plot};
 use mole_rival::{Character, Foe, Rival, Scene, Yard};
 use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
-use mole_tools::{Job, JobKind, Load, Order, STEP, Tools, Vec3, World};
+use mole_tools::{
+    Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tools, Vec3, Wall, World,
+};
 
 const WIN: f32 = 0.7;
 const COINS_FOR_A_HOUSE: f32 = 700.0;
@@ -24,6 +27,15 @@ impl World for Houses<'_> {
         (reach > 0.0)
             .then(|| self.0.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
+    }
+
+    fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
+        self.0.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vec3) -> Option<Wall> {
+        let (at, out) = self.0.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -81,13 +93,16 @@ fn jobs(sim: &Sim, eyes: [Vec3; 2]) -> Vec<Job> {
 
 #[derive(Default)]
 struct Count {
-    shots: [u32; 3],
-    damage: [f32; 3],
+    shots: [u32; 4],
+    damage: [f32; 4],
     patched: u32,
     propped: u32,
     knocked: u32,
     rooms: u32,
 }
+
+/// The place of animals in [`Count`], after everything that flies.
+const ANIMALS: usize = 3;
 
 fn which(kind: MissileKind) -> usize {
     match kind {
@@ -103,7 +118,7 @@ struct Outcome {
     counts: [Count; 2],
 }
 
-fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> Outcome {
+fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed: u64) -> Outcome {
     let houses = [house; 2];
     let plot = Plot::new(houses, &campaign.rules);
     let mut sim = Sim::new(houses, &campaign.rules);
@@ -113,7 +128,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
         planks: on_side(owner, 6.5, 6.0),
         ..mole_tools::Yard::new(owner)
     };
-    let mut tools = Tools::new(Owner::BOTH.map(yard), seed as u32);
+    let mut tools = Tools::with_kits(Owner::BOTH.map(yard), [Kit::default(), kit], seed as u32);
     let mut rivals = Owner::BOTH.map(|owner| {
         let [x, z] = plot.half;
         let (a, b) = (on_side(owner, -x, 0.5), on_side(owner, x, z));
@@ -202,8 +217,24 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     corner,
                     from,
                     to,
-                } => sim.undermine(side, corner, from, to),
-                Order::Bite { at, direction } => sim.bite(at, direction),
+                } => {
+                    sim.undermine(side, corner, from, to);
+                    last_hit[side.index()] = ANIMALS;
+                }
+                Order::Bite { at, direction } => {
+                    sim.bite(at, direction);
+                    last_hit[Owner::of_side(at.z).index()] = ANIMALS;
+                }
+            }
+        }
+        for seen in tools.events() {
+            if let Event::Used {
+                owner,
+                moment: Moment::Fires,
+                ..
+            } = *seen
+            {
+                counts[owner.index()].shots[ANIMALS] += 1;
             }
         }
         sim.step(&mole_sim::Intent::default());
@@ -270,6 +301,14 @@ fn main() {
         Some("beginner") => Character::beginner(),
         _ => Character::average(),
     };
+    let kit: Vec<Item> = words
+        .map(|id| Item::from_id(&id).expect("an item with this id"))
+        .collect();
+    let kit = if kit.is_empty() {
+        Kit::default()
+    } else {
+        Kit::new(kit)
+    };
     let campaign = mole_levels::campaign().expect("levels load");
     let house = campaign.houses.iter().find(|h| h.id == id);
     let house = house.expect("a house with this id");
@@ -281,7 +320,7 @@ fn main() {
                 scope.spawn(move || {
                     let seeds = (0..fights).filter(|s| s % threads == t);
                     seeds
-                        .map(|seed| fight(campaign, house, player, seed))
+                        .map(|seed| fight(campaign, house, player, kit, seed))
                         .collect::<Vec<_>>()
                 })
             })
@@ -309,7 +348,10 @@ fn main() {
             all.iter().map(|o| f(&o.counts[i])).sum::<f32>() / all.len() as f32
         };
         print!("{name:9}");
-        for (k, what) in ["rocks", "stones", "planes"].into_iter().enumerate() {
+        for (k, what) in ["rocks", "stones", "planes", "animals"]
+            .into_iter()
+            .enumerate()
+        {
             let shots = mean(&|c| c.shots[k] as f32);
             let each = mean(&|c| c.damage[k] * 100.0) / shots.max(0.01);
             print!(" {shots:.0} {what} at {each:.2}% each,");

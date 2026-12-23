@@ -4,6 +4,7 @@
 //! The front is -Z. Things that stand have their origin on the ground, and things that fly have it
 //! in their middle.
 
+pub mod animals;
 pub mod catapult;
 pub mod drops;
 pub mod hands;

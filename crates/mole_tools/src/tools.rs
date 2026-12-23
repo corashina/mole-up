@@ -387,6 +387,12 @@ impl Tools {
         out
     }
 
+    /// Everything that a dog can steal now, on both sides.
+    #[must_use]
+    pub fn loot(&self) -> &[Loot] {
+        &self.loot
+    }
+
     /// Whether the pile of planks is there. Somebody may have stolen it.
     #[must_use]
     pub fn has_pile(&self, owner: Owner) -> bool {

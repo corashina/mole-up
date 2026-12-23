@@ -19,6 +19,8 @@ pub struct Character {
     pub likes_rocks: f32,
     pub likes_catapult: f32,
     pub likes_phone: f32,
+    /// For all the animals they have.
+    pub likes_animals: f32,
     /// Chance that a new spot is a corner of the ground floor, which brings down the most.
     pub cunning: f32,
     /// Chance that a new target is the player's catapult and not the house.
@@ -54,6 +56,7 @@ impl Character {
             likes_rocks: 0.5,
             likes_catapult: 0.75,
             likes_phone: 0.7,
+            likes_animals: 0.8,
             cunning: 0.3,
             spite: 0.15,
             player_pause: 12.0,

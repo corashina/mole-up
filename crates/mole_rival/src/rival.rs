@@ -4,10 +4,11 @@ use std::f32::consts::{PI, TAU};
 
 use mole_core::Owner;
 use mole_tools::{
-    Aim, CatapultState, Intent, Item, Job, JobKind, Person, STEP, Tool, Use, Vec3, Weapon, World,
-    aim::aim,
+    Aim, CatapultState, Intent, Item, Job, JobKind, Person, STEP, Threat, Tool, Use, Vec3, Weapon,
+    World, aim::aim,
 };
 
+use crate::animals::can_scare;
 use crate::math::{Ground, Rng};
 use crate::mind::{Facts, Wish, choose};
 use crate::nav::PathFinder;
@@ -49,6 +50,8 @@ const PRIDE_PAUSE: f32 = 25.0;
 const STUBBORN: u32 = 5;
 /// A player who moved less than this counts as standing still.
 const STILL: f32 = 1.5;
+/// Animals are this much harder to notice than something that falls.
+const SMALL: f32 = 0.65;
 /// Room to spare beside something that lands.
 pub(crate) const CLEARANCE: f32 = 0.7;
 
@@ -69,6 +72,8 @@ struct Task {
     wish: Wish,
     stand: Vec3,
     job: Option<Job>,
+    /// The animals to let go, when that is what they do.
+    sends: Option<Item>,
     /// What the shot goes for, before the miss is added.
     target: Vec3,
     /// Planks they had at the start.
@@ -105,11 +110,11 @@ pub(crate) struct Noticed {
 pub struct Rival {
     pub(crate) owner: Owner,
     who: Character,
-    start: Vec3,
+    pub(crate) start: Vec3,
     walls: Vec<(Vec3, Vec3)>,
     nav: NavGrid,
     finder: PathFinder,
-    rng: Rng,
+    pub(crate) rng: Rng,
     events: Vec<Event>,
     steps: u32,
 
@@ -351,12 +356,14 @@ impl Rival {
 
     /// Decides once for each new threat whether the neighbour notices it.
     fn notice(&mut self, scene: &Scene) {
-        // Without a radius it is only news.
-        let threats = || scene.tools.threats(self.owner).filter(|t| t.radius > 0.0);
+        // Without a radius it is only news, except for animals.
+        let matters = |t: &Threat| t.radius > 0.0 || can_scare(t.item);
+        let threats = || scene.tools.threats(self.owner).filter(matters);
         self.noticed.retain(|n| threats().any(|t| t.id == n.id));
         for threat in threats() {
             if self.noticed.iter().all(|n| n.id != threat.id) {
-                let alert = self.rng.unit() < self.who.alertness;
+                let size = if can_scare(threat.item) { SMALL } else { 1.0 };
+                let alert = self.rng.unit() < self.who.alertness * size;
                 self.noticed.push(Noticed {
                     id: threat.id,
                     react_at: alert.then_some(self.steps as f32 * STEP + self.who.reaction),
@@ -384,6 +391,7 @@ impl Rival {
         let proud = scene.foe_damage - self.pride_mark.0 >= PRIDE && now >= self.next_pride;
 
         let animals = self.intruders(scene, world);
+        let outing = self.outing(scene, world);
         let planks = scene.tools.planks(self.owner);
         let kit = scene.tools.kit(self.owner);
         let facts = Facts {
@@ -405,6 +413,7 @@ impl Rival {
             shaken: cover.is_some(),
             proud,
             animals: animals.is_some(),
+            can_send: outing.is_some(),
             losing: losing(scene),
         };
         let wish = choose(facts, &self.who, self.last_wish, &mut self.rng)?;
@@ -413,6 +422,7 @@ impl Rival {
             wish,
             stand: self.at,
             job: None,
+            sends: None,
             target: Vec3::ZERO,
             planks,
             began: now,
@@ -461,6 +471,10 @@ impl Rival {
                 self.events.push(Event::Hides);
             }
             Wish::ScareAnimals => task.target = animals?,
+            Wish::SendAnimals => {
+                let (item, stand, target) = outing?;
+                (task.sends, task.stand, task.target) = (Some(item), stand, target);
+            }
             Wish::Gloat => {
                 self.next_pride = now + PRIDE_PAUSE;
                 self.events.push(Event::Gloats);
@@ -501,7 +515,7 @@ impl Rival {
     }
 
     /// The lowest wall at one of the two front corners. The rooms above come down with it.
-    fn weak_corner(&mut self, targets: &[Vec3]) -> Option<Vec3> {
+    pub(crate) fn weak_corner(&mut self, targets: &[Vec3]) -> Option<Vec3> {
         let low = targets.iter().copied().reduce(Vec3::min)?;
         let high = targets.iter().copied().reduce(Vec3::max)?;
         let x = if self.rng.unit() < 0.5 { low.x } else { high.x };
@@ -665,7 +679,10 @@ impl Rival {
                 self.shoot(Weapon::Rocks, task, scene, intent, arrived)
             }
             Wish::Catapult => self.shoot(Weapon::Catapult, task, scene, intent, arrived),
-            Wish::Phone => self.shoot(Weapon::Phone, task, scene, intent, arrived),
+            // They point at a place with the hand, just as with the phone.
+            Wish::Phone | Wish::SendAnimals => {
+                self.shoot(Weapon::Phone, task, scene, intent, arrived)
+            }
             Wish::SaveRoom | Wish::FixCatapult | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
                 if !scene.tools.jobs(self.owner).any(|j| same(j, &job)) {
@@ -715,7 +732,7 @@ impl Rival {
     ) -> bool {
         let now = self.time();
         if weapon == Weapon::Phone {
-            intent.tool = Tool::PLANE;
+            intent.tool = task.sends.map_or(Tool::PLANE, Tool::Item);
         }
         if weapon == Weapon::Catapult && !scene.tools.on_catapult(self.owner) {
             // It broke, or it does not answer to the key here.
@@ -743,7 +760,10 @@ impl Rival {
                 }
             }
         };
-        self.set_doing(Doing::Using(weapon));
+        self.set_doing(match task.sends {
+            Some(_) => Doing::Standing,
+            None => Doing::Using(weapon),
+        });
         let aimed = self.turn(shot.aim.yaw, shot.aim.pitch);
         intent.yaw = self.yaw;
         intent.pitch = self.pitch;
@@ -758,7 +778,7 @@ impl Rival {
             (None, _) if aimed && ready => {
                 intent.fire = true;
                 shot.pressed = Some(self.steps);
-                if weapon == Weapon::Phone {
+                if task.wish == Wish::Phone {
                     self.next_call = now + self.who.call_pause;
                 }
             }
@@ -782,7 +802,7 @@ impl Rival {
     /// Where the shot really goes. Every further shot at the same spot comes closer.
     fn with_miss(&mut self, task: &Task) -> Vec3 {
         let practice = match task.wish {
-            Wish::Phone => return task.target,
+            Wish::Phone | Wish::SendAnimals => return task.target,
             Wish::RockAtFoe | Wish::ScareAnimals => {
                 if self.foe_practice.spot.ground_distance(task.target) > STILL {
                     self.foe_practice.shots = 0;
@@ -868,7 +888,7 @@ pub(crate) fn sees(world: &impl World, from: Vec3, to: Vec3) -> bool {
 }
 
 /// The same for a point on a house, which would block the view of itself.
-fn sees_wall(world: &impl World, from: Vec3, to: Vec3) -> bool {
+pub(crate) fn sees_wall(world: &impl World, from: Vec3, to: Vec3) -> bool {
     sees(world, from, from.lerp(to, 0.93))
 }
 
