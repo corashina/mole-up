@@ -3,26 +3,40 @@
   "name": "Grand mansion",
   "payout": 1990,
   "blocks": [
-    { "id": "hall", "at": [0, 0], "size": [12.0, 12.0], "storeys": 3, "storey_height": 3.0,
-      "walls": "stone", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.0, 8.0],
-      "foundation": { "kind": "cellar", "height": 2.4, "depth": 0.5 },
+    { "id": "mansion", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "stone", "floors": "wood", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
       "roof": { "shape": "gable", "height": 3.0, "material": "roof_tile" },
-      "doors": [{ "side": "south", "bay": 1 }, { "side": "south", "bay": 2 }] },
-    { "id": "west", "at": [-11, 0], "size": [10.0, 9.0], "storeys": 3, "storey_height": 3.0,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.5],
-      "foundation": { "kind": "strip", "depth": 1.0 },
-      "roof": { "shape": "gable", "height": 2.4, "material": "roof_tile" } },
-    { "id": "east", "at": [11, 0], "size": [10.0, 9.0], "storeys": 3, "storey_height": 3.0,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [4.5],
-      "foundation": { "kind": "strip", "depth": 1.0 },
-      "roof": { "shape": "gable", "height": 2.4, "material": "roof_tile" } }
+      "plan": [
+        { "rooms": [
+            { "id": "dining", "area": [-5, 0, -1.65, 4], "windows": ["south", "west"] },
+            { "id": "kitchen", "area": [-5, -4, -1.65, 0], "windows": ["north"] },
+            { "id": "hall", "area": [-1.65, -4, 1.65, 4] },
+            { "id": "salon", "area": [1.65, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "library", "area": [1.65, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 0 },
+            { "room": "hall", "side": "north", "at": 0 },
+            { "room": "dining", "side": "east", "at": 2.4 },
+            { "room": "kitchen", "side": "east", "at": -2.4 },
+            { "room": "dining", "side": "north", "at": -3.3 },
+            { "room": "salon", "side": "west", "at": 2.4 },
+            { "room": "library", "side": "west", "at": -2.4 } ],
+          "stairs": { "x": [-0.5, 0.5], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "bedroom", "area": [-5, 0, -1.65, 4], "windows": ["south", "west"] },
+            { "id": "bathroom", "area": [-5, -4, -1.65, 0], "windows": ["north"] },
+            { "id": "landing", "area": [-1.65, -4, 1.65, 4], "windows": ["south", "north"] },
+            { "id": "trophies", "area": [1.65, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "study", "area": [1.65, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "bedroom", "side": "east", "at": 2 },
+            { "room": "bathroom", "side": "east", "at": -2 },
+            { "room": "trophies", "side": "west", "at": 2 },
+            { "room": "study", "side": "west", "at": -2 } ] } ] }
   ],
   "chimneys": [
-    { "id": "west_chimney", "at": [-16.6, 0], "size": [1.2, 1.2], "height": 13.4, "depth": 1.0, "material": "brick" },
-    { "id": "east_chimney", "at": [16.6, 0], "size": [1.2, 1.2], "height": 13.4, "depth": 1.0, "material": "brick" }
-  ],
-  "soft_spots": [
-    { "part": "hall.sc.wall11", "strength": 0.6 },
-    { "part": "hall.sc.wall22", "strength": 0.6 }
+    { "id": "west_chimney", "at": [-5.5, 0], "size": [1.0, 1.0], "height": 9.6, "depth": 0.6, "material": "brick" },
+    { "id": "east_chimney", "at": [5.5, 0], "size": [1.0, 1.0], "height": 9.6, "depth": 0.6, "material": "brick" }
   ]
 }

@@ -26,11 +26,20 @@ fn mistakes_in_the_data_are_reported() {
         |h| h.blocks[0].walls = "jelly".into(),
         "unknown material jelly",
     );
-    expect("bungalow", |h| h.blocks[1].at[0] -= 1.0, "overlap");
+    expect(
+        "glass_villa",
+        |h| h.blocks[0].plan[0].rooms[3].walls = Some("jelly".into()),
+        "unknown material jelly",
+    );
     expect(
         "bungalow",
-        |h| h.blocks.iter_mut().for_each(|b| b.doors.clear()),
-        "door",
+        |h| {
+            let mut second = h.blocks[0].clone();
+            second.id = "second".into();
+            second.at[0] += 9.0;
+            h.blocks.push(second);
+        },
+        "overlap",
     );
     expect(
         "holiday_cabin",

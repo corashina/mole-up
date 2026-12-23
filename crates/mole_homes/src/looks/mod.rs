@@ -14,12 +14,12 @@ mod villa;
 
 use glam::Vec3;
 use mole_art::garden::{Fence, Grounds, Land, Trees};
-use mole_art::home::{Coat, Home, Light, Thing};
+use mole_art::home::{Coat, Fitting, Home, Light, Thing};
 use mole_art::house::Crook;
 use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self as p, Rgb};
 use mole_art::shader::Mood;
-use mole_levels::House;
+use mole_levels::{Axis, House};
 
 use crate::furniture::*;
 use crate::rooms::{Den, railing};
@@ -60,21 +60,23 @@ impl<'a> Site<'a> {
         });
     }
 
-    fn fit(&mut self, all: impl IntoIterator<Item = mole_art::home::Fitting>) {
+    /// Other paint for a part of the house, between two places along x. Call it before
+    /// [`Self::coat`]. It must begin beside an inner wall and not on it.
+    fn patch(&mut self, x: [f32; 2], coat: Coat) {
+        let b = &self.house.blocks[0];
+        let z = [-0.5, 0.5].map(|k| b.at[1] + k * b.size[1]);
+        self.home.coats.push(Coat {
+            min: [x[0], z[0]],
+            max: [x[1], z[1]],
+            ..coat
+        });
+    }
+
+    fn fit(&mut self, all: impl IntoIterator<Item = Fitting>) {
         self.home.fittings.extend(all);
     }
 
-    /// Wallpaper and furniture for a wing, room by room.
-    fn rooms(&mut self, id: &str, papers: &[(Rgb, Material)], furniture: Vec<Vec<Item>>) {
-        let wing = self.wing(id);
-        self.home.rooms.extend(wing.papers(papers));
-        for (room, items) in wing.rooms().iter().zip(furniture) {
-            let all = wing.furnish(room, items);
-            self.fit(all);
-        }
-    }
-
-    /// Wallpaper and furniture for the rooms of a house with a room plan.
+    /// Wallpaper and furniture for the rooms.
     fn dens(&mut self, thick: f32, all: Vec<(&str, (Rgb, Material), Fill)>) {
         for (id, (color, material), fill) in all {
             let den = fill(Den::new(self.house, id, thick));
@@ -126,8 +128,20 @@ fn crook(house: &House, lean: (f32, f32), twist: f32, flare: f32, sag: f32) -> C
         sag,
         sag_from: top - 0.6,
         sag_to: top + 1.2,
-        sag_along_x: true,
+        // The ridge of a house with its gable to the front runs along Z.
+        sag_along_x: house.blocks[0].span == Axis::Z,
     }
+}
+
+/// Boards up the front and the back, where the paint changes.
+fn seam(x: f32, c: Rgb) -> Vec<Fitting> {
+    let part = |(z, y): (f32, f32)| {
+        let board = Shape::new().slab(v(x, y + 1.35, z * 4.02), v(0.2, 2.7, 0.12), paint(c));
+        fitting(board.done(), v(x, y + 1.4, z * 3.95))
+    };
+    [(1.0, 0.0), (1.0, 2.7), (-1.0, 0.0), (-1.0, 2.7)]
+        .map(part)
+        .into()
 }
 
 fn tiles(c: Rgb) -> Surface {

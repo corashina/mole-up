@@ -170,6 +170,7 @@ impl Planned<'_> {
             let (min, max) = self.boxed(&all, s, self.thickness / 2.0, y);
             let axis = if s.row { 0 } else { 2 };
             let (name, side) = named(storey, s);
+            let material = outer_walls(storey, s).unwrap_or(&material);
             for (i, (from, to, opening)) in panels(storey, s, min[axis], max[axis])
                 .into_iter()
                 .enumerate()
@@ -177,7 +178,7 @@ impl Planned<'_> {
                 let (mut lo, mut hi) = (min, max);
                 (lo[axis], hi[axis]) = (from, to);
                 let id = format!("s{number}.{name}.{side}{i}");
-                self.push(&id, PartKind::Wall, &material, lo, hi);
+                self.push(&id, PartKind::Wall, material, lo, hi);
                 self.parts.last_mut().expect("just pushed").opening = opening;
             }
         }
@@ -225,7 +226,10 @@ impl Planned<'_> {
         let treads = stairs.steps - 1;
         let deep = (stairs.top - stairs.foot) / treads as f32;
         // Steps beside a wall reach it, whatever the wall is made of.
-        let half = self.thickness / 2.0;
+        let reach = |edge: f32| {
+            let outer = same(edge.abs(), self.block.size[0] / 2.0);
+            self.thickness / if outer { 1.0 } else { 2.0 }
+        };
         let middle = stairs.foot.midpoint(stairs.top);
         let room = storey.rooms.iter().map(|r| r.area).find(|a| {
             (a[0]..a[2]).contains(&stairs.x[0].midpoint(stairs.x[1]))
@@ -234,11 +238,12 @@ impl Planned<'_> {
         let [mut x0, mut x1] = stairs.x;
         if let Some([low, _, high, _]) = room {
             let gap = 0.15;
-            if x0 < low + half + gap {
-                x0 = low + half;
+            let (low, high) = (low + reach(low), high - reach(high));
+            if x0 < low + gap {
+                x0 = low;
             }
-            if x1 > high - half - gap {
-                x1 = high - half;
+            if x1 > high - gap {
+                x1 = high;
             }
         }
         for i in 0..treads {
@@ -349,6 +354,15 @@ fn named<'a>(storey: &'a Storey, s: &Stretch) -> (&'a str, &'static str) {
         Side::East => "east",
     };
     (&storey.rooms[room].id, side)
+}
+
+/// The material that a room has for its own outer walls.
+fn outer_walls<'a>(storey: &'a Storey, s: &Stretch) -> Option<&'a String> {
+    let room = match s.beside {
+        [Some(room), None] | [None, Some(room)] => room,
+        _ => return None,
+    };
+    storey.rooms[room].walls.as_ref()
 }
 
 /// Doors in a wall, as places along it.

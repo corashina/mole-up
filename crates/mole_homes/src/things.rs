@@ -698,63 +698,6 @@ pub fn hedge_snail() -> Mesh {
         .done()
 }
 
-/// Arch of roses over a path along Z.
-pub fn rose_arch() -> Mesh {
-    let white = paint(p::TRIM_CREAM);
-    let mut s = Shape::new();
-    let arch = |t: f32, r: f32| {
-        let a = PI * t;
-        let y = if t <= 0.0 || t >= 1.0 {
-            0.0
-        } else {
-            1.35 + a.sin() * r
-        };
-        v(-a.cos() * r, y, 0.0)
-    };
-    for z in [-0.35, 0.35] {
-        for x in [-0.95, 0.95] {
-            s = s.stick(v(x, -0.05, z), v(x, 1.4, z), 0.08, 1.0, white);
-        }
-        for i in 1..7 {
-            let at = |i: i32| {
-                let a = PI * (i - 1) as f32 / 6.0;
-                v(-a.cos() * 0.95, 1.38 + a.sin() * 0.95, z)
-            };
-            s = s.stick(at(i), at(i + 1), 0.08, 1.0, white);
-        }
-    }
-    for i in 0..15 {
-        let t = i as f32 / 14.0;
-        let at = if t < 0.25 {
-            v(-0.98, t * 5.6, 0.0)
-        } else if t > 0.75 {
-            v(0.98, (1.0 - t) * 5.6, 0.0)
-        } else {
-            arch((t - 0.25) * 1.96 + 0.01, 1.0)
-        };
-        let n = noise(4, i, 0) - 0.5;
-        s = s.blob(
-            at + v(0.0, 0.0, n * 0.3),
-            v(0.26, 0.24, 0.42),
-            leaves(p::HEDGE.mix(p::GRASS, 0.35 + n * 0.3)),
-        );
-        let out = v(at.x, (at.y - 1.38).max(0.0), 0.0).normalize_or(Vec3::Y);
-        for z in [0.4f32, -0.4] {
-            let up = (out * 0.6 + Vec3::Z * z.signum()).normalize();
-            let c = if i % 3 == 0 { p::DOOR_RED } else { p::BLOSSOM };
-            blossom(
-                &mut s.0,
-                at + out * 0.14 + v(0.0, n * 0.2, z),
-                up,
-                0.13,
-                cloth(c),
-                paint(p::MONEY),
-            );
-        }
-    }
-    s.done()
-}
-
 /// Part of a pond or pool. `corner` has the signs of x and z of the sides with a rim, or 0 for none.
 pub fn water(size: [f32; 2], corner: [f32; 2], stones: bool) -> Mesh {
     let [w, d] = size;
@@ -1035,32 +978,6 @@ pub fn bench(c: Rgb) -> Mesh {
     s.done()
 }
 
-pub fn bins() -> Mesh {
-    let mut s = Shape::new();
-    for (x, c) in [(-0.36, p::HEDGE), (0.36, p::WALL_NAVY)] {
-        s = s
-            .tub(v(x, 0.05, 0.0), v(0.52, 0.86, 0.56), 1.12, paint(c))
-            .tub(
-                v(x, 0.9, 0.0),
-                v(0.64, 0.12, 0.7),
-                0.85,
-                paint(c.shade(1.15)),
-            )
-            .with(
-                &wheel(0.1, 0.06, p::METAL).0,
-                v(x - 0.2, 0.1, -0.3),
-                FRAC_PI_2,
-            )
-            .with(
-                &wheel(0.1, 0.06, p::METAL).0,
-                v(x + 0.2, 0.1, -0.3),
-                FRAC_PI_2,
-            );
-    }
-    s.slab(v(-0.3, 1.04, 0.1), v(0.4, 0.05, 0.3), cloth(p::PAPER))
-        .done()
-}
-
 pub fn bicycle(c: Rgb) -> Mesh {
     let tube = shiny(c);
     let dark = paint(p::CABLE_BLACK);
@@ -1129,12 +1046,9 @@ pub fn pillar_box() -> Mesh {
         .done()
 }
 
-pub fn hay_stack() -> Mesh {
-    Shape::new()
-        .with(&bale().0, v(-0.6, 0.0, 0.1), 0.1)
-        .with(&bale().0, v(0.62, 0.0, 0.0), -0.12)
-        .with(&bale().0, v(0.0, 0.61, 0.05), 0.3)
-        .done()
+/// One bale that fell off the tractor.
+pub fn hay_bale() -> Mesh {
+    bale().done()
 }
 
 pub fn pumpkins() -> Mesh {
@@ -1414,61 +1328,6 @@ pub fn box_hedge(w: f32, h: f32, d: f32, seed: u32) -> Mesh {
     hedge(v(w * 0.52, h * 0.5, d * 0.5), seed)
 }
 
-/// Satellite dish on a pole.
-pub fn dish() -> Mesh {
-    let bowl = Shape::new()
-        .turned(
-            Vec3::ZERO,
-            &[
-                (0.0, 0.0),
-                (0.4, 0.1),
-                (0.62, 0.26),
-                (0.38, 0.13),
-                (0.0, 0.04),
-            ],
-            12,
-            shiny(p::CLOUD),
-        )
-        .stick(
-            v(0.0, 0.05, 0.0),
-            v(0.0, 0.5, 0.0),
-            0.04,
-            1.0,
-            shiny(p::METAL_DARK),
-        )
-        .tilt(0.9, 0.0, 0.0);
-    Shape::new()
-        .stick(
-            v(0.0, -0.1, 0.0),
-            v(0.0, 1.1, 0.0),
-            0.1,
-            1.0,
-            shiny(p::METAL_DARK),
-        )
-        .with(&bowl.0, v(0.0, 1.15, 0.0), 0.0)
-        .done()
-}
-
-/// Coloured lamps on a wire between two posts, along X.
-pub fn fairy_lights(w: f32) -> Mesh {
-    let mut s = Shape::new();
-    let post = pole(p::WOOD_DARK);
-    for x in [-w * 0.5, w * 0.5] {
-        s = s.stick(v(x, -0.1, 0.0), v(x * 1.02, 2.3, 0.0), 0.09, 0.9, post);
-    }
-    let at = |t: f32| v(w * (t - 0.5), 2.25 - 2.4 * t * (1.0 - t), 0.0);
-    let n = (w / 0.5) as i32;
-    for i in 0..n {
-        let (a, b) = (at(i as f32 / n as f32), at((i + 1) as f32 / n as f32));
-        s = s.stick(a, b, 0.02, 1.0, paint(p::CABLE_BLACK));
-        if i > 0 {
-            let c = [p::WINDOW_GLOW, p::WALL_CORAL, p::WALL_MINT][i as usize % 3];
-            s = s.ball(a - Vec3::Y * 0.08, 0.075, glow(c));
-        }
-    }
-    s.done()
-}
-
 /// A pine table with benches fixed to it.
 pub fn picnic_table() -> Mesh {
     let mut s = Shape::new();
@@ -1501,4 +1360,42 @@ pub fn picnic_table() -> Mesh {
         shiny(p::DOOR_RED),
     )
     .done()
+}
+
+/// Planks on the ground in front of a house, with a step.
+pub fn deck(w: f32, d: f32) -> Mesh {
+    let mut s = Shape::new();
+    let rows = (d / 0.3).round();
+    for i in 0..rows as i32 {
+        let z = d * ((i as f32 + 0.5) / rows - 0.5);
+        for (k, x) in [-0.25f32, 0.25].into_iter().enumerate() {
+            let tone = p::WOOD_LIGHT.mix(p::PAPER, 0.3);
+            let tone = tone.shade(0.9 + 0.07 * ((i * 2 + k as i32) % 4) as f32);
+            let split = 0.12 * w * (noise(3, i, 1) - 0.5);
+            let (a, b) = if x < 0.0 {
+                (-w * 0.5, split - 0.01)
+            } else {
+                (split + 0.01, w * 0.5)
+            };
+            s = s.brick(
+                v((a + b) * 0.5, 0.0, z),
+                v(b - a, 0.12, d / rows - 0.03),
+                wood(tone),
+            );
+        }
+    }
+    s.done()
+}
+
+/// Concrete slabs that lead to a garage.
+pub fn driveway(w: f32, d: f32) -> Mesh {
+    let mut s = Shape::new();
+    for (i, x) in [-0.25f32, 0.25].into_iter().enumerate() {
+        for (k, z) in [-0.25f32, 0.25].into_iter().enumerate() {
+            let tone = p::CONCRETE.shade(1.12 - 0.08 * ((i + k) % 2) as f32);
+            let size = v(w * 0.5 - 0.05, 0.05, d * 0.5 - 0.05);
+            s = s.on(v(x * w, 0.0, z * d), size, grit(tone));
+        }
+    }
+    s.done()
 }
