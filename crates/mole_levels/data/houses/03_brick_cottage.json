@@ -3,13 +3,37 @@
   "name": "Brick cottage",
   "payout": 240,
   "blocks": [
-    { "id": "cottage", "at": [0, 0], "size": [9.0, 6.4], "storeys": 1, "storey_height": 2.6,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 4,
+    { "id": "cottage", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 5,
       "foundation": { "kind": "strip", "depth": 0.6 },
-      "roof": { "shape": "gable", "height": 2.6, "material": "roof_tile" },
-      "doors": [{ "side": "south", "bay": 1 }] }
+      "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
+      "plan": [
+        { "rooms": [
+            { "id": "living", "area": [-5, 0, -1.2, 4], "windows": ["south", "west"] },
+            { "id": "dining", "area": [-5, -4, -1.2, 0], "windows": ["north", "west"] },
+            { "id": "hall", "area": [-1.2, -4, 1.2, 4] },
+            { "id": "kitchen", "area": [1.2, 0, 5, 4], "windows": ["south"] },
+            { "id": "pantry", "area": [1.2, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 0 },
+            { "room": "hall", "side": "north", "at": 0 },
+            { "room": "living", "side": "east", "at": 2.8 },
+            { "room": "dining", "side": "east", "at": -2.8 },
+            { "room": "living", "side": "north", "at": -3.1 },
+            { "room": "kitchen", "side": "west", "at": 1.6 },
+            { "room": "pantry", "side": "west", "at": -1.6 } ],
+          "stairs": { "x": [-1.1, -0.1], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "bedroom", "area": [-5, 0, -1.2, 4], "windows": ["south", "south", "west"] },
+            { "id": "bathroom", "area": [-5, -4, -1.2, 0], "windows": ["north", "west"] },
+            { "id": "landing", "area": [-1.2, -4, 1.2, 4], "windows": ["south", "north"] },
+            { "id": "children", "area": [1.2, 0, 5, 4], "windows": ["south", "south"] },
+            { "id": "study", "area": [1.2, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "bedroom", "side": "east", "at": 2.8 },
+            { "room": "bathroom", "side": "east", "at": -2.8 },
+            { "room": "children", "side": "west", "at": 1.6 },
+            { "room": "study", "side": "west", "at": -1.6 } ] } ] }
   ],
-  "chimneys": [
-    { "id": "chimney", "at": [4.95, 0], "size": [0.9, 0.9], "height": 6.2, "depth": 0.6, "material": "brick" }
-  ]
+  "chimneys": [{ "id": "chimney", "at": [5.45, 0], "size": [0.9, 0.9], "height": 9.1, "depth": 0.6, "material": "brick" }]
 }

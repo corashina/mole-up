@@ -48,6 +48,75 @@ pub struct Block {
     pub roof: Roof,
     #[serde(default)]
     pub doors: Vec<Door>,
+    /// Real rooms, one entry for each storey from the ground up. They replace `inner_walls`, `doors`
+    /// and the windows that every second bay gets.
+    #[serde(default)]
+    pub plan: Vec<Storey>,
+}
+
+/// The rooms of one storey. All places are x and z, measured from the middle of the block.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Storey {
+    pub rooms: Vec<PlanRoom>,
+    pub doors: Vec<PlanDoor>,
+    #[serde(default)]
+    pub stairs: Option<Stairs>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanRoom {
+    pub id: String,
+    /// x min, z min, x max, z max. Rooms touch and fill the block.
+    pub area: [f32; 4],
+    /// One entry for each window. Naming a side twice gives it two.
+    #[serde(default)]
+    pub windows: Vec<Side>,
+}
+
+/// An open doorway to the next room, or a door to the garden.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanDoor {
+    pub room: String,
+    pub side: Side,
+    /// Its middle along the wall: x in a north or south wall, z in the others.
+    pub at: f32,
+}
+
+/// Straight stairs along z to the next storey.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stairs {
+    /// Lowest and highest x.
+    pub x: [f32; 2],
+    /// z where the first step starts, and where the last one meets the floor above.
+    pub foot: f32,
+    pub top: f32,
+    /// Rises, the last one onto the floor above included.
+    pub steps: u32,
+}
+
+impl Block {
+    /// Sides with a door to the garden.
+    #[must_use]
+    pub fn door_sides(&self) -> Vec<Side> {
+        let half = self.size.map(|s| s / 2.0);
+        let planned = self.plan.first().into_iter().flat_map(|storey| {
+            storey.doors.iter().filter(move |d| {
+                let room = storey.rooms.iter().find(|r| r.id == d.room);
+                room.is_some_and(|r| match d.side {
+                    Side::West => r.area[0] <= 0.01 - half[0],
+                    Side::North => r.area[1] <= 0.01 - half[1],
+                    Side::East => r.area[2] >= half[0] - 0.01,
+                    Side::South => r.area[3] >= half[1] - 0.01,
+                })
+            })
+        });
+        let plain = self.doors.iter().map(|d| d.side);
+        plain.chain(planned.map(|d| d.side)).collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

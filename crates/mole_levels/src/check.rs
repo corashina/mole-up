@@ -1,6 +1,6 @@
 //! Finds mistakes in the data before a player does.
 
-use crate::{Campaign, House, Rules, Side, Support};
+use crate::{Block, Campaign, House, Part, PartKind, Rules, Side, Support, plan::plan_problems};
 
 /// Everything wrong with the campaign, in plain words. Empty when it is fine.
 #[must_use]
@@ -24,7 +24,9 @@ pub fn house_problems(rules: &Rules, house: &House) -> Vec<String> {
     let mut found = Vec::new();
     let mut say = |text: String| found.push(format!("{}: {text}", house.id));
     // Unknown names would make the later checks panic, so they come first.
-    let missing = unknown_materials(house, rules);
+    let mut missing = unknown_materials(house, rules);
+    let planned = house.blocks.iter().filter(|b| !b.plan.is_empty());
+    missing.extend(planned.flat_map(plan_problems));
     if missing.is_empty() {
         building(house, &Support::new(house, rules), &mut say);
     } else {
@@ -45,6 +47,15 @@ fn unknown_materials(house: &House, rules: &Rules) -> Vec<String> {
         .collect()
 }
 
+/// Whether two boxes share a piece of an upright face.
+fn beside(a: &Part, b: &Part) -> bool {
+    let shared = |i: usize| a.max[i].min(b.max[i]) - a.min[i].max(b.min[i]);
+    shared(1) > 0.1
+        && [(0, 2), (2, 0)]
+            .iter()
+            .any(|&(i, k)| shared(i).abs() < 0.02 && shared(k) > 0.3)
+}
+
 fn building(house: &House, support: &Support, say: &mut impl FnMut(String)) {
     let parts = &support.parts;
     for (i, a) in parts.iter().enumerate() {
@@ -58,13 +69,20 @@ fn building(house: &House, support: &Support, say: &mut impl FnMut(String)) {
             }
         }
     }
-    for (part, fallen) in parts.iter().zip(support.collapse(&[])) {
-        if fallen {
+    let fallen = support.collapse(&[]);
+    // Steps and the floor beside the stairs have nothing below them. What stands beside them holds
+    // them, which `Support` does not know.
+    let hangs = |part: &Part| {
+        let mut others = parts.iter().zip(&fallen);
+        part.kind == PartKind::Floor && others.any(|(p, down)| !down && beside(part, p))
+    };
+    for (part, fallen) in parts.iter().zip(&fallen) {
+        if *fallen && !hangs(part) && !part.id.contains(".step") {
             say(format!("{} falls before anyone throws", part.id));
         }
     }
-    let doors = house.blocks.iter().flat_map(|b| &b.doors);
-    if !doors.into_iter().any(|door| door.side == Side::South) {
+    let mut doors = house.blocks.iter().flat_map(Block::door_sides);
+    if !doors.any(|side| side == Side::South) {
         say("needs a door to the south, where the fence is".into());
     }
     for spot in &house.soft_spots {
