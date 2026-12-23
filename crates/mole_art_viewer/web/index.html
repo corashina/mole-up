@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Mole-up art viewer</title>
-<meta name="claude:search" content="Interactive 3D look book for a cartoon game about a mole that digs under houses. Drag to look around a cottage, a shed, a tunnel, the guards and residents, and the four soils; make the characters act and drop the house apart. Bright, crooked, low-poly style.">
+<title>Fence Feud art viewer</title>
+<meta name="claude:search" content="Interactive 3D look at Fence Feud, a cartoon game about two neighbours who destroy each other's houses. Shoot the catapult, call the plane that drops a piano, walk around both gardens, and see the tools, the hands and the neighbour up close.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
@@ -20,8 +20,8 @@ nav button{pointer-events:auto}
 button{font:800 16px Nunito,sans-serif;min-height:44px;padding:0 16px;background:#fbefd5;color:#2a2030;border:3px solid #2a2030;border-radius:13px 16px 12px 17px;box-shadow:0 4px 0 #2a2030;cursor:pointer}
 button:active{transform:translateY(3px);box-shadow:0 1px 0 #2a2030}
 button[aria-pressed=true]{background:#ffcb3d}
-#fall{background:#d9432f;color:#fff}
-button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
+select{font:800 16px Nunito,sans-serif;min-height:44px;padding:0 10px;background:#fbefd5;color:#2a2030;border:3px solid #2a2030;border-radius:13px 16px 12px 17px;box-shadow:0 4px 0 #2a2030;pointer-events:auto}
+button:focus-visible,select:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 #msg{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;font-size:20px;text-align:center;padding:24px}
 [hidden]{display:none!important}
 @media(max-width:600px){#info{top:56px;right:auto;left:16px}button{padding:0 11px;font-size:15px}nav{gap:6px;padding:0 6px}}
@@ -29,25 +29,25 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 </head>
 <body>
 <canvas id="view" aria-label="3D scene. Drag to look around."></canvas>
-<h1>Mole-up art viewer</h1>
+<h1>Fence Feud</h1>
 <div id="info" hidden></div>
 <div id="bar">
-<nav id="acts" aria-label="Characters"></nav>
+<nav id="acts" aria-label="Actions"></nav>
 <nav id="scenes" aria-label="Scene"></nav>
 </div>
-<div id="msg">Building the models…</div>
+<div id="msg">Building two houses…</div>
 <script type="module">
 import init, { Viewer } from "./mole_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
-  const scenes = { tools: "Tools", hands: "Hands", level1: "Level 1", level3: "Level 3", level7: "Level 7", cottage: "Cottage", shed: "Shed", tunnel: "Tunnel", cast: "Characters", soils: "Soils" };
-  const acts = { idle: "Idle", walk: "Walk", alert: "Alert", work: "Work", panic: "Panic", strike: "Strike", point: "Point", dazed: "Dazed", tricks: "Trap, bomb and smoke" };
+  const scenes = { fight: "Both houses", tools: "Tools", neighbour: "Neighbour", hands: "Your hands", garden: "Your garden", room: "Your room" };
+  const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", rebuild: "Rebuild" };
+  const moves = { idle: "Idle", walk: "Walk", alert: "Alert", panic: "Panic", point: "Point", dazed: "Dazed" };
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
     const v = new Viewer(canvas);
     window.viewer = v;
-    const press = (nav, b) => { for (const x of nav.children) x.setAttribute("aria-pressed", x === b); };
     const button = (nav, label, run) => {
       const b = document.createElement("button");
       b.textContent = label;
@@ -55,29 +55,15 @@ import init, { Viewer } from "./mole_art_viewer.js";
       nav.append(b);
       return b;
     };
-    const fall = document.createElement("button");
-    fall.id = "fall";
-    const label = (down) => { fall.textContent = down ? "Rebuild it" : "Drop the house"; };
-    let down = false;
-    fall.addEventListener("click", () => { v.collapse(); down = !down; label(down); });
-    const show = (key, b) => {
+    const show = (key) => {
       v.show(key);
-      press($("scenes"), b);
-      press($("acts"), null);
-      down = false; label(false);
-      fall.hidden = !v.can_collapse();
-      // The shed and the soil samples have no characters. Only level 1 shows a trap in its tunnel.
-      for (const x of $("acts").children) if (x !== fall) x.hidden = ["soils", "shed", "tools", "hands"].includes(key) || (x.textContent === acts.tricks && key !== "level1");
+      for (const [k, b] of all) b.setAttribute("aria-pressed", k === key);
+      for (const [k, b] of acts) b.hidden = (k in moves) !== (key === "neighbour");
       history.replaceState(null, "", "#" + key);
     };
-    const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, (b) => show(k, b))]);
-    for (const [k, l] of Object.entries(acts)) button($("acts"), l, (b) => {
-      v.act(k);
-      if (k === "tricks") v.look(-2, -1.9, 4.6, -0.4, 0.35, 0);
-      press($("acts"), b);
-    });
-    $("acts").append(fall);
-    const pick = () => { const [k, b] = all.find(([k]) => "#" + k === location.hash) ?? all[0]; show(k, b); };
+    const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, () => show(k))]);
+    const acts = Object.entries({ ...tools, ...moves }).map(([k, l]) => [k, button($("acts"), l, () => k === "rebuild" ? v.rebuild() : v.act(k))]);
+    const pick = () => show(Object.keys(scenes).find((k) => "#" + k === location.hash) ?? "fight");
     addEventListener("hashchange", pick);
     pick();
     msg.hidden = true;
@@ -117,7 +103,7 @@ import init, { Viewer } from "./mole_art_viewer.js";
         step((now - last) / 1000);
         frames++;
         if (now - since > 500) {
-          const [tris, , draws] = v.stats();
+          const [tris, draws] = v.stats();
           $("info").textContent = `${Math.round(frames * 1000 / (now - since))} FPS · ${tris.toLocaleString("en")} triangles · ${draws} draws · ready in ${ready} ms`;
           frames = 0; since = now;
         }

@@ -1,0 +1,370 @@
+//! Two houses with a real collapse, and everything else that a fight shows.
+
+use crate::level;
+use crate::scenes::{self, Scene};
+use glam::{Quat, Vec3};
+use mole_art::palette;
+use mole_core::{GRAVITY, Owner};
+use mole_levels::{House, Plot};
+use mole_render::{
+    Action, Burst, Catapult, Frame, Hands, Hold, Kind, Level, Mark, Person, Piece, PieceMaterial,
+    Place, Plane, Renderer, Site, Soil, Stats, Thing, ThingKind,
+};
+use mole_sim::{Event, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
+
+/// Soil chunks to draw again in one frame.
+const CHUNKS: usize = 8;
+/// Your catapult and the neighbour's.
+const CATAPULTS: [Vec3; 2] = [Vec3::new(-3.0, 0.0, 5.0), Vec3::new(3.0, 0.0, -5.2)];
+/// Upwards, in radians, and in metres per second.
+const SHOT: (f32, f32) = (0.96, 14.0);
+/// Metres above the lawn.
+const PLANE: f32 = 25.0;
+
+pub struct Fight {
+    renderer: Renderer,
+    sim: Sim,
+    materials: Vec<PieceMaterial>,
+    mesh: SoilMesh,
+    clock: f32,
+    /// Time that no simulation step has used yet.
+    left: f32,
+    /// Seconds since your catapult shot, from -1 while it winds up.
+    since: f32,
+    broken: bool,
+    planes: Vec<Plane>,
+    calls: u32,
+    /// What the neighbour does, and since when.
+    action: (Action, f32),
+}
+
+impl Fight {
+    /// `numbers` choose your house and the neighbour's.
+    ///
+    /// # Errors
+    /// If the graphics driver refuses something.
+    pub fn new(gl: glow::Context, numbers: [usize; 2]) -> Result<Self, String> {
+        let campaign = mole_levels::campaign().map_err(|e| e.to_string())?;
+        let houses = numbers.map(|n| &campaign.houses[n.min(campaign.houses.len() - 1)]);
+        let plot = Plot::new(houses, &campaign.rules);
+        let site = |owner: Owner, house: &House| {
+            let [west, north, east, south] = house.outline();
+            Site {
+                house: (east - west, south - north),
+                middle: owner.sign() * plot.middle[owner.index()],
+                home: mole_homes::home(house),
+            }
+        };
+        let mut renderer = Renderer::new(gl)?;
+        renderer.set_level(Level {
+            half: plot.half.into(),
+            fence_height: plot.fence_height,
+            sites: [
+                site(Owner::You, houses[0]),
+                site(Owner::Neighbour, houses[1]),
+            ],
+        });
+        let sim = Sim::new(houses, &campaign.rules);
+        let slabs = level::slabs(&sim);
+        let pieces: Vec<Piece> = slabs
+            .iter()
+            .map(|s| Piece {
+                vertices: &s.vertices,
+                indices: &s.indices,
+                position: s.place.position,
+                rotation: s.place.rotation,
+                material: s.material,
+                kind: s.kind,
+            })
+            .collect();
+        let yours = sim
+            .pieces()
+            .iter()
+            .take_while(|p| p.owner == Owner::You)
+            .count();
+        let (yours, theirs) = pieces.split_at(yours);
+        renderer.set_pieces([yours, theirs])?;
+        let mut fight = Self {
+            materials: sim.materials().map(level::material).collect(),
+            renderer,
+            sim,
+            mesh: SoilMesh::default(),
+            clock: 0.0,
+            left: 0.0,
+            since: 100.0,
+            broken: false,
+            planes: Vec::new(),
+            calls: 0,
+            action: (Action::Idle, 0.0),
+        };
+        fight.draw_soil(usize::MAX)?;
+        Ok(fight)
+    }
+
+    /// What a button does.
+    pub fn act(&mut self, name: &str) {
+        match name {
+            "shoot" if self.since > 8.0 && !self.broken => self.since = -1.0,
+            "plane" if self.planes.is_empty() => {
+                self.calls += 1;
+                let load = if self.calls % 2 == 1 {
+                    ThingKind::Piano
+                } else {
+                    ThingKind::Bathtub
+                };
+                let aside = [-2.0, 2.5, 0.0][self.calls as usize % 3];
+                self.planes.push(Plane {
+                    position: [aside, PLANE, -11.0],
+                    yaw: 0.0,
+                    left: 4.0,
+                    load,
+                });
+            }
+            "break" => self.broken = !self.broken,
+            "repair" => {
+                for hole in 0..self.sim.holes().len().min(6) {
+                    self.sim.patch(hole);
+                }
+                for piece in 0..self.sim.pieces().len() {
+                    if self.sim.piece_patched(piece) {
+                        self.renderer.patch(piece);
+                    }
+                }
+            }
+            _ => {
+                if let Some(action) = action(name) {
+                    self.action = (action, self.clock);
+                }
+            }
+        }
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.renderer.stats()
+    }
+
+    fn draw_soil(&mut self, limit: usize) -> Result<(), String> {
+        for chunk in self.sim.take_changed_chunks(limit) {
+            self.sim.soil().mesh_chunk(chunk, &mut self.mesh);
+            let vertices = level::soil_vertices(&self.mesh);
+            self.renderer
+                .set_soil(chunk, &vertices, &self.mesh.indices)?;
+        }
+        Ok(())
+    }
+
+    fn step(&mut self) {
+        let before = self.since;
+        self.since += STEP;
+        if before < 0.0 && self.since >= 0.0 {
+            self.launch(
+                MissileKind::Stone,
+                CATAPULTS[0] + Vec3::Y * 1.6,
+                stone_speed(),
+            );
+        }
+        for i in 0..self.planes.len() {
+            let before = self.planes[i].left;
+            self.planes[i].left -= STEP;
+            if before > 0.0 && self.planes[i].left <= 0.0 {
+                let kind = if self.planes[i].load == ThingKind::Piano {
+                    MissileKind::Piano
+                } else {
+                    MissileKind::Bathtub
+                };
+                self.launch(kind, self.planes[i].position.into(), Vec3::ZERO);
+            }
+        }
+        self.planes.retain(|p| p.left > -4.0);
+        self.sim.step(&Intent::default());
+        for event in self.sim.events() {
+            let (what, at) = match *event {
+                Event::Hit { at, material, .. } => {
+                    let what = material
+                        .map_or(Burst::Dig(Soil::Topsoil), |m| splinters(self.materials[m]));
+                    (what, at)
+                }
+                Event::Cracked { at, material, .. } => (splinters(self.materials[material]), at),
+                Event::Impact { at, energy, .. } if energy > 60.0 => {
+                    (Burst::Crash((energy / 4000.0).sqrt().clamp(0.15, 1.0)), at)
+                }
+                _ => continue,
+            };
+            self.renderer.burst(what, at.to_array(), [0.0, 1.0, 0.0]);
+        }
+    }
+
+    fn launch(&mut self, kind: MissileKind, at: Vec3, velocity: Vec3) {
+        self.sim.launch(Missile {
+            kind,
+            owner: Owner::You,
+            at: Vector::from_array(at.to_array()),
+            velocity: Vector::from_array(velocity.to_array()),
+        });
+    }
+
+    /// Everything stiff: what flies, and in one scene also what lies ready on the lawn.
+    fn things(&self, scene: &Scene, blend: f32) -> Vec<Thing> {
+        let thing = |kind, at: Vec3, yaw: f32| Thing {
+            kind,
+            position: at.to_array(),
+            rotation: Quat::from_rotation_y(yaw).to_array(),
+            stretch: 1.0,
+        };
+        let mut things: Vec<Thing> = self
+            .sim
+            .flying()
+            .iter()
+            .map(|f| Thing {
+                kind: match f.missile.kind {
+                    MissileKind::Rock => ThingKind::Rock,
+                    MissileKind::Stone => ThingKind::Stone,
+                    MissileKind::Piano => ThingKind::Piano,
+                    MissileKind::Bathtub => ThingKind::Bathtub,
+                },
+                position: f.at_between(blend).to_array(),
+                rotation: f.rotation().to_array(),
+                stretch: 1.0,
+            })
+            .collect();
+        things.extend([
+            thing(ThingKind::Planks, Vec3::new(4.3, 0.0, 7.0), 0.1),
+            thing(ThingKind::Planks, Vec3::new(-4.3, 0.0, -7.0), 0.2),
+        ]);
+        if scene.name == "tools" {
+            things.extend([
+                thing(ThingKind::Piano, Vec3::new(-0.6, 0.62, 5.6), 2.8),
+                thing(ThingKind::Bathtub, Vec3::new(1.5, 0.36, 4.6), 0.4),
+                thing(ThingKind::Support, Vec3::new(-0.4, 0.0, 3.6), 0.3),
+                thing(ThingKind::Rock, Vec3::new(-1.4, 0.09, 6.4), 0.0),
+                thing(ThingKind::Rock, Vec3::new(-1.1, 0.09, 6.6), 2.0),
+            ]);
+        }
+        things
+    }
+
+    /// What is about to land, and where.
+    fn marks(&self) -> Vec<Mark> {
+        let speed = stone_speed();
+        let flight = 2.0 * speed.y / GRAVITY;
+        let spot = CATAPULTS[0] + speed.with_y(0.0) * flight;
+        let stone = Mark {
+            position: spot.to_array(),
+            radius: 1.8,
+            left: flight - self.since,
+        };
+        let loads = self.planes.iter().map(|p| Mark {
+            position: [p.position[0], 0.0, p.position[2]],
+            radius: 3.0,
+            left: p.left + (2.0 * PLANE / GRAVITY).sqrt(),
+        });
+        std::iter::once(stone)
+            .chain(loads)
+            .filter(|m| m.left > 0.0)
+            .collect()
+    }
+
+    /// `eye` looks as [`Frame`] says.
+    pub fn frame(
+        &mut self,
+        dt: f32,
+        size: (u32, u32),
+        scene: &Scene,
+        eye: Vec3,
+        (yaw, pitch): (f32, f32),
+    ) -> Result<(), String> {
+        self.clock += dt;
+        self.left = (self.left + dt).min(0.1);
+        while self.left >= STEP {
+            self.left -= STEP;
+            self.step();
+        }
+        self.draw_soil(CHUNKS)?;
+        let blend = self.left / STEP;
+        let places: Vec<Place> = (0..self.sim.pieces().len())
+            .map(|i| {
+                let pose = self.sim.piece_pose_between(i, blend);
+                level::place(pose, self.sim.piece_cracks(i))
+            })
+            .collect();
+        let people = [Person {
+            kind: Kind::Homeowner,
+            action: self.action.0,
+            seconds: self.clock - self.action.1,
+            position: [2.5, 0.0, -4.0],
+            yaw: 0.0,
+        }];
+        let own = Catapult {
+            position: CATAPULTS[0].to_array(),
+            yaw: 0.0,
+            power: 0.5,
+            since: self.since,
+            broken: self.broken,
+        };
+        let theirs = Catapult {
+            position: CATAPULTS[1].to_array(),
+            yaw: std::f32::consts::PI,
+            since: 100.0,
+            broken: false,
+            ..own
+        };
+        // The planes come in from behind you.
+        let planes: Vec<Plane> = self
+            .planes
+            .iter()
+            .map(|p| Plane {
+                position: (Vec3::from(p.position) + Vec3::Z * 18.0 * p.left).to_array(),
+                ..*p
+            })
+            .collect();
+        let hold = match scene.name {
+            "hands" => scenes::hold(self.clock),
+            "garden" => Hold::Rock { pull: 0.0 },
+            _ => Hold::Empty,
+        };
+        self.renderer.frame(&Frame {
+            size,
+            eye: eye.to_array(),
+            yaw,
+            pitch,
+            dt,
+            places: &places,
+            people: &people,
+            things: &self.things(scene, blend),
+            catapults: &[own, theirs],
+            planes: &planes,
+            marks: &self.marks(),
+            hands: scene.inside.then_some(Hands {
+                hold,
+                ..Hands::default()
+            }),
+        })
+    }
+}
+
+fn stone_speed() -> Vec3 {
+    let (up, speed) = SHOT;
+    Vec3::new(0.0, up.sin(), -up.cos()) * speed
+}
+
+fn action(name: &str) -> Option<Action> {
+    Some(match name {
+        "idle" => Action::Idle,
+        "walk" => Action::Walk,
+        "alert" => Action::Alert,
+        "panic" => Action::Panic,
+        "point" => Action::Point,
+        "dazed" => Action::Dazed,
+        _ => return None,
+    })
+}
+
+fn splinters(material: PieceMaterial) -> Burst {
+    Burst::Splinters(match material {
+        PieceMaterial::Brick => palette::BRICK,
+        PieceMaterial::RoofTile => palette::ROOF_BRICK,
+        PieceMaterial::Wood => palette::WOOD_LIGHT,
+        PieceMaterial::Glass => palette::WINDOW_GLASS,
+        _ => palette::CONCRETE,
+    })
+}
