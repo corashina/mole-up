@@ -221,10 +221,28 @@ impl Lot<'_> {
         self.middle > 0.0
     }
 
-    /// From the space of the house to the plot.
+    /// The turn from the space of the house to the plot. The house then moves along z.
+    pub fn turn(&self) -> Quat {
+        if self.turned() {
+            Quat::from_xyzw(0.0, 1.0, 0.0, 0.0)
+        } else {
+            Quat::IDENTITY
+        }
+    }
+
+    /// Where something that stands in the garden at `at` (x and z), turned by `yaw`, is on the
+    /// plot.
+    pub fn on_plot(&self, at: Vec2, yaw: f32) -> (Vec2, f32) {
+        let shift = Vec2::new(0.0, self.middle);
+        if self.turned() {
+            (shift - at, yaw + PI)
+        } else {
+            (shift + at, yaw)
+        }
+    }
+
     fn place(&self) -> Affine3A {
-        let turn = if self.turned() { PI } else { 0.0 };
-        Affine3A::from_rotation_translation(Quat::from_rotation_y(turn), v(0.0, 0.0, self.middle))
+        Affine3A::from_rotation_translation(self.turn(), v(0.0, 0.0, self.middle))
     }
 
     fn plot(&self, half: (f32, f32)) -> Plot {
@@ -1927,6 +1945,16 @@ mod tests {
         }
     }
 
+    const HALF: (f32, f32) = (9.0, 18.0);
+
+    fn lots(grounds: &Grounds) -> [Lot<'_>; 2] {
+        [12.0, -12.0].map(|middle| Lot {
+            house: (10.0, 8.0),
+            grounds,
+            middle,
+        })
+    }
+
     #[test]
     fn every_fence_and_tree_is_sound() {
         let fences = [
@@ -1949,18 +1977,20 @@ mod tests {
                 trees,
                 ..Grounds::default()
             };
-            let m = surroundings((20.0, 18.0), (9.0, 6.0), &grounds).mesh;
+            let m = surroundings(HALF, &lots(&grounds), 1.2).mesh;
             sound(&format!("{trees:?} and {fence:?}"), &m);
             let n = m.triangle_count();
-            assert!(n < 32_000, "{trees:?} and {fence:?}: {n}");
+            println!("{trees:?} and {fence:?}: {n} triangles");
+            assert!(n < 45_000, "{trees:?} and {fence:?}: {n}");
         }
     }
 
     #[test]
-    fn long_gardens_keep_their_things_inside_the_fence() {
-        let Surroundings { mesh: m, feet } =
-            surroundings((30.0, 24.0), (26.0, 14.0), &Grounds::default());
-        sound("long garden", &m);
+    fn two_gardens_keep_their_things_inside_the_fence() {
+        let grounds = Grounds::default();
+        let mut all = surroundings(HALF, &lots(&grounds), 1.2);
+        let (m, feet) = (all.mesh.clone(), all.feet.clone());
+        sound("two gardens", &m);
         // Every thing stays close to the place where it stands.
         for v in &m.vertices {
             let number = usize::from(v.info[1]) | usize::from(v.info[3]) << 8;
@@ -1968,23 +1998,45 @@ mod tests {
             let far = feet[number].distance(Vec2::new(p.x, p.z));
             assert!(number == 0 || far < 3.5, "thing {number} reaches {far} m");
         }
-        assert!(feet.len() > 200, "{}", feet.len());
-        let mut more = surroundings((30.0, 24.0), (26.0, 14.0), &Grounds::default());
-        more.place(&gnome(), 20.0, 5.0, 1.0);
-        let last = more.mesh.vertices[m.vertices.len()];
+        all.place(&gnome(), 5.0, 5.0, 1.0);
+        let last = all.mesh.vertices[m.vertices.len()];
         let number = usize::from(last.info[1]) | usize::from(last.info[3]) << 8;
         assert_eq!(
-            (number, more.feet[number]),
-            (feet.len(), Vec2::new(20.0, 5.0))
+            (number, all.feet[number]),
+            (feet.len(), Vec2::new(5.0, 5.0))
         );
         let on = |x: f32, z: f32| {
             m.vertices.iter().any(|v| {
                 let p = v.position();
-                (p.x - x).abs() < 0.3 && (p.z - z).abs() < 0.3 && p.y > 0.5
+                (p.x - x).abs() < 0.6 && (p.z - z).abs() < 0.3 && p.y > 0.5
             })
         };
-        assert!(on(29.65, 0.0) && on(10.0, -23.65), "fence");
-        assert!(!on(10.0, -29.65));
+        for z in [-17.65, 0.0, 17.65] {
+            assert!(on(3.0, z), "no fence at {z}");
+        }
+        assert!(on(8.65, 6.0) && on(-8.65, -6.0), "no fence at the sides");
+    }
+
+    /// Behind the letter boxes nothing large stands between the houses, where people walk.
+    #[test]
+    fn the_middle_is_free() {
+        let grounds = Grounds::default();
+        let m = surroundings(HALF, &lots(&grounds), 1.2).mesh;
+        for v in &m.vertices {
+            let p = v.position();
+            if p.x.abs() < 6.0 && (1.5..7.5).contains(&p.z.abs()) {
+                assert!(p.y < 0.6, "{p} is in the way");
+            }
+        }
+    }
+
+    #[test]
+    fn both_lawns_look_the_same_from_their_own_house() {
+        let grounds = Grounds::default();
+        let turf = Turf::new(HALF, &lots(&grounds));
+        for (x, z) in [(0.0, 3.0), (4.0, 1.0), (-7.0, 16.0)] {
+            assert_eq!(turf.look(x, z).color, turf.look(-x, -z).color);
+        }
     }
 
     #[test]

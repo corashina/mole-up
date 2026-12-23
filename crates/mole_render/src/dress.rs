@@ -392,7 +392,16 @@ fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mole_art::garden::Grounds;
+    use mole_art::garden::{Grounds, Lot};
+
+    fn turf() -> Turf {
+        let lot = Lot {
+            house: (10.0, 8.0),
+            grounds: &Grounds::default(),
+            middle: 12.0,
+        };
+        Turf::new((12.0, 18.0), &[lot])
+    }
 
     #[test]
     fn piece_numbers_pass_255() {
@@ -424,11 +433,11 @@ mod tests {
 
     #[test]
     fn grass_grows_only_on_top() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
+        let turf = turf();
         let v = |y, up| SoilVertex {
-            position: [6.0, y, 0.0],
+            position: [6.0, y, 1.0],
             normal: [0.0, up, 0.0],
-            soil: Soil::Clay,
+            soil: Soil::Mud,
         };
         let m = soil(
             &[v(0.0, 1.0), v(-1.0, 1.0), v(0.0, -1.0)],
@@ -436,20 +445,20 @@ mod tests {
             Some(&turf),
         );
         let kinds: Vec<u8> = m.vertices.iter().map(|v| v.info[0]).collect();
-        let (grass, grit) = (Material::Grass as u8, Material::Grit as u8);
-        assert_eq!(kinds, [grass, grit, grit]);
+        let (grass, wet) = (Material::Grass as u8, Material::Shiny as u8);
+        assert_eq!(kinds, [grass, wet, wet]);
     }
 
     #[test]
     fn untouched_lawn_gets_fewer_triangles_that_face_up() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
+        let turf = turf();
         let (n, step) = (16u32, 0.25);
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         for j in 0..=n {
             for i in 0..=n {
                 vertices.push(SoilVertex {
-                    position: [i as f32 * step, 0.0, j as f32 * step],
+                    position: [i as f32 * step, 0.0, 1.0 + j as f32 * step],
                     normal: [0.0, 1.0, 0.0],
                     soil: Soil::Topsoil,
                 });
