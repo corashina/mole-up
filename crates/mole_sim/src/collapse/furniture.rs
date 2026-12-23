@@ -174,7 +174,7 @@ impl Collapse {
     }
 
     /// The furniture as it stood at the start.
-    pub fn furniture(&self) -> impl Iterator<Item = Furniture> + '_ {
+    pub fn furniture(&self) -> impl ExactSizeIterator<Item = Furniture> + '_ {
         self.objects.iter().map(|o| o.furniture)
     }
 }

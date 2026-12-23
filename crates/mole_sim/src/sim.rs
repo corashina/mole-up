@@ -272,7 +272,7 @@ impl Sim {
     }
 
     /// The furniture as it stood at the start, in the order of [`Sim::furnish`].
-    pub fn furniture(&self) -> impl Iterator<Item = Furniture> + '_ {
+    pub fn furniture(&self) -> impl ExactSizeIterator<Item = Furniture> + '_ {
         self.house.furniture()
     }
 

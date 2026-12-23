@@ -2,6 +2,7 @@
 
 use std::f32::consts::PI;
 
+use mole_art::home::Body;
 use mole_core::Owner;
 use mole_feel::Sway;
 use mole_levels::{House, PartKind, Plot, Rules};
@@ -10,7 +11,7 @@ use mole_render::{
     Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
-use mole_sim::{MissileKind, Pose, SoilMesh, Vector};
+use mole_sim::{Furniture, MissileKind, Pose, Rotation, Sim, SoilMesh, Vector};
 use mole_tools::{Catapult, CatapultState, Load, Plane};
 
 use crate::Fight;
@@ -58,6 +59,8 @@ pub struct View {
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
     things: Vec<Thing>,
+    /// Furniture of both houses that falls by itself, where it stands at the start.
+    furniture: Vec<Body>,
     /// The two houses whose models the renderer has, by their ids.
     houses: Option<[String; 2]>,
     /// Houses that the renderer does not have yet.
@@ -74,6 +77,7 @@ impl View {
             vertices: Vec::new(),
             places: Vec::new(),
             things: Vec::new(),
+            furniture: Vec::new(),
             houses: None,
             houses_due: 0,
         })
@@ -91,6 +95,13 @@ impl View {
         self.houses_due = houses.len();
         let plot = Plot::new(houses, rules);
         let [x, z] = plot.half;
+        let homes = houses.map(mole_homes::home);
+        self.furniture.clear();
+        for (owner, home) in Owner::BOTH.into_iter().zip(&homes) {
+            self.furniture
+                .extend(mole_homes::furniture(home, &plot, owner));
+        }
+        let mut homes = homes.into_iter();
         self.renderer.set_level(Level {
             half: (x, z),
             fence_height: plot.fence_height,
@@ -101,10 +112,29 @@ impl View {
                     // The garden leaves room for a house around the middle.
                     house: (2.0 * east.max(-west), 2.0 * front.max(-back)),
                     middle: plot.middle[owner.index()] * owner.sign(),
-                    home: mole_homes::home(house),
+                    home: homes.next().expect("each house has a look"),
                 }
             }),
         });
+    }
+
+    /// The furniture that falls by itself, for [`Sim::furnish`]. `sim` has the names of the
+    /// materials.
+    #[must_use]
+    pub fn furniture(&self, sim: &Sim) -> Vec<Furniture> {
+        let wood = sim.materials().position(|name| name == "wood");
+        self.furniture
+            .iter()
+            .map(|body| Furniture {
+                pose: Pose::from_parts(
+                    Vector::from_array(body.middle.to_array()),
+                    Rotation::from_rotation_y(body.yaw),
+                ),
+                half: Vector::from_array(body.half.to_array()),
+                mass: body.mass,
+                material: wood.unwrap_or_default(),
+            })
+            .collect()
     }
 
     /// Loads the next part of a fight: some of the soil, or one house. Returns whether there was
@@ -210,6 +240,10 @@ impl View {
                 sim.piece_cracks(piece),
             )
         }));
+        self.places.extend(
+            (0..sim.furniture().len())
+                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0)),
+        );
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.renderer.frame(&Frame {

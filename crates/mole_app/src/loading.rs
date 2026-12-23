@@ -59,7 +59,9 @@ impl Loading {
             Stage::Sign(builder) => (Stage::Build(builder), Progress::Wait),
             Stage::Build(mut builder) => match builder.step(houses, rules) {
                 None => (Stage::Build(builder), Progress::More),
-                Some(sim) => {
+                Some(mut sim) => {
+                    view.load(houses, rules);
+                    sim.furnish(&view.furniture(&sim));
                     let playing = Box::new(Playing::new(
                         sim,
                         houses,
@@ -67,7 +69,6 @@ impl Loading {
                         self.seed,
                         self.lessons.clone(),
                     ));
-                    view.load(houses, rules);
                     (Stage::Show(playing), Progress::More)
                 }
             },

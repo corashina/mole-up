@@ -10,4 +10,22 @@ mod shape;
 mod shell;
 pub mod things;
 
+use std::f32::consts::PI;
+
+use mole_art::home::{Body, Home};
+use mole_core::Owner;
+use mole_levels::Plot;
+
 pub use looks::home;
+
+/// The furniture of a house that falls by itself, where it stands on the plot.
+pub fn furniture(home: &Home, plot: &Plot, owner: Owner) -> impl Iterator<Item = Body> {
+    home.bodies().map(move |body| Body {
+        middle: plot.place(owner, body.middle.to_array()).into(),
+        yaw: match owner {
+            Owner::You => body.yaw + PI,
+            Owner::Neighbour => body.yaw,
+        },
+        ..*body
+    })
+}

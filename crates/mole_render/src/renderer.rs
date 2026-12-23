@@ -71,6 +71,11 @@ impl Site {
     fn inside(&self, p: Vec3) -> Vec3 {
         self.turn().conjugate() * (p - Vec3::Z * self.middle)
     }
+
+    /// The other way.
+    fn outside(&self, p: Vec3) -> Vec3 {
+        self.turn() * p + Vec3::Z * self.middle
+    }
 }
 
 /// Where a house piece is now.
@@ -119,8 +124,10 @@ pub struct Frame<'a> {
     pub pitch: f32,
     /// Seconds since the last frame. Moves dust.
     pub dt: f32,
-    /// Yours first, in the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
-    /// keeps the last places.
+    /// The pieces of your house and of the neighbour's, in the order of [`Renderer::set_pieces`].
+    /// Then the furniture of your house and of the neighbour's, in the order of
+    /// [`mole_art::home::Home::bodies`]. What did not move costs very little. What the list leaves
+    /// out keeps its last place.
     pub places: &'a [Place],
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
@@ -207,14 +214,17 @@ struct House {
     /// Middle and radius of a ball around the whole house on the plot.
     ball: (Vec3, f32),
     poses: Poses,
-    /// Resting places, which the model's vertices already contain.
+    /// Resting places of the pieces and then of the furniture, which the model's vertices already
+    /// contain.
     rest: Vec<Rest>,
+    /// How many of them are pieces.
+    pieces: usize,
     texels: Vec<f32>,
     /// The same when the last shadow was drawn.
     cast: Vec<f32>,
 }
 
-/// Where a piece stands in the whole house.
+/// Where a piece or a piece of furniture stands in the whole house.
 struct Rest {
     /// On the plot.
     at: Vec3,
@@ -413,11 +423,16 @@ impl Renderer {
         self.stats = Stats::default();
         self.effects.update(frame.dt);
         if !frame.places.is_empty() {
-            let (mut moved, mut rest) = (false, frame.places);
-            for house in &mut self.houses {
-                let (own, others) = rest.split_at(house.rest.len());
-                moved |= house.move_to(&self.gl, own);
-                rest = others;
+            let (mut moved, mut left) = (false, frame.places);
+            let mut next = |count: usize| {
+                let (own, others) = left.split_at(count.min(left.len()));
+                left = others;
+                own
+            };
+            let pieces: Vec<_> = self.houses.iter().map(|h| next(h.pieces)).collect();
+            for (house, pieces) in self.houses.iter_mut().zip(pieces) {
+                let furniture = next(house.rest.len() - house.pieces);
+                moved |= house.move_to(&self.gl, pieces, furniture);
             }
             self.shadows.house(moved, frame.dt);
         }
@@ -838,6 +853,7 @@ impl House {
             texels: vec![0.0; poses.len()],
             cast: vec![0.0; poses.len()],
             poses,
+            pieces: pieces.len(),
             rest: pieces
                 .iter()
                 .zip(&own)
@@ -863,19 +879,20 @@ impl House {
                 crack: 0.0,
             })
             .collect();
-        house.move_to(gl, &standing);
+        let (own, furniture) = standing.split_at(pieces.len());
+        house.move_to(gl, own, furniture);
         Ok(house)
     }
 
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
-    fn move_to(&mut self, gl: &glow::Context, places: &[Place]) -> bool {
+    fn move_to(&mut self, gl: &glow::Context, pieces: &[Place], furniture: &[Place]) -> bool {
         let (mut moved, mut changed) = (false, false);
-        for (((place, rest), out), cast) in places
-            .iter()
-            .zip(&self.rest)
-            .zip(self.texels.chunks_exact_mut(8))
-            .zip(self.cast.chunks_exact(8))
-        {
+        let places = (0..).zip(pieces).chain((self.pieces..).zip(furniture));
+        for (number, place) in places {
+            let rest = &self.rest[number];
+            let texels = 8 * number..8 * (number + 1);
+            let cast = &self.cast[texels.clone()];
+            let out = &mut self.texels[texels];
             // The vertices are in the resting place already, so take that back out.
             let rotation = Quat::from_array(place.rotation) * rest.turn.conjugate();
             let place_at = Vec3::from(place.position);
