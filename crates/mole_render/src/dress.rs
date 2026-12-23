@@ -162,7 +162,8 @@ pub struct Dressed {
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
-/// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte).
+/// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte). The bodies
+/// of [`Home::bodies`] have the numbers after the pieces.
 pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut m = Mesh::new();
     let openings = Openings::find(pieces);
@@ -245,7 +246,17 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             add(m, number, &fitting.mesh);
         }
     };
-    let (inside, outer): (Vec<_>, Vec<_>) = home.fittings.iter().partition(|f| f.inside);
+    let mut bodies = pieces.len()..;
+    let mut inside = Vec::new();
+    let mut outer = Vec::new();
+    for f in &home.fittings {
+        let body = f.body.and_then(|_| bodies.next());
+        if f.inside || body.is_some() {
+            inside.push((f, body));
+        } else {
+            outer.push(f);
+        }
+    }
     outer.into_iter().for_each(|f| fit(&mut m, f));
     let shadow = m.triangle_count() as u32;
     m.indices.append(&mut dark);
@@ -256,14 +267,19 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     );
     let outside = m.triangle_count() as u32;
     let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
-    for f in inside {
+    for (f, body) in inside {
         // The hold is in the floor, below the room.
-        by_room[coarse::room(home, f.hold + Vec3::Y * 0.3)].push(f);
+        by_room[coarse::room(home, f.hold + Vec3::Y * 0.3)].push((f, body));
     }
     let mut rooms = Vec::new();
     for furniture in by_room.iter().filter(|all| !all.is_empty()) {
         let start = m.triangle_count() as u32;
-        furniture.iter().for_each(|f| fit(&mut m, f));
+        for (f, body) in furniture {
+            match body {
+                Some(number) => add(&mut m, *number, &f.mesh),
+                None => fit(&mut m, f),
+            }
+        }
         rooms.push(Furnished::new(start..m.triangle_count() as u32));
     }
     Dressed {

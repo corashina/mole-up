@@ -817,7 +817,17 @@ impl House {
         }
         let (middle, radius) = ball(&mesh);
         coarse::add(&mut mesh, &mut rooms);
-        let poses = Poses::new(gl, pieces.len())?;
+        let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
+        let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
+        let furniture = home.bodies().map(|body| {
+            let drawn = bend(body.middle);
+            Rest {
+                at: site.outside(body.middle),
+                bent: turn * (drawn - body.middle),
+                drawn,
+                turn: Quat::from_rotation_y(body.yaw),
+            }
+        });
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             shadow,
@@ -833,7 +843,7 @@ impl House {
                 .zip(&own)
                 .map(|(plot, own)| {
                     let at = Vec3::from(own.position);
-                    let drawn = home.crook.map_or(at, |c| c.apply(at));
+                    let drawn = bend(at);
                     Rest {
                         at: plot.position.into(),
                         bent: turn * (drawn - at),
@@ -841,13 +851,15 @@ impl House {
                         turn: Quat::from_array(own.rotation),
                     }
                 })
+                .chain(furniture)
                 .collect(),
         };
-        let standing: Vec<Place> = pieces
+        let standing: Vec<Place> = house
+            .rest
             .iter()
-            .map(|p| Place {
-                position: p.position,
-                rotation: p.rotation,
+            .map(|rest| Place {
+                position: rest.at.to_array(),
+                rotation: (turn * rest.turn).to_array(),
                 crack: 0.0,
             })
             .collect();
