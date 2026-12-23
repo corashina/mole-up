@@ -1,9 +1,10 @@
 //! Decides which rooms still stand. A room that has lost its own support, and that its neighbours
 //! can't carry, creaks for a while. Then it breaks off and falls, and the others stay up.
 
+use mole_core::{GRAVITY, Owner};
 use rapier3d::prelude::*;
 
-use super::{Collapse, GRAVITY, PULL, SINK, SQUEEZE};
+use super::{Collapse, PULL, SINK, SQUEEZE};
 use crate::{Event, STEP, random::random, soil::Soil};
 
 /// A room creaks at least this long before it falls, in seconds.
@@ -48,6 +49,7 @@ pub enum RoomStatus {
 /// One room of a house: its walls, its floor and the roof above it.
 #[derive(Clone, Debug)]
 pub struct RoomState {
+    pub owner: Owner,
     /// The same as in `mole_levels::House::rooms`.
     pub id: String,
     /// The box it fills in the finished house, in metres.
@@ -97,8 +99,8 @@ impl Collapse {
         let below = |i: usize| {
             let mut floors: Vec<f32> = rooms
                 .iter()
-                .map(|r| r.min[1])
-                .filter(|y| *y < rooms[i].min[1] - 0.5)
+                .map(|(_, r)| r.min[1])
+                .filter(|y| *y < rooms[i].1.min[1] - 0.5)
                 .collect();
             floors.sort_by(f32::total_cmp);
             floors.dedup_by(|a, b| (*a - *b).abs() < 0.5);
@@ -107,7 +109,8 @@ impl Collapse {
         let mut states: Vec<RoomState> = rooms
             .iter()
             .enumerate()
-            .map(|(i, r)| RoomState {
+            .map(|(i, (owner, r))| RoomState {
+                owner: *owner,
                 id: r.id.clone(),
                 min: Vector::from(r.min),
                 max: Vector::from(r.max),
@@ -270,7 +273,8 @@ impl Collapse {
         for &i in &section.pieces {
             let (state, piece) = (&self.pieces[i], &self.structure.pieces[i]);
             if state.footing > piece.foot_area * LEAST_FOOTING {
-                let force = state.footing * self.soil_bearing / piece.feet.len() as f32;
+                let force =
+                    state.footing * self.soil_bearing[self.house(i)] / piece.feet.len() as f32;
                 found.extend(piece.feet.iter().map(|&at| Support {
                     at,
                     force,

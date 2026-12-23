@@ -1,16 +1,12 @@
 {
   "id": "garden_shed",
   "name": "Garden shed",
-  "teaches": "Dig along one side until the shed creaks and tips, then surface and watch it fall.",
   "payout": 120,
-  "ground": { "plot": [24, 24], "layers": [ { "soil": "topsoil", "to": 1.5 }, { "soil": "clay", "to": 6 } ] },
   "blocks": [
     { "id": "shed", "at": [0, 0], "size": [5.4, 4.4], "storeys": 1, "storey_height": 2.4,
       "walls": "wood", "floors": "wood", "span": "z", "bays": 2,
       "foundation": { "kind": "pads", "size": 0.5, "depth": 0.3 },
       "roof": { "shape": "gable", "height": 1.2, "material": "wood" },
-      "doors": [ { "side": "south", "bay": 0 } ] }
-  ],
-  "start": [-5, 9],
-  "viewpoints": [ [6, 7], [-8, 3] ]
+      "doors": [{ "side": "south", "bay": 0 }] }
+  ]
 }

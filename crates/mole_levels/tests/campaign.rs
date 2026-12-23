@@ -1,81 +1,41 @@
-use mole_levels::{Campaign, House, Support, campaign, house_problems, plan, problems};
+use mole_levels::{Campaign, House, Owner, Plot, campaign, house_problems, problems};
 
 fn load() -> Campaign {
     campaign().expect("the built-in data loads")
 }
 
-/// Money after winning the first `count` houses once with the same result.
-fn earned(campaign: &Campaign, count: usize, share: f32) -> u32 {
-    campaign.houses[..count]
-        .iter()
-        .map(|h| campaign.rules.payout(h, share, None))
-        .sum()
-}
-
-fn claw_cost(campaign: &Campaign, level: usize) -> u32 {
-    campaign.shop.claws[..level].iter().map(|c| c.price).sum()
-}
-
 #[test]
-fn every_level_is_sound_and_winnable() {
+fn every_house_is_sound() {
     assert_eq!(problems(&load()), Vec::<String>::new());
 }
 
 #[test]
 fn mistakes_in_the_data_are_reported() {
-    let expect = |index: usize, change: fn(&mut House), text: &str| {
-        let mut campaign = load();
-        change(&mut campaign.houses[index]);
-        let found = house_problems(&campaign, &campaign.houses[index]);
+    let expect = |id: &str, change: fn(&mut House), text: &str| {
+        let campaign = load();
+        let mut house = campaign.houses.iter().find(|h| h.id == id).unwrap().clone();
+        change(&mut house);
+        let found = house_problems(&campaign.rules, &house);
         assert!(
             found.iter().any(|p| p.contains(text)),
             "expected {text:?} in {found:?}"
         );
     };
     expect(
-        0,
-        |h| h.ground.layers[0].soil = "jelly".into(),
-        "unknown soil jelly",
-    );
-    expect(
-        0,
+        "garden_shed",
         |h| h.blocks[0].walls = "jelly".into(),
         "unknown material jelly",
     );
-    expect(3, |h| h.blocks[1].at[0] -= 1.0, "overlap");
-    expect(3, |h| h.blocks[1].at[0] += 0.5, "too narrow for guards");
-    expect(1, |h| h.guards[0].spawn = [0.0, 0.0], "against an obstacle");
+    expect("bungalow", |h| h.blocks[1].at[0] -= 1.0, "overlap");
     expect(
-        1,
-        |h| h.guards[0].patrol = vec![[-6.0, 0.0], [6.0, 0.0]],
-        "goes through an obstacle",
-    );
-    expect(2, |h| h.utilities[0].path[0][1] = 1.0, "leaves the soil");
-    expect(
-        2,
-        |h| h.utilities[0].path = vec![[0.0, -0.3, -9.0], [0.0, -0.3, 9.0]],
-        "foundation",
+        "bungalow",
+        |h| h.blocks.iter_mut().for_each(|b| b.doors.clear()),
+        "door",
     );
     expect(
-        1,
+        "holiday_cabin",
         |h| h.soft_spots[0].part = "cabin.nothing".into(),
         "missing part",
-    );
-    expect(
-        4,
-        |h| (h.blocks[0].bays, h.blocks[0].inner_walls) = (4, vec![4.2]),
-        "out of every guard's reach",
-    );
-    expect(
-        9,
-        |h| h.ground.pockets[1].min[0] = -18.0,
-        "rock blocks the straight way",
-    );
-    expect(6, |h| h.claws_needed = 1, "needs claws level 3");
-    expect(
-        0,
-        |h| h.ground.layers[0].soil = "rock".into(),
-        "needs claws level 4",
     );
 }
 
@@ -87,87 +47,54 @@ fn two_houses_cannot_share_a_saved_game_id() {
     assert_eq!(problems(&campaign), ["two houses share an id"]);
 }
 
-/// The house must still stand after one footing goes, so there is something to plan.
-/// The shed is the lesson that shows a collapse at once.
 #[test]
-fn no_single_footing_wins_a_house() {
-    let campaign = load();
-    for house in &campaign.houses {
-        let support = Support::new(house, &campaign.rules);
-        let best = support.weak_points()[0].share;
-        assert!(
-            best < campaign.rules.win_share,
-            "{}: one footing brings down {best}",
-            house.id
-        );
-        assert!(best > 0.05, "{}: no footing is worth looking for", house.id);
-    }
-}
-
-/// Digging is fast, so a large house lasts longer only if more of it must be undermined.
-#[test]
-fn large_houses_take_more_work() {
-    let campaign = load();
-    let work = |house: &House| {
-        let claws = &campaign.shop.claws[house.claws_needed - 1];
-        plan(house, &campaign.rules, claws.max_hardness, claws.dig_speed)
-            .unwrap()
-            .footings
-            .len()
-    };
-    let small = campaign.houses[..3].iter().map(work).max().unwrap();
-    for house in &campaign.houses[6..] {
-        assert!(
-            work(house) >= small * 2,
-            "{}: {} footings, small houses need up to {small}",
-            house.id,
-            work(house)
-        );
-    }
-}
-
-/// Even someone who only just wins each house, and spends half the money on other
-/// things, can buy the claws a house needs before reaching it.
-#[test]
-fn needed_claws_are_affordable_in_time() {
-    let campaign = load();
-    for (index, house) in campaign.houses.iter().enumerate() {
-        let (money, cost) = (
-            earned(&campaign, index, campaign.rules.win_share),
-            claw_cost(&campaign, house.claws_needed),
-        );
-        assert!(
-            cost * 2 <= money,
-            "{}: claws cost {cost}, earned {money}",
-            house.id
-        );
+fn both_houses_are_equal_and_face_each_other_across_the_fence() {
+    let Campaign { rules, houses } = load();
+    for house in &houses {
+        let plot = Plot::new([house, house], &rules);
+        let [yours, theirs] = Owner::BOTH.map(|owner| plot.parts(owner, house, &rules));
+        for (a, b) in yours.iter().zip(&theirs) {
+            for axis in [0, 2] {
+                assert!((a.min[axis] + b.max[axis]).abs() < 1e-3, "{}", a.id);
+            }
+            assert_eq!((a.min[1], a.max[1], &a.id), (b.min[1], b.max[1], &b.id));
+        }
+        // Footings and posts may stand out a little.
+        let front = yours.iter().map(|p| p.min[2]).fold(f32::MAX, f32::min);
+        assert!((front - plot.garden).abs() < 0.2, "{}: {front}", house.id);
+        for part in &yours {
+            assert!(part.max[0] < plot.half[0] - 3.0, "{}", part.id);
+            assert!(part.max[2] < plot.half[1] - 3.0, "{}", part.id);
+        }
     }
 }
 
 #[test]
-fn prices_leave_choices_until_the_end() {
-    let campaign = load();
-    let last = campaign.houses.len() - 1;
-    let everything: u32 = campaign.shop.prices().sum();
-    let cheapest = campaign.shop.prices().filter(|p| *p > 0).min().unwrap();
-    assert!(
-        cheapest <= earned(&campaign, 1, 0.7),
-        "the first win buys nothing"
-    );
-    assert!(
-        earned(&campaign, last, 0.85) < everything,
-        "a typical player owns everything before the last house"
-    );
-    assert!(
-        earned(&campaign, last, 1.0) >= everything,
-        "a perfect player cannot own everything for the last house"
-    );
+fn different_houses_have_their_fronts_as_far_from_the_fence() {
+    let Campaign { rules, houses } = load();
+    let plot = Plot::new([&houses[0], &houses[3]], &rules);
+    for (owner, house) in Owner::BOTH.into_iter().zip([&houses[0], &houses[3]]) {
+        let [_, _, _, front] = house.outline();
+        let [_, _, z] = plot.place(owner, [0.0, 0.0, front]);
+        assert!((z - owner.sign() * plot.garden).abs() < 1e-4);
+    }
 }
 
 #[test]
-fn payouts_reward_more_destruction_and_replays_never_pay_nothing() {
+fn a_person_starts_on_the_lawn_of_their_own_side() {
+    let Campaign { rules, houses } = load();
+    let plot = Plot::new([&houses[0]; 2], &rules);
+    for owner in Owner::BOTH {
+        let [x, z] = plot.start(owner);
+        assert_eq!(Owner::of_side(z), owner);
+        assert!(x.abs() < plot.half[0] && z.abs() < plot.garden - 2.0);
+    }
+}
+
+#[test]
+fn prizes_reward_more_destruction_and_a_second_win_never_pays_nothing() {
     let campaign = load();
-    let house = &campaign.houses[2];
+    let house = &campaign.houses[0];
     let pay = |share, best| campaign.rules.payout(house, share, best);
     assert_eq!(pay(0.69, None), 0);
     assert_eq!(pay(0.7, None), 240);

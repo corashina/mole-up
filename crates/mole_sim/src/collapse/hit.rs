@@ -4,7 +4,7 @@ use mole_levels::PartKind;
 use rapier3d::prelude::*;
 
 use super::{Before, Collapse, KICK, index, loosen};
-use crate::{Event, soil::Soil};
+use crate::Event;
 
 /// The hit looks this far around for the house, in metres.
 const NEAR: f32 = 1.5;
@@ -25,24 +25,27 @@ const CHUNKS: f32 = 2.0;
 const CRACKED: f32 = 0.6;
 /// Rubble keeps this share of the speed that the energy could give it.
 const ON_RUBBLE: f32 = 0.5;
+/// Things fly on through rubble lighter than this, in kilograms.
+const LIGHT: f32 = 60.0;
 
 impl Collapse {
     /// Knocks out the piece at `at`, and more around it as long as `energy` in joules lasts. They fly
-    /// along `direction`. Returns the material that was hit, or none if there is no house here.
+    /// along `direction`. Returns whether that piece was loose or came loose, so that the thing flies
+    /// on through the hole.
     pub fn hit(
         &mut self,
-        soil: &Soil,
         at: Vector,
         direction: Vector,
         energy: f32,
         events: &mut Vec<Event>,
-    ) -> Option<usize> {
-        let start = self.piece_at(at)?;
+    ) -> bool {
+        let Some(start) = self.piece_at(at) else {
+            return false;
+        };
         let direction = direction.normalize_or(-Vector::Y);
-        let material = self.structure.pieces[start].material;
         if !self.standing(start) {
             self.push_rubble(self.pieces[start].body, direction, energy * ON_RUBBLE);
-            return Some(material);
+            return self.world.bodies[self.pieces[start].body].mass() < LIGHT;
         }
 
         let cost = self.cost(start);
@@ -51,7 +54,7 @@ impl Collapse {
                 let damage = &mut self.bonds[self.links[l].bond].damage;
                 *damage = (*damage + energy / cost).min(0.95);
             }
-            return Some(material);
+            return false;
         }
         let (out, spare) = self.knocked_out(start, at, energy);
         let mut is_out = vec![false; self.pieces.len()];
@@ -90,8 +93,8 @@ impl Collapse {
             let share = self.world.bodies[body].mass() / mass;
             self.push_rubble(body, direction, energy * share * CARRIED);
         }
-        self.review_rooms(soil, true, events);
-        Some(material)
+        self.check_support = true;
+        true
     }
 
     /// The piece at a point, standing or fallen.

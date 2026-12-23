@@ -33,7 +33,7 @@ pub struct Part {
     pub opening: Option<Opening>,
     /// Set on gable roof sections: the direction the slope runs.
     pub gable: Option<Axis>,
-    /// Lies on soil, so the mole can undermine it.
+    /// Lies on soil, so it falls when the soil goes.
     pub on_soil: bool,
 }
 
@@ -80,18 +80,34 @@ impl House {
         parts
     }
 
-    /// Everything guards must walk around: x min, z min, x max, z max.
+    /// The ground that each block and chimney stands on: x min, z min, x max, z max.
     #[must_use]
-    pub fn blocked(&self) -> Vec<[f32; 4]> {
+    pub fn footprints(&self) -> Vec<[f32; 4]> {
         let around = |[x, z]: [f32; 2], [w, d]: [f32; 2]| {
             [x - w / 2.0, z - d / 2.0, x + w / 2.0, z + d / 2.0]
         };
         let blocks = self.blocks.iter().map(|b| around(b.at, b.size));
         let chimneys = self.chimneys.iter().map(|c| around(c.at, c.size));
-        blocks
-            .chain(chimneys)
-            .chain(self.obstacles.iter().copied())
-            .collect()
+        blocks.chain(chimneys).collect()
+    }
+
+    /// The box around all of [`House::footprints`].
+    #[must_use]
+    pub fn outline(&self) -> [f32; 4] {
+        let start = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        self.footprints().iter().fold(start, |all, one| {
+            [
+                all[0].min(one[0]),
+                all[1].min(one[1]),
+                all[2].max(one[2]),
+                all[3].max(one[3]),
+            ]
+        })
     }
 }
 

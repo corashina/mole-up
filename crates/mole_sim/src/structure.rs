@@ -1,19 +1,19 @@
-//! A house as pieces joined by bonds, before anything moves.
+//! Both houses as pieces joined by bonds, before anything moves.
 
 use std::collections::BTreeMap;
 
-use mole_levels::{House, Part, PartKind, Room, Rules};
+use mole_levels::{House, Opening, Owner, Part, PartKind, Plot, Room, Rules};
 use rapier3d::math::Vector;
 
 use crate::{
     random::random,
-    slab::{Faces, Slab, cut},
+    slab::{DOOR_THICKNESS, Faces, Slab, cut},
 };
 
-/// About how many pieces a large house is cut into. Small houses get fewer.
+/// About how many pieces two large houses are cut into together. Small houses get fewer.
 const MOST_PIECES: f32 = 1100.0;
 /// Smallest and largest width of a piece, in metres.
-const PIECE_SIZE: [f32; 2] = [0.55, 1.6];
+const PIECE_SIZE: [f32; 2] = [0.55, 2.4];
 /// Pieces this close together touch.
 const REACH: f32 = 0.07;
 /// Distance between the points that look for neighbours.
@@ -21,19 +21,24 @@ const PROBE: f32 = 0.17;
 /// A piece this close to the border of a second room is part of the wall between them.
 const SHARED: f32 = 0.2;
 
-/// A fragment of the house. It keeps its shape for the whole level.
+/// A fragment of a house. It keeps its shape for the whole fight.
 #[derive(Clone, Debug)]
 pub struct Piece {
+    /// Whose house it belongs to.
+    pub owner: Owner,
     pub slab: Slab,
     /// Index in [`crate::Sim::materials`].
     pub material: usize,
     pub kind: PartKind,
-    /// The wall, floor or other part it was cut from, as an index in `House::parts`.
+    /// The wall, floor or other part it was cut from, as an index in `House::parts`
+    /// of that house.
     pub part: usize,
-    /// The room it belongs to, as an index in [`Structure::rooms`].
+    /// The room it belongs to, as an index in [`crate::Sim::rooms`].
     pub room: usize,
     /// Rooms on the other side, if it is part of a wall between rooms.
     pub shared: Vec<usize>,
+    /// The leaf of a door. It stands open, so people walk through its place.
+    pub door: bool,
     /// Kilograms.
     pub mass: f32,
     /// Half sizes of the box that stands in for it in the physics.
@@ -76,16 +81,17 @@ pub struct Structure {
     pub pieces: Vec<Piece>,
     pub bonds: Vec<Bond>,
     pub materials: Vec<Material>,
-    pub rooms: Vec<Room>,
+    /// The rooms of both houses, where they stand on the plot.
+    pub rooms: Vec<(Owner, Room)>,
     /// Boxes in the ground that hold no soil.
     pub hollows: Vec<(Vector, Vector)>,
-    /// Lowest and highest corner of the house.
-    pub bounds: (Vector, Vector),
+    /// Height of the roof of each house, by `Owner::index`.
+    pub heights: [f32; 2],
 }
 
 impl Structure {
-    pub fn new(house: &House, rules: &Rules) -> Self {
-        let parts = house.parts(rules);
+    /// `houses` are yours and the neighbour's.
+    pub fn new(houses: [&House; 2], plot: &Plot, rules: &Rules) -> Self {
         let materials: Vec<Material> = rules
             .materials
             .iter()
@@ -95,97 +101,107 @@ impl Structure {
                 safety: m.safety,
             })
             .collect();
-        let size = piece_size(&parts);
-        let rooms = house.rooms();
+        let parts = Owner::BOTH.map(|owner| plot.parts(owner, houses[owner.index()], rules));
+        let size = piece_size(parts.iter().flatten());
         let mut pieces = Vec::new();
-        for (i, part) in parts.iter().enumerate() {
-            let soft = house.soft_spots.iter().find(|s| s.part == part.id);
-            let soundness = soft.map_or(1.0, |s| s.strength);
-            let near: Vec<usize> = rooms_of(&part.id, &rooms);
-            for slab in cut(i, &parts, size) {
-                let material = materials
-                    .iter()
-                    .position(|m| m.name == slab.material)
-                    .expect("known material");
-                let (room, shared) = find_room(slab.pose.translation, &near, &rooms);
-                let mut piece = Piece {
-                    room,
-                    shared,
-                    mass: slab.volume() * materials[material].density,
-                    half: slab.half_size(),
-                    material,
-                    kind: part.kind,
-                    part: i,
-                    soundness,
-                    feet: Vec::new(),
-                    foot_area: 0.0,
-                    slab,
-                };
-                if part.on_soil {
-                    find_feet(&mut piece, part.min[1]);
+        let mut rooms = Vec::new();
+        for (owner, (house, parts)) in Owner::BOTH.into_iter().zip(houses.iter().zip(&parts)) {
+            let first = rooms.len();
+            rooms.extend(house.rooms().into_iter().map(|mut room| {
+                (room.min, room.max) = plot.place_box(owner, room.min, room.max);
+                (owner, room)
+            }));
+            for (i, part) in parts.iter().enumerate() {
+                let near = rooms_of(&part.id, &rooms, first);
+                let soft = house.soft_spots.iter().find(|s| s.part == part.id);
+                let soundness = soft.map_or(1.0, |s| s.strength);
+                for slab in cut(i, parts, size) {
+                    let material = materials
+                        .iter()
+                        .position(|m| m.name == slab.material)
+                        .expect("known material");
+                    let (room, shared) = find_room(slab.pose.translation, &near, &rooms);
+                    let mut piece = Piece {
+                        room,
+                        shared,
+                        owner,
+                        mass: slab.volume() * materials[material].density,
+                        half: slab.half_size(),
+                        material,
+                        kind: part.kind,
+                        part: i,
+                        door: part.opening == Some(Opening::Door)
+                            && slab.thickness < DOOR_THICKNESS + 1e-3,
+                        soundness,
+                        feet: Vec::new(),
+                        foot_area: 0.0,
+                        slab,
+                    };
+                    if part.on_soil {
+                        find_feet(&mut piece, part.min[1]);
+                    }
+                    pieces.push(piece);
                 }
-                pieces.push(piece);
             }
         }
-        let bounds = parts.iter().fold(
-            (
-                Vector::splat(f32::INFINITY),
-                Vector::splat(f32::NEG_INFINITY),
-            ),
-            |b, p| (b.0.min(Vector::from(p.min)), b.1.max(Vector::from(p.max))),
-        );
-        let bonds = find_bonds(&pieces);
+        let hollows = Owner::BOTH.into_iter().flat_map(|owner| {
+            let i = owner.index();
+            hollows(owner, houses[i], plot, &parts[i])
+        });
         Self {
-            bonds,
+            hollows: hollows.collect(),
+            bonds: find_bonds(&pieces),
             pieces,
             materials,
             rooms,
-            hollows: hollows(house, &parts),
-            bounds,
+            heights: parts
+                .each_ref()
+                .map(|parts| parts.iter().map(|p| p.max[1]).fold(0.0, f32::max)),
         }
     }
 }
 
-/// Rooms in the same block or chimney as a part.
-fn rooms_of(part: &str, rooms: &[Room]) -> Vec<usize> {
+/// Rooms in the same block or chimney as a part, among those from `first` on.
+fn rooms_of(part: &str, rooms: &[(Owner, Room)], first: usize) -> Vec<usize> {
     let block = |id: &str| id.split('.').next().map(str::to_owned);
-    (0..rooms.len())
-        .filter(|&r| block(&rooms[r].id) == block(part))
+    (first..rooms.len())
+        .filter(|&r| block(&rooms[r].1.id) == block(part))
         .collect()
 }
 
 /// The room closest to a point, and the others that are about as close. A roof lies on the room
 /// below it, and a footing below the room it carries.
-fn find_room(at: Vector, among: &[usize], rooms: &[Room]) -> (usize, Vec<usize>) {
+fn find_room(at: Vector, among: &[usize], rooms: &[(Owner, Room)]) -> (usize, Vec<usize>) {
     let distance = |r: usize| {
-        let (low, high) = (Vector::from(rooms[r].min), Vector::from(rooms[r].max));
-        at.distance(at.clamp(low, high))
+        let room = &rooms[r].1;
+        at.distance(at.clamp(Vector::from(room.min), Vector::from(room.max)))
     };
+    let floor = |r: usize| rooms[r].1.min[1];
     let nearest = among
         .iter()
         .copied()
         .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
         .expect("every part is in a block or chimney with rooms");
+    // Only sideways: the floor above belongs to one room alone.
     let shared = among.iter().copied().filter(|&r| {
-        // Only sideways: the floor above belongs to one room alone.
-        r != nearest
-            && rooms[r].min[1] == rooms[nearest].min[1]
-            && distance(r) < distance(nearest) + SHARED
+        r != nearest && floor(r) == floor(nearest) && distance(r) < distance(nearest) + SHARED
     });
     (nearest, shared.collect())
 }
 
 /// Footings, slabs in the ground and cellar rooms.
-fn hollows(house: &House, parts: &[Part]) -> Vec<(Vector, Vector)> {
+fn hollows(owner: Owner, house: &House, plot: &Plot, parts: &[Part]) -> Vec<(Vector, Vector)> {
     let buried = parts
         .iter()
         .filter(|p| p.min[1] < 0.0)
         .map(|p| (Vector::from(p.min), Vector::from(p.max)));
     let cellars = house.blocks.iter().filter_map(|b| match b.foundation {
         mole_levels::Foundation::Cellar { height, .. } => {
-            let half = Vector::new(b.size[0] / 2.0, 0.0, b.size[1] / 2.0);
-            let centre = Vector::new(b.at[0], 0.0, b.at[1]);
-            Some((centre - half - Vector::Y * height, centre + half))
+            let half = b.size.map(|size| size / 2.0);
+            let low = [b.at[0] - half[0], -height, b.at[1] - half[1]];
+            let high = [b.at[0] + half[0], 0.0, b.at[1] + half[1]];
+            let (low, high) = plot.place_box(owner, low, high);
+            Some((low.into(), high.into()))
         }
         _ => None,
     });
@@ -193,9 +209,8 @@ fn hollows(house: &House, parts: &[Part]) -> Vec<(Vector, Vector)> {
 }
 
 /// Picks a piece width that keeps the number of pieces within bounds.
-fn piece_size(parts: &[Part]) -> f32 {
+fn piece_size<'a>(parts: impl Iterator<Item = &'a Part>) -> f32 {
     let area: f32 = parts
-        .iter()
         .map(|p| {
             let mut size = [0, 1, 2].map(|i| p.max[i] - p.min[i]);
             size.sort_by(|a, b| b.total_cmp(a));
@@ -396,6 +411,10 @@ mod tests {
 
     use super::*;
 
+    fn twice(house: &House, rules: &Rules) -> Structure {
+        Structure::new([house, house], &Plot::new([house, house], rules), rules)
+    }
+
     /// Pieces that hang on to something that stands on soil.
     fn held(s: &Structure) -> usize {
         let mut seen: Vec<bool> = s.pieces.iter().map(|p| p.foot_area > 0.0).collect();
@@ -416,7 +435,7 @@ mod tests {
     fn every_piece_of_every_house_is_connected_to_the_ground() {
         let c = campaign().expect("levels load");
         for house in &c.houses {
-            let s = Structure::new(house, &c.rules);
+            let s = twice(house, &c.rules);
             assert_eq!(held(&s), s.pieces.len(), "{}", house.id);
             assert!(
                 s.pieces.len() < 2500,
@@ -434,13 +453,9 @@ mod tests {
             let expected: f32 = house
                 .parts(&c.rules)
                 .iter()
-                .map(|p| p.volume() * c.rules.materials[&p.material].density)
+                .map(|p| p.volume() * c.rules.materials[&p.material].density * 2.0)
                 .sum();
-            let mass: f32 = Structure::new(house, &c.rules)
-                .pieces
-                .iter()
-                .map(|p| p.mass)
-                .sum();
+            let mass: f32 = twice(house, &c.rules).pieces.iter().map(|p| p.mass).sum();
             assert!(
                 (0.75..1.35).contains(&(mass / expected)),
                 "{}: {mass} against {expected}",
@@ -458,7 +473,7 @@ mod tests {
             .find(|h| !h.soft_spots.is_empty())
             .expect("one has some");
         let parts = house.parts(&c.rules);
-        for piece in Structure::new(house, &c.rules).pieces {
+        for piece in twice(house, &c.rules).pieces {
             let soft = house
                 .soft_spots
                 .iter()
@@ -470,7 +485,7 @@ mod tests {
     #[test]
     fn a_wall_stands_on_its_floor() {
         let c = campaign().expect("levels load");
-        let s = Structure::new(&c.houses[0], &c.rules);
+        let s = twice(&c.houses[0], &c.rules);
         let stands = s.bonds.iter().any(|b| {
             let (a, b, up) = (&s.pieces[b.a], &s.pieces[b.b], b.stacked);
             (a.kind == PartKind::Wall && b.kind == PartKind::Floor && up > 0.9)
