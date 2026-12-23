@@ -53,7 +53,7 @@
 
 /* The phone in the hand */
 .mole-ui .phone { right: 1.2em; bottom: 6.6em; max-width: min(20em, 100% - 2.4em); rotate: -.8deg; }
-.mole-ui .phone > .icon { width: 2.8em; height: 2.8em; }
+.mole-ui .phone .picture .icon { width: 2.8em; height: 2.8em; }
 .mole-ui .phone .head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8em; }
 .mole-ui .phone .head b { font-weight: 900; }
 .mole-ui .phone .cap { margin-right: .4em; font-size: .9em; }

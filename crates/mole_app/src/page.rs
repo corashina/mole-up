@@ -3,7 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use mole_audio::{Ear, Scene};
-use mole_core::{AutoResolution, FixedStep};
+use mole_core::{AutoResolution, FixedStep, Owner};
+use mole_tools::Kit;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
     Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext,
@@ -173,7 +174,10 @@ impl Page {
                 .frame(elapsed_ms / 1000.0, self.steps_ms / 1000.0);
         }
         self.follow_menus();
-        self.menus.steer(&mut self.controls);
+        let kit = self.playing.as_ref().map_or(Kit::new([]), |playing| {
+            *playing.fight.tools().kit(Owner::You)
+        });
+        self.menus.steer(&mut self.controls, &kit);
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
@@ -269,6 +273,7 @@ impl Page {
         self.speaker.leave_house();
         self.loading = Some(Loading::new(
             old.map(|playing| playing.fight.into_sim()),
+            self.menus.kits(number),
             self.steps_run,
             self.menus.lessons(),
         ));

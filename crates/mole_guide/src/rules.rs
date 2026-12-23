@@ -1,7 +1,6 @@
 //! When each hint is wanted and when it has done its job.
 
 use mole_sim::Vector;
-use mole_tools::CALL_PRICE;
 
 use crate::facts::{Deed, Facts};
 use crate::{Lesson, Lessons};
@@ -26,11 +25,15 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Fix => can_throw && facts.catapult_broken,
         Lesson::Planks => can_throw && facts.hole.is_some() && facts.planks > 0,
         Lesson::Pile => facts.just(Deed::LackedPlanks),
-        Lesson::Catapult => lessons.knows(Lesson::Damage) && !facts.catapult_broken,
+        Lesson::Catapult => {
+            lessons.knows(Lesson::Damage) && facts.has_catapult && !facts.catapult_broken
+        }
         // The second large tool can wait until the first one has been used.
         Lesson::Phone => {
-            lessons.knows(Lesson::Shoot)
-                && facts.coins >= CALL_PRICE
+            // Without a catapult there is no first one.
+            (lessons.knows(Lesson::Shoot) || lessons.knows(Lesson::Damage) && !facts.has_catapult)
+                && facts.has_plane
+                && facts.coins >= facts.plane_price
                 && !facts.plane
                 && !facts.on_catapult
         }
@@ -70,7 +73,7 @@ pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Fix => facts.catapult_broken,
         Lesson::Planks => facts.hole.is_some() && facts.planks > 0,
         Lesson::Catapult => !facts.catapult_broken,
-        Lesson::Phone => facts.coins >= CALL_PRICE && !facts.on_catapult,
+        Lesson::Phone => facts.coins >= facts.plane_price && !facts.on_catapult,
         _ => true,
     }
 }

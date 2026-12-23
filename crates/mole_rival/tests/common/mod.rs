@@ -57,6 +57,7 @@ pub fn tools(seed: u32) -> Tools {
     let yard = |owner| mole_tools::Yard {
         catapult: turned(owner, Vec3::new(-3.0, 0.0, 4.0)),
         planks: turned(owner, Vec3::new(8.0, 0.0, 6.0)),
+        ..mole_tools::Yard::new(owner)
     };
     Tools::new(Owner::BOTH.map(yard), seed)
 }

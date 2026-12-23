@@ -4,15 +4,12 @@
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
-use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, World, Yard};
+use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
-/// Where the machines stand on your side, as x and z. The other side is turned by half a turn.
-const CATAPULT: [f32; 2] = [-4.0, 4.5];
-const PLANKS: [f32; 2] = [5.0, 6.0];
 /// Steps between two looks at the whole houses, for holes and for places to aim at.
 const LOOK_STEPS: u32 = 15;
 /// Places on your house that the neighbour chooses from.
@@ -98,18 +95,11 @@ pub struct Fight {
 }
 
 impl Fight {
-    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `seed` decides what
-    /// happens by chance.
+    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
+    /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, seed: u64) -> Self {
+    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
         let plot = Plot::new(houses, rules);
-        let yard = |owner: Owner| {
-            let place = |[x, z]: [f32; 2]| Vector::new(x, 0.0, z) * owner.sign();
-            Yard {
-                catapult: place(CATAPULT),
-                planks: place(PLANKS),
-            }
-        };
         let rival = Rival::new(
             Owner::Neighbour,
             Character::pensioner(),
@@ -117,7 +107,7 @@ impl Fight {
             seed,
         );
         Self {
-            tools: Tools::new(Owner::BOTH.map(yard), seed as u32),
+            tools: Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32),
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
@@ -169,15 +159,18 @@ impl Fight {
         self.count();
     }
 
-    /// The way you walk. With the catapult in your hands you go to the place behind it by yourself,
+    /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> mole_sim::Intent {
         let walk = intent.walk();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
-        if free || self.winner.is_some() || !self.tools.on_catapult(Owner::You) {
+        let Some(stand) = self.tools.stand(Owner::You) else {
+            return walk;
+        };
+        if free || self.winner.is_some() {
             return walk;
         }
-        let way = self.tools.catapult(Owner::You).stand() - self.sim.person().feet;
+        let way = stand - self.sim.person().feet;
         let ahead = mole_sim::Intent { pitch: 0.0, ..walk }.look();
         let aside = Vector::new(-ahead.z, 0.0, ahead.x);
         // Full speed from half a metre away, and slower on the last bit.
@@ -258,12 +251,14 @@ impl Fight {
         let rooms = self.sim.rooms().iter().enumerate();
         let cracking = rooms
             .filter(|(_, room)| cracks(room))
-            .map(|(id, room)| Job {
-                id: id as u32,
-                owner: room.owner,
-                kind: JobKind::Cracking,
-                at: support(room, eyes[room.owner.index()]),
-                out: Vector::Y,
+            .filter_map(|(id, room)| {
+                Some(Job {
+                    id: id as u32,
+                    owner: room.owner,
+                    kind: JobKind::Cracking,
+                    at: support(&self.sim, id, eyes[room.owner.index()])?,
+                    out: Vector::Y,
+                })
             });
         self.jobs.extend(cracking);
         let pieces = self.sim.pieces();
@@ -408,10 +403,23 @@ fn cracks(room: &RoomState) -> bool {
 }
 
 /// Where a support goes: the place in the room that is closest to the person, so that they can reach
-/// it.
-fn support(room: &RoomState, eye: Vector) -> Vector {
+/// it. None if there is nothing solid below the whole room.
+fn support(sim: &Sim, id: usize, eye: Vector) -> Option<Vector> {
+    let room = &sim.rooms()[id];
     let inside = Vector::splat(0.6);
-    eye.clamp(room.min + inside, room.max - inside)
+    let (low, high) = (room.min + inside, room.max - inside);
+    let closest = eye.clamp(low, high);
+    let share = [0.0, 0.5, 1.0];
+    let others = share.into_iter().flat_map(|x| {
+        share.map(|z| {
+            let at = low + (high - low) * Vector::new(x, 0.0, z);
+            at.with_y(closest.y)
+        })
+    });
+    std::iter::once(closest)
+        .chain(others)
+        .filter(|&at| sim.can_prop(id, at))
+        .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
 }
 
 /// Where the neighbour walks.
@@ -439,7 +447,7 @@ mod tests {
         let campaign = campaign().expect("the levels load");
         let houses = campaign.pair(0);
         let sim = Sim::new(houses, &campaign.rules);
-        Fight::new(sim, houses, &campaign.rules, 1)
+        Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], 1)
     }
 
     /// Digs all footings of one house away.
@@ -485,7 +493,7 @@ mod tests {
         let call = |fire| Intent {
             yaw: aim.yaw,
             pitch: aim.pitch,
-            tool: Tool::Phone,
+            tool: Tool::PLANE,
             fire,
             ..Intent::default()
         };
@@ -545,6 +553,36 @@ mod tests {
             },
         );
         assert!(!fight.tools.on_catapult(Owner::You), "walking away lets go");
+    }
+
+    #[test]
+    fn supports_are_offered_only_where_they_stand() {
+        let mut fight = first();
+        let corner = Vector::new(5.0, 0.0, 8.0);
+        let mut feet: Vec<Vector> = fight.sim.footings(Owner::You).collect();
+        feet.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+        let mut feet = feet.into_iter();
+        while fight.cracking(Owner::You) == 0 {
+            let foot = feet.next().expect("a room cracks before the last one");
+            fight.sim.dig_at(foot - Vector::Y * 0.4, 1.0);
+            fight.step(&Intent::default());
+        }
+        let cracking = fight.sim.rooms().iter().position(cracks);
+        let id = cracking.expect("one cracks");
+        let (low, high) = (fight.sim.rooms()[id].min, fight.sim.rooms()[id].max);
+        let eye = fight.sim.person().eye();
+        let at = support(&fight.sim, id, eye).expect("there is some ground left");
+        assert!(at.cmpge(low).all() && at.cmple(high).all());
+        assert!(fight.sim.prop(id, at));
+
+        for x in 0..6 {
+            for z in 0..6 {
+                let share = Vector::new(x as f32, 0.0, z as f32) / 5.0;
+                let below = low + (high - low) * share;
+                fight.sim.dig_at(below - Vector::Y * 0.5, 1.5);
+            }
+        }
+        assert_eq!(support(&fight.sim, id, eye), None);
     }
 
     #[test]

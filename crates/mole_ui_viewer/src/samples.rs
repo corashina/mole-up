@@ -2,22 +2,23 @@
 //! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#lost` and
 //! `#building` show the screens around a fight.
 
+use mole_tools::Item;
 use mole_ui::controls::GameAction;
 use mole_ui::fight::{
-    Aim, Attack, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+    Aim, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
 use mole_ui::guide::{Height, Tip, Way, Word};
 use mole_ui::screens::Ending;
 
 const ROCKS: ToolView = tool(Tool::Rocks, ToolState::Ready);
-const PHONE: ToolView = tool(Tool::Phone, ToolState::Ready);
-const CATAPULT: ToolView = tool(Tool::Catapult, ToolState::Ready);
+const PHONE: ToolView = tool(Tool::PLANE, ToolState::Ready);
+const CATAPULT: ToolView = tool(Tool::Item(Item::Catapult), ToolState::Ready);
 
 const fn tool(tool: Tool, state: ToolState) -> ToolView {
     ToolView {
-        tool,
         state,
-        in_use: false,
+        price: if matches!(tool, Tool::PLANE) { 60 } else { 0 },
+        ..ToolView::new(tool)
     }
 }
 
@@ -58,7 +59,6 @@ impl Sample {
             coins: 40,
             planks: Some(3),
             tools: const { &[held(ROCKS), PHONE, CATAPULT] },
-            plane_price: 60,
             ..FightView::default()
         };
         let middle = FightView {
@@ -77,7 +77,7 @@ impl Sample {
             height: Height::Level,
         };
         let piano = Threat {
-            attack: Attack::Plane,
+            attack: Item::Plane,
             way: way(0, 0),
             on_you: true,
             seconds: 3.4,
@@ -106,7 +106,7 @@ impl Sample {
             "full-power" => FightView {
                 tools: const { &[ROCKS, PHONE, held(CATAPULT)] },
                 aim: Aim::Power(1.0),
-                prompt: Some((Prompt::LetGoOfCatapult, 0.0)),
+                prompt: Some((Prompt::LetGo, 0.0)),
                 ..middle
             },
             "phone" => FightView {
@@ -129,8 +129,8 @@ impl Sample {
                 tools: const {
                     &[
                         ROCKS,
-                        held(tool(Tool::Phone, ToolState::OnItsWay { seconds: 6.5 })),
-                        tool(Tool::Catapult, ToolState::Waiting { left: 0.6 }),
+                        held(tool(Tool::PLANE, ToolState::OnItsWay { seconds: 6.5 })),
+                        tool(Tool::Item(Item::Catapult), ToolState::Waiting { left: 0.6 }),
                     ]
                 },
                 coins: 72,
@@ -138,7 +138,7 @@ impl Sample {
             },
             "attack" => FightView {
                 threat: Some(Threat {
-                    attack: Attack::Catapult,
+                    attack: Item::Catapult,
                     way: way(-105, 6),
                     on_you: false,
                     seconds: 1.6,
@@ -148,7 +148,13 @@ impl Sample {
             "repair" => FightView {
                 yours: house(0.44, 1),
                 planks: Some(1),
-                tools: const { &[held(ROCKS), PHONE, tool(Tool::Catapult, ToolState::Broken)] },
+                tools: const {
+                    &[
+                        held(ROCKS),
+                        PHONE,
+                        tool(Tool::Item(Item::Catapult), ToolState::Broken),
+                    ]
+                },
                 prompt: Some((Prompt::HoldUpRoom, 0.55)),
                 ..middle
             },
