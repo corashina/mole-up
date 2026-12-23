@@ -5,7 +5,8 @@ use rapier3d::parry::shape::Voxels;
 
 use crate::{
     Event, Flood, Flying, Furniture, Hole, Intent, Missile, Person, Piece, RoomState, STEP,
-    SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, structure::Structure,
+    SimBuilder, Soil, Strain, Strike, collapse::Collapse, flood::Floods, missile,
+    structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -13,6 +14,11 @@ const DOWN: f32 = 3.0;
 const SAFE: f32 = 3.0;
 /// Explosions knock people over within this many times the size of their hole.
 const SHOCK_REACH: f32 = 2.5;
+/// A [`Strike`] breaks what is this close to its place, in metres.
+const TOUCH: f32 = 0.35;
+/// Half the width of the leaf blower's wind, as the cosine of an angle. Close by it is wider.
+const WIND: f32 = 0.85;
+const CLOSE: f32 = 1.2;
 
 /// What a straight look meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +49,9 @@ pub struct Sim {
     knocks: [Knock; 2],
     launched: Vec<Missile>,
     flying: Vec<Flying>,
+    strikes: Vec<Strike>,
+    /// Leaf blowers of the next step: whose, from where, which way and how far.
+    winds: Vec<(Owner, Vector, Vector, f32)>,
     next_id: u32,
     floods: Floods,
     /// Explosions of the next step: where, size of the hole and power.
@@ -77,6 +86,8 @@ impl Sim {
             knocks: [Knock::default(); 2],
             launched: Vec::new(),
             flying: Vec::new(),
+            strikes: Vec::new(),
+            winds: Vec::new(),
             next_id: 0,
             floods: Floods::default(),
             charges: Vec::new(),
@@ -107,6 +118,13 @@ impl Sim {
         if self.person.walk(intent, down, &self.soil, &mut self.house) {
             self.knock_over(Owner::You);
         }
+        for blow in std::mem::take(&mut self.strikes) {
+            let piece = self.house.touching(blow.at, TOUCH);
+            missile::strike(&blow, piece, &mut self.house, &mut self.events);
+        }
+        for (owner, from, direction, reach) in std::mem::take(&mut self.winds) {
+            self.blow_back(owner, from, direction, reach);
+        }
         self.fly();
         if self.floods.step(&mut self.soil) {
             self.house.soil_softened(&self.soil);
@@ -132,8 +150,26 @@ impl Sim {
                 self.knock_over(owner);
             }
         }
+        let shards: Vec<Missile> = flying.iter().flat_map(Flying::shards).collect();
         flying.retain(|one| !one.is_over());
+        for shard in shards {
+            flying.push(Flying::new(self.next_id, shard));
+            self.next_id += 1;
+        }
         self.flying = flying;
+    }
+
+    fn blow_back(&mut self, owner: Owner, from: Vector, direction: Vector, reach: f32) {
+        for one in &mut self.flying {
+            let Missile { kind, at, .. } = one.missile;
+            let way = at - from;
+            let far = way.length();
+            let caught = far < reach && (way.dot(direction) > far * WIND || far < CLOSE);
+            if caught && kind.is_light() && one.missile.owner != owner && one.lies.is_none() {
+                one.blow(owner, direction);
+                self.events.push(Event::BlownBack { kind, owner, at });
+            }
+        }
     }
 
     fn go_off(&mut self, at: Vector, radius: f32, power: f32) {
@@ -157,7 +193,7 @@ impl Sim {
     }
 
     /// Makes somebody sit down, unless they do already or are still safe.
-    fn knock_over(&mut self, owner: Owner) {
+    pub fn knock_over(&mut self, owner: Owner) {
         let knock = &mut self.knocks[owner.index()];
         if knock.down > 0.0 || knock.safe > 0.0 {
             return;
@@ -211,6 +247,28 @@ impl Sim {
     /// Sends something on its way at the start of the next step.
     pub fn launch(&mut self, missile: Missile) {
         self.launched.push(missile);
+    }
+
+    /// Breaks what something runs into that finds its own way, at the start of the next step.
+    pub fn strike(&mut self, blow: Strike) {
+        self.strikes.push(blow);
+    }
+
+    /// Makes the walls around a point soft for some seconds, so that hits break more of them.
+    pub fn soak(&mut self, at: Vector, radius: f32, seconds: f32) {
+        self.house.soak(at, radius, seconds);
+    }
+
+    /// Seconds until a piece is dry again, for drawing.
+    #[must_use]
+    pub fn piece_wet(&self, piece: usize) -> f32 {
+        self.house.wet(piece)
+    }
+
+    /// In the next step, the leaf blower of `owner` sends back light things of the other side that
+    /// are in its wind. `direction` has length 1.
+    pub fn blow(&mut self, owner: Owner, from: Vector, direction: Vector, reach: f32) {
+        self.winds.push((owner, from, direction, reach));
     }
 
     /// Everything that flies, or lies where it came down for a moment.

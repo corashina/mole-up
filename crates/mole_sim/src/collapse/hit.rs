@@ -103,6 +103,11 @@ impl Collapse {
         true
     }
 
+    /// Shoves a fallen piece.
+    pub fn push_piece(&mut self, piece: usize, direction: Vector, energy: f32) {
+        self.push_rubble(self.pieces[piece].body, direction, energy);
+    }
+
     /// The piece at a point, standing or fallen.
     fn piece_at(&self, at: Vector) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall.
@@ -126,7 +131,7 @@ impl Collapse {
         let whole = self.links(i).iter().filter(|l| l.stiffness > 0.0);
         let left = |b: &super::BondState| b.strength * (1.0 - b.damage);
         let joints: f32 = whole.map(|l| left(&self.bonds[l.bond])).sum();
-        TOUGHNESS * libm::powf(joints * 1e-3, STRONG)
+        TOUGHNESS * libm::powf(joints * 1e-3, STRONG) * self.firmness(i)
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.

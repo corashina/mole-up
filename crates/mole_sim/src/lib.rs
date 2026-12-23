@@ -37,7 +37,7 @@ pub use builder::SimBuilder;
 pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
 pub use event::{Event, Strain};
 pub use flood::Flood;
-pub use missile::{Flying, Missile, MissileKind};
+pub use missile::{Flying, Missile, MissileKind, Strike};
 pub use mole_core::Owner;
 pub use person::{HEIGHT as PERSON_HEIGHT, Intent, Person, RADIUS as PERSON_RADIUS};
 pub use rapier3d::math::{Pose, Rotation, Vector};

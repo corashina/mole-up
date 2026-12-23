@@ -1,9 +1,11 @@
 //! Things that fly over the fence.
 
+use std::f32::consts::TAU;
+
 use mole_core::{GRAVITY, Owner};
 use rapier3d::math::{Rotation, Vector};
 
-use crate::{Event, STEP, Soil, collapse::Collapse, person};
+use crate::{Event, STEP, Soil, collapse::Collapse, person, random::random};
 
 /// A thing that lies still disappears after this many seconds.
 const LIES: f32 = 2.5;
@@ -19,6 +21,13 @@ const THROUGH: f32 = 0.55;
 const SLIDES: f32 = 0.65;
 const BOUNCES: f32 = 0.3;
 
+/// Share of the speed that the shards of a gnome keep.
+const SHATTERED: f32 = 0.8;
+/// Things that a leaf blower turns around fly at least this fast, in metres per second.
+const BLOWN: f32 = 13.0;
+
+mod roll;
+
 /// Everything that can fly. A new one needs its numbers here and a model.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum MissileKind {
@@ -27,6 +36,17 @@ pub enum MissileKind {
     Stone,
     Piano,
     Bathtub,
+    /// Thrown by hand. It breaks into [`MissileKind::Shard`]s.
+    Gnome,
+    Shard,
+    /// Rolls on where other things come to rest.
+    BowlingBall,
+    /// From the giant slingshot.
+    FlowerPot,
+    /// These three steer themselves, so they only come as [`crate::Strike`]s.
+    FryingPan,
+    Rocket,
+    Mower,
 }
 
 impl MissileKind {
@@ -38,6 +58,13 @@ impl MissileKind {
             Self::Stone => 0.26,
             Self::Piano => 0.7,
             Self::Bathtub => 0.55,
+            Self::Gnome => 0.14,
+            Self::Shard => 0.06,
+            Self::BowlingBall => 0.12,
+            Self::FlowerPot => 0.2,
+            Self::FryingPan => 0.16,
+            Self::Rocket => 0.08,
+            Self::Mower => 0.3,
         }
     }
 
@@ -49,7 +76,20 @@ impl MissileKind {
             Self::Stone => 50.0,
             Self::Piano => 220.0,
             Self::Bathtub => 90.0,
+            Self::Gnome => 4.0,
+            Self::Shard => 1.6,
+            Self::BowlingBall => 28.0,
+            Self::FlowerPot => 13.0,
+            Self::FryingPan => 3.0,
+            Self::Rocket => 1.5,
+            Self::Mower => 90.0,
         }
+    }
+
+    /// Whether a leaf blower can turn it around.
+    #[must_use]
+    pub fn is_light(self) -> bool {
+        self.mass() < 5.0
     }
 }
 
@@ -63,6 +103,18 @@ pub struct Missile {
     pub velocity: Vector,
 }
 
+/// A blow of something that finds its own way, such as a lawnmower. The caller moves it, and the
+/// simulation only breaks what it runs into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strike {
+    pub kind: MissileKind,
+    pub owner: Owner,
+    /// Where it touches the wall, or the lawn.
+    pub at: Vector,
+    /// Which way it goes and how fast.
+    pub velocity: Vector,
+}
+
 /// A missile on its way, or lying where it ended.
 #[derive(Clone, Copy, Debug)]
 pub struct Flying {
@@ -71,6 +123,10 @@ pub struct Flying {
     pub missile: Missile,
     /// Seconds until it disappears, once it lies still.
     pub lies: Option<f32>,
+    /// Lies on the lawn or on a floor and goes on along it.
+    rolls: bool,
+    /// Broke into shards in the last step. They fly on along this way.
+    shatters: Option<Vector>,
     age: f32,
     before: Vector,
 }
@@ -81,6 +137,8 @@ impl Flying {
             id,
             missile,
             lies: None,
+            rolls: false,
+            shatters: None,
             age: 0.0,
             before: missile.at,
         }
@@ -103,7 +161,38 @@ impl Flying {
     }
 
     pub(crate) fn is_over(&self) -> bool {
-        self.lies.is_some_and(|left| left <= 0.0) || self.age > LONGEST
+        let rests = self.lies.is_some_and(|left| left <= 0.0);
+        rests || self.shatters.is_some() || self.age > LONGEST
+    }
+
+    /// Pieces of a thing that broke in the last step.
+    pub(crate) fn shards(&self) -> impl Iterator<Item = Missile> + '_ {
+        const SHARDS: i32 = 6;
+        let out = self.shatters.into_iter();
+        out.flat_map(move |way| {
+            (0..SHARDS).map(move |i| {
+                // Around the way it flew, so that they land beside each other.
+                let turn = (i as f32 + random(self.id as i32, i, 0)) * TAU / SHARDS as f32;
+                let (sin, cos) = libm::sincosf(turn);
+                let side = way.cross(Vector::Y).normalize_or(Vector::X);
+                let up = side.cross(way).normalize_or(Vector::Y);
+                let wide = way.length() * (0.25 + 0.35 * random(self.id as i32, i, 1));
+                Missile {
+                    kind: MissileKind::Shard,
+                    owner: self.missile.owner,
+                    at: self.missile.at,
+                    velocity: way + (side * cos + up * sin) * wide,
+                }
+            })
+        })
+    }
+
+    /// The leaf blower of `owner` sends it along `direction`.
+    pub(crate) fn blow(&mut self, owner: Owner, direction: Vector) {
+        let speed = self.missile.velocity.length().max(BLOWN);
+        self.missile.velocity = (direction + Vector::Y * 0.35).normalize() * speed;
+        self.missile.owner = owner;
+        self.age = 0.0;
     }
 
     /// Flies for one step. `people` are the feet of you and the neighbour. Returns who was hit.
@@ -120,6 +209,9 @@ impl Flying {
             return None;
         }
         self.age += STEP;
+        if self.rolls {
+            return self.roll(people, soil, house, events);
+        }
         let Missile {
             kind,
             owner,
@@ -137,6 +229,9 @@ impl Flying {
         });
         if person.is_some() && velocity.length() > HARMLESS {
             self.missile.velocity = -velocity * 0.15;
+            if kind == MissileKind::Gnome {
+                self.shatters = Some(velocity * 0.5);
+            }
             return person;
         }
 
@@ -158,22 +253,26 @@ impl Flying {
             self.missile.at.y = end.y.max(floor + kind.radius());
         }
         let speed = velocity.length();
+        if kind == MissileKind::BowlingBall && normal.y > 0.7 {
+            self.land(velocity, piece, house, events);
+            return None;
+        }
         let mut gave_way = false;
         if speed > HARMLESS {
-            let direction = velocity / speed;
-            let energy = kind.mass() * speed * speed / 2.0;
-            // Skin of the thing, where it touches.
-            let touch = end - normal * kind.radius();
-            events.push(Event::Hit {
+            let blow = Strike {
                 kind,
                 owner,
-                at: touch,
-                direction,
-                energy,
-                material: piece.map(|piece| house.structure.pieces[piece].material),
-            });
-            if piece.is_some() {
-                gave_way = house.hit(touch, direction, energy, events);
+                // Skin of the thing, where it touches.
+                at: end - normal * kind.radius(),
+                velocity,
+            };
+            gave_way = strike(&blow, piece, house, events);
+            if kind == MissileKind::Gnome {
+                // Shards leave the lawn upwards, and follow the gnome into a wall.
+                let into = velocity.dot(normal).min(0.0);
+                let back = if piece.is_some() { 0.0 } else { 1.6 };
+                self.shatters = Some((velocity - normal * into * back) * SHATTERED);
+                return None;
             }
         }
         if gave_way {
@@ -194,4 +293,26 @@ impl Flying {
 fn reaches(feet: Vector, ball: Vector, radius: f32) -> bool {
     let height = (ball.y - feet.y).clamp(person::RADIUS, person::HEIGHT - person::RADIUS);
     (feet + Vector::Y * height).distance(ball) < person::RADIUS + radius
+}
+
+/// Breaks a house where something runs into it, and reports it. `piece` is what it touches, if that
+/// is not the lawn. Returns whether the piece gave way.
+pub(crate) fn strike(
+    blow: &Strike,
+    piece: Option<usize>,
+    house: &mut Collapse,
+    events: &mut Vec<Event>,
+) -> bool {
+    let speed = blow.velocity.length();
+    let direction = blow.velocity.normalize_or(-Vector::Y);
+    let energy = blow.kind.mass() * speed * speed / 2.0;
+    events.push(Event::Hit {
+        kind: blow.kind,
+        owner: blow.owner,
+        at: blow.at,
+        direction,
+        energy,
+        material: piece.map(|piece| house.structure.pieces[piece].material),
+    });
+    piece.is_some() && house.hit(blow.at, direction, energy, events)
 }
