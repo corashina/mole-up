@@ -405,3 +405,48 @@ fn the_same_throws_give_the_same_result() {
     };
     assert!(play() == play());
 }
+
+#[test]
+fn no_look_slips_through_the_cracks_of_a_whole_roof() {
+    let sim = fight();
+    let eye = sim.person().eye();
+    let meets = |x: f32, y: f32| {
+        let way = Vector::new(x, y, -9.4) - eye;
+        sim.look_at(eye, way.normalize(), 60.0).is_some()
+    };
+    let mut looks = 0;
+    let mut slipped = Vec::new();
+    for i in 0..160 {
+        for k in 0..60 {
+            let [x, y] = [i as f32 * 0.05 - 4.0, k as f32 * 0.04 + 5.4];
+            // On the roof there is something to both sides and above. In the sky there is not.
+            if meets(x - 0.2, y) && meets(x + 0.2, y) && meets(x, y + 0.2) && meets(x, y - 0.2) {
+                looks += 1;
+                if !meets(x, y) {
+                    slipped.push([x, y]);
+                }
+            }
+        }
+    }
+    assert!(looks > 1000, "{looks} looks at the roof");
+    let count = slipped.len();
+    assert!(count == 0, "{count} of {looks} slip: {slipped:?}");
+}
+
+#[test]
+fn every_fence_stops_you() {
+    let mut sim = fight();
+    let (low, high) = sim.soil().bounds();
+    for right in [1.0, -1.0] {
+        sim.go_home();
+        let walk = Intent {
+            right,
+            ..Intent::default()
+        };
+        act(&mut sim, 6.0, walk);
+        let x = sim.person().feet.x;
+        // The fence stands 0.35 m from the edge.
+        let left = (x - low.x).min(high.x - x);
+        assert!(left > 0.6 && left < 1.0, "{left} m from the edge");
+    }
+}
