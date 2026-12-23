@@ -263,8 +263,10 @@ void main() {
         float key = smoothstep(-0.15, 0.85, d);
         float low = open * open;
         vec3 light = u_sun * key * mix(0.12, 1.0, lit) * mix(0.55, 1.0, open);
-        // A thin warm band where light turns to shade keeps colours rich.
-        light += u_sun * vec3(0.30, 0.09, 0.05) * smoothstep(0.35, 0.0, abs(d - 0.05)) * lit;
+        // A thin warm band where light turns to shade keeps colours rich. Moonlight has none: on
+        // grey stone it looks like rust.
+        float warm = smoothstep(0.0, 0.3, u_sun.r - u_sun.b);
+        light += u_sun * vec3(0.30, 0.09, 0.05) * warm * smoothstep(0.35, 0.0, abs(d - 0.05)) * lit;
         light += mix(mix(u_ground, u_sky, n.y * 0.5 + 0.5), u_deep.rgb * (n.y * 0.25 + 0.75), deep) * low;
 
         // Head lamp: a cone from the eye with a soft edge.
@@ -323,14 +325,16 @@ in vec3 v_dir;
 uniform vec3 u_sun_dir;
 uniform vec3 u_top;
 uniform vec3 u_horizon;
+uniform vec3 u_sun;
 out vec4 frag;
 void main() {
     vec3 d = normalize(v_dir);
     vec3 c = mix(u_horizon, u_top, smoothstep(-0.12, 0.42, d.y));
     float band = clamp(d.y * 2.6 + 0.25, 0.0, 1.0);
-    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0;
+    // A pale band, as strong as the daylight allows.
+    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0 * min(dot(u_horizon, vec3(0.476)), 1.0);
     float s = max(dot(d, u_sun_dir), 0.0);
-    c += vec3(0.55, 0.32, 0.12) * pow(s, 8.0) * 0.6;
+    c += u_sun * vec3(0.21, 0.165, 0.118) * pow(s, 8.0);
     c = mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.9965, 0.998, s));
     frag = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0);
 }";
@@ -400,6 +404,24 @@ pub struct Mood {
 }
 
 impl Mood {
+    /// Light above ground from colours and strengths. `haze` is the fog and its density per metre.
+    pub fn of(
+        sun_dir: Vec3,
+        sun: (Rgb, f32),
+        sky: (Rgb, f32),
+        ground: (Rgb, f32),
+        haze: (Rgb, f32),
+    ) -> Self {
+        Self {
+            sun_dir: sun_dir.normalize_or(Vec3::Y),
+            sun: scaled(sun.0, sun.1),
+            sky: scaled(sky.0, sky.1),
+            ground: scaled(ground.0, ground.1),
+            fog: fog(haze.0, haze.1),
+            lamp: [0.0, 0.0, 0.0, 1.0],
+        }
+    }
+
     /// Late golden afternoon: warm sun, cool violet shade.
     pub fn garden() -> Self {
         Self {

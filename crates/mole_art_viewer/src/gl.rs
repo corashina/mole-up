@@ -369,6 +369,7 @@ impl Renderer {
                 self.sky.set(&self.gl, "u_top", &palette::SKY_TOP.linear());
                 self.sky
                     .set(&self.gl, "u_horizon", &palette::SKY_HORIZON.linear());
+                self.sky.set(&self.gl, "u_sun", &mood.sun);
                 self.gl.bind_vertex_array(Some(self.empty));
                 self.gl.draw_arrays(TRIANGLES, 0, 3);
                 self.draws += 1;

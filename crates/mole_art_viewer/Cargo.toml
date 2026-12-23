@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam = "0.34.4"
 mole_art = { path = "../mole_art" }
+mole_homes = { path = "../mole_homes" }
 mole_levels = { path = "../mole_levels" }
 mole_render = { path = "../mole_render" }
 mole_sim = { path = "../mole_sim" }
