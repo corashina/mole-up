@@ -418,7 +418,7 @@ fn broken(material: PieceMaterial, along: Grain) -> Surface {
     let raw = |c: Rgb| Surface::new(c, Material::Grit);
     match material {
         PieceMaterial::Wood => Surface::wood(palette::WOOD_LIGHT.shade(1.12), along),
-        PieceMaterial::Brick => raw(palette::BRICK.shade(1.15)),
+        PieceMaterial::Brick => Surface::new(palette::BRICK.shade(1.15), Material::Bricks),
         PieceMaterial::RoofTile => raw(palette::ROOF_BRICK.shade(1.1)),
         PieceMaterial::Stone => raw(palette::PATH_STONE.shade(0.9)),
         PieceMaterial::Concrete => raw(palette::CONCRETE),

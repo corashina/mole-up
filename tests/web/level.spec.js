@@ -14,7 +14,7 @@ test("a player who throws rocks and calls planes wins, and the win is saved", as
   await expect.poll(async () => (await state(page)).steps, { timeout: 60_000 }).toBeGreaterThan(steps + 180);
   await checkFrameWork(page, "work in a whole fight");
 
-  await expect(page.getByRole("button", { name: "Pick a house" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Pick another house" })).toBeVisible({ timeout: 20_000 });
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key).slice(9)).data, PROGRESS);
   expect((await saved()).money).toBeGreaterThan(0);
   await page.reload();

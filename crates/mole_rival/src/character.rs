@@ -19,6 +19,8 @@ pub struct Character {
     pub likes_rocks: f32,
     pub likes_catapult: f32,
     pub likes_phone: f32,
+    /// Chance that a new spot is a corner of the ground floor, which brings down the most.
+    pub cunning: f32,
     /// Chance that a new target is the player's catapult and not the house.
     pub spite: f32,
     /// Time between two rocks at the player instead of the house.
@@ -45,13 +47,14 @@ impl Character {
         Self {
             walk: 1.6,
             run: 3.2,
-            rest: (1.8, 0.8),
-            spread: 2.2,
+            rest: (2.0, 0.9),
+            spread: 2.4,
             learning: 0.55,
 
             likes_rocks: 0.5,
             likes_catapult: 0.75,
             likes_phone: 0.7,
+            cunning: 0.3,
             spite: 0.15,
             player_pause: 12.0,
             call_pause: 45.0,
@@ -62,6 +65,36 @@ impl Character {
             admires_machine: 2.5,
             hide: 3.5,
             gloat: 2.5,
+        }
+    }
+
+    /// Stands in for a player who has understood the game, to test fights.
+    pub fn average() -> Self {
+        Self {
+            walk: 3.0,
+            run: 4.2,
+            rest: (1.2, 0.9),
+            spread: 1.8,
+            learning: 0.6,
+            alertness: 0.8,
+            reaction: 0.4,
+            cunning: 0.5,
+            admires_machine: 0.0,
+            ..Self::pensioner()
+        }
+    }
+
+    /// Stands in for a player in their first fight: slow, aims badly, rarely looks up.
+    pub fn beginner() -> Self {
+        Self {
+            walk: 2.5,
+            rest: (2.8, 2.4),
+            spread: 2.8,
+            learning: 0.75,
+            cunning: 0.3,
+            alertness: 0.4,
+            reaction: 0.8,
+            ..Self::average()
         }
     }
 }

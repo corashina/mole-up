@@ -1,9 +1,9 @@
 //! Whole fights between two computer players with the real tools, to see that nobody gets stuck
 //! and that a fight has the length we want.
 //!
-//! The houses are only a list of spots that break one by one. The real ones fall in `mole_sim`.
-//! The shares below are what a fight of about 4 minutes needs, not what the real houses lose today:
-//! `cargo run --release -p mole_sim --example bombard` shows that.
+//! The houses are only a list of spots that break one by one, so that many fights take seconds.
+//! The shares below are chosen so that fights take as long as on real houses, where
+//! `cargo run --release -p mole_rival --example duel` plays them.
 
 mod common;
 
@@ -24,7 +24,7 @@ fn breaks(load: Load) -> f32 {
     match load {
         Load::Rock => 0.008,
         Load::Stone => 0.035,
-        Load::Piano | Load::Bathtub => 0.10,
+        Load::Piano | Load::Bathtub => 0.15,
     }
 }
 
@@ -261,34 +261,6 @@ fn land(
     }
 }
 
-/// A person who has understood the game.
-fn average() -> Character {
-    Character {
-        walk: 3.0,
-        run: 4.2,
-        rest: (1.2, 0.9),
-        spread: 1.8,
-        learning: 0.6,
-        alertness: 0.8,
-        reaction: 0.4,
-        admires_machine: 0.0,
-        ..Character::pensioner()
-    }
-}
-
-/// A person in their first fight: slow, aims badly, rarely looks up.
-fn beginner() -> Character {
-    Character {
-        walk: 2.5,
-        rest: (2.8, 2.4),
-        spread: 2.8,
-        learning: 0.75,
-        alertness: 0.4,
-        reaction: 0.8,
-        ..average()
-    }
-}
-
 /// Fights many times. Returns the share that the player wins and the usual length in seconds.
 fn many(name: &str, player: &Character, games: u64) -> (f32, f32) {
     let fights: Vec<_> = (0..games)
@@ -328,7 +300,7 @@ fn many(name: &str, player: &Character, games: u64) -> (f32, f32) {
 
 #[test]
 fn the_same_seed_gives_the_same_fight() {
-    let play = || fight(Character::pensioner(), average(), 42, 600.0);
+    let play = || fight(Character::pensioner(), Character::average(), 42, 600.0);
     let (a, b) = (play(), play());
     assert_eq!(a.seconds, b.seconds);
     assert_eq!(a.winner, b.winner);
@@ -342,7 +314,7 @@ fn a_player_who_does_nothing_loses_but_not_at_once() {
         likes_catapult: 0.0,
         likes_phone: 0.0,
         repair_pause: None,
-        ..beginner()
+        ..Character::beginner()
     };
     let (won, seconds) = many("asleep", &asleep, 50);
     assert!(won < 0.05, "won {won} of the fights asleep");
@@ -351,8 +323,8 @@ fn a_player_who_does_nothing_loses_but_not_at_once() {
 
 #[test]
 fn a_player_who_understands_the_game_wins_and_a_beginner_has_a_chance() {
-    let (average, _) = many("average", &average(), 200);
-    let (beginner, _) = many("beginner", &beginner(), 200);
+    let (average, _) = many("average", &Character::average(), 200);
+    let (beginner, _) = many("beginner", &Character::beginner(), 200);
     assert!(average > 0.75, "won only {average}");
     assert!((0.2..0.7).contains(&beginner), "a beginner won {beginner}");
 }
@@ -360,7 +332,7 @@ fn a_player_who_understands_the_game_wins_and_a_beginner_has_a_chance() {
 #[test]
 fn the_neighbour_never_stands_around_for_long() {
     for seed in 0..50 {
-        let end = fight(Character::pensioner(), average(), seed, 1200.0);
+        let end = fight(Character::pensioner(), Character::average(), seed, 1200.0);
         assert!(end.winner.is_some(), "fight {seed} never ended");
         let idle = end.logs[Owner::Neighbour.index()].longest_idle;
         // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds.

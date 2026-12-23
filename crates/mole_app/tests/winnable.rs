@@ -10,7 +10,6 @@ const SHAKY: f32 = 0.05;
 
 /// How a fight went: who won and after how many seconds, and the damage to both houses.
 #[derive(Debug)]
-#[expect(dead_code, reason = "the balance test prints all of it")]
 struct Ended {
     won: bool,
     seconds: f32,
@@ -78,6 +77,42 @@ fn play(house: usize, seed: u64, pause: f32) -> Ended {
         yours: fight.damage(Owner::You),
         theirs: fight.damage(Owner::Neighbour),
     }
+}
+
+#[test]
+fn a_player_who_keeps_attacking_wins_the_first_fight() {
+    let ended = play(0, 1, 1.6);
+    assert!(ended.won, "{ended:?}");
+    assert!(ended.theirs > ended.yours, "{ended:?}");
+    assert!(
+        ended.seconds > 60.0,
+        "the house falls too easily: {ended:?}"
+    );
+}
+
+#[test]
+fn a_player_who_does_nothing_loses() {
+    let campaign = campaign().expect("the levels load");
+    let houses = [&campaign.houses[0]; 2];
+    let mut fight = Fight::new(
+        Sim::new(houses, &campaign.rules),
+        houses,
+        &campaign.rules,
+        1,
+    );
+    let mut step = 0;
+    while fight.winner().is_none() && step < 60 * 1200 {
+        fight.step(&Intent::default());
+        step += 1;
+    }
+    let minutes = step as f32 * STEP / 60.0;
+    assert_eq!(
+        fight.winner().map(|won| won.0),
+        Some(Owner::Neighbour),
+        "{minutes} minutes"
+    );
+    println!("lost after {minutes} minutes");
+    assert!(minutes > 2.0, "it gives the player time: {minutes} minutes");
 }
 
 #[test]

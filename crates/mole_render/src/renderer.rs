@@ -18,7 +18,7 @@ use crate::patches::{self, Patch};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
-use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, marks};
+use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
@@ -444,7 +444,7 @@ impl Renderer {
         }
         self.tooled = self.tooled || self.shed.make(&self.gl)?;
         self.shed.pass(frame.dt);
-        let tools = self
+        let mut tools = self
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         self.cast.follow(frame.people, frame.dt);
@@ -457,8 +457,15 @@ impl Renderer {
                     .models
                     .iter()
                     .position(|a| a.character.kind == p.kind)?;
+                let character = &self.models[model].character;
+                let joints = self.cast.pose(i, p, character);
+                if let Some(thing) = p.action.holds(p.seconds)
+                    && let Some(hand) = character.in_hand(&joints)
+                {
+                    tools.push(held(thing, hand));
+                }
                 Some(Posed {
-                    joints: self.cast.pose(i, p, &self.models[model].character),
+                    joints,
                     model,
                     middle: Vec3::from(p.position) + Vec3::Y,
                 })
