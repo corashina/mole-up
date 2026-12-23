@@ -36,6 +36,9 @@ mat4 joint() {
         vec4(p.xyz, 1.0));
 }";
 
+/// This in place of the cracks turns a piece into rough planks.
+pub const PATCHED: f32 = 2.0;
+
 /// Texels across the pose texture: two for each of 128 pieces.
 pub const POSE_WIDTH: u32 = 256;
 
@@ -98,16 +101,23 @@ void main() {
     bool gx = a_info.z < 0.5, gz = a_info.z > 1.5;
     v_local = gx ? a_pos.yxz : gz ? a_pos.xzy : a_pos;
     vec3 a = abs(gx ? a_normal.yxz : gz ? a_normal.xzy : a_normal.xyz);
+    v_color = a_color;
+    v_material = a_info.x;
+    v_crack = crack();
+    if (v_crack > 1.5) {
+        // Somebody nailed planks here.
+        float tone = fract(sin(a_info.y * 12.99 + a_info.w * 78.23) * 43758.5);
+        v_color.rgb = mix(vec3(0.80, 0.58, 0.34), vec3(0.93, 0.74, 0.47), tone);
+        v_material = 6.0;
+        v_crack = 0.0;
+    }
     // Bricks, tiles and boards lie level on all but the flattest roofs, and along Z on floors.
-    bool rows = a_info.x > 5.5 && a_info.x < 8.5;
+    bool rows = v_material > 5.5 && v_material < 8.5;
     v_side = a.y > (rows ? 0.85 : max(a.x, a.z)) ? (rows ? 3 : 1) : a.x > a.z ? 0 : 2;
     vec3 across = v_side == 0 || v_side == 3 ? vec3(0, 0, 1) : vec3(1, 0, 0);
     vec3 up = v_side == 1 ? vec3(0, 0, 1) : v_side == 3 ? vec3(1, 0, 0) : vec3(0, 1, 0);
     v_across = mat3(m) * (gx ? across.yxz : gz ? across.xzy : across);
     v_up = mat3(m) * (gx ? up.yxz : gz ? up.xzy : up);
-    v_color = a_color;
-    v_material = a_info.x;
-    v_crack = crack();
     vec4 s = u_shadow_proj * w;
     v_shadow = s.xyz * 0.5 + 0.5;
     gl_Position = u_view_proj * w;
@@ -169,6 +179,8 @@ uniform vec4 u_fog;
 uniform vec3 u_lamp_dir;
 uniform vec4 u_lamp;
 uniform vec4 u_deep;
+// Where something is about to land, one in each column: x, z, radius, strength.
+uniform mat4 u_marks;
 out vec4 frag;
 
 const int GRIT = 2, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
@@ -275,6 +287,15 @@ void main() {
         glint += shiny * (u_sun * lit * key * pow(max(dot(n, h), 0.0), tight) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
         base = base * light + glint * 0.6;
+
+        float top = smoothstep(0.1, 0.4, v_normal.y);
+        for (int i = 0; i < 4 && u_marks[i].w > 0.0; i++) {
+            vec4 mark = u_marks[i];
+            float r = length(v_world.xz - mark.xy) / mark.z;
+            base *= 1.0 - 0.8 * mark.w * (1.0 - smoothstep(0.55, 1.0, r));
+            float ring = 1.0 - smoothstep(0.02, 0.05, abs(r - 1.0));
+            base = mix(base, vec3(0.85, 0.10, 0.04), ring * top * mark.w);
+        }
     }
 
     base = mix(u_fog.rgb, base, exp(-dist * u_fog.w));
