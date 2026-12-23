@@ -14,6 +14,7 @@ use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
+use crate::patches::{self, Patch};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
@@ -175,6 +176,7 @@ struct Actor {
 
 struct Garden {
     model: Model,
+    patches: Vec<Patch>,
     shadow: Model,
     /// Things that stand in the garden drop when the soil under them goes.
     poses: Poses,
@@ -519,6 +521,7 @@ impl Renderer {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
                     self.garden = Some(Garden {
+                        patches: patches::sort(&mut mesh),
                         model: Model::new(gl, &mesh)?,
                         shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
@@ -675,7 +678,10 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                count(&mut self.stats, &garden.model).draw(gl);
+                for range in patches::seen(&garden.patches, &camera) {
+                    self.stats.add((1, range.len() as u32));
+                    garden.model.draw_range(gl, range);
+                }
             }
         }
         light(&self.solid);

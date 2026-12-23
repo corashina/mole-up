@@ -20,6 +20,7 @@ mod cast;
 mod dress;
 mod gl;
 mod ground;
+mod patches;
 mod props;
 mod renderer;
 mod rooms;

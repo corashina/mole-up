@@ -31,6 +31,9 @@ const LEVELS: [Level; 2] = [
     },
 ];
 
+/// How much more a metre up or down counts than a metre along the floor.
+const STOREY: f32 = 4.0;
+
 /// The furniture of one room, as triangles in the mesh of the house.
 #[derive(Clone, Debug)]
 pub struct Furnished {
@@ -72,7 +75,9 @@ impl Furnished {
     }
 
     fn version(&self, eye: Vec3) -> usize {
-        let away = eye.distance(eye.clamp(self.lo, self.hi));
+        // A floor hides most of the rooms above and below, so they count as farther away.
+        let away = (eye - eye.clamp(self.lo, self.hi)) * Vec3::new(1.0, STOREY, 1.0);
+        let away = away.length();
         LEVELS.iter().filter(|level| away > level.from).count()
     }
 }
