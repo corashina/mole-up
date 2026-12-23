@@ -21,7 +21,10 @@ pub fn pole(c: Rgb) -> Surface {
     Surface::wood(c, Grain::Y)
 }
 pub fn cloth(c: Rgb) -> Surface {
-    Surface::new(c, Material::Soft)
+    Surface::new(c, Material::Cloth)
+}
+pub fn leaves(c: Rgb) -> Surface {
+    Surface::new(c, Material::Leaves)
 }
 pub fn grit(c: Rgb) -> Surface {
     Surface::new(c, Material::Grit)

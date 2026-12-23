@@ -44,7 +44,7 @@ pub fn gardener() -> Mesh {
     );
     let mut body = Mesh::new();
     // Bib in front, open sides and back above the waist.
-    body.loft(&trunk, 16, soft(denim).joint(BODY), |r, q| {
+    body.loft(&trunk, 16, cloth(denim).joint(BODY), |r, q| {
         if r < 4 || (r < 6 && (2..6).contains(&q)) {
             denim
         } else {
@@ -64,7 +64,7 @@ pub fn gardener() -> Mesh {
                 (vec3(x * 0.3, 1.02, -0.13), 0.018),
             ],
             4,
-            soft(denim).joint(BODY),
+            cloth(denim).joint(BODY),
         );
         m.dome(
             vec3(x, 1.12, 0.180),
@@ -81,7 +81,7 @@ pub fn gardener() -> Mesh {
         Vec3::NEG_Z,
         (1, 4),
         (0.012, 0.0),
-        soft(denim.shade(0.9)).joint(BODY),
+        cloth(denim.shade(0.9)).joint(BODY),
         |p| vec2(p.x + p.y, p.y - p.x) * vec2(0.065, 0.045),
     );
     // Carrot in the pocket.
@@ -100,7 +100,7 @@ pub fn gardener() -> Mesh {
                 (vec3(0.03 + x * 2.0, 1.17, 0.20), 0.006),
             ],
             4,
-            soft(pal::GRASS).joint(BODY),
+            cloth(pal::GRASS).joint(BODY),
         );
     }
     // Hose slung over the right shoulder, three uneven loops.
@@ -199,7 +199,7 @@ pub fn gardener() -> Mesh {
             bags: true,
         },
     );
-    let grey = soft(pal::HAIR_GREY);
+    let grey = fur(pal::HAIR_GREY);
     brow(
         &mut m,
         vec3(0.092, 1.713, 0.205),
@@ -237,7 +237,7 @@ pub fn gardener() -> Mesh {
             (vec3(0.14, 1.43, 0.29), 0.007),
         ],
         4,
-        soft(pal::SOIL_SAND).joint(MOUTH),
+        fur(pal::SOIL_SAND).joint(MOUTH),
     );
     m.ball(
         vec3(0.0, 1.62, -0.055),
@@ -279,7 +279,7 @@ pub fn gardener() -> Mesh {
         rim(1.99, 0.05),
         rim(1.99, 0.0),
     ];
-    m.loft(&hat, 15, soft(straw).joint(SWAY), |r, q| match r {
+    m.loft(&hat, 15, cloth(straw).joint(SWAY), |r, q| match r {
         7 => pal::DOOR_RED,
         3 | 4 => straw.shade(0.86),
         _ if (r + q).is_multiple_of(2) => straw,
@@ -316,7 +316,7 @@ pub fn gardener() -> Mesh {
         toward(out),
         HALF,
         (2, 8),
-        soft(pal::WOOD_DARK).joint(SWAY),
+        cloth(pal::WOOD_DARK).joint(SWAY),
     );
     m.transform_from(
         from,
@@ -329,7 +329,7 @@ pub fn gardener() -> Mesh {
     let sleeve = Sleeve {
         r: (0.066, 0.056, 0.064),
         long: 0.30,
-        cloth: soft(shirt),
+        cloth: cloth(shirt),
         cuff: shirt.shade(0.85),
         skin: paint(skin),
         wrist: 0.036,
@@ -344,7 +344,7 @@ pub fn gardener() -> Mesh {
             if i == 0 { 0.55 } else { 1.0 },
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.092, 0.075), soft(denim), |_| denim);
+        leg(&mut m, rig, i, (0.092, 0.075), cloth(denim), |_| denim);
         let f = rig.foot(i).with_y(0.0);
         let boot = shiny(pal::HEDGE).joint(FOOT[i]);
         m.foot(

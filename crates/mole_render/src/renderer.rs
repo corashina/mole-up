@@ -1,23 +1,22 @@
 //! What is drawn, and in which order.
 
 use glam::camera::rh::{proj::opengl, view};
-use glam::{EulerRot, Mat4, Quat, Vec3};
+use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use mole_art::characters::{self, Action, Character, Kind};
-use mole_art::coarse::{FAR_CELL, coarse};
 use mole_art::effects::{Burst, Effects};
-use mole_art::garden::{self, Turf};
+use mole_art::garden::{self, Lot, Turf};
 use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
-use mole_art::{ao, charge, palette, trap};
+use mole_art::things::{self, ThingKind};
+use mole_art::{ao, coarse};
 
 use crate::cast::Cast;
-use crate::coarse::{self, Furnished};
 use crate::dress::{self, Dressed, Piece, SoilVertex};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
+use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
-use crate::pipes::{Pipe, Pipes};
 use crate::props::Props;
+use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
 
 /// Metres from which people are drawn with fewer triangles.
@@ -27,27 +26,51 @@ const CROWD: usize = 2;
 const CROWD_DISTANT: f32 = 7.0;
 /// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
-/// The mole's paws have their own, because a wide view would stretch them.
-const PAWS_VIEW: f32 = 1.2;
 const NEAR: f32 = 0.06;
 const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
 /// new shadow of the house costs as much as the house.
 const STEADY: f32 = 0.004;
-/// The pulse is drawn as a ring that fades over this distance: the reach of the best sonar.
-const SONAR_REACH: f32 = 20.0;
-/// Seconds between two sparks of a fuse.
-const FUSE_SPARK: f32 = 0.05;
-
-/// Sizes that the garden around the house is built from.
+/// The plot with both houses on it.
 #[derive(Clone, Debug)]
 pub struct Level {
-    /// From the middle of the lawn to its edge, along x and z.
+    /// From the middle of the fence to the edge of the plot, along x and z.
     pub half: (f32, f32),
+    pub fence_height: f32,
+    /// Yours and then the neighbour's. The neighbour's gives the time of day.
+    pub sites: [Site; 2],
+}
+
+/// A house in its garden. Its front looks at the fence, which runs along x at `z = 0`.
+#[derive(Clone, Debug, Default)]
+pub struct Site {
     /// Footprint of the house: width, depth.
     pub house: (f32, f32),
-    /// Colours, rooms, garden and time of day.
+    /// Where the middle of the house is along z. On the side of +Z the house is turned by half a
+    /// turn.
+    pub middle: f32,
+    /// Colours, rooms and garden, in the space of the house.
     pub home: Home,
+}
+
+impl Site {
+    fn lot(&self) -> Lot<'_> {
+        Lot {
+            house: self.house,
+            grounds: &self.home.grounds,
+            middle: self.middle,
+        }
+    }
+
+    /// From the space of the house to the plot: first the turn, then the shift.
+    fn turn(&self) -> Quat {
+        self.lot().turn()
+    }
+
+    /// From the plot to the space of the house.
+    fn inside(&self, p: Vec3) -> Vec3 {
+        self.turn().conjugate() * (p - Vec3::Z * self.middle)
+    }
 }
 
 /// Where a house piece is now.
@@ -60,7 +83,7 @@ pub struct Place {
     pub crack: f32,
 }
 
-/// A guard or resident.
+/// A person, or the dog.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Person {
     pub kind: Kind,
@@ -73,47 +96,15 @@ pub struct Person {
     pub yaw: f32,
 }
 
+/// Something that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sonar {
-    pub from: [f32; 3],
-    /// How far the pulse has travelled.
-    pub radius: f32,
-}
-
-/// A snap trap, lying in the soil or on the lawn.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Trap {
+pub struct Thing {
+    pub kind: ThingKind,
     pub position: [f32; 3],
-    /// 0 while its jaws are shut, 1 when it can snap.
-    pub armed: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CloudKind {
-    Smoke,
-    Water,
-}
-
-/// Smoke or water that fills a round part of the tunnels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cloud {
-    pub kind: CloudKind,
-    pub position: [f32; 3],
-    pub radius: f32,
-    /// From 0, gone, to 1, thick. Let it fall at the end of the cloud's life.
-    pub strength: f32,
-}
-
-/// Clouds that show at once. The nearest win.
-const MAX_CLOUDS: usize = 4;
-
-/// An explosive that will go off.
-#[derive(Clone, Copy, Debug)]
-pub struct Charge {
-    /// The middle of the mole that left it. The charge lies on the floor, 0.32 m lower.
-    pub position: [f32; 3],
-    /// How much of the fuse is left: 1 when it is lit and 0 at the bang.
-    pub fuse: f32,
+    /// x, y, z, w.
+    pub rotation: [f32; 4],
+    /// How far its arm is pulled back, in radians.
+    pub bend: f32,
 }
 
 /// Everything that changes from one frame to the next.
@@ -126,27 +117,14 @@ pub struct Frame<'a> {
     pub yaw: f32,
     /// A positive pitch looks up.
     pub pitch: f32,
-    /// Seconds since the last frame. Moves dust and paws.
+    /// Seconds since the last frame. Moves dust.
     pub dt: f32,
-    /// 0 rests the paws, 1 digs at full strength.
-    pub dig: f32,
-    /// Seconds into `Action::Work`, to move the paws in time with the soil. None digs at the
-    /// usual pace.
-    pub scoop: Option<f32>,
-    /// 0 stands still, 1 paddles along.
-    pub walk: f32,
-    /// Seconds into `Action::Walk`.
-    pub stride: f32,
-    /// In the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
+    /// Yours first, in the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
     /// keeps the last places.
     pub places: &'a [Place],
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
-    pub sonar: Option<Sonar>,
-    pub traps: &'a [Trap],
-    pub charges: &'a [Charge],
-    /// Only the four nearest show.
-    pub clouds: &'a [Cloud],
+    pub things: &'a [Thing],
 }
 
 impl Default for Frame<'_> {
@@ -157,16 +135,9 @@ impl Default for Frame<'_> {
             yaw: 0.0,
             pitch: 0.0,
             dt: 0.0,
-            dig: 0.0,
-            scoop: None,
-            walk: 0.0,
-            stride: 0.0,
             places: &[],
             people: &[],
-            sonar: None,
-            traps: &[],
-            charges: &[],
-            clouds: &[],
+            things: &[],
         }
     }
 }
@@ -197,8 +168,15 @@ struct Later {
 struct Actor {
     character: Character,
     model: Model,
-    /// For shadows, and from [`DISTANT`] or [`CROWD_DISTANT`] metres on.
+    /// From [`DISTANT`] or [`CROWD_DISTANT`] metres on.
     coarse: Model,
+    shadow: Model,
+}
+
+/// One kind of thing.
+struct Prop {
+    kind: ThingKind,
+    model: Model,
 }
 
 struct Garden {
@@ -216,6 +194,7 @@ impl Garden {
     }
 }
 
+/// One house in one model, in the space of the house. The poses move it to the plot.
 struct House {
     model: Model,
     /// The triangles that throw the shadow, first in the model.
@@ -223,8 +202,10 @@ struct House {
     /// The triangles that show while the house is whole.
     outside: u32,
     rooms: Vec<Furnished>,
-    /// A piece has moved, so the rooms may show.
+    /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
+    /// Middle and radius of a ball around the whole house on the plot.
+    ball: (Vec3, f32),
     poses: Poses,
     /// Resting places, which the model's vertices already contain.
     rest: Vec<Rest>,
@@ -235,8 +216,11 @@ struct House {
 
 /// Where a piece stands in the whole house.
 struct Rest {
+    /// On the plot.
     at: Vec3,
-    /// The same point in the bent model.
+    /// From there to the same point in the bent house, on the plot.
+    bent: Vec3,
+    /// That point and the turn of the piece in the model.
     drawn: Vec3,
     turn: Quat,
 }
@@ -245,7 +229,6 @@ struct Rest {
 enum Stage {
     Compile,
     Link(Vec<Pending>),
-    Paws,
     Ready,
 }
 
@@ -256,7 +239,7 @@ pub struct Renderer {
     sky: Program,
     later: Option<Later>,
     stage: Stage,
-    level: Level,
+    sites: [Site; 2],
     turf: Option<Turf>,
     /// Built by [`Self::frame`] once the first picture is on the screen.
     garden: Option<Garden>,
@@ -264,23 +247,15 @@ pub struct Renderer {
     garden_due: Option<Mesh>,
     /// Whether the things in the garden lie where the soil of a new level leaves them.
     garden_settled: bool,
+    /// All close-up detail is there.
+    detailed: bool,
     props: Props,
-    pipes: Pipes,
     ground: Ground,
-    house: Option<House>,
+    houses: Vec<House>,
     models: Vec<Actor>,
+    things: Vec<Prop>,
     cast: Cast,
-    paws: Option<(Character, Model)>,
-    trap: Option<Model>,
-    charge: Option<Model>,
-    /// Seconds until the fuses throw their next spark.
-    spark_due: f32,
     effects: Effects,
-    /// Seconds, for the idle movement of the paws.
-    clock: f32,
-    /// Seconds of digging, so that a scoop goes on where it stopped.
-    dig_clock: f32,
-    dig: f32,
     shadows: Shadows,
     shadow_view: Mat4,
     stats: Stats,
@@ -295,7 +270,7 @@ impl Renderer {
         let solid = Program::start(
             &gl,
             &shader::solid_vertex(Placing::Joints),
-            shader::SOLID_FRAGMENT,
+            &shader::solid_fragment(),
         )?;
         let sky = Program::start(&gl, shader::SKY_VERTEX, shader::SKY_FRAGMENT)?;
         Ok(Self {
@@ -306,28 +281,18 @@ impl Renderer {
             gl,
             later: None,
             stage: Stage::Compile,
-            level: Level {
-                half: (12.0, 12.0),
-                house: (0.0, 0.0),
-                home: Home::default(),
-            },
+            sites: Default::default(),
             turf: None,
             garden: None,
             garden_due: None,
             garden_settled: true,
+            detailed: false,
             props: Props::default(),
-            pipes: Pipes::default(),
-            house: None,
+            houses: Vec::new(),
             models: Vec::new(),
+            things: Vec::new(),
             cast: Cast::default(),
-            paws: None,
-            trap: None,
-            charge: None,
-            spark_due: 0.0,
             effects: Effects::default(),
-            clock: 0.0,
-            dig_clock: 0.0,
-            dig: 0.0,
             shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
             stats: Stats::default(),
@@ -342,54 +307,43 @@ impl Renderer {
             garden.shadow.free(&self.gl);
             garden.poses.free(&self.gl);
         }
-        self.remove_house();
-        self.level = level;
-        let level = &self.level;
-        let sun = level.home.light.mood.sun_dir;
-        // The house and its fall matter most, so the map covers them and not the far hedges.
-        let radius =
-            (level.house.0.max(level.house.1) * 0.5 + 6.0).min(level.half.0.max(level.half.1));
-        let middle = Vec3::Y * 1.0;
-        let look = view::look_at_mat4(middle + sun * radius * 2.0, middle, Vec3::Y);
-        self.shadow_view =
-            opengl::orthographic(-radius, radius, -radius, radius, 0.1, radius * 4.0) * look;
-        let grounds = &level.home.grounds;
-        self.turf = Some(Turf::new(level.half, level.house, grounds));
-        let mut garden = garden::surroundings(level.half, level.house, grounds);
-        for thing in &level.home.things {
-            garden.place(&thing.mesh, thing.at[0], thing.at[1], thing.yaw);
+        self.remove_houses();
+        let (half, fence) = (level.half, level.fence_height);
+        self.sites = level.sites;
+        self.shadow_view = shadow_view(&self.sites, half.0);
+        let lots = self.sites.each_ref().map(Site::lot);
+        self.turf = Some(Turf::new(half, &lots));
+        let mut garden = garden::surroundings(half, &lots, fence);
+        for (site, lot) in self.sites.iter().zip(&lots) {
+            for thing in &site.home.things {
+                let (at, yaw) = lot.on_plot(thing.at.into(), thing.yaw);
+                // A thing outside belongs to a larger garden.
+                if Vec2::from(half).cmpgt(at.abs() + 0.5).all()
+                    && (at.y > 0.0) == (site.middle > 0.0)
+                {
+                    garden.place(&thing.mesh, at.x, at.y, yaw);
+                }
+            }
         }
         self.props = Props::new(&garden.feet);
         self.garden_due = Some(garden.mesh);
         self.garden_settled = false;
-        self.pipes.set(&[]);
         self.effects = Effects::default();
         self.shadows.changed = true;
     }
 
     /// Starts the same level again. The house and the garden stay, because building them takes
-    /// most of the time. Only the soil and the pipes have to be set again.
+    /// most of the time. Only the soil has to be set again.
     pub fn restart(&mut self) {
         self.ground.clear();
         self.props.reset();
         self.garden_settled = false;
-        self.pipes.set(&[]);
         self.cast = Cast::default();
-        if let Some(house) = &mut self.house {
+        for house in &mut self.houses {
             house.open = false;
         }
         self.effects = Effects::default();
         self.shadows = Shadows::default();
-    }
-
-    /// Lays the pipes and cables of a level. Call it before [`Self::set_soil`]: digging shows them.
-    pub fn set_pipes(&mut self, pipes: &[Pipe]) {
-        self.pipes.set(pipes);
-    }
-
-    /// Breaks a pipe, by its number in [`Self::set_pipes`]. A pipe has one break at most.
-    pub fn break_pipe(&mut self, pipe: usize, at: [f32; 3]) {
-        self.pipes.burst(pipe, at.into());
     }
 
     /// Sets or replaces one chunk of soil. No triangles removes it.
@@ -404,64 +358,34 @@ impl Renderer {
     ) -> Result<(), String> {
         self.shadows.changed = true;
         self.props.soil(chunk, vertices, indices);
-        self.pipes.soil(vertices);
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
 
-    /// Loads the pieces of a house, standing where they rest. Any number draws in one call, up to
-    /// 65,535.
+    /// Loads the pieces of both houses, standing where they rest on the plot: yours, then the
+    /// neighbour's. Each house draws in one call, with up to 65,535 pieces.
     ///
     /// # Errors
     /// If the graphics card is out of memory.
-    pub fn set_pieces(&mut self, pieces: &[Piece]) -> Result<(), String> {
-        self.remove_house();
+    pub fn set_pieces(&mut self, houses: [&[Piece]; 2]) -> Result<(), String> {
+        self.remove_houses();
         self.shadows.changed = true;
-        if pieces.is_empty() {
-            return Ok(());
+        for number in 0..houses.len() {
+            self.set_house(number, houses[number])?;
         }
-        let home = &self.level.home;
-        let Dressed {
-            mut mesh,
-            shadow,
-            outside,
-            mut rooms,
-        } = dress::pieces(pieces, home);
-        ao::bake(&mut mesh, 0.25, 1.2, 0.55);
-        let bend = |p: Vec3| home.crook.map_or(p, |c| c.apply(p));
-        if let Some(crook) = &home.crook {
-            crook.bend(&mut mesh);
-        }
-        coarse::add(&mut mesh, &mut rooms);
-        let poses = Poses::new(&self.gl, pieces.len())?;
-        let mut house = House {
-            model: Model::new(&self.gl, &mesh)?,
-            shadow,
-            outside,
-            rooms,
-            open: false,
-            texels: vec![0.0; poses.len()],
-            cast: vec![0.0; poses.len()],
-            poses,
-            rest: pieces
-                .iter()
-                .map(|p| Rest {
-                    at: p.position.into(),
-                    drawn: bend(p.position.into()),
-                    turn: Quat::from_array(p.rotation),
-                })
-                .collect(),
-        };
-        let standing: Vec<Place> = pieces
-            .iter()
-            .map(|p| Place {
-                position: p.position,
-                rotation: p.rotation,
-                crack: 0.0,
-            })
-            .collect();
-        house.move_to(&self.gl, &standing);
-        self.house = Some(house);
+        Ok(())
+    }
+
+    /// Loads one house, in the order of [`Level::sites`]. Building a house takes a while, so a
+    /// game can spread the two over two frames. Call [`Self::set_level`] before the first.
+    ///
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn set_house(&mut self, number: usize, pieces: &[Piece]) -> Result<(), String> {
+        assert_eq!(number, self.houses.len(), "houses come in order");
+        self.shadows.changed = true;
+        self.houses
+            .push(House::new(&self.gl, &self.sites[number], pieces)?);
         Ok(())
     }
 
@@ -478,7 +402,7 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_settled
+        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed
     }
 
     /// Draws one picture into the current framebuffer.
@@ -487,13 +411,15 @@ impl Renderer {
     /// If the graphics driver refuses a shader or is out of memory.
     pub fn frame(&mut self, frame: &Frame) -> Result<(), String> {
         self.stats = Stats::default();
-        self.clock += frame.dt;
         self.effects.update(frame.dt);
-        if let Some(house) = &mut self.house
-            && !frame.places.is_empty()
-        {
-            self.shadows
-                .house(house.move_to(&self.gl, frame.places), frame.dt);
+        if !frame.places.is_empty() {
+            let (mut moved, mut rest) = (false, frame.places);
+            for house in &mut self.houses {
+                let (own, others) = rest.split_at(house.rest.len());
+                moved |= house.move_to(&self.gl, own);
+                rest = others;
+            }
+            self.shadows.house(moved, frame.dt);
         }
         if let Some(garden) = &mut self.garden
             && self.props.fall(frame.dt)
@@ -504,18 +430,12 @@ impl Renderer {
         for person in frame.people {
             self.invite(person.kind)?;
         }
-        if self.trap.is_none() && !frame.traps.is_empty() {
-            self.trap = Some(Model::new(&self.gl, &trap::build())?);
-        }
-        if self.charge.is_none() && !frame.charges.is_empty() {
-            self.charge = Some(Model::new(&self.gl, &charge::build())?);
-        }
-        self.spark_due -= frame.dt;
-        if self.spark_due <= 0.0 {
-            self.spark_due = FUSE_SPARK;
-            for c in frame.charges {
-                let flame = Vec3::from(c.position) + charge::flame(c.fuse);
-                self.effects.burst(Burst::Fuse, flame, Vec3::Y);
+        for thing in frame.things {
+            if !self.things.iter().any(|t| t.kind == thing.kind) {
+                self.things.push(Prop {
+                    kind: thing.kind,
+                    model: Model::new(&self.gl, &things::mesh(thing.kind))?,
+                });
             }
         }
         self.cast.follow(frame.people, frame.dt);
@@ -536,15 +456,15 @@ impl Renderer {
             })
             .collect();
         if self.later.is_some() {
-            self.draw_shadows(&people, frame.dt);
+            self.draw_shadows(&people, frame.things, frame.dt);
         }
         self.draw_picture(frame, &people)?;
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
     }
 
-    fn remove_house(&mut self) {
-        if let Some(house) = self.house.take() {
+    fn remove_houses(&mut self) {
+        for house in self.houses.drain(..) {
             house.model.free(&self.gl);
             house.poses.free(&self.gl);
         }
@@ -553,6 +473,7 @@ impl Renderer {
     /// One step of the loading work.
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
+        self.detailed = self.fixed.detail.make(gl, 2);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
@@ -562,7 +483,7 @@ impl Renderer {
                     Program::start(
                         gl,
                         &shader::solid_vertex(Placing::Pieces),
-                        shader::SOLID_FRAGMENT,
+                        &shader::solid_fragment(),
                     )?,
                     shadow(Placing::Pieces)?,
                     Program::start(gl, shader::SPRITE_VERTEX, shader::SPRITE_FRAGMENT)?,
@@ -581,12 +502,6 @@ impl Renderer {
                     piece_shadow,
                     sprite,
                 });
-                Stage::Paws
-            }
-            Stage::Paws => {
-                let paws = characters::build(Kind::MolePaws);
-                let model = Model::new(gl, &paws.mesh)?;
-                self.paws = Some((paws, model));
                 Stage::Ready
             }
             Stage::Ready => {
@@ -595,7 +510,7 @@ impl Renderer {
                     let poses = Poses::new(gl, self.props.len())?;
                     self.garden = Some(Garden {
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
                     });
@@ -618,16 +533,19 @@ impl Renderer {
             let character = characters::build(kind);
             self.models.push(Actor {
                 model: Model::new(&self.gl, &character.mesh)?,
-                coarse: Model::new(&self.gl, &coarse(&character.mesh, FAR_CELL))?,
+                coarse: Model::new(&self.gl, &coarse::far(&character))?,
+                shadow: Model::new(&self.gl, &coarse::coarse(&character.mesh, 0.15))?,
                 character,
             });
         }
         Ok(())
     }
 
-    fn draw_shadows(&mut self, people: &[Posed], dt: f32) {
+    fn draw_shadows(&mut self, people: &[Posed], things: &[Thing], dt: f32) {
         let Some(later) = &self.later else { return };
-        let (still, moving) = self.shadows.due(!people.is_empty(), dt);
+        let (still, moving) = self
+            .shadows
+            .due(!people.is_empty() || !things.is_empty(), dt);
         let gl = &self.gl;
         let matrix = self.shadow_view.to_cols_array();
         let begin = |p: &Program| {
@@ -647,28 +565,32 @@ impl Renderer {
                 count(&mut self.stats, &garden.shadow).draw(gl);
             }
         }
-        // The house is in one map or the other.
-        let house = |stats: &mut Stats| {
-            if let Some(house) = &self.house {
-                begin(&later.piece_shadow);
+        // The houses are in one map or the other.
+        let houses = |stats: &mut Stats| {
+            begin(&later.piece_shadow);
+            for house in &self.houses {
                 house.poses.bind(gl);
                 stats.add((1, house.shadow));
                 house.model.draw_first(gl, house.shadow);
             }
         };
         if still && self.shadows.house_is_still {
-            house(&mut self.stats);
+            houses(&mut self.stats);
         }
         if still || moving {
             self.fixed.begin_moving_shadows(gl);
             if !self.shadows.house_is_still {
-                house(&mut self.stats);
+                houses(&mut self.stats);
             }
             begin(&later.shadow);
             for p in people.iter().filter(|p| p.seen(&self.shadow_view)) {
                 later.shadow.set(gl, "u_joints", floats(&p.joints));
-                count(&mut self.stats, &self.models[p.model].coarse).draw(gl);
+                count(&mut self.stats, &self.models[p.model].shadow).draw(gl);
             }
+            draw_things(&self.things, things, &self.shadow_view, |joints, model| {
+                later.shadow.set(gl, "u_joints", joints);
+                count(&mut self.stats, model).draw(gl);
+            });
             self.fixed.end_shadows(gl);
         }
     }
@@ -684,7 +606,7 @@ impl Renderer {
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0);
-        let light = &self.level.home.light;
+        let light = &self.sites[1].home.light;
         let (garden, tunnel) = (light.mood, Mood::tunnel());
         let sky = [light.sky_top, light.sky_horizon].map(|c| c.linear());
         let mood = Mood {
@@ -693,16 +615,13 @@ impl Renderer {
             ..garden
         };
         let deep = tunnel.sky;
-        let (ring, ring_color) = sonar_ring(frame.sonar);
-        let (clouds, strengths) = nearest_clouds(frame.clouds, eye);
-        // Smoke and water shine a little by themselves, or a tunnel would hide them.
-        let cloud_light = 0.95 - 0.3 * under;
-        let [smoke, water] =
-            [palette::SMOKE, palette::PIPE_WATER].map(|c| c.linear().map(|c| c * cloud_light));
-        let drift = [self.clock * 0.021 % 1.0, self.clock * 0.013 % 1.0, 0.0];
-
         let light = |p: &Program| {
-            let samplers = [("u_pattern", 0), ("u_shadow", 1), ("u_poses", 2)];
+            let samplers = [
+                ("u_pattern", 0),
+                ("u_shadow", 1),
+                ("u_poses", 2),
+                ("u_detail", 3),
+            ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
             p.set(gl, "u_shadow_proj", &self.shadow_view.to_cols_array());
@@ -715,24 +634,21 @@ impl Renderer {
             p.set(gl, "u_lamp_dir", &forward.to_array());
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
-            p.set(gl, "u_sonar", &ring);
-            p.set(gl, "u_sonar_color", &ring_color);
-            p.set(gl, "u_clouds", &clouds);
-            p.set(gl, "u_cloud_strength", &strengths);
-            p.set(gl, "u_smoke", &smoke);
-            p.set(gl, "u_water", &water);
-            p.set(gl, "u_drift", &drift);
         };
 
         self.fixed
             .begin_picture(gl, frame.size, [0, 1, 2].map(|i| mood.fog[i].sqrt()));
         if let Some(later) = &self.later {
             light(&later.piece);
-            if let Some(house) = &self.house {
-                let inside = house.open || self.level.home.holds(eye);
+            for (house, site) in self.houses.iter().zip(&self.sites) {
+                if !house.open && !ball_seen(&camera, house.ball.0, house.ball.1) {
+                    continue;
+                }
+                let eye = site.inside(eye);
+                let inside = house.open || site.home.holds(eye);
                 let rooms = if inside { &house.rooms[..] } else { &[] };
                 house.poses.bind(gl);
-                for range in coarse::visible(rooms, house.outside, eye) {
+                for range in rooms::visible(rooms, house.outside, eye) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
@@ -746,9 +662,6 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
-        if let Some(pipes) = self.pipes.model(gl)? {
-            count(&mut self.stats, pipes).draw(gl);
-        }
         let mut seen: Vec<_> = people
             .iter()
             .filter(|p| p.seen(&camera))
@@ -766,23 +679,10 @@ impl Renderer {
             .draw(gl);
         }
 
-        if let Some(model) = &self.trap {
-            let seen = |t: &&Trap| ball_seen(&camera, t.position.into(), 0.6);
-            for t in frame.traps.iter().filter(seen) {
-                let joints = trap::pose(t.armed, Mat4::from_translation(t.position.into()));
-                self.solid.set(gl, "u_joints", floats(&joints));
-                count(&mut self.stats, model).draw(gl);
-            }
-        }
-
-        if let Some(model) = &self.charge {
-            let seen = |c: &&Charge| ball_seen(&camera, c.position.into(), 0.6);
-            for c in frame.charges.iter().filter(seen) {
-                let joints = charge::pose(c.fuse, Mat4::from_translation(c.position.into()));
-                self.solid.set(gl, "u_joints", floats(&joints));
-                count(&mut self.stats, model).draw(gl);
-            }
-        }
+        draw_things(&self.things, frame.things, &camera, |joints, model| {
+            self.solid.set(gl, "u_joints", joints);
+            count(&mut self.stats, model).draw(gl);
+        });
 
         self.sky.bind(gl, &[]);
         self.sky
@@ -814,28 +714,6 @@ impl Renderer {
             self.stats.draws += 1;
         }
 
-        // Paws last and on top, so that they never sink into a tunnel wall.
-        self.dig += (frame.dig.clamp(0.0, 1.0) - self.dig) * (frame.dt * 12.0).min(1.0);
-        self.dig_clock += frame.dt * self.dig;
-        if let Some((paws, model)) = &self.paws {
-            let hands = opengl::perspective(PAWS_VIEW, aspect, NEAR, FAR) * look;
-            // Resting paws stay low, out of the way of the view.
-            let low = Vec3::new(0.0, -0.13, 0.05) * (1.0 - self.dig);
-            let place = look.inverse() * Mat4::from_translation(low);
-            let rest = paws.pose(Action::Idle, self.clock, place);
-            let walk = paws.pose(Action::Walk, frame.stride, place);
-            let scoop = frame.scoop.unwrap_or(self.dig_clock);
-            let work = paws.pose(Action::Work, scoop, place);
-            let joints: [Mat4; MAX_JOINTS] = std::array::from_fn(|i| {
-                let calm = rest[i] + (walk[i] - rest[i]) * frame.walk.clamp(0.0, 1.0);
-                calm + (work[i] - calm) * self.dig
-            });
-            self.fixed.begin_paws(gl);
-            light(&self.solid);
-            self.solid.set(gl, "u_view_proj", &hands.to_cols_array());
-            self.solid.set(gl, "u_joints", floats(&joints));
-            count(&mut self.stats, model).draw(gl);
-        }
         Ok(())
     }
 }
@@ -855,7 +733,128 @@ impl Posed {
     }
 }
 
+/// Draws each thing that shows up in a view.
+fn draw_things(
+    models: &[Prop],
+    things: &[Thing],
+    view: &Mat4,
+    mut draw: impl FnMut(&[f32], &Model),
+) {
+    for thing in things {
+        let root = Mat4::from_rotation_translation(
+            Quat::from_array(thing.rotation),
+            thing.position.into(),
+        );
+        let (middle, radius) = thing.kind.ball();
+        let model = models.iter().find(|m| m.kind == thing.kind);
+        if let Some(prop) = model
+            && ball_seen(view, root.transform_point3(middle), radius)
+        {
+            draw(floats(&things::pose(thing.bend, root)), &prop.model);
+        }
+    }
+}
+
+/// The sun's view of both houses and the lawn between them. Things farther out throw no shadow,
+/// so that the map stays sharp.
+fn shadow_view(sites: &[Site; 2], half_width: f32) -> Mat4 {
+    /// Rubble lands at most this far from a house.
+    const AROUND: f32 = 3.0;
+    /// The highest chimney.
+    const TOP: f32 = 10.0;
+    let sun = sites[1].home.light.mood.sun_dir;
+    let long = sites
+        .iter()
+        .map(|s| s.middle.abs() + s.house.1 * 0.5 + AROUND)
+        .fold(0.0, f32::max);
+    let wide = sites
+        .iter()
+        .map(|s| s.house.0 * 0.5 + AROUND)
+        .fold(0.0, f32::max)
+        .min(half_width);
+    // Lined up with the long side of the plot, the map wastes the least.
+    let turn = Mat4::from_mat3(Mat3::from_mat4(view::look_to_mat4(
+        Vec3::ZERO,
+        -sun,
+        Vec3::Z,
+    )));
+    let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for i in 0..8 {
+        let side = |bit: i32, a: f32, b: f32| if i >> bit & 1 == 0 { a } else { b };
+        let corner = Vec3::new(
+            side(0, -wide, wide),
+            side(1, -1.0, TOP),
+            side(2, -long, long),
+        );
+        let p = turn.transform_point3(corner);
+        (low, high) = (low.min(p), high.max(p));
+    }
+    // The eye of this view looks along -Z, so the nearest point has the largest z.
+    opengl::orthographic(low.x, high.x, low.y, high.y, -high.z - 1.0, -low.z + 1.0) * turn
+}
+
 impl House {
+    fn new(gl: &glow::Context, site: &Site, pieces: &[Piece]) -> Result<Self, String> {
+        let home = &site.home;
+        let turn = site.turn();
+        let own: Vec<Piece> = pieces
+            .iter()
+            .map(|p| Piece {
+                position: site.inside(p.position.into()).to_array(),
+                rotation: (turn.conjugate() * Quat::from_array(p.rotation)).to_array(),
+                ..*p
+            })
+            .collect();
+        let Dressed {
+            mut mesh,
+            shadow,
+            outside,
+            mut rooms,
+        } = dress::pieces(&own, home);
+        ao::bake(&mut mesh, 0.25, 1.2, 0.55);
+        if let Some(crook) = &home.crook {
+            crook.bend(&mut mesh);
+        }
+        rooms::add(&mut mesh, &mut rooms);
+        let (middle, radius) = ball(&mesh);
+        let poses = Poses::new(gl, pieces.len())?;
+        let mut house = Self {
+            model: Model::new(gl, &mesh)?,
+            shadow,
+            outside,
+            rooms,
+            open: false,
+            ball: (turn * middle + Vec3::Z * site.middle, radius),
+            texels: vec![0.0; poses.len()],
+            cast: vec![0.0; poses.len()],
+            poses,
+            rest: pieces
+                .iter()
+                .zip(&own)
+                .map(|(plot, own)| {
+                    let at = Vec3::from(own.position);
+                    let drawn = home.crook.map_or(at, |c| c.apply(at));
+                    Rest {
+                        at: plot.position.into(),
+                        bent: turn * (drawn - at),
+                        drawn,
+                        turn: Quat::from_array(own.rotation),
+                    }
+                })
+                .collect(),
+        };
+        let standing: Vec<Place> = pieces
+            .iter()
+            .map(|p| Place {
+                position: p.position,
+                rotation: p.rotation,
+                crack: 0.0,
+            })
+            .collect();
+        house.move_to(gl, &standing);
+        Ok(house)
+    }
+
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
     fn move_to(&mut self, gl: &glow::Context, places: &[Place]) -> bool {
         let (mut moved, mut changed) = (false, false);
@@ -870,7 +869,7 @@ impl House {
             let place_at = Vec3::from(place.position);
             // The bend of the house fades while a piece moves away, so that it lands where the
             // simulation has it.
-            let bent = (rest.drawn - rest.at) * (1.0 - place_at.distance(rest.at)).max(0.0);
+            let bent = rest.bent * (1.0 - place_at.distance(rest.at)).max(0.0);
             let shift = place_at + bent - rotation * rest.drawn;
             let [x, y, z] = shift.to_array();
             let [i, j, k, w] = rotation.to_array();
@@ -896,60 +895,36 @@ fn count<'a>(stats: &mut Stats, model: &'a Model) -> &'a Model {
     model
 }
 
-/// Uniforms for the clouds: middle and radius of each, then the strengths, below 0 for water.
-fn nearest_clouds(clouds: &[Cloud], eye: Vec3) -> ([f32; 16], [f32; MAX_CLOUDS]) {
-    let gap = |c: &Cloud| eye.distance(c.position.into()) - c.radius;
-    let mut near: Vec<&Cloud> = clouds.iter().filter(|c| c.strength > 0.0).collect();
-    near.sort_unstable_by(|a, b| gap(a).total_cmp(&gap(b)));
-    let (mut places, mut strengths) = ([0.0; 16], [0.0; MAX_CLOUDS]);
-    for ((c, place), strength) in near
-        .into_iter()
-        .zip(places.chunks_exact_mut(4))
-        .zip(&mut strengths)
-    {
-        place[..3].copy_from_slice(&c.position);
-        place[3] = c.radius.max(0.01);
-        *strength = match c.kind {
-            CloudKind::Smoke => c.strength,
-            CloudKind::Water => -c.strength,
-        };
-    }
-    (places, strengths)
-}
-
-/// Uniforms for the pulse: centre and radius, then colour.
-fn sonar_ring(sonar: Option<Sonar>) -> ([f32; 4], [f32; 3]) {
-    let Some(s) = sonar else {
-        return ([0.0, -999.0, 0.0, 0.0], [0.0; 3]);
-    };
-    let strength = 1.4 * (1.0 - s.radius / SONAR_REACH).max(0.0);
-    let [x, y, z] = s.from;
-    let color = palette::SONAR.linear().map(|c| c * strength);
-    ([x, y, z, s.radius], color)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_nearest_clouds_show() {
-        let cloud = |x: f32, kind, strength| Cloud {
-            kind,
-            position: [x, 0.0, 0.0],
-            radius: 1.0,
-            strength,
+    fn the_shadow_map_holds_both_houses() {
+        let site = |middle| Site {
+            house: (10.0, 8.0),
+            middle,
+            ..Site::default()
         };
-        let all = [
-            cloud(9.0, CloudKind::Smoke, 1.0),
-            cloud(2.0, CloudKind::Water, 0.5),
-            cloud(1.0, CloudKind::Smoke, 0.0),
-            cloud(8.0, CloudKind::Smoke, 1.0),
-            cloud(7.0, CloudKind::Smoke, 1.0),
-            cloud(6.0, CloudKind::Smoke, 1.0),
-        ];
-        let (places, strengths) = nearest_clouds(&all, Vec3::ZERO);
-        assert_eq!(strengths, [-0.5, 1.0, 1.0, 1.0]);
-        assert_eq!([places[0], places[4], places[12]], [2.0, 6.0, 8.0]);
+        let view = shadow_view(&[site(12.0), site(-12.0)], 9.0);
+        for x in [-5.0, 5.0] {
+            for y in [0.0, 9.0] {
+                for z in [-16.0, 0.0, 16.0] {
+                    let p = view.project_point3(Vec3::new(x, y, z));
+                    assert!(p.abs().max_element() <= 1.0, "{x} {y} {z}: {p}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn your_house_is_turned_by_half_a_turn() {
+        let site = Site {
+            middle: 12.0,
+            ..Site::default()
+        };
+        // Its front door, seen from the plot.
+        let door = site.inside(Vec3::new(1.0, 1.0, 8.0));
+        assert!(door.distance(Vec3::new(-1.0, 1.0, 4.0)) < 1e-4, "{door}");
     }
 }

@@ -29,6 +29,40 @@ pub enum Material {
     Boards = 6,
     Bricks = 7,
     Tiles = 8,
+    /// Wallpaper: stripes with small flowers in a lighter tone.
+    Paper = 9,
+    Plaster = 10,
+    /// Woven cloth: clothes, curtains, sofas, rugs.
+    Cloth = 11,
+    /// Hair that hangs down along the grain axis.
+    Fur = 12,
+    /// Trees, hedges and bushes.
+    Leaves = 13,
+    /// The lawn.
+    Grass = 14,
+    /// Round field stones in mortar.
+    Stone = 15,
+}
+
+impl Material {
+    pub const ALL: [Self; 16] = [
+        Self::Paint,
+        Self::Wood,
+        Self::Grit,
+        Self::Soft,
+        Self::Shiny,
+        Self::Glow,
+        Self::Boards,
+        Self::Bricks,
+        Self::Tiles,
+        Self::Paper,
+        Self::Plaster,
+        Self::Cloth,
+        Self::Fur,
+        Self::Leaves,
+        Self::Grass,
+        Self::Stone,
+    ];
 }
 
 /// Direction that wood grain runs in.

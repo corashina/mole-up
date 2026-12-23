@@ -7,5 +7,6 @@ mod looks;
 mod shape;
 mod shell;
 pub mod things;
+pub mod trimmings;
 
 pub use looks::home;
