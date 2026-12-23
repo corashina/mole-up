@@ -19,6 +19,9 @@ struct Acting<K, A> {
 /// Remembers them by their place in the list. `K` is what they are and `A` what they do.
 pub struct Cast<K, A>(Vec<Acting<K, A>>);
 
+/// An action and the seconds since it began.
+type At<A> = (A, f32);
+
 impl<K, A> Default for Cast<K, A> {
     fn default() -> Self {
         Self(Vec::new())
@@ -56,7 +59,7 @@ impl<K: Copy + PartialEq, A: Copy + PartialEq> Cast<K, A> {
 
     /// The last two actions of number `i`, each with its seconds, and how far it is from the first
     /// to the second. None if it is not in the middle of a change.
-    fn between(&self, i: usize) -> Option<((A, f32), (A, f32), f32)> {
+    fn between(&self, i: usize) -> Option<(At<A>, At<A>, f32)> {
         let a = self.0.get(i).filter(|a| a.since < BLEND_SECONDS)?;
         Some((a.before, a.now, a.since / BLEND_SECONDS))
     }

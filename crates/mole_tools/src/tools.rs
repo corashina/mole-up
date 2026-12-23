@@ -15,6 +15,9 @@ use crate::{
 /// How far away a place can be marked for the plane, in metres.
 const MARK_REACH: f32 = 60.0;
 
+/// From the fence to the place in front of a door, in metres.
+const DOOR: f32 = 7.0;
+
 /// Radius of the catapult's stone in metres, for working out where it lands.
 const STONE: f32 = 0.26;
 
@@ -22,6 +25,11 @@ const STONE: f32 = 0.26;
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3>;
+
+    /// Where visitors ring at the house of this person, on the lawn.
+    fn door(&self, owner: Owner) -> Vec3 {
+        Vec3::Z * owner.sign() * DOOR
+    }
 }
 
 /// How rocks are thrown.
@@ -242,7 +250,8 @@ impl Tools {
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
             hands.offer = offer;
-            hands.can_mark = phones && mark(owner, person, world).is_some();
+            let anywhere = matches!(tool, Tool::Item(item) if !item.needs_mark());
+            hands.can_mark = phones && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
         }
     }

@@ -14,6 +14,7 @@ use mole_core::Owner;
 use crate::{
     Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
     Tuning, World,
+    calls::{Crane, Line, Pizza, WaterTruck},
 };
 
 /// One tool of one person, for a whole fight.
@@ -67,6 +68,9 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Cannon => Some(Box::new(Cannon::new(tuning))),
         Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
         Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
+        Item::Crane => Some(Box::new(Line::<Crane>::default())),
+        Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
+        Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -83,6 +87,13 @@ pub struct Input<'a> {
     /// The fire button is down, or went down in this step. Both are false unless `used`.
     pub fire: bool,
     pub pressed: bool,
+}
+
+impl Input<'_> {
+    /// Both people, for what hits whoever is in the way. `owner` is the one with this tool.
+    pub fn both(&self, owner: Owner) -> [(Owner, &Person); 2] {
+        [(owner, self.person), (owner.other(), self.foe)]
+    }
 }
 
 /// Where a tool puts what it wants to happen.
@@ -252,6 +263,20 @@ impl Part {
             stretch: 1.0,
         }
     }
+
+    /// A long thing that stands on `from` and is stretched to reach `to`.
+    #[must_use]
+    pub fn between(model: Model, from: Vec3, to: Vec3) -> Self {
+        let way = to - from;
+        let length = way.length();
+        let up = way.y / length.max(f32::EPSILON);
+        Self {
+            // Up leans to the front when the front goes down.
+            pitch: -libm::acosf(up.clamp(-1.0, 1.0)),
+            stretch: length / model.length(),
+            ..Self::new(model, from, libm::atan2f(way.x, -way.z))
+        }
+    }
 }
 
 /// Everything that tools show, for `mole_app/src/things.rs`. Add yours to the end.
@@ -275,4 +300,27 @@ pub enum Model {
     MattressTorn,
     Mirror,
     MirrorBroken,
+    /// Vehicles stand on their origin.
+    WaterTruck,
+    /// A splash in the jet of the water truck. The origin is the middle.
+    Water,
+    /// Without its arm.
+    Crane,
+    /// Both are 10 m long and 1 m long, upwards from their origin.
+    CraneArm,
+    Cable,
+    /// The origin is the middle.
+    WreckingBall,
+    /// On a scooter, with a pile of pizzas.
+    Courier,
+}
+
+impl Model {
+    /// Metres from one end to the other, for what reaches [between](Part::between) two places.
+    fn length(self) -> f32 {
+        match self {
+            Self::CraneArm => 10.0,
+            _ => 1.0,
+        }
+    }
 }

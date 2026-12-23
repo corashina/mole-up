@@ -143,6 +143,7 @@ pub enum Refusal {
     CannotMarkThere,
     NoPlanks,
     PlaneOnItsWay,
+    LineBusy,
 }
 
 /// Everything the display needs to know about this frame.

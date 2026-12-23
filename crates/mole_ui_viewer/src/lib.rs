@@ -1,14 +1,16 @@
-//! A preview of the display during a fight, not the game.
+//! A preview of the display during a fight and of the menus, not the game.
 //!
 //! The menus, display and settings are the real ones. The garden behind them is a toy, just enough
-//! to make every part react.
+//! to make every part react. The shop is the real one, with every tool of the plan, and the player has
+//! beaten three neighbours.
 #![cfg(target_arch = "wasm32")]
 
 mod draw;
 mod samples;
 mod world;
 
-use mole_gear::Progress;
+use mole_gear::progress::HouseRecord;
+use mole_gear::{Progress, Shop};
 use mole_ui::dom::Ui;
 use mole_ui::guide::GuideView;
 use mole_ui::screens::{Ending, HouseCard, HouseReport};
@@ -25,13 +27,19 @@ use world::{Input, World};
 const STEP_S: f32 = 1.0 / 60.0;
 /// Longest stretch caught up on after a hiccup.
 const MAX_LAG_S: f32 = 0.1;
-const HOUSE: &str = "Brick cottage";
+const HOUSE: &str = "Bungalow";
+/// Coins in the jar at the start, and neighbours that are beaten.
+const COINS: u32 = 1400;
+const BEATEN: usize = 3;
 
 /// The browser's next-frame callback, which has to schedule itself again.
 type FrameLoop = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;
 
 struct Preview {
     ui: Ui,
+    shop: Shop,
+    progress: Progress,
+    houses: Vec<HouseCard>,
     canvas: draw::Canvas,
     world: Option<World>,
     /// The page shows only this moment.
@@ -52,19 +60,49 @@ pub fn start() -> Result<(), JsValue> {
     let overlay: HtmlElement = find("ui")?.dyn_into()?;
 
     let ui = Ui::new(&overlay)?;
-    let house = HouseCard {
-        id: HOUSE.to_owned(),
-        name: HOUSE.to_owned(),
-        remark: "A toy garden for the preview".to_owned(),
-        size: 3,
-        locked: false,
+    let campaign = mole_levels::campaign().map_err(|error| error.to_string())?;
+    let shop = Shop::new(&campaign, |_| true);
+    let progress = Progress {
+        money: COINS,
+        houses: campaign.houses[..BEATEN]
+            .iter()
+            .map(|house| {
+                let won = HouseRecord {
+                    completed: true,
+                    best_collapse_percent: 74,
+                };
+                (house.id.clone(), won)
+            })
+            .collect(),
+        ..Progress::default()
     };
-    ui.show_progress(&Progress::default(), vec![house]);
+    let houses: Vec<HouseCard> = (0..)
+        .zip(&campaign.houses)
+        .filter_map(|(number, house)| {
+            let neighbour = campaign.neighbour(&house.id)?;
+            let goods = shop.goods(&neighbour.favourite);
+            Some(HouseCard {
+                id: house.id.clone(),
+                name: house.name.clone(),
+                who: neighbour.who.clone(),
+                hint: neighbour.hint.clone(),
+                favourite: goods.map(|one| (one.id.clone(), one.name.clone())),
+                prize: house.payout,
+                size: number as u8 + 1,
+                locked: number > BEATEN,
+            })
+        })
+        .collect();
+    ui.fill_shop(shop.clone());
+    ui.show_progress(&progress, houses.clone());
 
     let hash = window.location().hash()?;
     let name = hash.trim_start_matches('#');
     let mut preview = Preview {
         ui,
+        shop,
+        progress,
+        houses,
         canvas,
         world: None,
         sample: Sample::named(name),
@@ -107,6 +145,14 @@ impl Preview {
                     }
                 }
                 UiAction::LeaveHouse => self.world = None,
+                UiAction::Buy(id) => {
+                    let _ = self.shop.buy(&mut self.progress, &id);
+                    self.ui.show_progress(&self.progress, self.houses.clone());
+                }
+                UiAction::Pack(id) => {
+                    let _ = self.shop.pack(&mut self.progress, &id);
+                    self.ui.show_progress(&self.progress, self.houses.clone());
+                }
                 _ => {}
             }
         }
@@ -170,7 +216,13 @@ impl Preview {
             ending,
             theirs,
             yours,
-            payout: (theirs * 200.0) as u32,
+            kept: (theirs * 500.0) as u32,
+            prize: if ending == Ending::Won { 400 } else { 0 },
+            news: if ending == Ending::Won {
+                vec!["Dog".to_owned(), "Garden hose".to_owned()]
+            } else {
+                Vec::new()
+            },
         });
     }
 }
