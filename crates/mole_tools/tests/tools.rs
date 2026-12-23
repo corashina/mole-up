@@ -385,6 +385,23 @@ fn planks_close_holes_until_none_are_left() {
 }
 
 #[test]
+fn taking_the_phone_lets_go_of_the_catapult() {
+    let mut fight = Fight::new();
+    fight.you().eye = YARD.catapult + Vec3::new(0.0, 1.6, 1.5);
+    fight.press();
+    assert!(fight.tools.on_catapult(Owner::You));
+    let eye = fight.people[0].eye;
+    let aim = aim(Weapon::Phone, eye, Vec3::new(0.0, 4.0, -8.0)).expect("in sight");
+    (fight.want().yaw, fight.want().pitch) = (aim.yaw, aim.pitch);
+    fight.want().tool = Tool::Phone;
+    fight.run(STEP);
+    assert!(!fight.tools.on_catapult(Owner::You));
+    fight.want().fire = true;
+    fight.run(STEP);
+    assert!(fight.tools.plane(Owner::You).is_some());
+}
+
+#[test]
 fn a_hole_behind_your_back_does_not_get_in_the_way() {
     let mut fight = Fight::new();
     fight.you().eye = YARD.catapult + Vec3::new(0.0, 1.6, 1.5);

@@ -444,11 +444,13 @@ impl Tools {
 
     fn fire(&mut self, owner: Owner, person: &Person, world: &impl World) {
         let intent = person.intent;
+        if self.hands[owner.index()].tool != intent.tool {
+            // Nobody can hold the catapult and something else.
+            self.let_go(owner);
+            self.hands[owner.index()].filled = None;
+        }
         let hands = &mut self.hands[owner.index()];
         hands.pause = (hands.pause - STEP).max(0.0);
-        if hands.tool != intent.tool && !hands.on_catapult {
-            hands.filled = None;
-        }
         hands.tool = intent.tool;
         // Both hands are busy.
         if person.down || hands.work.is_some() {
