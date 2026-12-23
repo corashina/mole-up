@@ -103,7 +103,7 @@ fn a_room_cracks_for_a_while_before_it_falls() {
         let mut sim = fight(id);
         let (low, _) = corner(&sim);
         undermine(&mut sim, low);
-        let events = wait(&mut sim, 6.0);
+        let events = wait(&mut sim, 10.0);
         let mut fallen = 0;
         for (fell, event) in &events {
             let Event::RoomFell { room, .. } = event else {
@@ -120,6 +120,24 @@ fn a_room_cracks_for_a_while_before_it_falls() {
             fallen += 1;
         }
         assert!((2..4).contains(&fallen), "{id}: {fallen}");
+    }
+}
+
+/// A house stands many hits, and comes down in steps that a person can see.
+#[test]
+fn stones_at_one_place_bring_a_house_down_in_steps() {
+    for id in HOUSES {
+        let mut sim = fight(id);
+        let mut before = 0.0;
+        for stone in 1..=12 {
+            let (at, way) = places(&sim)[1];
+            sim.hit(at, way, 4900.0);
+            wait(&mut sim, 5.0);
+            let down = sim.damage_share(THEM);
+            assert!(down - before < 0.3, "{id}: {before} to {down}");
+            assert!(stone > 5 || down < 0.4, "{id}: {down} after {stone}");
+            before = down;
+        }
     }
 }
 
@@ -193,10 +211,11 @@ fn no_single_rock_destroys_more_than_a_twentieth_of_a_house() {
     }
 }
 
+/// A rock of 3 kg at 16 metres a second, and a stone of 50 kg at 14.
 #[test]
 fn a_catapult_stone_breaks_much_more_than_a_rock() {
     for id in HOUSES {
-        let (rock, stone) = (mean(&damage(id, 400.0)), mean(&damage(id, 2800.0)));
+        let (rock, stone) = (mean(&damage(id, 400.0)), mean(&damage(id, 4900.0)));
         assert!(stone > 3.0 * rock, "{id}: {stone}% against {rock}%");
     }
 }

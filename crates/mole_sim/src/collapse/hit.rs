@@ -10,13 +10,13 @@ use crate::Event;
 const NEAR: f32 = 1.5;
 /// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
 /// their full share, or brick houses would hardly break.
-const TOUGHNESS: f32 = 12.0;
+const TOUGHNESS: f32 = 16.0;
 const STRONG: f32 = 0.7;
 /// Very heavy things waste most of their energy: they break no more than this many joules would.
-const MOST: f32 = 14_000.0;
+const MOST: f32 = 9_000.0;
 /// The piece in the middle goes out for this share of what it costs, so that every rock makes a
 /// hole. Only a chimney takes more than one.
-const FIRST: f32 = 0.18;
+const FIRST: f32 = 0.1;
 /// From 0 to 1, how much farther a hit reaches into the house than along the wall.
 const DEEP: f32 = 0.5;
 /// Share of the energy that a hit piece flies away with, and its fastest speed in metres per

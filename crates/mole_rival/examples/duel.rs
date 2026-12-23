@@ -1,7 +1,7 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled] [here]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has the same number of tools, bought in the order of the shop. With `here`
@@ -419,6 +419,12 @@ fn main() {
     let player = match word(2) {
         Some("beginner") => Character::beginner(),
         Some("skilled") => Character::skilled(),
+        // Found a weak spot, and keeps hitting it.
+        Some("stubborn") => Character {
+            stubborn: 40,
+            cunning: 1.0,
+            ..Character::skilled()
+        },
         _ => Character::average(),
     };
     let campaign = mole_levels::campaign().expect("levels load");
