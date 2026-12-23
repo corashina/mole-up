@@ -55,12 +55,12 @@ pub fn brick_cottage(house: &House) -> Home {
                 (p::WALL_BUTTER.mix(p::PAPER, 0.35), PLAIN),
                 |d| {
                     d.wall(West, 1.72, sofa(1.8, p::WALL_CORAL))
-                        .wall(East, 1.1, television())
+                        .wall(East, 1.15, fireplace())
                         .wall(South, -2.2, armchair(p::WALL_LILAC))
                         .wall(South, -4.3, plant(1.0))
-                        .wall(North, -1.95, shelf(1.1, false))
                         .wall(North, -4.35, clock())
                         .stand(-2.9, 1.4, 0.0, rug(2.2, 1.7, p::WALL_CORAL))
+                        .stand(-3.25, 1.72, FRAC_PI_2, coffee_table(p::WALL_TEAL))
                         .ceiling(-3.0, 2.0, pendant(p::WALL_CORAL))
                 },
             ),
@@ -103,7 +103,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 (p::PAPER.mix(p::WALL_BUTTER, 0.2), PLAIN),
                 |d| {
                     d.wall(South, 2.1, washer())
-                        .wall(South, 3.1, shelf(1.2, true))
+                        .wall(South, 3.05, shelf(0.95, true))
                         .wall(East, -3.3, barrel())
                         .wall(West, -3.1, crates())
                         .wall(East, -0.95, sacks(p::ROOT))
@@ -115,9 +115,9 @@ pub fn brick_cottage(house: &House) -> Home {
                 (p::BLOSSOM.mix(p::PAPER, 0.45), PLAIN),
                 |d| {
                     d.wall(North, -3.1, bed(1.6, p::BLOSSOM))
-                        .wall(East, 1.1, wardrobe(p::WALL_SKY))
-                        .wall(North, -4.45, lamp(p::WALL_BUTTER))
-                        .wall(South, -4.3, plant(0.9))
+                        .wall(East, 1.27, wardrobe(p::WALL_SKY))
+                        .wall(North, -4.35, nightstand(p::WALL_SKY))
+                        .wall(North, -1.88, nightstand(p::WALL_SKY))
                         .stand(-3.0, 2.8, 0.0, rug(2.2, 1.2, p::WALL_LILAC))
                         .ceiling(-3.1, 2.4, pendant(p::BLOSSOM))
                 },
@@ -128,7 +128,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 |d| {
                     d.wall(South, -3.8, bath())
                         .wall(West, -3.2, toilet())
-                        .wall(East, -1.2, shelf(1.0, false))
+                        .wall(East, -1.2, washstand())
                         .wall(South, -2.3, washer())
                         .stand(-3.3, -1.7, 0.0, rug(1.4, 0.9, p::WALL_TEAL))
                 },
@@ -139,7 +139,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 |d| {
                     d.wall(East, 0.0, picture(p::HEDGE))
                         .wall(East, -3.3, lamp(p::WALL_CORAL))
-                        .wall(East, 3.3, plant(0.8))
+                        .wall(East, 2.85, plant(0.8))
                 },
             ),
             (
@@ -148,7 +148,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 |d| {
                     d.wall(East, 1.6, bunk(p::WALL_CORAL, p::WALL_TEAL))
                         .wall(North, 3.35, shelf(1.2, false))
-                        .wall(South, 3.1, plant(0.7))
+                        .wall(South, 3.1, toys())
                         .wall(North, 1.98, wardrobe(p::WALL_BUTTER))
                         .stand(2.6, 2.2, 0.0, rug(1.7, 1.4, p::MONEY))
                         .ceiling(2.7, 2.2, pendant(p::WALL_CORAL))
@@ -159,7 +159,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 (p::WALL_LILAC.mix(p::PAPER, 0.4), PLAIN),
                 |d| {
                     d.wall(South, 2.2, shelf(1.4, false))
-                        .wall(South, 3.8, shelf(1.4, false))
+                        .wall(South, 3.7, desk(p::WALL_NAVY))
                         .wall(East, -3.2, lamp(p::HEDGE))
                         .wall(West, -3.1, armchair(p::HEDGE))
                         .stand(3.2, -2.2, 0.0, rug(2.0, 1.5, p::WALL_NAVY))

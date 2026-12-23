@@ -138,11 +138,12 @@ pub fn garden_shed(house: &House) -> Home {
                 (p::WALL_CORAL.mix(p::PAPER, 0.5), BOARDS),
                 |d| {
                     d.wall(North, -3.2, sofa(1.8, p::WALL_BUTTER))
-                        .wall(South, -4.4, television())
+                        .wall(South, -4.25, television())
                         .wall(South, -1.8, plant(0.9))
                         .wall(North, -1.78, shelf(0.8, false))
                         .wall(North, -4.6, lamp(p::DOOR_RED))
                         .stand(-3.1, 2.0, 0.0, rug(2.0, 1.5, p::WALL_TEAL))
+                        .stand(-3.2, 1.6, 0.0, coffee_table(p::WALL_MINT))
                         .ceiling(-3.1, 2.2, pendant(p::WALL_TEAL))
                 },
             ),
@@ -153,7 +154,7 @@ pub fn garden_shed(house: &House) -> Home {
                     d.wall(West, -1.6, bath())
                         .wall(West, -3.3, toilet())
                         .wall(South, -2.4, washer())
-                        .wall(East, -3.2, shelf(1.0, false))
+                        .wall(East, -3.2, washstand())
                         .stand(-3.0, -2.0, 0.0, rug(1.4, 0.9, p::WALL_CORAL))
                 },
             ),
@@ -163,7 +164,7 @@ pub fn garden_shed(house: &House) -> Home {
                 |d| {
                     d.wall(West, 0.0, picture(p::HEDGE))
                         .wall(West, -3.3, clock())
-                        .wall(West, 3.35, plant(0.8))
+                        .wall(West, 2.9, plant(0.8))
                 },
             ),
             (
@@ -171,8 +172,8 @@ pub fn garden_shed(house: &House) -> Home {
                 (p::WALL_SKY.mix(p::PAPER, 0.3), BOARDS),
                 |d| {
                     d.wall(North, 3.3, bed(1.5, p::DOOR_RED))
-                        .wall(West, 1.2, wardrobe(p::WALL_BUTTER))
-                        .wall(North, 4.6, lamp(p::WALL_BUTTER))
+                        .wall(West, 1.2, dresser(p::WALL_BUTTER))
+                        .wall(North, 4.5, nightstand(p::WALL_BUTTER))
                         .wall(South, 4.3, plant(0.9))
                         .stand(3.0, 2.9, 0.0, rug(2.0, 1.2, p::WALL_BUTTER))
                 },

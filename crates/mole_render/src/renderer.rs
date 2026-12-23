@@ -11,6 +11,7 @@ use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
 use mole_art::{ao, charge, coarse, palette, trap};
 
 use crate::cast::Cast;
+use crate::coarse::{self, Furnished};
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
 use crate::ground::Ground;
@@ -221,6 +222,7 @@ struct House {
     shadow: u32,
     /// The triangles that show while the house is whole.
     outside: u32,
+    rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show.
     open: bool,
     poses: Poses,
@@ -426,17 +428,20 @@ impl Renderer {
             mut mesh,
             shadow,
             outside,
+            mut rooms,
         } = dress::pieces(pieces, home);
         ao::bake(&mut mesh, 0.25, 1.2, 0.55);
         let bend = |p: Vec3| home.crook.map_or(p, |c| c.apply(p));
         if let Some(crook) = &home.crook {
             crook.bend(&mut mesh);
         }
+        coarse::add(&mut mesh, &mut rooms);
         let poses = Poses::new(&self.gl, pieces.len())?;
         let mut house = House {
             model: Model::new(&self.gl, &mesh)?,
             shadow,
             outside,
+            rooms,
             open: false,
             texels: vec![0.0; poses.len()],
             cast: vec![0.0; poses.len()],
@@ -735,14 +740,12 @@ impl Renderer {
             light(&later.piece);
             if let Some(house) = &self.house {
                 let inside = house.open || self.level.home.holds(eye);
-                let triangles = if inside {
-                    house.model.triangles()
-                } else {
-                    house.outside
-                };
+                let rooms = if inside { &house.rooms[..] } else { &[] };
                 house.poses.bind(gl);
-                self.stats.add((1, triangles));
-                house.model.draw_first(gl, triangles);
+                for range in coarse::visible(rooms, house.outside, eye) {
+                    self.stats.add((1, range.len() as u32));
+                    house.model.draw_range(gl, range);
+                }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);

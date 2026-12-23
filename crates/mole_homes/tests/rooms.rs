@@ -185,7 +185,9 @@ fn looks_with_rooms_stay_cheap() {
             "{:14} shell {shell} rooms {rooms} garden {garden}",
             house.id
         );
-        // Two houses, two gardens and two people share 150,000 triangles.
-        assert!(shell + rooms + garden < 24_000, "{}", house.id);
+        // The whole screen has 150,000 triangles. In your own house every room can be near enough to
+        // show in full. The house across the fence shows its simpler copies.
+        assert!(shell + garden < 8_000, "{}", house.id);
+        assert!(rooms < 40_000, "{}", house.id);
     }
 }

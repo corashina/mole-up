@@ -1,7 +1,7 @@
 //! Checks every look against the level it belongs to.
 
 use glam::{Vec2, Vec3};
-use mole_art::home::{Home, Thing};
+use mole_art::home::{Home, Room, Thing};
 use mole_art::mesh::Mesh;
 use mole_levels::{House, Owner, Plot};
 
@@ -105,6 +105,12 @@ fn things_leave_room_for_the_fight() {
                     wrong.push(format!("{id} is {gap:.2} m from the spot {spot}"));
                 }
             }
+            // From the start to the neighbour's front door.
+            let ahead = |t: f32| spots[0].lerp(Vec2::new(0.0, -8.0), t);
+            let high = t.mesh.bounds().is_some_and(|(_, high)| high.y > 0.6);
+            if high && (0..=20).any(|i| near(&|p| p.distance(ahead(i as f32 / 20.0))) < 0.4) {
+                wrong.push(format!("{id} hides the neighbour's house"));
+            }
             for b in house.footprints() {
                 if corners(t).iter().any(|p| away(b, *p) < 0.01) {
                     wrong.push(format!("{id} stands in the house"));
@@ -147,7 +153,18 @@ fn looks_stay_cheap() {
             "{:14} shell {shell:6} rooms {rooms:6} garden {things:6}",
             house.id
         );
-        most = most.max(shell + things).max(rooms);
+        most = most.max(shell + things);
+        // Only rooms near the eye show their furniture in full, so the limit is for one room.
+        let mut one = vec![0; home.rooms.len()];
+        for f in home.fittings.iter().filter(|f| f.inside) {
+            let at = f.hold + Vec3::Y * 0.3;
+            let inside = |r: &Room| at.cmpge(r.min).all() && at.cmple(r.max).all();
+            if let Some(i) = home.rooms.iter().position(inside) {
+                one[i] += f.mesh.triangle_count();
+            }
+        }
+        let fullest = one.into_iter().max().unwrap_or(0);
+        assert!(fullest < 10_000, "{}: {fullest} in one room", house.id);
     }
     assert!(most < 24_000, "{most}");
 }

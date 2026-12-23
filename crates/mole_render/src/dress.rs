@@ -2,11 +2,12 @@
 
 use glam::{Quat, Vec2, Vec3};
 use mole_art::garden::Turf;
-use mole_art::home::{Coat, Home};
+use mole_art::home::{Coat, Fitting, Home};
 use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self, Rgb};
 use mole_art::soil::{self, Soil};
 
+use crate::coarse::{self, Furnished};
 use crate::trim::{self, Filling, Openings};
 
 /// One corner of the soil surface. Normals point out of the soil.
@@ -156,6 +157,8 @@ pub struct Dressed {
     pub shadow: u32,
     /// Triangles that show while the house is whole. The rest is inside.
     pub outside: u32,
+    /// The furniture, room by room.
+    pub rooms: Vec<Furnished>,
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
@@ -237,14 +240,13 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         m.append(bit);
         set_number(m, base, number);
     };
-    let fit = |m: &mut Mesh, inside: bool| {
-        for fitting in home.fittings.iter().filter(|f| f.inside == inside) {
-            if let Some(number) = trim::nearest(&standing, fitting.hold) {
-                add(m, number, &fitting.mesh);
-            }
+    let fit = |m: &mut Mesh, fitting: &Fitting| {
+        if let Some(number) = trim::nearest(&standing, fitting.hold) {
+            add(m, number, &fitting.mesh);
         }
     };
-    fit(&mut m, false);
+    let (inside, outer): (Vec<_>, Vec<_>) = home.fittings.iter().partition(|f| f.inside);
+    outer.into_iter().for_each(|f| fit(&mut m, f));
     let shadow = m.triangle_count() as u32;
     m.indices.append(&mut dark);
     openings.trim(
@@ -253,11 +255,22 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         |number, bit| add(&mut m, number, bit),
     );
     let outside = m.triangle_count() as u32;
-    fit(&mut m, true);
+    let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
+    for f in inside {
+        // The hold is in the floor, below the room.
+        by_room[coarse::room(home, f.hold + Vec3::Y * 0.3)].push(f);
+    }
+    let mut rooms = Vec::new();
+    for furniture in by_room.iter().filter(|all| !all.is_empty()) {
+        let start = m.triangle_count() as u32;
+        furniture.iter().for_each(|f| fit(&mut m, f));
+        rooms.push(Furnished::new(start..m.triangle_count() as u32));
+    }
     Dressed {
         mesh: m,
         shadow,
         outside,
+        rooms,
     }
 }
 

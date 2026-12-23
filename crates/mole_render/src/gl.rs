@@ -1,6 +1,8 @@
 //! Thin helpers over WebGL2: programs, meshes and textures.
 #![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
 
+use std::ops::Range;
+
 use glam::{Mat4, Vec3, Vec4};
 use glow::HasContext;
 use mole_art::effects::{MAX_SPRITES, Sprite};
@@ -148,11 +150,16 @@ impl Model {
     }
 
     pub fn draw_first(&self, gl: &glow::Context, triangles: u32) {
-        let count = self.count.min(triangles as i32 * 3);
-        // SAFETY: the bound buffer holds at least `count` indices.
+        self.draw_range(gl, 0..triangles);
+    }
+
+    pub fn draw_range(&self, gl: &glow::Context, triangles: Range<u32>) {
+        let from = self.count.min(triangles.start as i32 * 3);
+        let count = self.count.min(triangles.end as i32 * 3) - from;
+        // SAFETY: the bound buffer holds at least `from + count` indices of four bytes.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
-            gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_INT, 0);
+            gl.draw_elements(glow::TRIANGLES, count, glow::UNSIGNED_INT, from * 4);
         }
     }
 
