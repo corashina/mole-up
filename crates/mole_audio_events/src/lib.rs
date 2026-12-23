@@ -167,6 +167,14 @@ impl SoundLink {
                     let material = self.material(material);
                     self.hits.add(at, material, energy);
                 }
+                Event::Cracking { room, at, .. } => {
+                    director.event(Heard::Fight(Fight::RoomCracks {
+                        side: side(sim.rooms()[room].owner),
+                        at: at.into(),
+                    }));
+                }
+                // What lets go in it is heard as falling.
+                Event::RoomFell { .. } => {}
                 Event::Fell { at, owner, share } => self.fell(at, owner, share, there, director),
                 Event::Exploded { at, .. } => {
                     director.event(Heard::Explosion { at: at.into() });
