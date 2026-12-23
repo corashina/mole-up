@@ -349,7 +349,7 @@ pub fn result(report: &HouseReport) -> (&'static str, String) {
 
 /// Fallen part of a house on the result screen.
 pub fn result_percent(destroyed: f32) -> String {
-    format!("{}%", percent(destroyed))
+    format!("{}% down", percent(destroyed))
 }
 
 #[cfg(test)]

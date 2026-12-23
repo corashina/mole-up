@@ -78,7 +78,7 @@
 /* Menus */
 .mole-ui .menus, .mole-ui .layer { position: absolute; inset: 0; }
 .mole-ui .menus { pointer-events: auto; }
-.mole-ui .layer { display: grid; place-items: center; padding: 1.4em; }
+.mole-ui .layer { display: grid; place-items: center; padding: 1.4em; container-type: size; }
 .mole-ui .behind + .layer, .mole-ui.in-house .layer:last-child { background: rgb(43 26 18 / .55); }
 .mole-ui .layer > section { max-width: 100%; max-height: 100%; min-height: 0; }
 
@@ -190,6 +190,14 @@
 .mole-ui .result .words { flex: 1 1 18em; display: flex; flex-direction: column; gap: 1em; }
 .mole-ui .bill div { display: flex; justify-content: space-between; gap: 1em; padding: .2em 0; border-bottom: .12em dashed var(--ink); }
 .mole-ui .bill dd { font-weight: 900; font-size: 1.15em; }
+
+/* Large text in a low window: the words matter more than the picture. */
+@container (max-height: 26em) {
+  .mole-ui .result { gap: .5em; padding: .9em 1.4em; }
+  .mole-ui .result .picture { display: none; }
+  .mole-ui .result .words { gap: .4em; }
+  .mole-ui .result h1, .mole-ui .result.won h1 { font-size: 1.8em; }
+}
 
 /* Movement: short, and only things the browser can move without a new layout */
 .mole-ui .entering > section { animation: arrive .2s cubic-bezier(.3, 1.5, .6, 1); }

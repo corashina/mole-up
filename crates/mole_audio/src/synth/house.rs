@@ -1,4 +1,4 @@
-//! The house: the creaks that warn, the breaking, the big fall, and its pipes and cables.
+//! The house: the creaks that warn, the breaking, and the big fall.
 
 use crate::dsp::*;
 
@@ -327,8 +327,10 @@ pub fn metal(rng: &mut Rng) -> Vec<f32> {
 /// A roof tile breaks: higher and more hollow than brick.
 pub fn tile(rng: &mut Rng) -> Vec<f32> {
     let mut b = silence(0.45);
-    for _ in 0..4 {
-        let at = rng.range(0.0, 0.16);
+    for i in 0..4 {
+        let late = rng.range(0.0, 0.16);
+        // The first one answers the blow at once.
+        let at = if i == 0 { 0.0 } else { late };
         let hz = rng.range(780.0, 1500.0);
         let modes = [
             Mode {
@@ -428,143 +430,4 @@ pub fn rumble(rng: &mut Rng) -> Vec<f32> {
     }
     b.iter_mut().for_each(|s| *s = soft(*s));
     make_loop(b, 0.5)
-}
-
-/// A water pipe bursts.
-pub fn pipe_burst(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(1.2);
-    let modes: Vec<Mode> = [430.0, 910.0, 1480.0, 2270.0]
-        .iter()
-        .map(|&hz| Mode {
-            hz,
-            decay: 0.4,
-            gain: 0.28,
-        })
-        .collect();
-    strike(&mut b, 0.0, &modes, 1.0);
-    puff(
-        &mut b,
-        rng,
-        0.02,
-        Biquad::band_pass(2400.0, 0.4),
-        0.03,
-        1.1,
-        1.0,
-    );
-    puff(
-        &mut b,
-        rng,
-        0.02,
-        Biquad::band_pass(600.0, 0.6),
-        0.02,
-        0.6,
-        0.7,
-    );
-    fade_out(&mut b, 0.2);
-    b
-}
-
-/// Running water, for a broken pipe or the gardener's flood.
-pub fn water(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(3.0);
-    let mut hiss = Biquad::band_pass(1700.0, 0.5);
-    for s in &mut b {
-        *s = hiss.tick(rng.noise()) * 0.3;
-    }
-    // Hundreds of closing bubbles are what makes noise sound wet.
-    for _ in 0..330 {
-        let (at, hz) = (rng.range(0.0, 2.9), rng.range(320.0, 1500.0));
-        super::digging::bubble(
-            &mut b,
-            at,
-            hz,
-            rng.range(0.012, 0.05),
-            rng.range(0.05, 0.24),
-        );
-    }
-    make_loop(b, 0.4)
-}
-
-/// A power cable is cut: a fat spark, then a few more.
-pub fn cable_snap(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(0.9);
-    let mut at = 0.0;
-    let mut gain = 1.0;
-    while at < 0.75 {
-        let length = rng.range(0.02, 0.09);
-        let start = samples(at);
-        let mut f = Biquad::high_pass(900.0, 0.7);
-        for i in 0..samples(length).min(b.len() - start) {
-            let t = i as f32 / SR;
-            // Mains hum chops the arc 100 times a second.
-            let gate = if (t * 100.0).fract() < 0.45 {
-                1.0
-            } else {
-                0.12
-            };
-            b[start + i] += f.tick(rng.noise()) * gate * gain * (1.0 - t / length);
-        }
-        thump(&mut b, at, 320.0, 110.0, 0.03, 0.5 * gain);
-        at += length + rng.range(0.02, 0.16);
-        gain *= 0.72;
-    }
-    b
-}
-
-/// The loose end of a cut cable keeps spitting sparks. Loops for as long as the blackout lasts.
-pub fn cable_arc(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(3.6);
-    let mut at = 0.12;
-    while at < 3.3 {
-        let length = rng.range(0.015, 0.07);
-        let hz = rng.range(1500.0, 3800.0);
-        let gain = rng.range(0.3, 1.0);
-        puff(
-            &mut b,
-            rng,
-            at,
-            Biquad::band_pass(hz, 0.7),
-            0.0006,
-            length,
-            gain,
-        );
-        thump(&mut b, at, 240.0, 100.0, 0.02, 0.3 * gain);
-        // Sparks come in clumps with quiet between them.
-        at += length
-            + if rng.chance(0.3) {
-                rng.range(0.3, 0.8)
-            } else {
-                rng.range(0.02, 0.09)
-            };
-    }
-    fade_out(&mut b, 0.05);
-    b
-}
-
-/// The lights go out: every motor in the house winds down.
-pub fn power_down(_rng: &mut Rng) -> Vec<f32> {
-    let length = 1.3;
-    let mut b = silence(length);
-    let mut phase = 0.0_f32;
-    let mut f = Biquad::low_pass(2400.0, 0.9);
-    for (i, s) in b.iter_mut().enumerate() {
-        let k = i as f32 / SR / length;
-        let hz = 330.0 * (1.0 - k).powf(1.6) + 38.0;
-        phase = (phase + hz / SR).fract();
-        if i % 64 == 0 {
-            f.set_low_pass(2400.0 * (1.0 - k) + 160.0, 0.9);
-        }
-        *s = f.tick(phase * 2.0 - 1.0) * (1.0 - k).powf(0.7) * 0.6;
-    }
-    strike(
-        &mut b,
-        0.0,
-        &[Mode {
-            hz: 1300.0,
-            decay: 0.03,
-            gain: 0.5,
-        }],
-        1.0,
-    );
-    b
 }

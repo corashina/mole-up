@@ -126,3 +126,13 @@ pub fn beaten(rng: &mut Rng) -> Vec<f32> {
     );
     b
 }
+
+/// Sees something big come down: "eek! oh-OH!"
+pub fn startled(rng: &mut Rng) -> Vec<f32> {
+    let words = [
+        syllable(0.2, EE, EE, (2.2, 2.9)),
+        syllable(0.09, OO, OO, (1.6, 1.5)),
+        syllable(0.26, OO, AH, (2.0, 1.4)),
+    ];
+    say(rng, 1.15, 0.12, &words)
+}

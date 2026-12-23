@@ -1,51 +1,64 @@
-//! Turns held keys and mouse movement into what the mole should do. Which key does what, and how
-//! fast the mouse turns, is up to the settings in `mole_ui`. It knows nothing about the browser, so
-//! it is tested without one.
+//! Turns held keys and mouse movement into what you do. Which key does what, and how fast the mouse
+//! turns, is up to the settings in `mole_ui`. It knows nothing about the browser, so it is tested
+//! without one.
 
 use std::f32::consts::{PI, TAU};
 
+use mole_tools::Tool;
 use mole_ui::GameAction;
+
+use crate::display::CARRIED;
 
 /// Just short of straight up and down, where the view would flip over.
 const STEEPEST_LOOK: f32 = 1.5;
 
-/// What the player wants the mole to do in one simulation step.
+/// What the player wants to do in one simulation step.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Intent {
     /// From -1 (back) to 1 (forward).
     pub forward: f32,
     /// From -1 (left) to 1 (right).
     pub right: f32,
-    /// 0 looks along negative z. Turning right makes it larger.
+    /// 0 looks along negative z, at the neighbour. Turning right makes it larger.
     pub yaw: f32,
     /// 0 looks at the horizon. Looking up makes it larger.
     pub pitch: f32,
-    pub dig: bool,
-    /// Climb in a tunnel, jump on the lawn.
-    pub climb: bool,
-    /// Run to the nearest open hole, to watch the house fall.
-    pub surface: bool,
-    /// Run straight to this point. No key does this, only the run to a hole.
-    pub through: Option<mole_sim::Vector>,
+    pub jump: bool,
+    /// What is in the hand.
+    pub tool: Tool,
+    /// Throw, shoot or call. A longer hold throws farther.
+    pub fire: bool,
+    /// Take hold of a machine, take planks, or repair.
+    pub act: bool,
 }
 
 impl Intent {
     /// The part that the simulation knows about.
     #[must_use]
-    pub fn for_sim(&self) -> mole_sim::Intent {
+    pub fn walk(&self) -> mole_sim::Intent {
         mole_sim::Intent {
             forward: self.forward,
             right: self.right,
             yaw: self.yaw,
             pitch: self.pitch,
-            dig: self.dig,
-            up: self.climb,
-            through: self.through,
+            jump: self.jump,
+        }
+    }
+
+    /// The part that the tools know about.
+    #[must_use]
+    pub fn tools(&self) -> mole_tools::Intent {
+        mole_tools::Intent {
+            yaw: self.yaw,
+            pitch: self.pitch,
+            tool: self.tool,
+            fire: self.fire,
+            act: self.act,
         }
     }
 }
 
-/// The way the mole looks, and what it was last asked to do.
+/// The way the player looks, what is in the hand, and what they were last asked to do.
 #[derive(Debug, Default)]
 pub struct Controls {
     intent: Intent,
@@ -65,14 +78,23 @@ impl Controls {
         self.intent = Intent {
             forward: axis(GameAction::Forward, GameAction::Back),
             right: axis(GameAction::Right, GameAction::Left),
-            dig: held(GameAction::Dig),
-            climb: held(GameAction::Up),
-            surface: held(GameAction::Surface),
+            jump: held(GameAction::Jump),
+            fire: held(GameAction::Use),
+            act: held(GameAction::Interact),
             ..self.intent
         };
     }
 
-    /// Lets go of everything. The view stays where it is.
+    /// Takes the tool in the hand whose key was `pressed`.
+    pub fn choose(&mut self, pressed: impl Fn(GameAction) -> bool) {
+        for (key, tool) in GameAction::TOOLS.into_iter().zip(CARRIED) {
+            if pressed(key) {
+                self.intent.tool = tool;
+            }
+        }
+    }
+
+    /// Lets go of everything. The view and the tool stay.
     pub fn release_all(&mut self) {
         self.read(|_| false);
     }
@@ -103,7 +125,7 @@ mod tests {
 
     #[test]
     fn letting_go_keeps_the_view() {
-        let mut controls = holding(&[GameAction::Right, GameAction::Dig]);
+        let mut controls = holding(&[GameAction::Right, GameAction::Use]);
         controls.turn([0.5, 0.2]);
         controls.release_all();
         let still = Intent {
@@ -113,6 +135,16 @@ mod tests {
         };
         assert_eq!(controls.intent(), still);
         assert!((still.yaw - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_number_key_takes_a_tool_and_it_stays_in_the_hand() {
+        let mut controls = Controls::default();
+        assert_eq!(controls.intent().tool, Tool::Rocks);
+        controls.choose(|key| key == GameAction::Tool2);
+        controls.choose(|_| false);
+        controls.release_all();
+        assert_eq!(controls.intent().tool, Tool::Phone);
     }
 
     #[test]

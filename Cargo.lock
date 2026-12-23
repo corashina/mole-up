@@ -371,7 +371,9 @@ dependencies = [
  "mole_homes",
  "mole_levels",
  "mole_render",
+ "mole_rival",
  "mole_sim",
+ "mole_tools",
  "mole_ui",
  "wasm-bindgen",
  "web-sys",
@@ -409,8 +411,11 @@ name = "mole_audio_events"
 version = "0.1.0"
 dependencies = [
  "mole_audio",
+ "mole_core",
  "mole_levels",
+ "mole_rival",
  "mole_sim",
+ "mole_tools",
 ]
 
 [[package]]
@@ -461,7 +466,9 @@ version = "0.1.0"
 dependencies = [
  "mole_gear",
  "mole_levels",
+ "mole_rival",
  "mole_sim",
+ "mole_tools",
  "mole_ui",
  "serde",
  "serde_json",
