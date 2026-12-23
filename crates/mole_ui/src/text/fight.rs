@@ -1,16 +1,17 @@
 //! The words on the display during a fight.
 
+use std::borrow::Cow;
+
+use mole_tools::Item;
+
 use crate::fight::{
-    Animal, Attack, Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues,
-    Tool, ToolValues,
+    Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool, ToolValues,
 };
 
 /// Over the player's own house.
 pub const YOUR_HOUSE: &str = "Your house";
 /// Over the neighbour's house.
 pub const THEIR_HOUSE: &str = "Their house";
-/// Name of the call on the card of the phone.
-pub const PLANE: &str = "Piano by plane";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
@@ -24,14 +25,7 @@ const RUN: &str = "Get away from here!";
 pub fn tool(tool: Tool) -> &'static str {
     match tool {
         Tool::Rocks => "Rocks",
-        Tool::Catapult => "Catapult",
-        Tool::Phone => "Phone",
-        Tool::Animals(animal) => match animal {
-            Animal::Moles => "Moles",
-            Animal::Dog => "Dog",
-            Animal::Goats => "Goats",
-            Animal::Bees => "Bees",
-        },
+        Tool::Item(item) => item.name(),
     }
 }
 
@@ -92,39 +86,40 @@ pub fn phone(line: PhoneLine) -> String {
 }
 
 /// What the use key does here.
-pub fn prompt(prompt: Prompt) -> &'static str {
-    match prompt {
-        Prompt::HoldCatapult => "Use the catapult",
-        Prompt::LetGoOfCatapult => "Step away",
-        Prompt::RepairCatapult => "Hold to repair",
+pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
+    let words = match prompt {
+        Prompt::HoldMachine(item) => {
+            return format!("Use the {}", item.name().to_lowercase()).into();
+        }
+        Prompt::LetGo => "Step away",
+        Prompt::Repair => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
-    }
+    };
+    words.into()
 }
 
 /// What comes.
 pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
-        Attack::Catapult => "Catapult stone",
-        Attack::Plane => "Falling piano",
-        Attack::Animals(animal) => match animal {
-            Animal::Moles => "Moles",
-            Animal::Dog => "Thieving dog",
-            Animal::Goats => "Hungry goats",
-            Animal::Bees => "Bees",
-        },
+        Item::Catapult => "Catapult stone",
+        Item::Plane => "Falling piano",
+        Item::Moles => "Moles",
+        Item::Dog => "Thieving dog",
+        Item::Goats => "Hungry goats",
+        Item::Bees => "Bees",
     }
 }
 
 /// What to do about it.
 pub fn threat_advice(threat: ThreatValues) -> &'static str {
     match threat.attack {
-        Attack::Animals(Animal::Moles) => "Throw a rock at the newest molehill",
-        Attack::Animals(Animal::Dog | Animal::Goats) => "Throw a rock beside them",
-        Attack::Animals(Animal::Bees) => "Run, or put a wall in between",
-        Attack::Catapult | Attack::Plane if threat.on_you => RUN,
-        Attack::Catapult | Attack::Plane => "It will hit there",
+        Item::Moles => "Throw a rock at the newest molehill",
+        Item::Dog | Item::Goats => "Throw a rock beside them",
+        Item::Bees => "Run, or put a wall in between",
+        _ if threat.on_you => RUN,
+        _ => "It will hit there",
     }
 }
 
@@ -142,7 +137,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::CannotMarkThere => "Point at something on their side of the fence.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
-        Refusal::AnimalsOut => "Your animals are still out. Wait until they are home.",
+        Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "Goats only eat wooden walls.",
     }

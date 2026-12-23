@@ -1,31 +1,27 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use mole_core::Owner;
-use mole_tools::{
-    CALL_PRICE, CatapultState, JobKind, Refusal as Refused, Threat as Coming, ThreatKind,
-    Tool as Held, Use,
-};
+use mole_tools::{Item, JobKind, Readiness, Refusal as Refused, Threat as Coming, Tool, Use};
 use mole_ui::fight::{
-    Aim, Attack, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+    Aim, FightView, HouseView, MAX_TOOLS, Prompt, Refusal, Threat, ToolState, ToolView,
 };
 use mole_ui::guide::Way;
 
-use crate::{Fight, animals};
-
-/// The tools that a person carries, in the order of the number keys.
-pub const CARRIED: [Held; 2] = [Held::Rocks, Held::Phone];
+use crate::Fight;
 
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
 pub struct Display {
-    tools: [ToolView; 3],
+    tools: [ToolView; MAX_TOOLS],
+    /// How many of them there are.
+    count: usize,
     view: FightView<'static>,
 }
 
 impl Display {
     /// `held` is what the player has in the hand, and `yaw` is where they look.
     #[must_use]
-    pub fn new(fight: &Fight, held: Held, yaw: f32) -> Self {
+    pub fn new(fight: &Fight, held: Tool, yaw: f32) -> Self {
         let (tools, sim) = (fight.tools(), fight.sim());
         let you = Owner::You;
         let house = |owner| HouseView {
@@ -35,7 +31,7 @@ impl Display {
         let work = tools.work(you).unwrap_or(0.0);
         let aim = match tools.power(you) {
             Some(power) => Aim::Power(power),
-            None if held == Held::Phone && !tools.on_catapult(you) => Aim::Mark {
+            None if held.marks() && tools.holds(you).is_none() => Aim::Mark {
                 allowed: tools.can_mark(you),
             },
             None => Aim::Look,
@@ -44,8 +40,10 @@ impl Display {
             .threats(you)
             .min_by(|a, b| a.left.total_cmp(&b.left))
             .map(|threat| threat_view(&threat, sim.person().feet.to_array(), yaw));
+        let (bar, count) = tool_bar(fight, held);
         Self {
-            tools: tool_bar(fight, held),
+            tools: bar,
+            count,
             view: FightView {
                 yours: house(you),
                 theirs: house(Owner::Neighbour),
@@ -53,7 +51,6 @@ impl Display {
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
                 tools: &[],
-                plane_price: CALL_PRICE,
                 aim,
                 prompt: tools.offer(you).map(|offer| (prompt(offer), work)),
                 threat: first,
@@ -65,56 +62,55 @@ impl Display {
     #[must_use]
     pub fn view(&self) -> FightView<'_> {
         FightView {
-            tools: &self.tools,
+            tools: &self.tools[..self.count],
             ..self.view
         }
     }
 }
 
-fn tool_bar(fight: &Fight, held: Held) -> [ToolView; 3] {
+/// The tools on the tool bar, and how many there are.
+fn tool_bar(fight: &Fight, held: Tool) -> ([ToolView; MAX_TOOLS], usize) {
     let (tools, you) = (fight.tools(), Owner::You);
-    let machine = tools.on_catapult(you);
-    let catapult = tools.catapult(you);
-    let plane = tools.plane(you).map(mole_tools::Plane::lands_in);
-    [
-        ToolView {
-            tool: Tool::Rocks,
-            state: ToolState::Ready,
-            in_use: held == Held::Rocks && !machine,
+    let rocks = ToolView {
+        in_use: held == Tool::Rocks && tools.holds(you).is_none(),
+        ..ToolView::new(Tool::Rocks)
+    };
+    let mut bar = [rocks; MAX_TOOLS];
+    let mut count = 1;
+    for item in tools.kit(you).items() {
+        bar[count] = tool_view(fight, held, item);
+        count += 1;
+    }
+    (bar, count)
+}
+
+fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
+    let (tools, you) = (fight.tools(), Owner::You);
+    ToolView {
+        tool: Tool::Item(item),
+        state: match tools.readiness(you, item) {
+            Readiness::Ready => ToolState::Ready,
+            Readiness::Waiting(left) => ToolState::Waiting { left },
+            Readiness::OnItsWay(seconds) => ToolState::OnItsWay { seconds },
+            Readiness::Broken => ToolState::Broken,
         },
-        ToolView {
-            tool: Tool::Phone,
-            state: match plane {
-                Some(seconds) if seconds > 0.0 => ToolState::OnItsWay { seconds },
-                _ => ToolState::Ready,
-            },
-            in_use: held == Held::Phone && !machine,
+        in_use: match tools.holds(you) {
+            Some(machine) => machine == item,
+            None => held == Tool::Item(item),
         },
-        ToolView {
-            tool: Tool::Catapult,
-            state: match catapult.state {
-                CatapultState::Ready => ToolState::Ready,
-                CatapultState::WindingUp { .. } | CatapultState::Loading { .. } => {
-                    ToolState::Waiting {
-                        left: catapult.wait(),
-                    }
-                }
-                CatapultState::Broken => ToolState::Broken,
-            },
-            in_use: machine,
-        },
-    ]
+        price: tools.price(you, item),
+    }
 }
 
 fn prompt(offer: Use) -> Prompt {
     match offer {
-        Use::TakeHold => Prompt::HoldCatapult,
-        Use::LetGo => Prompt::LetGoOfCatapult,
+        Use::TakeHold(item) => Prompt::HoldMachine(item),
+        Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
         Use::Repair(job) => match job.kind {
             JobKind::Hole => Prompt::NailPlanks,
             JobKind::Cracking => Prompt::HoldUpRoom,
-            JobKind::Machine => Prompt::RepairCatapult,
+            JobKind::Machine => Prompt::Repair,
         },
     }
 }
@@ -122,11 +118,7 @@ fn prompt(offer: Use) -> Prompt {
 fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
     let at = threat.at.to_array();
     Threat {
-        attack: match threat.kind {
-            ThreatKind::Catapult => Attack::Catapult,
-            ThreatKind::Plane => Attack::Plane,
-            ThreatKind::Animal(kind) => Attack::Animals(animals::shown(kind)),
-        },
+        attack: threat.item,
         way: Way::new(you, at, yaw),
         on_you: (at[0] - you[0]).hypot(at[2] - you[2]) < threat.radius,
         seconds: threat.left,

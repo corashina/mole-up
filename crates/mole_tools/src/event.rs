@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{AnimalKind, Load, Moment};
+use crate::{Item, Load};
 
 /// A request to the simulation or to the purse. The caller carries it out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,9 +40,11 @@ pub enum Event {
     },
     TookHold {
         owner: Owner,
+        item: Item,
     },
     LetGo {
         owner: Owner,
+        item: Item,
     },
     /// The catapult creaks. The stone leaves in [`crate::Catapult::WIND_UP`] seconds.
     WindUp {
@@ -104,13 +106,28 @@ pub enum Event {
         owner: Owner,
         why: Refusal,
     },
-    /// The owner sent these animals.
-    Animal {
+    /// Something that a newer tool did, for sound and dust.
+    Used {
         owner: Owner,
-        kind: AnimalKind,
-        what: Moment,
+        item: Item,
+        moment: Moment,
         at: Vec3,
     },
+}
+
+/// The moments of a tool that others see or hear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// It gets ready: creaks, hums or barks.
+    Warns,
+    /// It starts, or a single shot leaves.
+    Fires,
+    /// It has reached its place and does its work there. This can come many times.
+    Works,
+    /// It meets something that stops it.
+    Stopped,
+    /// It is over, or ready again.
+    Ends,
 }
 
 /// Why nothing happened when a person pressed a button.
@@ -122,7 +139,7 @@ pub enum Refusal {
     NothingToMark,
     PlaneOnItsWay,
     NoPlanks,
-    /// Other animals of this person are still out.
+    /// These animals are still out.
     AnimalsOut,
     /// They came home a short time ago.
     AnimalsRest,
@@ -135,17 +152,11 @@ pub enum Refusal {
 pub struct Threat {
     /// Stays the same until it has landed.
     pub id: u32,
-    pub kind: ThreatKind,
+    /// The tool that it comes from.
+    pub item: Item,
     pub at: Vec3,
-    /// A person who is farther away than this is safe. 0 for something that does nothing to people.
+    /// A person who is farther away than this is safe. 0 is a warning without danger to people.
     pub radius: f32,
     /// Seconds until it lands.
     pub left: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThreatKind {
-    Catapult,
-    Plane,
-    Animal(AnimalKind),
 }

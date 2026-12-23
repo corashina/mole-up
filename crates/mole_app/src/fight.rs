@@ -4,15 +4,12 @@
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
-use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, Wall, World, Yard};
+use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, Wall, World, Yard};
 
 use crate::{Dust, Intent};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
-/// Where the machines stand on your side, as x and z. The other side is turned by half a turn.
-const CATAPULT: [f32; 2] = [-4.0, 4.5];
-const PLANKS: [f32; 2] = [5.0, 6.0];
 /// Steps between two looks at the whole houses, for holes and for places to aim at.
 const LOOK_STEPS: u32 = 15;
 /// Places on your house that the neighbour chooses from.
@@ -22,8 +19,6 @@ const TARGETS: usize = 60;
 const LAST_CHANCE: f32 = 2.0;
 /// From the neighbour's feet to their eyes.
 const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
-/// Animals within this many metres stop their work and go home when a room creaks.
-const RUN_CLEAR: f32 = 4.0;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -109,18 +104,11 @@ pub struct Fight {
 }
 
 impl Fight {
-    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `seed` decides what
-    /// happens by chance.
+    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
+    /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, seed: u64) -> Self {
+    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
         let plot = Plot::new(houses, rules);
-        let yard = |owner: Owner| {
-            let place = |[x, z]: [f32; 2]| Vector::new(x, 0.0, z) * owner.sign();
-            Yard {
-                catapult: place(CATAPULT),
-                planks: place(PLANKS),
-            }
-        };
         let rival = Rival::new(
             Owner::Neighbour,
             Character::pensioner(),
@@ -128,7 +116,7 @@ impl Fight {
             seed,
         );
         Self {
-            tools: Tools::new(Owner::BOTH.map(yard), seed as u32),
+            tools: Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32),
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
@@ -163,8 +151,7 @@ impl Fight {
         for event in self.sim.events() {
             match *event {
                 Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
-                // Animals run clear before a room comes down.
-                Event::Cracking { at, .. } if playing => self.tools.run_clear(at, RUN_CLEAR),
+                Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
                     owner: Owner::Neighbour,
                     ..
@@ -182,15 +169,18 @@ impl Fight {
         self.count();
     }
 
-    /// The way you walk. With the catapult in your hands you go to the place behind it by yourself,
+    /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> mole_sim::Intent {
         let walk = intent.walk();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
-        if free || self.winner.is_some() || !self.tools.on_catapult(Owner::You) {
+        let Some(stand) = self.tools.stand(Owner::You) else {
+            return walk;
+        };
+        if free || self.winner.is_some() {
             return walk;
         }
-        let way = self.tools.catapult(Owner::You).stand() - self.sim.person().feet;
+        let way = stand - self.sim.person().feet;
         let ahead = mole_sim::Intent { pitch: 0.0, ..walk }.look();
         let aside = Vector::new(-ahead.z, 0.0, ahead.x);
         // Full speed from half a metre away, and slower on the last bit.
@@ -451,15 +441,20 @@ fn ground(plot: &Plot, house: &House) -> Ground {
 #[cfg(test)]
 mod tests {
     use mole_levels::campaign;
-    use mole_tools::{AnimalKind, Tool, Weapon, aim::aim};
+    use mole_tools::{Item, Tool, Weapon, aim::aim};
 
     use super::*;
 
     fn first() -> Fight {
+        with(Kit::default())
+    }
+
+    /// The first fight, with other tools for you.
+    fn with(kit: Kit) -> Fight {
         let campaign = campaign().expect("the levels load");
         let houses = campaign.pair(0);
         let sim = Sim::new(houses, &campaign.rules);
-        Fight::new(sim, houses, &campaign.rules, 1)
+        Fight::new(sim, houses, &campaign.rules, [kit, Kit::default()], 1)
     }
 
     /// Digs all footings of one house away.
@@ -505,7 +500,7 @@ mod tests {
         let call = |fire| Intent {
             yaw: aim.yaw,
             pitch: aim.pitch,
-            tool: Tool::Phone,
+            tool: Tool::PLANE,
             fire,
             ..Intent::default()
         };
@@ -521,29 +516,29 @@ mod tests {
     #[test]
     fn moles_and_goats_pay_for_what_they_break() {
         // The garden shed is all wood.
-        for kind in [AnimalKind::Moles, AnimalKind::Goats] {
-            let mut fight = first();
+        for item in [Item::Moles, Item::Goats] {
+            let mut fight = with(Kit::new([item]));
             let eye = fight.sim.person().eye();
             let wall = Vector::new(3.0, 1.0, -8.0);
             let aim = aim(Weapon::Phone, eye, wall).expect("in sight");
             let send = |fire| Intent {
                 yaw: aim.yaw,
                 pitch: aim.pitch,
-                tool: Tool::Animals(kind),
+                tool: Tool::Item(item),
                 fire,
                 ..Intent::default()
             };
             fight.step(&send(false));
             fight.step(&send(true));
-            assert!(fight.tools.animals(Owner::You).is_some(), "{kind:?}");
+            assert!(!fight.tools.animals().is_empty(), "{item:?}");
             for _ in 0..3600 {
                 // Nobody throws rocks at the animals.
                 fight.rival.knock_over();
                 fight.step(&send(false));
             }
-            assert!(fight.tools.animals(Owner::You).is_none(), "{kind:?}");
-            assert!(fight.damage(Owner::Neighbour) > 0.02, "{kind:?}");
-            assert!(fight.coins(Owner::You) > 10, "{kind:?}");
+            assert!(fight.tools.animals().is_empty(), "{item:?}");
+            assert!(fight.damage(Owner::Neighbour) > 0.02, "{item:?}");
+            assert!(fight.coins(Owner::You) > 10, "{item:?}");
         }
     }
 

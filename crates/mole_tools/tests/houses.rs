@@ -53,9 +53,10 @@ impl Fight {
     fn new() -> Self {
         let campaign = mole_levels::campaign().expect("levels load");
         let cottage = campaign.houses.iter().find(|h| h.id == "brick_cottage");
-        let turned = |p: Vec3| Vec3::new(-p.x, p.y, -p.z);
-        let planks = Vec3::new(5.0, 0.0, 6.0);
-        let yard = |catapult, planks| Yard { catapult, planks };
+        let yards = Owner::BOTH.map(|owner| Yard {
+            catapult: CATAPULT * owner.sign(),
+            ..Yard::new(owner)
+        });
         let person = |eye| Person {
             eye,
             coins: 1000,
@@ -64,14 +65,8 @@ impl Fight {
         let eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
         Self {
             sim: Sim::new([cottage.expect("is there"); 2], &campaign.rules),
-            tools: Tools::new(
-                [
-                    yard(CATAPULT, planks),
-                    yard(turned(CATAPULT), turned(planks)),
-                ],
-                3,
-            ),
-            people: [person(eye), person(turned(eye))],
+            tools: Tools::new(yards, 3),
+            people: [person(eye), person(eye * Vec3::new(-1.0, 1.0, -1.0))],
             jobs: Vec::new(),
             steps: 0,
             hits: Vec::new(),
@@ -176,7 +171,7 @@ impl Fight {
         *self.want(Owner::You) = Intent {
             yaw,
             pitch,
-            tool: Tool::Phone,
+            tool: Tool::PLANE,
             fire: true,
             ..Intent::default()
         };

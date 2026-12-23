@@ -3,8 +3,8 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use super::{AnimalDoing, Animals, Moment, Turn, heading};
-use crate::{Order, STEP, tools::World};
+use super::{Doing, Pack, heading};
+use crate::{Context, Moment, Order, STEP, World};
 
 pub const SPEED: f32 = 2.6;
 /// They stand this far from the wall, in metres.
@@ -16,12 +16,12 @@ const FULL: u32 = 10;
 const STROLL: f32 = 1.8;
 
 /// Where they stand to eat the wall that is closest to the mark.
-pub fn place(world: &impl World, side: Owner, mark: Vec3) -> Option<Vec3> {
+pub fn place(world: &dyn World, side: Owner, mark: Vec3) -> Option<Vec3> {
     let wall = world.wood(side, mark)?;
     Some((wall.at + wall.out * ARM).with_y(0.0))
 }
 
-pub fn work<W: World>(goats: &mut Animals, turn: &mut Turn<W>) {
+pub fn work(goats: &mut Pack, cx: &mut Context) {
     if goats.seconds + STEP / 2.0 < (goats.count + 1) as f32 * CHEW {
         let near = goats.goal - goats.at;
         goats.at += near.clamp_length_max(SPEED * 0.4 * STEP);
@@ -29,19 +29,19 @@ pub fn work<W: World>(goats: &mut Animals, turn: &mut Turn<W>) {
     }
     let mouth = goats.goal.with_y(0.8);
     let near = |at: Vec3| (at - mouth).with_y(0.0).length() <= ARM + STROLL;
-    let wall = turn.world.wood(goats.owner.other(), mouth);
-    let Some(wall) = wall.filter(|w| near(w.at)) else {
-        return goats.set(AnimalDoing::GoingHome);
+    let wall = cx.world.wood(goats.owner.other(), mouth);
+    let Some(wall) = wall.filter(|wall| near(wall.at)) else {
+        return goats.set(Doing::GoingHome);
     };
     goats.goal = (wall.at + wall.out * ARM).with_y(0.0);
     goats.yaw = heading(-wall.out);
     goats.count += 1;
-    turn.orders.push(Order::Bite {
+    cx.orders.push(Order::Bite {
         at: wall.at,
         direction: -wall.out,
     });
-    turn.report(goats, Moment::Bites);
-    if goats.count == FULL {
-        goats.set(AnimalDoing::GoingHome);
+    cx.happens(goats.item, Moment::Works, wall.at);
+    if goats.count == FULL + cx.tuning.amount {
+        goats.set(Doing::GoingHome);
     }
 }

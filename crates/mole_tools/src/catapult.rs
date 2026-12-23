@@ -1,9 +1,7 @@
-use std::f32::consts::{PI, TAU};
-
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{STEP, aim, over};
+use crate::{STEP, Tuning, aim, over};
 
 /// Every shot goes up at this angle, in radians. Only the turn and the power are up to a person.
 /// It is steep, so that stones clear the fence and shields and come down on roofs.
@@ -21,10 +19,6 @@ const TURN: f32 = 1.2;
 pub const HOLD_REACH: f32 = 2.4;
 /// Whoever holds it lets go when they are farther away than this.
 pub(crate) const LET_GO_REACH: f32 = 2.9;
-/// Whoever holds it stands this far behind it and to its right, so that they see the arm and the
-/// stone leave, and the pot does not hide what they aim at.
-const BEHIND: f32 = 2.1;
-const ASIDE: f32 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CatapultState {
@@ -50,30 +44,28 @@ pub struct Catapult {
     pub power: f32,
     pub state: CatapultState,
     pub health: u32,
+    /// Seconds between two shots, from one stone leaving until the next can be aimed.
+    pub load: f32,
 }
 
 impl Catapult {
     pub const HEALTH: u32 = 4;
-    /// Seconds between two shots, from one stone leaving until the next can be aimed.
+    /// The usual [`Catapult::load`].
     pub const LOAD: f32 = 8.0;
     /// Seconds of creaking before the stone leaves. With the shortest flight it gives the other
     /// side a warning of 2 seconds.
     pub const WIND_UP: f32 = 1.0;
 
-    pub(crate) fn new(owner: Owner, at: Vec3) -> Self {
+    pub(crate) fn new(owner: Owner, at: Vec3, tuning: Tuning) -> Self {
         Self {
             owner,
             at,
-            yaw: Self::ahead(owner),
+            yaw: crate::ahead(owner),
             power: 0.0,
             state: CatapultState::Ready,
-            health: Self::HEALTH,
+            health: Self::HEALTH + tuning.health,
+            load: Self::LOAD * tuning.wait,
         }
-    }
-
-    /// The turn that looks straight over the fence.
-    fn ahead(owner: Owner) -> f32 {
-        if owner.sign() > 0.0 { 0.0 } else { PI }
     }
 
     /// Where the stone leaves. It does not move when the catapult turns.
@@ -91,24 +83,21 @@ impl Catapult {
     /// The place on the lawn for whoever holds it. It turns with the catapult.
     #[must_use]
     pub fn stand(&self) -> Vec3 {
-        let ahead = aim::launch(self.yaw, 0.0, 1.0);
-        self.at - ahead * BEHIND + Vec3::new(-ahead.z, 0.0, ahead.x) * ASIDE
+        crate::behind(self.at, self.yaw)
     }
 
     /// Share of the wait that is left, from 1 to 0.
     #[must_use]
     pub fn wait(&self) -> f32 {
         match self.state {
-            CatapultState::Loading { left } => left / Self::LOAD,
+            CatapultState::Loading { left } => left / self.load,
             CatapultState::WindingUp { .. } => 1.0,
             CatapultState::Ready | CatapultState::Broken => 0.0,
         }
     }
 
     pub(crate) fn turn(&mut self, yaw: f32) {
-        let ahead = Self::ahead(self.owner);
-        let aside = libm::remainderf(yaw - ahead, TAU);
-        self.yaw = ahead + aside.clamp(-TURN, TURN);
+        self.yaw = crate::turned(self.owner, yaw, TURN);
     }
 
     /// Velocity of the stone at the present turn and power.
@@ -126,7 +115,7 @@ impl Catapult {
                 if !over(*left) {
                     return None;
                 }
-                self.state = CatapultState::Loading { left: Self::LOAD };
+                self.state = CatapultState::Loading { left: self.load };
                 Some(Done::Shot)
             }
             CatapultState::Loading { left } => {

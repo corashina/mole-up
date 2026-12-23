@@ -2,7 +2,7 @@
 
 use mole_core::Owner;
 use mole_rival::Yard;
-use mole_tools::{Tools, Vec3, World};
+use mole_tools::{Kit, Tools, Vec3, World};
 
 /// A box of the house on one side, as smallest and largest corner.
 pub fn house(owner: Owner) -> (Vec3, Vec3) {
@@ -60,10 +60,17 @@ pub fn yard(owner: Owner) -> Yard {
     }
 }
 
+#[allow(dead_code, reason = "not every test file uses it")]
 pub fn tools(seed: u32) -> Tools {
+    tools_with(Kit::default(), seed)
+}
+
+/// Both people take the same tools.
+pub fn tools_with(kit: Kit, seed: u32) -> Tools {
     let yard = |owner| mole_tools::Yard {
         catapult: turned(owner, Vec3::new(-3.0, 0.0, 4.0)),
         planks: turned(owner, Vec3::new(8.0, 0.0, 6.0)),
+        ..mole_tools::Yard::new(owner)
     };
-    Tools::new(Owner::BOTH.map(yard), seed)
+    Tools::with_kits(Owner::BOTH.map(yard), [kit; 2], seed)
 }

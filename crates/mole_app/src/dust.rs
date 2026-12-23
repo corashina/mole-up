@@ -100,7 +100,9 @@ fn of_tool(event: &Used) -> Option<Cloud> {
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }
-        Used::Animal { what, at, .. } => (animals::dust(what)?, at),
+        Used::Used {
+            item, moment, at, ..
+        } => (animals::dust(item, moment)?, at),
         _ => return None,
     };
     Some((burst, at.to_array(), UP))

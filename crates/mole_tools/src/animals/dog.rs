@@ -2,9 +2,10 @@
 //! mouth. A rock beside it makes it drop that.
 
 use glam::Vec3;
+use mole_core::Owner;
 
-use super::{AnimalDoing, Animals, Loot, Moment, Turn};
-use crate::tools::World;
+use super::{Doing, Pack};
+use crate::{Context, Effect, Loot, Moment};
 
 pub const SPEED: f32 = 4.5;
 /// Speed with something in the mouth.
@@ -12,20 +13,29 @@ pub const LADEN: f32 = 3.0;
 /// Seconds of pulling before it has it.
 const PULL: f32 = 1.5;
 
-/// What the dog goes for: the thing closest to the mark.
-pub fn nearest(loot: &[(Loot, Vec3)], mark: Vec3) -> Option<(Loot, Vec3)> {
-    let far = |one: &(Loot, Vec3)| (one.1 - mark).with_y(0.0).length();
-    let near = loot.iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
-    Some((near.0, near.1.with_y(0.0)))
+/// What the dog goes for: the thing on this side that is closest to the mark.
+pub fn nearest(loot: &[Loot], side: Owner, mark: Vec3) -> Option<Loot> {
+    let far = |one: &Loot| (one.at - mark).with_y(0.0).length();
+    let there = loot.iter().filter(|one| one.owner == side);
+    there.min_by(|a, b| far(a).total_cmp(&far(b))).copied()
 }
 
-pub fn work<W: World>(dog: &mut Animals, turn: &mut Turn<W>) {
+pub fn work(dog: &mut Pack, there: &[Loot], cx: &mut Context) {
     if dog.seconds < PULL {
         return;
     }
-    dog.carries = dog.loot;
-    if let Some(loot) = dog.loot {
-        turn.report(dog, Moment::Takes(loot));
+    // It may have broken in the meantime, and then the dog goes home with nothing.
+    dog.carries = dog.loot.filter(|loot| there.contains(loot));
+    if let Some(loot) = dog.carries {
+        cx.effects.push(Effect::Steal(loot));
+        cx.happens(dog.item, Moment::Works, dog.at);
     }
-    dog.set(AnimalDoing::GoingHome);
+    dog.set(Doing::GoingHome);
+}
+
+/// What it has goes back to its place.
+pub fn drop(dog: &mut Pack, cx: &mut Context) {
+    if let Some(loot) = dog.carries.take() {
+        cx.effects.push(Effect::GiveBack(loot));
+    }
 }

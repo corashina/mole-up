@@ -1,15 +1,31 @@
 use glam::Vec3;
 
-use crate::AnimalKind;
+use crate::{Item, Way};
 
-/// What a person holds in the hand. Machines stand in the garden and need no place here.
+/// What a person holds in the hand. Machines stand in the garden and are never in the hand.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     #[default]
     Rocks,
-    Phone,
-    /// Lets animals go to the place the person looks at.
-    Animals(AnimalKind),
+    /// An item from the kit whose way is [`crate::Way::Hand`] or [`crate::Way::Phone`].
+    Item(Item),
+}
+
+impl Tool {
+    /// The phone, to call the plane.
+    pub const PLANE: Self = Self::Item(Item::Plane);
+
+    /// Whether a person points it at a place on the other side.
+    #[must_use]
+    pub fn marks(self) -> bool {
+        matches!(self, Self::Item(item) if item.marks())
+    }
+
+    /// Whether it shows the phone in the hand.
+    #[must_use]
+    pub fn is_phone(self) -> bool {
+        matches!(self, Self::Item(item) if item.way() == Way::Phone)
+    }
 }
 
 /// What one person wants to do with tools in one step.
@@ -51,4 +67,14 @@ pub struct Person {
     pub down: bool,
     /// What the person can spend on phone calls.
     pub coins: u32,
+}
+
+impl Person {
+    /// From the feet to the eyes, in metres.
+    pub const EYES: f32 = 1.6;
+
+    #[must_use]
+    pub fn feet(&self) -> Vec3 {
+        self.eye - Vec3::Y * Self::EYES
+    }
 }

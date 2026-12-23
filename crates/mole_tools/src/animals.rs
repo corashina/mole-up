@@ -8,6 +8,10 @@
 //! | `dog` | Steals the planks or a part of a machine |
 //! | `goats` | Eat wooden walls |
 //! | `bees` | Follow a person, who has no free hands inside the swarm |
+//!
+//! What they report as [`Moment`]: `Fires` when they are let go, `Warns` at the fence and for every
+//! molehill, `Works` for each dig, theft and bite and when bees reach somebody, `Stopped` when they
+//! are scared, and `Ends` at home.
 
 mod bees;
 mod dog;
@@ -17,7 +21,10 @@ mod moles;
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{Event, Load, Order, Person, Refusal, STEP, Threat, ThreatKind, over, tools::World};
+use crate::{
+    Body, Context, Gadget, Input, Item, Load, Loot, Model, Moment, Part, Readiness, Refusal, STEP,
+    Threat, over,
+};
 
 /// How high they jump over the fence, and how far before and behind it they are in the air, in
 /// metres. The fence is 1.2 m high.
@@ -29,109 +36,75 @@ const FRIGHT: f32 = 1.6;
 const STARTLED: f32 = 0.5;
 /// They appear this far in front of the person who lets them go, in metres.
 const AHEAD: f32 = 1.0;
+/// Animals within this many metres leave when a room creaks, seen from above.
+const RUN_CLEAR: f32 = 4.0;
+
+/// One animal to draw. A swarm of bees counts as one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Animal {
+    pub kind: AnimalKind,
+    pub action: AnimalAction,
+    /// Since it began to do that.
+    pub seconds: f32,
+    /// Between the feet, or the middle of the swarm.
+    pub at: Vec3,
+    /// Turn to the right, in radians. At 0 it looks along -Z.
+    pub yaw: f32,
+    /// What it has in its mouth.
+    pub carries: Option<Loot>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnimalKind {
-    Moles,
+    Mole,
     Dog,
-    Goats,
+    Goat,
     Bees,
 }
 
-impl AnimalKind {
-    pub const ALL: [Self; 4] = [Self::Moles, Self::Dog, Self::Goats, Self::Bees];
-
-    /// Seconds from coming home until they can go out again.
-    #[must_use]
-    pub fn rest(self) -> f32 {
-        match self {
-            Self::Moles => 30.0,
-            Self::Dog | Self::Goats => 25.0,
-            Self::Bees => 20.0,
-        }
-    }
-
-    /// On the way out, in metres per second. The moles take the same time to every corner.
-    fn speed(self) -> f32 {
-        match self {
-            Self::Moles => 1.0,
-            Self::Dog => dog::SPEED,
-            Self::Goats => goats::SPEED,
-            Self::Bees => bees::SPEED,
-        }
-    }
-
-    fn index(self) -> usize {
-        self as usize
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnimalAction {
+    Walk,
+    Run,
+    /// In the air above the fence.
+    Jump,
+    Eat,
+    /// Digs, or pulls at something.
+    Dig,
+    /// Looks out of a molehill.
+    Peek,
+    /// Stands still with fright.
+    Startled,
 }
 
-/// What an animal is busy with.
+/// What animals are busy with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AnimalDoing {
+enum Doing {
     /// On the way to the other house.
     Coming,
     /// Digs, pulls, eats or buzzes around somebody.
     Working,
     /// The job is done.
     GoingHome,
-    /// Stands still with fright for a moment.
     Startled,
     /// Runs home without finishing.
     Fleeing,
 }
 
-/// Something that the dog can take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Loot {
-    /// The whole pile. Whoever has planks in the hands keeps them.
-    Planks,
-    /// A part of the machine with this place in the garden. It has to be repaired.
-    Part(usize),
-}
-
-/// What an animal did, for sound, dust and the display.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Moment {
-    LetGo,
-    /// The moles pushed up a molehill.
-    Hill,
-    /// The moles dig below the corner, a few times a second.
-    Digs,
-    /// Jumps over the fence. The dog barks here.
-    Crosses,
-    /// Reaches the place where it works.
-    Arrives,
-    Takes(Loot),
-    /// The dog has dropped what it took, and it is back in its place.
-    Drops(Loot),
-    /// A goat has bitten a piece out of the wall.
-    Bites,
-    /// The bees have reached somebody. Comes again if they lose them in between.
-    Swarms,
-    Scared,
-    Home,
-}
-
-/// One kind of animal that is out: up to three moles, one dog, two goats or a swarm of bees.
+/// Animals that are out: three moles, one dog, two goats or a swarm of bees.
 #[derive(Clone, Debug)]
-pub struct Animals {
-    /// Who sent them.
-    pub owner: Owner,
-    pub kind: AnimalKind,
-    /// Where they are. Between two goats, and in the middle of a swarm. The moles are at the
-    /// newest hill.
-    pub at: Vec3,
-    /// Turn to the right, in radians. At 0 they look along -Z.
-    pub yaw: f32,
-    pub doing: AnimalDoing,
-    /// Seconds since they began to do it.
-    pub seconds: f32,
+struct Pack {
+    item: Item,
+    owner: Owner,
+    id: u32,
+    /// Between two goats, and in the middle of a swarm. The moles are at the newest hill.
+    at: Vec3,
+    yaw: f32,
+    doing: Doing,
+    seconds: f32,
     /// Molehills, the newest last.
-    pub hills: Vec<Vec3>,
-    /// What the dog has in its mouth.
-    pub carries: Option<Loot>,
-    pub(crate) id: u32,
+    hills: Vec<Vec3>,
+    carries: Option<Loot>,
     /// Where they set out, and where they work.
     from: Vec3,
     goal: Vec3,
@@ -143,269 +116,251 @@ pub struct Animals {
     gone: bool,
 }
 
-/// What the animals of a step can see and change.
-pub(crate) struct Turn<'a, W> {
-    pub people: &'a [Person; 2],
-    pub world: &'a W,
-    pub orders: &'a mut Vec<Order>,
-    pub events: &'a mut Vec<Event>,
-}
-
-impl<W> Turn<'_, W> {
-    fn report(&mut self, animals: &Animals, what: Moment) {
-        self.events.push(Event::Animal {
-            owner: animals.owner,
-            kind: animals.kind,
-            what,
-            at: animals.at,
-        });
-    }
-}
-
-/// All animals of both sides.
-#[derive(Default)]
-pub(crate) struct Pack {
-    out: [Option<Animals>; 2],
-    /// Seconds until each kind can go out again.
-    rest: [[f32; 4]; 2],
-}
-
-impl Pack {
-    /// Lets animals go towards `mark` on the other side. `loot` is what stands there for the dog.
-    pub fn send<W: World>(
-        &mut self,
-        owner: Owner,
-        kind: AnimalKind,
-        id: u32,
-        mark: Vec3,
-        loot: &[(Loot, Vec3)],
-        turn: &mut Turn<W>,
-    ) -> Result<(), Refusal> {
-        if self.out[owner.index()].is_some() {
-            return Err(Refusal::AnimalsOut);
-        }
-        if self.wait(owner, kind) > 0.0 {
-            return Err(Refusal::AnimalsRest);
-        }
-        let side = owner.other();
-        let mut taken = None;
-        let goal = match kind {
-            AnimalKind::Moles => turn.world.corner(side, mark),
-            AnimalKind::Goats => goats::place(turn.world, side, mark),
-            AnimalKind::Dog => dog::nearest(loot, mark).map(|(what, at)| {
-                taken = Some(what);
-                at
-            }),
-            AnimalKind::Bees => Some(mark.with_y(bees::HEIGHT)),
-        };
-        let goal = goal.ok_or(match kind {
-            AnimalKind::Goats => Refusal::NoWood,
-            _ => Refusal::NothingToMark,
-        })?;
-        let person = &turn.people[owner.index()];
-        let ahead = person.intent.look().with_y(0.0).normalize_or(Vec3::NEG_Z);
-        let mut from = (person.eye + ahead * AHEAD).with_y(0.0);
-        // They set out on their own side, also when somebody stands at the fence.
-        from.z = from.z.abs().max(0.5) * owner.sign();
-        if kind == AnimalKind::Moles {
-            from.z = 0.0;
-        }
-        let animals = Animals {
-            owner,
-            kind,
-            at: from,
-            yaw: heading(goal - from),
-            doing: AnimalDoing::Coming,
-            seconds: 0.0,
-            hills: Vec::new(),
-            carries: None,
-            id,
-            from,
-            goal,
-            loot: taken,
-            count: 0,
-            around: false,
-            gone: false,
-        };
-        turn.report(&animals, Moment::LetGo);
-        self.out[owner.index()] = Some(animals);
-        Ok(())
-    }
-
-    /// Lets one step pass. Calls `take` when the dog takes something from a side, and `give` when it
-    /// is back.
-    pub fn step<W: World>(
-        &mut self,
-        turn: &mut Turn<W>,
-        mut change: impl FnMut(Owner, Loot, Moment),
-    ) {
-        for wait in self.rest.iter_mut().flatten() {
-            *wait = (*wait - STEP).max(0.0);
-        }
-        for slot in &mut self.out {
-            let Some(animals) = slot else { continue };
-            let carried = animals.carries;
-            animals.step(turn);
-            let side = animals.owner.other();
-            match (carried, animals.carries) {
-                (None, Some(loot)) => change(side, loot, Moment::Takes(loot)),
-                (Some(loot), None) if !animals.gone => change(side, loot, Moment::Drops(loot)),
-                _ => {}
-            }
-            if animals.gone {
-                turn.report(animals, Moment::Home);
-                self.rest[animals.owner.index()][animals.kind.index()] = animals.kind.rest();
-                *slot = None;
-            }
-        }
-    }
-
-    /// Something landed. Bees don't mind.
-    pub fn hit(&mut self, load: Load, at: Vec3, events: &mut Vec<Event>) {
-        self.scare_some(at, load.reach(), events, |kind| kind != AnimalKind::Bees);
-    }
-
-    /// Sends every animal home that is within `radius` metres, seen from above.
-    pub fn scare(&mut self, at: Vec3, radius: f32, events: &mut Vec<Event>) {
-        self.scare_some(at, radius, events, |_| true);
-    }
-
-    pub fn run_clear(&mut self, at: Vec3, radius: f32) {
-        for animals in self.out.iter_mut().flatten() {
-            let near = (animals.at - at).with_y(0.0).length() <= radius;
-            let below = matches!(animals.kind, AnimalKind::Moles | AnimalKind::Goats);
-            if near && below && animals.doing == AnimalDoing::Working {
-                animals.set(AnimalDoing::GoingHome);
-            }
-        }
-    }
-
-    fn scare_some(
-        &mut self,
-        at: Vec3,
-        radius: f32,
-        events: &mut Vec<Event>,
-        minds: impl Fn(AnimalKind) -> bool,
-    ) {
-        for animals in self.out.iter_mut().flatten() {
-            let near = (animals.at - at).with_y(0.0).length() <= radius;
-            if near && minds(animals.kind) && animals.can_be_scared() {
-                animals.set(AnimalDoing::Startled);
-                events.push(Event::Animal {
-                    owner: animals.owner,
-                    kind: animals.kind,
-                    what: Moment::Scared,
-                    at: animals.at,
-                });
-            }
-        }
-    }
-
-    pub fn of(&self, owner: Owner) -> Option<&Animals> {
-        self.out[owner.index()].as_ref()
-    }
-
-    /// Seconds until this kind has rested.
-    pub fn wait(&self, owner: Owner, kind: AnimalKind) -> f32 {
-        let left = self.rest[owner.index()][kind.index()];
-        if over(left) { 0.0 } else { left }
-    }
-
-    /// Whether bees are so close around a person that they can't use their hands.
-    pub fn busy(&self, person: Owner, eye: Vec3) -> bool {
-        self.of(person.other())
-            .is_some_and(|animals| animals.stings(eye))
-    }
-
-    /// The animals that come for this side, for warnings.
-    pub fn threats(&self, side: Owner) -> impl Iterator<Item = Threat> {
-        let out = self.of(side.other()).into_iter();
-        out.filter(|animals| animals.can_be_scared())
-            .map(Animals::threat)
-    }
+/// The tool of one person: one kind of animal, out or at home.
+#[derive(Debug)]
+pub(crate) struct Animals {
+    item: Item,
+    owner: Owner,
+    out: Option<Pack>,
+    /// Seconds until they have rested, and all of the last rest.
+    rest: f32,
+    whole_rest: f32,
+    /// Something landed beside them since the last step.
+    scared: bool,
 }
 
 impl Animals {
+    pub fn new(item: Item, owner: Owner) -> Self {
+        Self {
+            item,
+            owner,
+            out: None,
+            rest: 0.0,
+            whole_rest: 1.0,
+            scared: false,
+        }
+    }
+
+    /// Lets them go towards the place that the person looks at.
+    fn send(&mut self, input: &Input, cx: &mut Context) -> Result<(), Refusal> {
+        if self.out.is_some() {
+            return Err(Refusal::AnimalsOut);
+        }
+        if !over(self.rest) {
+            return Err(Refusal::AnimalsRest);
+        }
+        let person = input.person;
+        let mark = cx.mark(person).ok_or(Refusal::NothingToMark)?;
+        let side = self.owner.other();
+        let mut loot = None;
+        let goal = match self.item {
+            Item::Moles => cx.world.corner(side, mark).ok_or(Refusal::NothingToMark)?,
+            Item::Goats => goats::place(cx.world, side, mark).ok_or(Refusal::NoWood)?,
+            Item::Dog => {
+                let near = dog::nearest(input.loot, side, mark).ok_or(Refusal::NothingToMark)?;
+                loot = Some(near);
+                near.at.with_y(0.0)
+            }
+            _ => mark.with_y(bees::HEIGHT),
+        };
+        let ahead = person.intent.look().with_y(0.0).normalize_or(Vec3::NEG_Z);
+        let mut from = person.feet().with_y(0.0) + ahead * AHEAD;
+        // They set out on their own side, also when somebody stands at the fence.
+        from.z = from.z.abs().max(0.5) * self.owner.sign();
+        if self.item == Item::Moles {
+            from.z = 0.01 * side.sign();
+        }
+        cx.happens(self.item, Moment::Fires, from);
+        self.scared = false;
+        self.out = Some(Pack {
+            item: self.item,
+            owner: self.owner,
+            id: cx.new_id(),
+            at: from,
+            yaw: heading(goal - from),
+            doing: Doing::Coming,
+            seconds: 0.0,
+            hills: Vec::new(),
+            carries: None,
+            from,
+            goal,
+            loot,
+            count: 0,
+            around: false,
+            gone: false,
+        });
+        Ok(())
+    }
+
+    /// Seconds from coming home until they can go out again.
+    fn tired(&self) -> f32 {
+        match self.item {
+            Item::Moles => 30.0,
+            Item::Bees => 20.0,
+            _ => 25.0,
+        }
+    }
+
+    fn scare(&mut self, at: Vec3, radius: f32) {
+        let near = |pack: &Pack| (pack.at - at).with_y(0.0).length() <= radius;
+        self.scared |= self.out.as_ref().is_some_and(near);
+    }
+}
+
+impl Gadget for Animals {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        self.rest = (self.rest - STEP).max(0.0);
+        if input.pressed
+            && let Err(why) = self.send(input, cx)
+        {
+            cx.refuse(why);
+        }
+        let Some(pack) = &mut self.out else { return };
+        if std::mem::take(&mut self.scared) && pack.can_be_scared() {
+            pack.set(Doing::Startled);
+            cx.happens(pack.item, Moment::Stopped, pack.at);
+        }
+        pack.step(input, cx);
+        if pack.gone {
+            cx.happens(pack.item, Moment::Ends, pack.at);
+            self.out = None;
+            self.whole_rest = self.tired() * cx.tuning.wait;
+            self.rest = self.whole_rest;
+        }
+    }
+
+    /// Bees don't mind what lands beside them.
+    fn landed(&mut self, load: Load, at: Vec3) {
+        if self.item != Item::Bees {
+            self.scare(at, load.reach());
+        }
+    }
+
+    fn splashed(&mut self, at: Vec3, reach: f32) {
+        self.scare(at, reach);
+    }
+
+    /// The goats and the moles leave before a room falls on them.
+    fn creaks(&mut self, at: Vec3) {
+        let below = matches!(self.item, Item::Moles | Item::Goats);
+        if let Some(pack) = self.out.as_mut().filter(|_| below) {
+            let near = (pack.at - at).with_y(0.0).length() <= RUN_CLEAR;
+            if near && pack.doing == Doing::Working {
+                pack.set(Doing::GoingHome);
+            }
+        }
+    }
+
+    fn readiness(&self) -> Readiness {
+        match &self.out {
+            Some(pack) if pack.doing == Doing::Coming => Readiness::OnItsWay(pack.arrives_in()),
+            Some(_) => Readiness::Waiting(1.0),
+            None if over(self.rest) => Readiness::Ready,
+            None => Readiness::Waiting(self.rest / self.whole_rest),
+        }
+    }
+
+    /// Where a rock scares them, and the bees with their size.
+    fn threats(&self, out: &mut Vec<Threat>) {
+        let there = |pack: &&Pack| pack.can_be_scared() && Owner::of_side(pack.at.z) != pack.owner;
+        out.extend(self.out.iter().filter(there).map(|pack| Threat {
+            id: pack.id,
+            item: pack.item,
+            at: pack.at,
+            radius: if pack.item == Item::Bees {
+                bees::RADIUS
+            } else {
+                0.0
+            },
+            left: pack.arrives_in(),
+        }));
+    }
+
+    fn show(&self, _body: Option<&Body>, out: &mut Vec<Part>) {
+        let hills = self.out.iter().flat_map(|pack| &pack.hills);
+        out.extend(hills.map(|at| Part::new(Model::Molehill, *at, at.x * 7.0)));
+    }
+
+    fn animals(&self, out: &mut Vec<Animal>) {
+        if let Some(pack) = &self.out {
+            pack.show(out);
+        }
+    }
+}
+
+impl Pack {
     /// Whether they still do harm, or are about to.
-    #[must_use]
-    pub fn at_work(&self) -> bool {
-        matches!(self.doing, AnimalDoing::Coming | AnimalDoing::Working)
+    fn at_work(&self) -> bool {
+        matches!(self.doing, Doing::Coming | Doing::Working)
     }
 
     fn can_be_scared(&self) -> bool {
-        self.at_work() || self.carries.is_some() && self.doing == AnimalDoing::GoingHome
+        self.at_work() || self.carries.is_some() && self.doing == Doing::GoingHome
     }
 
-    fn set(&mut self, doing: AnimalDoing) {
+    fn set(&mut self, doing: Doing) {
         self.doing = doing;
         self.seconds = 0.0;
     }
 
-    /// The animals themselves, not what they do to people.
-    fn threat(&self) -> Threat {
-        let left = match (self.kind, self.doing) {
-            (AnimalKind::Moles, AnimalDoing::Coming) => moles::TRAVEL - self.seconds,
-            (AnimalKind::Bees, AnimalDoing::Working) => bees::STAY - self.seconds,
-            (_, AnimalDoing::Coming) => (self.goal - self.at).length() / self.kind.speed(),
-            _ => 0.0,
-        };
-        Threat {
-            id: self.id,
-            kind: ThreatKind::Animal(self.kind),
-            at: match self.kind {
-                AnimalKind::Moles => self.goal,
-                _ => self.at,
-            },
-            radius: match self.kind {
-                AnimalKind::Bees => bees::RADIUS,
-                _ => 0.0,
-            },
-            left: left.max(0.0),
+    /// On the way out, in metres per second. The moles take the same time to every corner.
+    fn speed(&self) -> f32 {
+        match self.item {
+            Item::Dog => dog::SPEED,
+            Item::Goats => goats::SPEED,
+            _ => bees::SPEED,
         }
     }
 
-    fn step<W: World>(&mut self, turn: &mut Turn<W>) {
+    /// Seconds until the work begins, and 0 after that.
+    fn arrives_in(&self) -> f32 {
+        let left = match self.doing {
+            Doing::Coming if self.item == Item::Moles => moles::TRAVEL - self.seconds,
+            Doing::Coming => (self.goal - self.at).length() / self.speed(),
+            _ => 0.0,
+        };
+        left.max(0.0)
+    }
+
+    fn step(&mut self, input: &Input, cx: &mut Context) {
         self.seconds += STEP;
         match self.doing {
-            AnimalDoing::Coming if self.kind == AnimalKind::Moles => moles::come(self, turn),
-            AnimalDoing::Coming => {
-                if self.walk(self.goal, self.kind.speed(), turn) {
-                    self.set(AnimalDoing::Working);
-                    turn.report(self, Moment::Arrives);
+            Doing::Coming if self.item == Item::Moles => moles::come(self, cx),
+            Doing::Coming => {
+                if self.walk(self.goal, self.speed(), cx) {
+                    self.set(Doing::Working);
                 }
             }
-            AnimalDoing::Working => match self.kind {
-                AnimalKind::Moles => moles::work(self, turn),
-                AnimalKind::Dog => dog::work(self, turn),
-                AnimalKind::Goats => goats::work(self, turn),
-                AnimalKind::Bees => bees::work(self, turn),
+            Doing::Working => match self.item {
+                Item::Moles => moles::work(self, cx),
+                Item::Dog => dog::work(self, input.loot, cx),
+                Item::Goats => goats::work(self, cx),
+                _ => bees::work(self, input.foe, cx),
             },
-            AnimalDoing::Startled => {
-                if let Some(loot) = self.carries.take() {
-                    turn.report(self, Moment::Drops(loot));
-                }
+            Doing::Startled => {
+                dog::drop(self, cx);
                 if self.seconds >= STARTLED {
-                    self.set(AnimalDoing::Fleeing);
+                    self.set(Doing::Fleeing);
                 }
             }
             // The moles just go down.
-            AnimalDoing::GoingHome | AnimalDoing::Fleeing if self.kind == AnimalKind::Moles => {
+            Doing::GoingHome | Doing::Fleeing if self.item == Item::Moles => {
                 self.gone = self.seconds >= moles::LEAVE;
             }
-            AnimalDoing::GoingHome | AnimalDoing::Fleeing => {
+            Doing::GoingHome | Doing::Fleeing => {
                 let speed = match (self.doing, self.carries) {
-                    (AnimalDoing::Fleeing, _) => self.kind.speed() * FRIGHT,
+                    (Doing::Fleeing, _) => self.speed() * FRIGHT,
                     (_, Some(_)) => dog::LADEN,
-                    _ => self.kind.speed(),
+                    _ => self.speed(),
                 };
-                self.gone = self.walk(self.from, speed, turn);
+                self.gone = self.walk(self.from, speed, cx);
             }
         }
     }
 
     /// Moves towards `goal` for one step, over the fence if it is in between. Returns true once
     /// there.
-    fn walk<W>(&mut self, goal: Vec3, speed: f32, turn: &mut Turn<W>) -> bool {
+    fn walk(&mut self, goal: Vec3, speed: f32, cx: &mut Context) -> bool {
         // They cross the fence in front of the place on the far side, so that they get to a wall
         // at the side of the house without going through the house.
         let here = Owner::of_side(self.at.z);
@@ -419,22 +374,45 @@ impl Animals {
             self.yaw = heading(way);
         }
         self.at += way.clamp_length_max(step);
-        if self.kind == AnimalKind::Bees {
+        if self.item == Item::Bees {
             let up = (bees::HEIGHT + 0.6 * near_fence(self.at.z) - self.at.y).clamp(-step, step);
             self.at.y += up;
         } else {
             self.at.y = JUMP * near_fence(self.at.z);
         }
-        if Owner::of_side(self.at.z) != here {
-            turn.report(self, Moment::Crosses);
+        if Owner::of_side(self.at.z) != here && self.at_work() {
+            cx.happens(self.item, Moment::Warns, self.at);
         }
         !crosses && way.length() <= step
     }
 
-    fn stings(&self, eye: Vec3) -> bool {
-        self.kind == AnimalKind::Bees
-            && self.doing == AnimalDoing::Working
-            && (self.at - eye).length() <= bees::RADIUS
+    fn show(&self, out: &mut Vec<Animal>) {
+        let (kind, aside) = match self.item {
+            Item::Moles => (AnimalKind::Mole, &[0.0][..]),
+            Item::Dog => (AnimalKind::Dog, &[0.0][..]),
+            Item::Goats => (AnimalKind::Goat, &[-0.6, 0.6][..]),
+            _ => (AnimalKind::Bees, &[0.0][..]),
+        };
+        let action = match (kind, self.doing) {
+            (_, Doing::Startled) => AnimalAction::Startled,
+            (AnimalKind::Mole, Doing::Working) => AnimalAction::Dig,
+            (AnimalKind::Mole, _) => AnimalAction::Peek,
+            (AnimalKind::Bees, _) => AnimalAction::Walk,
+            _ if self.at.y > 0.05 => AnimalAction::Jump,
+            (AnimalKind::Goat, Doing::Working) => AnimalAction::Eat,
+            (_, Doing::Working) => AnimalAction::Dig,
+            (AnimalKind::Goat, Doing::Coming | Doing::GoingHome) => AnimalAction::Walk,
+            _ => AnimalAction::Run,
+        };
+        let (sin, cos) = libm::sincosf(self.yaw);
+        out.extend(aside.iter().map(|metres| Animal {
+            kind,
+            action,
+            seconds: self.seconds,
+            at: self.at + Vec3::new(cos, 0.0, sin) * *metres,
+            yaw: self.yaw,
+            carries: self.carries,
+        }));
     }
 }
 

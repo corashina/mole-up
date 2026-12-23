@@ -2,7 +2,7 @@
 
 use mole_audio::{BigTool, Director, Event as Heard, Fight, Ui};
 use mole_core::Owner;
-use mole_tools::{Catapult, Event, Threat, ThreatKind, Tools};
+use mole_tools::{Body, Catapult, Event, Item, Threat, Tools};
 
 use crate::{Neighbour, side};
 
@@ -41,10 +41,14 @@ impl Sky {
             Event::Threw { .. } | Event::LetGo { .. } => {}
             // The plane itself is heard as soon as it is in sight.
             Event::PlaneHeard { .. } => {}
-            Event::TookHold { owner } => tell(Fight::Takes {
-                side: side(owner),
-                at: tools.catapult(owner).middle().into(),
-            }),
+            Event::TookHold { owner, item } => {
+                let body = tools.body(owner, item).map(Body::middle);
+                let at = body.unwrap_or(tools.catapult(owner).middle());
+                tell(Fight::Takes {
+                    side: side(owner),
+                    at: at.into(),
+                });
+            }
             Event::TookPlanks { owner } => tell(Fight::Takes {
                 side: side(owner),
                 at: tools.pile(owner).into(),
@@ -121,8 +125,8 @@ impl Sky {
             Event::MachineFixed { at, .. }
             | Event::Nailed { at, .. }
             | Event::Propped { at, .. } => tell(Fight::Mended { at: at.into() }),
-            // Their sounds come later.
-            Event::Animal { .. } => {}
+            // Each new tool adds its sounds here.
+            Event::Used { .. } => {}
             Event::Refused { owner, .. } => {
                 if owner == Owner::You {
                     director.event(Heard::Ui(Ui::Denied));
@@ -137,7 +141,7 @@ fn stones(tools: &Tools) -> impl Iterator<Item = Threat> {
     Owner::BOTH
         .into_iter()
         .flat_map(|side| tools.threats(side))
-        .filter(|threat| threat.kind == ThreatKind::Catapult)
+        .filter(|threat| threat.item == Item::Catapult)
 }
 
 impl Neighbour {

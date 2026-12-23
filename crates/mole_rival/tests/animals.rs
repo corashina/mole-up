@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::{Plot, tools, yard};
+use common::{Plot, tools_with, yard};
 use mole_core::Owner;
 use mole_rival::{Character, Event, Foe, Rival, Scene};
 use mole_tools::{
-    AnimalDoing, AnimalKind, Intent, Load, Order, Person, STEP, Tool, Tools, Vec3, aim::landing,
+    AnimalAction, Intent, Item, Kit, Load, Order, Person, STEP, Tool, Tools, Vec3, aim::landing,
 };
 
 const ME: Owner = Owner::Neighbour;
@@ -26,7 +26,7 @@ impl Garden {
     fn new(seed: u64) -> Self {
         let mut garden = Self {
             rival: Rival::new(ME, Character::pensioner(), yard(ME), seed),
-            tools: tools(1),
+            tools: tools_with(Kit::new([Item::Moles, Item::Bees]), 1),
             player: Person {
                 eye: Vec3::new(0.0, 1.6, 4.0),
                 ..Person::default()
@@ -82,25 +82,25 @@ impl Garden {
         }
     }
 
-    fn send(&mut self, kind: AnimalKind, at: Vec3) {
+    fn send(&mut self, item: Item, at: Vec3) {
         let way = at - self.player.eye;
         for fire in [false, true, false] {
             self.player.intent = Intent {
                 yaw: way.x.atan2(-way.z),
                 pitch: way.y.atan2(way.x.hypot(way.z)),
-                tool: Tool::Animals(kind),
+                tool: Tool::Item(item),
                 fire,
                 ..Intent::default()
             };
             self.step();
         }
-        assert!(self.tools.animals(Owner::You).is_some(), "{kind:?}");
+        assert!(!self.tools.animals().is_empty(), "{item:?}");
     }
 
     /// Whether something scares the animals before they are done.
     fn scares_them(&mut self) -> bool {
-        while let Some(animals) = self.tools.animals(Owner::You) {
-            if animals.doing == AnimalDoing::Startled {
+        while let Some(animal) = self.tools.animals().first() {
+            if animal.action == AnimalAction::Startled {
                 return true;
             }
             self.step();
@@ -114,7 +114,7 @@ fn the_neighbour_stops_some_moles_and_not_all() {
     let scared = (0..60)
         .filter(|&seed| {
             let mut garden = Garden::new(seed);
-            garden.send(AnimalKind::Moles, Vec3::new(4.0, 1.0, -8.0));
+            garden.send(Item::Moles, Vec3::new(4.0, 1.0, -8.0));
             garden.scares_them()
         })
         .count();
@@ -128,13 +128,12 @@ fn the_neighbour_runs_from_bees() {
     for seed in 0..60 {
         let mut garden = Garden::new(seed);
         let at = garden.rival.view().at;
-        garden.send(AnimalKind::Bees, at);
+        garden.send(Item::Bees, at);
         let (mut steps, mut busy) = (0, 0);
-        while garden.tools.animals(Owner::You).is_some() {
+        while !garden.tools.animals().is_empty() {
             garden.step();
-            let eye = garden.rival.view().at + Vec3::Y * 1.6;
             steps += 1;
-            busy += u32::from(garden.tools.stung(ME, eye));
+            busy += u32::from(garden.tools.tied(ME));
         }
         free += 1.0 - busy as f32 / steps as f32;
         startled += usize::from(garden.startled > 0);

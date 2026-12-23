@@ -1,8 +1,8 @@
 //! The moles dig from the fence to a corner of the house. Their molehills show the way, and a rock
 //! beside the newest one sends them home.
 
-use super::{AnimalDoing, Animals, Moment, Turn};
-use crate::{Order, STEP, tools::World};
+use super::{Doing, Pack};
+use crate::{Context, Moment, Order, STEP};
 
 /// Seconds from the fence to the corner, however far it is.
 pub const TRAVEL: f32 = 20.0;
@@ -17,7 +17,7 @@ const REACH: f32 = 4.0;
 /// The last mole looks out for this long before it is gone, in seconds.
 pub const LEAVE: f32 = 1.5;
 
-pub fn come<W: World>(moles: &mut Animals, turn: &mut Turn<W>) {
+pub fn come(moles: &mut Pack, cx: &mut Context) {
     let way = moles.goal - moles.from;
     let share = (moles.seconds / TRAVEL).min(1.0);
     let hills = (way.length() / APART).ceil().max(1.0);
@@ -26,28 +26,27 @@ pub fn come<W: World>(moles: &mut Animals, turn: &mut Turn<W>) {
     if moles.hills.len() < due {
         moles.at = moles.from + way * (moles.hills.len() as f32 / hills).min(1.0);
         moles.hills.push(moles.at);
-        turn.report(moles, Moment::Hill);
+        cx.happens(moles.item, Moment::Warns, moles.at);
     }
     if moles.seconds >= TRAVEL {
-        moles.set(AnimalDoing::Working);
-        turn.report(moles, Moment::Arrives);
+        moles.set(Doing::Working);
     }
 }
 
-pub fn work<W: World>(moles: &mut Animals, turn: &mut Turn<W>) {
+pub fn work(moles: &mut Pack, cx: &mut Context) {
     let due = ((moles.seconds + STEP / 2.0) / DIG * DIGS as f32) as u32;
     if moles.count < due.min(DIGS) {
         let share = |n: u32| REACH * n as f32 / DIGS as f32;
-        turn.orders.push(Order::Undermine {
+        cx.orders.push(Order::Undermine {
             side: moles.owner.other(),
             corner: moles.goal,
             from: share(moles.count),
             to: share(moles.count + 1),
         });
         moles.count += 1;
-        turn.report(moles, Moment::Digs);
+        cx.happens(moles.item, Moment::Works, moles.at);
     }
     if moles.count == DIGS {
-        moles.set(AnimalDoing::GoingHome);
+        moles.set(Doing::GoingHome);
     }
 }
