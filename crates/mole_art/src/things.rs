@@ -1,6 +1,7 @@
 //! Stiff things that fly through a fight or stand in the gardens for it. The machines and the hands
 //! have joints and stay in [`crate::tools`].
 
+use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
 use crate::tools::{arms, calls, drops, repair, rock};
@@ -75,13 +76,16 @@ things! {
     MirrorBroken: ([0.0, 0.9, 0.0], 1.35), arms::mirror_broken();
 
     // ---- Animals.
+    /// A heap of soil, 1 m across. A mole of [`animals::AnimalKind::Mole`] fits into it.
+    Molehill: ([0.0, 0.1, 0.0], 0.75), animals::hill();
+    /// What a dog tears off a machine: a wheel on a broken board.
+    MachinePart: ([0.0, 0.0, 0.0], 0.6), repair::machine_part();
 
     // ---- Garden tools.
 
     // ---- Tools from the house.
 
-    // ---- What comes by phone.
-    /// Vehicles stand on their origin.
+    // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
     /// A splash.
     Water: ([0.0, 0.5, 0.0], 1.0), calls::water();
@@ -89,7 +93,7 @@ things! {
     Crane: ([0.0, 1.4, 0.0], 3.6), calls::crane();
     CraneArm: ([0.0, 0.5 * calls::ARM, 0.0], 0.52 * calls::ARM), calls::crane_arm();
     /// 1 m long.
-    Cable: ([0.0, 0.5, 0.0], 1.0), calls::cable();
+    Cable: ([0.0, 0.5, 0.0], 0.55), calls::cable();
     WreckingBall: ([0.0, 0.0, 0.0], 0.8), calls::wrecking_ball();
     Courier: ([0.0, 0.95, 0.0], 1.4), calls::courier();
 }

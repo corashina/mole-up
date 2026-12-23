@@ -7,6 +7,7 @@
 //! Conventions: metres, Y up, models face +Z, counter-clockwise front faces,
 //! ground at `y = 0`. The rules behind the look are in `ART_DIRECTION.md`.
 
+pub mod animals;
 pub mod ao;
 pub mod characters;
 pub mod coarse;

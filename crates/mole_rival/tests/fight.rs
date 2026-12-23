@@ -210,10 +210,10 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
                 sides[owner.index()].log.repairs += 1;
             }
             Order::Prop { .. }
+            | Order::Burn { .. }
             | Order::Soak { .. }
             | Order::Strike { .. }
             | Order::KnockOver { .. }
-            | Order::Burn { .. }
             | Order::Give { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,
         }

@@ -31,14 +31,55 @@ const HIPS: [Vec3; 2] = [vec3(0.175, 0.37, 0.17), vec3(0.145, 0.38, -0.27)];
 const ANKLE: f32 = 0.07;
 const SOLE: (f32, f32) = (0.12, 0.07);
 
+/// Where the joints of a four-legged animal are, standing at rest.
+pub(crate) struct Build {
+    pub middle: Vec3,
+    pub neck: Vec3,
+    pub eyes: Vec3,
+    pub hinge: Vec3,
+    pub ears: Vec3,
+    pub rump: Vec3,
+    /// Front and back.
+    pub hips: [Vec3; 2],
+    pub ankle: f32,
+    /// How far a paw reaches in front of and behind its joint.
+    pub sole: (f32, f32),
+}
+
+const DOG: Build = Build {
+    middle: MIDDLE,
+    neck: NECK,
+    eyes: EYES,
+    hinge: HINGE,
+    ears: EARS,
+    rump: RUMP,
+    hips: HIPS,
+    ankle: ANKLE,
+    sole: SOLE,
+};
+
+impl Build {
+    pub fn hip(&self, i: usize) -> Vec3 {
+        sided(self.hips[i / 2], i % 2)
+    }
+    pub fn paw(&self, i: usize) -> Vec3 {
+        self.hip(i).with_y(self.ankle)
+    }
+}
+
 fn hip(i: usize) -> Vec3 {
-    sided(HIPS[i / 2], i % 2)
+    DOG.hip(i)
 }
 fn paw(i: usize) -> Vec3 {
-    hip(i).with_y(ANKLE)
+    DOG.paw(i)
 }
 
 pub fn joints() -> Vec<Joint> {
+    skeleton(&DOG)
+}
+
+/// The joints that [`solve`] moves.
+pub(crate) fn skeleton(b: &Build) -> Vec<Joint> {
     let j = |name, parent: u8, pivot| Joint {
         name,
         parent: Some(parent),
@@ -50,13 +91,13 @@ pub fn joints() -> Vec<Joint> {
             parent: None,
             pivot: Vec3::ZERO,
         },
-        j("body", 0, MIDDLE),
-        j("head", BODY, NECK),
-        j("eyelids", HEAD, EYES.with_x(0.0)),
-        j("jaw", HEAD, HINGE),
-        j("ear_left", HEAD, EARS),
-        j("ear_right", HEAD, sided(EARS, 1)),
-        j("tail", BODY, RUMP),
+        j("body", 0, b.middle),
+        j("head", BODY, b.neck),
+        j("eyelids", HEAD, b.eyes.with_x(0.0)),
+        j("jaw", HEAD, b.hinge),
+        j("ear_left", HEAD, b.ears),
+        j("ear_right", HEAD, sided(b.ears, 1)),
+        j("tail", BODY, b.rump),
     ];
     for (i, n) in [
         "leg_front_left",
@@ -67,7 +108,7 @@ pub fn joints() -> Vec<Joint> {
     .into_iter()
     .enumerate()
     {
-        v.push(j(n, 0, hip(i)));
+        v.push(j(n, 0, b.hip(i)));
     }
     for (i, n) in [
         "paw_front_left",
@@ -78,7 +119,7 @@ pub fn joints() -> Vec<Joint> {
     .into_iter()
     .enumerate()
     {
-        v.push(j(n, 0, paw(i)));
+        v.push(j(n, 0, b.paw(i)));
     }
     v
 }
@@ -396,33 +437,48 @@ pub fn mesh() -> Mesh {
     m
 }
 
-struct Pose {
-    shift: Vec3,
-    lean: Vec3,
-    stretch: f32,
-    head: Vec3,
-    head_shift: Vec3,
-    jaw: f32,
+pub(crate) struct Pose {
+    pub shift: Vec3,
+    pub lean: Vec3,
+    pub stretch: f32,
+    pub head: Vec3,
+    pub head_shift: Vec3,
+    pub jaw: f32,
     /// Each ear: lift outwards, then swing forward.
-    ears: [(f32, f32); 2],
-    tail: Vec3,
-    lids: f32,
-    feet: [Step; 4],
+    pub ears: [(f32, f32); 2],
+    pub tail: Vec3,
+    pub lids: f32,
+    pub feet: [Step; 4],
+}
+
+impl Pose {
+    /// Stands still and blinks.
+    pub fn stand(t: f32) -> Self {
+        Self {
+            shift: Vec3::ZERO,
+            lean: Vec3::ZERO,
+            stretch: 1.0,
+            head: Vec3::ZERO,
+            head_shift: Vec3::ZERO,
+            jaw: 0.0,
+            ears: [(0.0, 0.0); 2],
+            tail: Vec3::ZERO,
+            lids: blink(t),
+            feet: [Step::default(); 4],
+        }
+    }
 }
 
 pub fn turns(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
-    let mut s = Pose {
-        shift: Vec3::ZERO,
-        lean: Vec3::ZERO,
-        stretch: 1.0,
-        head: Vec3::ZERO,
-        head_shift: Vec3::ZERO,
-        jaw: 0.0,
-        ears: [(0.0, 0.0); 2],
-        tail: Vec3::ZERO,
-        lids: blink(t),
-        feet: [Step::default(); 4],
-    };
+    solve(&DOG, &pose(action, t))
+}
+
+pub(crate) fn turned(s: &Pose) -> [Turn; MAX_JOINTS] {
+    solve(&DOG, s)
+}
+
+pub(crate) fn pose(action: Action, t: f32) -> Pose {
+    let mut s = Pose::stand(t);
     match action {
         Action::Idle => {
             // Panting, wagging, puzzled head tilts.
@@ -723,7 +779,7 @@ pub fn turns(action: Action, t: f32) -> [Turn; MAX_JOINTS] {
         // `super::turns` gives these moves to others only.
         _ => {}
     }
-    solve(&s)
+    s
 }
 
 /// Chest on the lawn, rump up and wiggling. `k` runs from 0 to 1.
@@ -742,7 +798,7 @@ fn crouch(s: &mut Pose, k: f32, t: f32) {
     }
 }
 
-fn solve(s: &Pose) -> [Turn; MAX_JOINTS] {
+pub(crate) fn solve(b: &Build, s: &Pose) -> [Turn; MAX_JOINTS] {
     let mut out = [Turn::default(); MAX_JOINTS];
     let w = s.stretch.powf(-0.5);
     let body = Turn {
@@ -768,18 +824,18 @@ fn solve(s: &Pose) -> [Turn; MAX_JOINTS] {
         let f = s.feet[i];
         let rot = euler(vec3(f.pitch, f.out * side(i % 2), 0.0));
         let tip = f.pitch.sin();
-        let lift = (SOLE.0 * tip).max(-SOLE.1 * tip) + ANKLE * (f.pitch.cos() - 1.0);
+        let lift = (b.sole.0 * tip).max(-b.sole.1 * tip) + b.ankle * (f.pitch.cos() - 1.0);
         let foot = Turn {
             rot,
             shift: f.at + Vec3::Y * lift,
             scale: Vec3::ONE,
         };
         out[PAW[i] as usize] = foot;
-        let (a0, b0) = (hip(i), paw(i));
+        let (a0, b0) = (b.hip(i), b.paw(i));
         out[LEG[i] as usize] = span(
             a0,
             b0,
-            moved(&body, MIDDLE, a0),
+            moved(&body, b.middle, a0),
             moved(&foot, b0, b0),
             Vec3::Z,
         );

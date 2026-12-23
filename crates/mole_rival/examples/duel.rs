@@ -199,6 +199,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
+                Order::Burn { from, to, .. } => sim.burn(from, to),
                 Order::Soak { at, radius } => sim.soak(at, radius),
                 Order::Strike {
                     at,
@@ -214,7 +215,6 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     coins[from.index()] -= handed as f32;
                     coins[from.other().index()] += handed as f32;
                 }
-                Order::Burn { from, to, .. } => sim.burn(from, to),
             }
         }
         sim.step(&mole_sim::Intent::default());
