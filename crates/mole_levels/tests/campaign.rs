@@ -120,7 +120,7 @@ fn mistakes_in_the_shop_are_reported() {
         |c| c.stock.goods[1].id = c.stock.goods[0].id.clone(),
         "is in the shop twice",
     );
-    expect(|c| c.stock.goods[1].price = 0, "free");
+    expect(|c| c.stock.goods[3].price = 0, "free");
     expect(
         |c| c.stock.goods[0].improvements.reverse(),
         "has an improvement that is none",
