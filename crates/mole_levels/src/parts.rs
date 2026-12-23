@@ -42,7 +42,36 @@ pub struct Part {
     pub on_soil: bool,
 }
 
+/// The narrowest wall with a door or window in it.
+pub(crate) const OPENING: f32 = 1.4;
+
 impl Part {
+    /// The hole for the door or window, as the lowest and the highest corner. It goes all the way
+    /// through the wall.
+    #[must_use]
+    pub fn hole(&self) -> Option<([f32; 3], [f32; 3])> {
+        let opening = self.opening?;
+        let size: [f32; 3] = std::array::from_fn(|i| self.max[i] - self.min[i]);
+        let along = if size[0] > size[2] { 0 } else { 2 };
+        if size[along] < OPENING {
+            return None;
+        }
+        let (floor, top) = (self.min[1], self.max[1]);
+        let (half, low, high) = match opening {
+            Opening::Door | Opening::Passage => (0.5, floor, (floor + 2.0).min(top - 0.2)),
+            Opening::Window => (
+                (size[along] * 0.22).min(0.8),
+                floor + size[1] * 0.33,
+                floor + size[1] * 0.78,
+            ),
+        };
+        let middle = f32::midpoint(self.min[along], self.max[along]);
+        let (mut min, mut max) = (self.min, self.max);
+        (min[along], max[along]) = (middle - half, middle + half);
+        (min[1], max[1]) = (low, high);
+        Some((min, max))
+    }
+
     /// Solid volume, allowing for openings and sloping roofs.
     #[must_use]
     pub fn volume(&self) -> f32 {

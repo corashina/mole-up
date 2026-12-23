@@ -147,33 +147,15 @@ fn with_opening(part: &Part) -> Vec<Block> {
         max,
         material: part.material.clone(),
     };
-    let Some(opening) = part.opening else {
+    let (Some(opening), Some((from, to))) = (part.opening, part.hole()) else {
         return vec![whole];
     };
     let size = max - min;
     let (along, across) = if size.x > size.z { (0, 2) } else { (2, 0) };
-    if size[along] < 1.4 {
-        return vec![whole];
-    }
-    let middle = f32::midpoint(min[along], max[along]);
-    let (half, low, high, thickness, material) = match opening {
-        Opening::Door | Opening::Passage => (
-            0.5,
-            min.y,
-            (min.y + 2.0).min(max.y - 0.2),
-            DOOR_THICKNESS,
-            "wood",
-        ),
-        Opening::Window => {
-            let half = (size[along] * 0.22).min(0.8);
-            (
-                half,
-                min.y + size.y * 0.33,
-                min.y + size.y * 0.78,
-                PANE_THICKNESS,
-                "glass",
-            )
-        }
+    let (left, right, low, high) = (from[along], to[along], from[1], to[1]);
+    let (thickness, material) = match opening {
+        Opening::Door | Opening::Passage => (DOOR_THICKNESS, "wood"),
+        Opening::Window => (PANE_THICKNESS, "glass"),
     };
     let mut blocks = Vec::new();
     let mut push = |a: [f32; 2], y: [f32; 2]| {
@@ -187,16 +169,16 @@ fn with_opening(part: &Part) -> Vec<Block> {
             });
         }
     };
-    push([min[along], middle - half], [min.y, max.y]);
-    push([middle + half, max[along]], [min.y, max.y]);
-    push([middle - half, middle + half], [min.y, low]);
-    push([middle - half, middle + half], [high, max.y]);
+    push([min[along], left], [min.y, max.y]);
+    push([right, max[along]], [min.y, max.y]);
+    push([left, right], [min.y, low]);
+    push([left, right], [high, max.y]);
     if opening == Opening::Passage {
         return blocks;
     }
     let (mut lo, mut hi) = (min, max);
     let centre = f32::midpoint(min[across], max[across]);
-    (lo[along], hi[along], lo.y, hi.y) = (middle - half, middle + half, low, high);
+    (lo[along], hi[along], lo.y, hi.y) = (left, right, low, high);
     (lo[across], hi[across]) = (centre - thickness / 2.0, centre + thickness / 2.0);
     blocks.push(Block {
         min: lo,
