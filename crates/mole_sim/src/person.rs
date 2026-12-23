@@ -23,6 +23,9 @@ const GRIP: f32 = 0.22;
 const AIR_GRIP: f32 = 0.06;
 /// How close to the fence they can come.
 const FENCE: f32 = 0.4;
+/// The same for the fences at the sides and behind the house, which stand 0.35 m from the edge of the
+/// plot.
+const EDGE: f32 = 0.35 + FENCE;
 /// The body is three balls. The lowest one starts above the highest step.
 const BODY: [f32; 3] = [STEP_UP + RADIUS, 1.1, HEIGHT - RADIUS];
 
@@ -121,8 +124,8 @@ impl Person {
 
         let hit = self.leave_walls(house);
         let (low, high) = soil.bounds();
-        self.feet.x = self.feet.x.clamp(low.x + RADIUS, high.x - RADIUS);
-        self.feet.z = self.feet.z.clamp(FENCE, high.z - RADIUS);
+        self.feet.x = self.feet.x.clamp(low.x + EDGE, high.x - EDGE);
+        self.feet.z = self.feet.z.clamp(FENCE, high.z - EDGE);
         self.find_ground(jumps, soil, house);
         hit
     }

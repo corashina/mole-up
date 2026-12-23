@@ -303,8 +303,9 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let outside = m.triangle_count() as u32;
     let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
     for (f, body) in inside {
-        // The hold is in the floor, below the room.
-        by_room[rooms::room(home, f.hold + Vec3::Y * 0.3)].push((f, body));
+        // Its hold can be in the floor below the room or in the one above.
+        let (lo, hi) = f.mesh.bounds().unwrap_or((f.hold, f.hold));
+        by_room[rooms::room(home, lo.midpoint(hi))].push((f, body));
     }
     let mut rooms = Vec::new();
     for furniture in by_room.iter().filter(|all| !all.is_empty()) {
