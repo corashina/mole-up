@@ -1,11 +1,10 @@
-//! Residents, guards and the mole's own paws, with code-driven poses.
+//! People and animals, with code-driven poses.
 //!
 //! Characters are rigid parts on joints: no skinning, one draw call each. Round
 //! shapes overlap at every joint so that no turn opens a gap.
 
 mod dog;
 mod motion;
-mod paws;
 mod people;
 mod rig;
 mod shape;
@@ -22,8 +21,6 @@ pub enum Kind {
     PestController,
     ResidentTall,
     ResidentSmall,
-    /// First-person paws. The origin is the camera, looking along -Z.
-    MolePaws,
 }
 
 /// What a character is doing. `t` is seconds since it began. Poses loop, but
@@ -148,22 +145,19 @@ pub fn build(kind: Kind) -> Character {
         Kind::PestController => (people::pest_controller(), people::PEST.joints()),
         Kind::ResidentTall => (people::resident_tall(), people::TALL.joints()),
         Kind::ResidentSmall => (people::resident_small(), people::SMALL.joints()),
-        Kind::MolePaws => (paws::mesh(), paws::joints()),
     };
     Character { kind, mesh, joints }
 }
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
-    use Action::{Alert, Dazed, Idle, Point, Strike, WindUp, Work};
+    use Action::{Alert, Dazed, Point, Strike, WindUp, Work};
     let action = match (kind, action) {
-        (Kind::MolePaws, WindUp | Strike | Point | Dazed) => Idle,
         (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
         (Kind::Gardener | Kind::PestController, Strike) => Work,
         (_, a) => a,
     };
     match kind {
         Kind::Dog => dog::turns(action, t),
-        Kind::MolePaws => paws::turns(action, t),
         _ => motion::person(kind, action, t),
     }
 }

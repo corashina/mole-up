@@ -1,4 +1,4 @@
-//! The look of the mole game, with no engine attached.
+//! The look of the game, with no engine attached.
 //!
 //! Everything here is generated in code: plain vertex and index buffers, joint
 //! matrices, one small tiling texture and GLSL ES 3.00 shader source. There are
@@ -9,7 +9,6 @@
 
 pub mod ao;
 pub mod characters;
-pub mod charge;
 pub mod coarse;
 pub mod detail;
 pub mod effects;
@@ -21,6 +20,5 @@ pub mod palette;
 pub mod shader;
 pub mod soil;
 pub mod texture;
-pub mod trap;
 
 pub use mesh::{Material, Mesh, Vertex};
