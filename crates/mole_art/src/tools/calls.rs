@@ -155,19 +155,9 @@ pub fn water_truck() -> Mesh {
     m
 }
 
-/// A splash of water, longer than wide. The origin is its lower end.
-#[inline(never)]
+/// The jet of the water truck, one metre along +Y, to be stretched.
 pub fn water() -> Mesh {
-    let mut m = Mesh::new();
-    let blue = shiny(palette::PIPE_WATER.mix(palette::WALL_WHITE, 0.35));
-    for (at, r) in [
-        (v(0.0, 0.5, 0.0), 0.3),
-        (v(0.12, 0.1, 0.1), 0.2),
-        (v(-0.1, 0.9, -0.08), 0.22),
-    ] {
-        m.ball(at, v(r, r * 1.8, r), Quat::IDENTITY, 4, blue);
-    }
-    m
+    super::garden::stream(0.24)
 }
 
 /// The crane without its arm, which turns on top of it.

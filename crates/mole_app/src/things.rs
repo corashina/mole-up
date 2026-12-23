@@ -19,12 +19,16 @@ pub fn thing(part: &Part) -> Thing {
             Model::LyingStone => ThingKind::Stone,
             Model::LyingPiano => ThingKind::Piano,
             Model::LyingBathtub => ThingKind::Bathtub,
-            // Stand-ins until these have models of their own.
-            Model::Slingshot => ThingKind::Support,
-            Model::FireworkBox => ThingKind::Planks,
-            Model::Lawnmower => ThingKind::Bathtub,
-            Model::FlowerPot | Model::Splash => ThingKind::Stone,
-            Model::FryingPan | Model::Rocket => ThingKind::Rock,
+            Model::Slingshot => ThingKind::Slingshot,
+            Model::Band => ThingKind::Band,
+            Model::FireworkBox => ThingKind::FireworkBox,
+            Model::Lawnmower => ThingKind::Lawnmower,
+            Model::FlowerPot => ThingKind::FlowerPot,
+            Model::Jet => ThingKind::Jet,
+            Model::Splash => ThingKind::Splash,
+            Model::Gust => ThingKind::Gust,
+            Model::FryingPan => ThingKind::FryingPan,
+            Model::Rocket => ThingKind::Rocket,
             Model::Cannon => ThingKind::Cannon,
             Model::CannonBarrel => ThingKind::CannonBarrel,
             Model::Laser => ThingKind::Laser,
@@ -56,16 +60,16 @@ pub fn flies(kind: MissileKind) -> ThingKind {
         MissileKind::Stone => ThingKind::Stone,
         MissileKind::Piano => ThingKind::Piano,
         MissileKind::Bathtub => ThingKind::Bathtub,
+        MissileKind::Gnome => ThingKind::Gnome,
+        MissileKind::Shard => ThingKind::Shard,
+        MissileKind::BowlingBall => ThingKind::BowlingBall,
+        MissileKind::FlowerPot => ThingKind::FlowerPot,
+        MissileKind::FryingPan => ThingKind::FryingPan,
+        MissileKind::Rocket => ThingKind::Rocket,
+        MissileKind::Mower => ThingKind::Lawnmower,
         MissileKind::TennisBall => ThingKind::TennisBall,
-        // Stand-ins until these have models of their own.
-        MissileKind::BowlingBall
-        | MissileKind::FlowerPot
-        | MissileKind::Mower
         // Its house draws furniture, so this is never seen.
-        | MissileKind::Furniture(_) => ThingKind::Stone,
-        MissileKind::Gnome | MissileKind::Shard | MissileKind::FryingPan | MissileKind::Rocket => {
-            ThingKind::Rock
-        }
+        MissileKind::Furniture(_) => ThingKind::Stone,
     }
 }
 

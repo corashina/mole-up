@@ -439,7 +439,7 @@ fn water_reaches_the_wall_and_runs_out() {
         wet.len() >= 4 && wet.iter().all(|at| at.distance(WALL) < 0.8),
         "{wet:?}"
     );
-    assert!(fight.parts(Model::Water).len() > 3);
+    assert!(fight.parts(Model::Jet).len() > 3);
     fight.wait(6.0);
     let all = soaked(&fight).len();
     assert!(all <= 32, "{all}: the tank is empty after 6 s");

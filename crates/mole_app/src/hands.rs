@@ -1,7 +1,7 @@
 //! What your own hands do in the picture.
 
 use mole_core::Owner;
-use mole_render::{Hands, Hold};
+use mole_render::{Hands, Hold, ThingKind};
 use mole_sim::{STEP, Vector};
 use mole_tools::{Event, Item, JobKind, Moment, Readiness, Tool, Use};
 
@@ -15,6 +15,17 @@ const BLOW: f32 = 0.4;
 const DOUBLE_STEP: f32 = 1.3;
 const WALK: f32 = 4.0;
 
+/// What is thrown lies on the palm.
+fn palm(tool: Tool, pull: f32) -> Hold {
+    let kind = match tool {
+        Tool::Item(Item::Gnomes) => ThingKind::Gnome,
+        Tool::Item(Item::BowlingBall) => ThingKind::BowlingBall,
+        Tool::Item(Item::FryingPan) => ThingKind::FryingPan,
+        _ => return Hold::Rock { pull },
+    };
+    Hold::Thing { kind, pull }
+}
+
 /// Follows a fight for what the hands need to know.
 #[derive(Debug, Default)]
 pub struct Follow {
@@ -24,6 +35,8 @@ pub struct Follow {
     walked: f32,
     walk: f32,
     before: Option<Vector>,
+    /// The hose or the leaf blower while it works.
+    runs: Option<Item>,
 }
 
 impl Follow {
@@ -42,6 +55,17 @@ impl Follow {
         };
         if fight.tool_events().iter().any(threw) {
             self.thrown = 0.0;
+        }
+        for event in fight.tool_events() {
+            if let Event::Used {
+                owner: Owner::You,
+                item: item @ (Item::Hose | Item::LeafBlower),
+                moment,
+                ..
+            } = *event
+            {
+                self.runs = (moment == Moment::Fires).then_some(item);
+            }
         }
         self.worked = match fight.tools().work(Owner::You) {
             Some(_) => self.worked + STEP,
@@ -77,18 +101,25 @@ impl Follow {
             }
         } else if tool.is_phone() {
             Hold::Phone
-        } else if matches!(tool, Tool::Item(Item::Hose | Item::LeafBlower)) {
-            Hold::Machine
+        } else if let Tool::Item(item @ (Item::Hose | Item::LeafBlower)) = tool {
+            Hold::Tool {
+                kind: if item == Item::Hose {
+                    ThingKind::Nozzle
+                } else {
+                    ThingKind::LeafBlower
+                },
+                on: f32::from(self.runs == Some(item)),
+            }
         } else if self.thrown < THROW {
             Hold::Thrown { since: self.thrown }
         } else if let Some(pull) = tools.power(you) {
-            Hold::Rock { pull }
+            palm(tool, pull)
         } else if nails && tools.planks(you) > 0 {
             Hold::Plank
         } else if waits(tool) {
             Hold::Empty
         } else {
-            Hold::Rock { pull: 0.0 }
+            palm(tool, 0.0)
         };
         (fight.sim().down(you) <= 0.0).then_some(Hands {
             hold,

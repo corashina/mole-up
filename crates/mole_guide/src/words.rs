@@ -2,7 +2,7 @@
 //!
 //! Short, plain, and true: a test compares them with the numbers of the game where it can.
 
-use mole_ui::GameAction::{self, Back, Forward, Left, Right};
+use mole_ui::GameAction::{self, Back, Forward, Garden, Left, Right};
 use mole_ui::guide::Word::{self, Key, Say};
 
 use crate::Lesson;
@@ -90,6 +90,14 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
             &[
                 Say("New ones lie on the pile in your garden. Take them with"),
                 Key(USE),
+            ],
+        ),
+        Lesson::Stuck => (
+            "Stuck?",
+            &[
+                Say("Press"),
+                Key(Garden),
+                Say("to climb out. It takes you back to your garden, whenever you like."),
             ],
         ),
         Lesson::Prop => (

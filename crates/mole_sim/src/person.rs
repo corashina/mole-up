@@ -26,6 +26,11 @@ const FENCE: f32 = 0.4;
 /// The same for the fences at the sides and behind the house, which stand 0.35 m from the edge of the
 /// plot.
 const EDGE: f32 = 0.35 + FENCE;
+/// Somebody who wants to walk for this many seconds, in this many of four directions, and stays within
+/// this many metres is stuck.
+const STUCK_SECONDS: f32 = 3.0;
+const STUCK_WAYS: usize = 3;
+const STUCK_REACH: f32 = 0.7;
 /// The body is three balls. The lowest one starts above the highest step.
 const BODY: [f32; 3] = [STEP_UP + RADIUS, 1.1, HEIGHT - RADIUS];
 
@@ -65,6 +70,42 @@ pub(crate) fn on_line(feet: Vector, from: Vector, to: Vector) -> bool {
     beside < RADIUS && (feet.y..feet.y + HEIGHT).contains(&near.y)
 }
 
+/// Steps that led nowhere.
+#[derive(Clone, Copy, Debug)]
+struct Tries {
+    /// Where the feet were when they began.
+    from: Vector,
+    seconds: f32,
+    /// Left, right, to the fence and away from it.
+    ways: [bool; 4],
+}
+
+impl Tries {
+    fn new(from: Vector) -> Self {
+        Self {
+            from,
+            seconds: 0.0,
+            ways: [false; 4],
+        }
+    }
+
+    fn step(&mut self, feet: Vector, wanted: Vector) {
+        if feet.distance(self.from) > STUCK_REACH {
+            *self = Self::new(feet);
+        }
+        if wanted != Vector::ZERO {
+            self.seconds += STEP;
+            let aside = wanted.x.abs() > wanted.z.abs();
+            let way = if aside {
+                usize::from(wanted.x > 0.0)
+            } else {
+                2 + usize::from(wanted.z > 0.0)
+            };
+            self.ways[way] = true;
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Person {
     /// Between the soles of the shoes.
@@ -74,6 +115,7 @@ pub struct Person {
     eye: f32,
     /// Feet and height of the eyes in the step before.
     before: (Vector, f32),
+    tries: Tries,
 }
 
 impl Person {
@@ -84,7 +126,15 @@ impl Person {
             grounded: true,
             eye: EYE_HEIGHT,
             before: (feet, EYE_HEIGHT),
+            tries: Tries::new(feet),
         }
+    }
+
+    /// Whether you have tried to walk away in several directions and could not. Rubble can do that.
+    #[must_use]
+    pub fn stuck(&self) -> bool {
+        let ways = self.tries.ways.iter().filter(|tried| **tried).count();
+        self.tries.seconds > STUCK_SECONDS && ways >= STUCK_WAYS
     }
 
     /// Where you look from.
@@ -136,6 +186,7 @@ impl Person {
         self.feet.x = self.feet.x.clamp(low.x + EDGE, high.x - EDGE);
         self.feet.z = self.feet.z.clamp(FENCE, high.z - EDGE);
         self.find_ground(jumps, soil, house);
+        self.tries.step(self.feet, wanted);
         hit
     }
 
@@ -191,5 +242,40 @@ impl Person {
             self.feet.y += way;
             self.velocity.y = 0.0;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tries to walk each of these ways for some seconds, and gets `speed` metres far in each.
+    fn tries(ways: &[Vector], seconds: f32, speed: f32) -> Person {
+        let mut person = Person::new(Vector::ZERO);
+        for way in ways {
+            for _ in 0..(seconds / STEP) as usize {
+                person.feet += *way * speed * STEP;
+                person.tries.step(person.feet, *way);
+            }
+        }
+        person
+    }
+
+    #[test]
+    fn whoever_gets_nowhere_in_any_direction_is_stuck() {
+        let round = [Vector::X, Vector::Z, -Vector::X, -Vector::Z];
+        assert!(tries(&round, 1.0, 0.1).stuck());
+        assert!(!tries(&round, 1.0, 4.0).stuck(), "they walk in a circle");
+        assert!(!tries(&round, 0.3, 0.1).stuck(), "they only just began");
+        let wall = [Vector::X];
+        assert!(!tries(&wall, 9.0, 0.0).stuck(), "they only push a wall");
+    }
+
+    #[test]
+    fn getting_away_ends_it() {
+        let round = [Vector::X, Vector::Z, -Vector::X, -Vector::Z];
+        let mut person = tries(&round, 1.0, 0.1);
+        person.tries.step(Vector::X * 2.0, Vector::X);
+        assert!(!person.stuck());
     }
 }

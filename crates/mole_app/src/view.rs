@@ -288,6 +288,7 @@ impl View {
             places: &self.places,
             people: &[neighbour(fight, blend)],
             things: &self.things,
+            animals: &[],
             catapults: &catapults,
             planes: &planes,
             marks: &marks,

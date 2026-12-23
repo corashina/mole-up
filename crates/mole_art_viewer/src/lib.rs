@@ -7,4 +7,6 @@ pub mod scenes;
 #[cfg(target_arch = "wasm32")]
 mod fight;
 #[cfg(target_arch = "wasm32")]
+mod rows;
+#[cfg(target_arch = "wasm32")]
 mod web;
