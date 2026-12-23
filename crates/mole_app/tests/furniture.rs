@@ -83,7 +83,11 @@ fn loose_furniture_does_not_burst_out_of_its_place() {
         }
         wait(&mut sim, 2);
         for (object, moved) in moves(&sim) {
-            assert!(moved.length() < 0.4, "{}: {object:?} moved {moved}", house.id);
+            assert!(
+                moved.length() < 0.4,
+                "{}: {object:?} moved {moved}",
+                house.id
+            );
         }
     }
 }
