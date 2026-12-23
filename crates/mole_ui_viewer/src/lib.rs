@@ -36,6 +36,8 @@ struct Preview {
     world: Option<World>,
     /// The page shows only this moment.
     sample: Option<Sample>,
+    /// What follows `#` in the address.
+    name: String,
     lag_s: f32,
     last_ms: f64,
 }
@@ -60,11 +62,13 @@ pub fn start() -> Result<(), JsValue> {
     ui.show_progress(&Progress::default(), vec![house]);
 
     let hash = window.location().hash()?;
+    let name = hash.trim_start_matches('#');
     let mut preview = Preview {
         ui,
         canvas,
         world: None,
-        sample: hash.strip_prefix('#').and_then(Sample::named),
+        sample: Sample::named(name),
+        name: name.to_owned(),
         lag_s: 0.0,
         last_ms: 0.0,
     };
@@ -95,6 +99,12 @@ impl Preview {
             match action {
                 UiAction::StartHouse(_) | UiAction::RestartHouse => {
                     self.world = Some(World::new());
+                    if self.name == "building" {
+                        self.ui.show_loading(Some(HOUSE));
+                    }
+                    if let Some((ending, theirs, yours)) = samples::result(&self.name) {
+                        self.show_result(ending, theirs, yours);
+                    }
                 }
                 UiAction::LeaveHouse => self.world = None,
                 _ => {}
@@ -147,14 +157,20 @@ impl Preview {
         self.ui.update_fight(&world.view(&tools));
         if playing && world.is_over() {
             let won = world.theirs >= world::TARGET;
-            self.ui.show_result(HouseReport {
-                house: HOUSE.to_owned(),
-                ending: if won { Ending::Won } else { Ending::Lost },
-                theirs: world.theirs,
-                yours: world.yours,
-                payout: 0,
-            });
+            let ending = if won { Ending::Won } else { Ending::Lost };
+            let (theirs, yours) = (world.theirs, world.yours);
+            self.show_result(ending, theirs, yours);
         }
         Ok(())
+    }
+
+    fn show_result(&self, ending: Ending, theirs: f32, yours: f32) {
+        self.ui.show_result(HouseReport {
+            house: HOUSE.to_owned(),
+            ending,
+            theirs,
+            yours,
+            payout: (theirs * 200.0) as u32,
+        });
     }
 }
