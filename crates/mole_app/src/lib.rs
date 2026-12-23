@@ -9,6 +9,7 @@
 //! | `display` | What the display shows of a fight |
 //! | `loading` | Builds a fight in small parts, behind a sign |
 //! | `view`, `things` | Hands a fight to the renderer |
+//! | `neighbours` | The body and the voice of whoever lives in a house |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
 //! | `menus`, `speaker`, `state` | Parts of the page: menus, sound, and what tests can read |
@@ -25,6 +26,7 @@ mod hands;
 mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
+mod neighbours;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod playing;

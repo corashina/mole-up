@@ -65,7 +65,12 @@ impl Menus {
 
     /// What you and the neighbour bring into a fight at this place in the campaign.
     pub fn kits(&self, number: usize) -> [Kit; 2] {
-        career::kits(&self.shop, &self.progress, &self.campaign.houses[number])
+        career::kits(
+            &self.campaign,
+            &self.shop,
+            &self.progress,
+            &self.campaign.houses[number],
+        )
     }
 
     /// Yours and then the neighbour's.

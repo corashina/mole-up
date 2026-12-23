@@ -1,12 +1,12 @@
 [
-  {"house": "garden_shed", "who": "Homeowner", "favourite": "gnomes", "hint": "Never repairs a thing"},
-  {"house": "holiday_cabin", "who": "Camper", "favourite": "slingshot", "hint": "Wooden walls, and slow to step aside"},
-  {"house": "brick_cottage", "who": "Pensioner", "favourite": "catapult", "hint": "Never leaves the catapult"},
-  {"house": "bungalow", "who": "Dog owner", "favourite": "dog", "hint": "Runs after a dog that you distract"},
-  {"house": "beach_house", "who": "Surfer", "favourite": "cannon", "hint": "Takes long breaks to fill the cannon"},
-  {"house": "garden_villa", "who": "Gardener", "favourite": "water_truck", "hint": "Forgets to repair"},
-  {"house": "town_house", "who": "TV fan", "favourite": "laser", "hint": "Hates mirrors"},
-  {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "hint": "A hose scares the animals home"},
-  {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "hint": "Lives behind glass"},
-  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "hint": "Changes plans all the time"}
+  {"house": "garden_shed", "who": "Homeowner", "favourite": "gnomes", "brings": ["gnomes", "catapult"], "hint": "Never repairs a thing"},
+  {"house": "holiday_cabin", "who": "Camper", "favourite": "slingshot", "brings": ["slingshot", "catapult", "gnomes"], "hint": "Wooden walls, and slow to step aside"},
+  {"house": "brick_cottage", "who": "Pensioner", "favourite": "catapult", "brings": ["catapult", "plane", "mattress"], "hint": "Watches every stone fly, right next to the catapult"},
+  {"house": "bungalow", "who": "Dog owner", "favourite": "dog", "brings": ["dog", "tennis_machine", "catapult", "plane"], "hint": "Runs after everything that lands on the lawn"},
+  {"house": "beach_house", "who": "Surfer", "favourite": "cannon", "brings": ["cannon", "hose", "catapult", "plane"], "hint": "Takes a nap on the lawn after a few attacks"},
+  {"house": "garden_villa", "who": "Gardener", "favourite": "water_truck", "brings": ["water_truck", "catapult", "plane", "hose", "gnomes"], "hint": "Begins repairs and forgets to finish them"},
+  {"house": "town_house", "who": "TV fan", "favourite": "laser", "brings": ["laser", "catapult", "plane", "pizza"], "hint": "Stares at one spot and always aims there"},
+  {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "brings": ["moles", "goats", "lawnmower", "catapult", "plane"], "hint": "Hides for long after a single hit"},
+  {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "brings": ["crane", "plane", "catapult", "slingshot", "magnet"], "hint": "Lives behind glass and never throws a rock"},
+  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "brings": ["bees", "catapult", "plane", "laser", "moles"], "hint": "Never keeps the same weak point for long"}
 ]

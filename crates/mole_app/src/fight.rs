@@ -123,7 +123,7 @@ impl Fight {
         let plot = Plot::new(houses, rules);
         let rival = Rival::new(
             Owner::Neighbour,
-            Character::pensioner(),
+            Character::of(&houses[Owner::Neighbour.index()].id),
             ground(&plot, houses[Owner::Neighbour.index()]),
             seed,
         );
@@ -163,7 +163,15 @@ impl Fight {
         self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
-                Event::Hit { kind, at, .. } if playing => self.tools.hit(load(kind), at),
+                Event::Hit {
+                    kind, at, owner, ..
+                } if playing => {
+                    self.tools.hit(load(kind), at);
+                    let over = Owner::of_side(at.z) == Owner::Neighbour;
+                    if owner == Owner::You && over {
+                        self.rival.landed(at);
+                    }
+                }
                 Event::Stopped { board, kind, .. } if playing => {
                     self.tools.bumped(board, load(kind));
                 }

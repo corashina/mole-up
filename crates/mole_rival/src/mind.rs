@@ -1,40 +1,58 @@
 //! Choosing what to do next, by scoring everything that is possible.
 
+use mole_tools::{Item, Way};
+
 use crate::Character;
 use crate::math::Rng;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wish {
     RockAtHouse,
     RockAtFoe,
-    Catapult,
-    Phone,
+    /// Attack with a tool.
+    Use(Item),
+    /// Carry a shield to where it helps.
+    Shield(Item),
     /// Hold up a room before it falls.
     SaveRoom,
-    FixCatapult,
+    FixMachine,
     FixHole,
     FetchPlanks,
     Hide,
     Gloat,
+    /// Lie down on the lawn for a while.
+    Rest,
+    /// Run after something that landed on the lawn.
+    Fetch,
+    /// Go to the door, where somebody rings.
+    Answer,
+    /// Walk up and down, for want of anything better.
+    Stroll,
 }
 
 /// What matters for the choice.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Facts {
+pub(crate) struct Facts<'a> {
     /// Attacks are allowed.
     pub may_attack: bool,
     pub has_targets: bool,
     pub sees_foe: bool,
     pub foe_is_fair: bool,
-    pub catapult_ready: bool,
-    pub can_call: bool,
-    pub plane_coming: bool,
+    /// Tools that work now and can be paid.
+    pub tools: &'a [Item],
+    /// A shield that stands in the wrong place.
+    pub shield: Option<Item>,
     pub cracking_room: bool,
-    pub broken_catapult: bool,
+    /// How much they like the machines that they brought, if one is broken.
+    pub broken_machine: Option<f32>,
     pub hole: bool,
     pub planks: bool,
     pub shaken: bool,
     pub proud: bool,
+    pub tired: bool,
+    /// Something lies on the lawn.
+    pub toy: bool,
+    pub doorbell: bool,
     /// How far the neighbour is behind, from 0 to 1.
     pub losing: f32,
 }
@@ -46,7 +64,7 @@ const BORED: f32 = 0.1;
 
 /// The most wanted thing that is possible now.
 pub(crate) fn choose(
-    facts: Facts,
+    facts: Facts<'_>,
     who: &Character,
     last: Option<Wish>,
     rng: &mut Rng,
@@ -65,18 +83,12 @@ pub(crate) fn choose(
             f.may_attack && f.sees_foe && f.foe_is_fair && who.likes_rocks > 0.0,
             who.likes_rocks + 0.15,
         ),
-        (
-            Wish::Catapult,
-            attack && f.catapult_ready && !f.plane_coming && who.likes_catapult > 0.0,
-            who.likes_catapult,
-        ),
-        (
-            Wish::Phone,
-            attack && f.can_call && who.likes_phone > 0.0,
-            who.likes_phone + 0.2 * f.losing,
-        ),
         (Wish::SaveRoom, repairs && f.cracking_room, 1.6),
-        (Wish::FixCatapult, f.broken_catapult, who.likes_catapult),
+        (
+            Wish::FixMachine,
+            f.broken_machine.is_some(),
+            f.broken_machine.unwrap_or(0.0),
+        ),
         (
             Wish::FixHole,
             repairs && f.hole && f.planks,
@@ -85,9 +97,29 @@ pub(crate) fn choose(
         (Wish::FetchPlanks, repairs && f.hole && !f.planks, 0.45),
         (Wish::Hide, f.shaken, 1.1),
         (Wish::Gloat, f.proud, 1.3),
+        (Wish::Rest, f.tired, 2.0),
+        (Wish::Fetch, f.toy, 1.4),
+        (Wish::Answer, f.doorbell, 1.0),
+        (Wish::Stroll, f.may_attack, 0.0),
     ];
+    let shield = f.shield.map(|item| {
+        let like = who.likes(item);
+        (Wish::Shield(item), like > 0.0, like + 0.3 * f.losing)
+    });
+    let tools = f.tools.iter().map(|&item| {
+        let like = who.likes(item);
+        // Calls are the way back into a fight that goes badly.
+        let hurry = if item.way() == Way::Phone {
+            0.2 * f.losing
+        } else {
+            0.0
+        };
+        (Wish::Use(item), attack && like > 0.0, like + hurry)
+    });
     options
         .into_iter()
+        .chain(tools)
+        .chain(shield)
         .filter(|&(_, possible, _)| possible)
         .map(|(wish, _, score)| {
             let bored = if last == Some(wish) { BORED } else { 0.0 };
@@ -101,20 +133,22 @@ pub(crate) fn choose(
 mod tests {
     use super::*;
 
-    const CALM: Facts = Facts {
+    const CALM: Facts<'static> = Facts {
         may_attack: true,
         has_targets: true,
         sees_foe: true,
         foe_is_fair: true,
-        catapult_ready: true,
-        can_call: true,
-        plane_coming: false,
+        tools: &[Item::Catapult, Item::Plane],
+        shield: None,
         cracking_room: false,
-        broken_catapult: false,
+        broken_machine: None,
         hole: true,
         planks: true,
         shaken: false,
         proud: false,
+        tired: false,
+        toy: false,
+        doorbell: false,
         losing: 0.3,
     };
 
@@ -157,13 +191,11 @@ mod tests {
     }
 
     #[test]
-    fn the_catapult_waits_while_a_plane_comes() {
-        let facts = Facts {
-            plane_coming: true,
-            can_call: false,
-            ..CALM
-        };
-        let all = choices(facts, &Character::pensioner());
-        assert!(!all.contains(&Some(Wish::Catapult)));
+    fn everybody_prefers_the_favourite_tool() {
+        let who = Character::millionaire();
+        let all = choices(CALM, &who);
+        let count = |wish| all.iter().filter(|c| **c == Some(wish)).count();
+        assert!(count(Wish::Use(Item::Plane)) > 2 * count(Wish::Use(Item::Catapult)));
+        assert_eq!(count(Wish::RockAtHouse) + count(Wish::RockAtFoe), 0);
     }
 }
