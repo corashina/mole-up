@@ -18,7 +18,7 @@ pub enum Item {
     Instrument(Instrument),
 }
 
-/// One version of every sound comes first, starting with digging. Then the music can start, and
+/// One version of every sound comes first, starting with the tools. Then the music can start, and
 /// the other versions only add variety.
 static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     let takes = |from: u8, to: u8| {
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn the_needed_ones_come_first() {
-        assert_eq!(item(0), Some(Item::Sound(Sound::DigTopsoil, 0)));
+        assert_eq!(item(0), Some(Item::Sound(Sound::Throw, 0)));
         let first: HashSet<Item> = (0..Sound::ALL.len()).filter_map(item).collect();
         assert!(
             Sound::ALL

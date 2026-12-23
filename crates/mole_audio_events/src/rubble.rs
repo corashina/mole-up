@@ -65,7 +65,7 @@ impl Hits {
     }
 }
 
-/// Follows whether the house is coming down. Neither the number of moving bodies nor the strain
+/// Follows whether one house is coming down. Neither the number of moving bodies nor the strain
 /// says so by itself: rubble can stay awake long after everything is over.
 #[derive(Debug, Default)]
 pub struct Falling {

@@ -1,323 +1,174 @@
-//! What has happened in this house so far, as far as the hints care.
+//! What has happened in this fight so far, as far as the hints care.
 
-use mole_guards::{Action, GuardEvent, Happening, Mood, Squad};
-use mole_sim::{CELL, Event, STEP, Sim, UtilityKind, Vector};
+use std::f32::consts::TAU;
 
-use crate::Lesson;
-use crate::rules::TOO_DEEP;
+use mole_sim::{Event as Seen, Owner, STEP, Sim, Vector};
+use mole_tools::{Catapult, CatapultState, Event, JobKind, Refusal, Tools};
 
-/// Steps between two looks at the footings. Digging one free takes much longer.
-const LOOK_STEPS: u32 = 10;
-/// Where to dig, below the bottom of a footing. A tunnel here takes away the soil under it.
-const BELOW: f32 = 0.7;
-/// A part of the house that moved further than this carries nothing any more.
-const MOVED: f32 = 0.3;
-/// How far to the side a part may be and still stand on a footing.
-const CARRIES: f32 = 1.2;
-/// A new footing must be this much nearer than the one the arrow points at, or it would jump.
-const NEARER: f32 = 0.8;
-/// So close to a footing the depth begins to matter, in metres.
-const NEAR: f32 = 5.0;
-/// A fall of this share of the house is worth looking at.
-const LARGE_FALL: f32 = 0.08;
-/// A pipe or cable this close to a mole in the ground is worth a word, in metres.
-const PIPE_NEAR: f32 = 3.0;
-/// Strain from which a large part of the house falls within seconds.
-const LETS_GO: f32 = 0.6;
+/// The arrow for a throw points this high up on the other house, in metres.
+const THROW_AT: f32 = 2.0;
+/// Middle of a person above the feet, in metres.
+const BELT: f32 = 0.9;
+/// This much more than the reach of a hit still feels like danger, in metres.
+const TOO_CLOSE: f32 = 0.5;
+/// Holes higher above the feet than this are out of reach from the same floor, in metres.
+const REACHABLE: f32 = 3.0;
 
-/// A place where the house rests on soil.
-struct Foot {
-    at: Vector,
-    /// Parts of the house that stand on it.
-    carries: Vec<usize>,
-    /// It is still in use: there is soil below and house above.
-    holds: bool,
+/// Something the player did, or that was done to them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    /// A rock of theirs hit the other house.
+    HitHouse,
+    TookHold,
+    Shot,
+    Called,
+    Nailed,
+    TookPlanks,
+    Propped,
+    Fixed,
+    WasHit,
+    /// They wanted to nail planks without having one.
+    LackedPlanks,
 }
 
-/// Seconds since something happened, or a very long time.
-#[derive(Clone, Copy, Debug)]
-pub struct Since(f32);
-
-impl Since {
-    const NEVER: Self = Self(f32::INFINITY);
-    const NOW: Self = Self(0.0);
-
-    pub fn within(self, seconds: f32) -> bool {
-        self.0 < seconds
-    }
-}
+const DEEDS: usize = Deed::LackedPlanks as usize + 1;
 
 pub struct Facts {
-    win_share: f32,
-    feet: Vec<Foot>,
-    /// The footing the arrow points at.
-    next: Option<usize>,
-    steps: u32,
     last_yaw: Option<f32>,
+    /// Seconds since each deed.
+    since: [f32; DEEDS],
 
     /// Radians the view has turned, metres walked.
     pub turned: f32,
     pub walked: f32,
-    pub mole: Vector,
-    pub burrowed: bool,
-    /// The mole has been right below a footing.
-    pub arrived: bool,
-    /// Footings dug free since the start.
-    pub freed: usize,
-    pub damage: f32,
-    /// Enough has come down to win. The displays take over from there.
-    pub won: bool,
-    pub strain: f32,
-    pub moving: bool,
-    /// Seconds without any progress in bringing the house down, and how many of them the mole spent
-    /// in the ground. On the lawn it can see the house, so it is not lost there.
-    pub idle: f32,
-    pub astray: f32,
-    /// Seconds that the mole has been near the next footing but far too deep.
-    pub deep: f32,
+    pub coins: u32,
+    pub on_catapult: bool,
+    pub catapult_broken: bool,
+    pub planks: u32,
+    /// The player's plane is on its way.
+    pub plane: bool,
+    /// Something heavy lands where the player stands.
+    pub in_danger: bool,
 
-    /// The guards that are or were in the garden.
-    pub met: Vec<Lesson>,
-    pub mood: Mood,
-    pub hits: u32,
-    pub noticed: Since,
-    pub threatened: Since,
-    pub hit: Since,
-    pub fell: Since,
-    /// The last moment in which the mole had to get out.
-    pub danger: Since,
-    /// The nearest point of an unbroken water pipe and power cable, if it is close.
-    pub pipe: Option<Vector>,
-    pub cable: Option<Vector>,
-    pub burst: Since,
-    pub cut: Since,
-    /// The soils, and when each was dug last.
-    pub soils: Vec<(Option<Lesson>, Since)>,
+    /// Places for the arrow.
+    pub their_house: Vector,
+    pub catapult: Vector,
+    pub pile: Vector,
+    /// The nearest hole and the nearest cracking room of the player's house.
+    pub hole: Option<Vector>,
+    pub cracking: Option<Vector>,
 }
 
 impl Facts {
-    pub fn new(sim: &Sim, win_share: f32) -> Self {
-        let pieces = sim.pieces();
-        let feet = pieces.iter().flat_map(|footing| {
-            footing.feet.iter().map(|&at| Foot {
-                at,
-                carries: pieces
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, piece)| {
-                        let to = piece.centre() - at;
-                        to.y > 0.0 && to.x.hypot(to.z) < CARRIES && piece.feet.is_empty()
-                    })
-                    .map(|(i, _)| i)
-                    .collect(),
-                holds: true,
-            })
+    pub fn new(sim: &Sim) -> Self {
+        let theirs = sim.pieces().iter().filter(|p| p.owner == Owner::Neighbour);
+        let (sum, count) = theirs.fold((Vector::ZERO, 0.0_f32), |(sum, count), piece| {
+            (sum + piece.centre(), count + 1.0)
         });
+        let their_house = sum / count.max(1.0);
         Self {
-            win_share,
-            feet: feet.collect(),
-            next: None,
-            steps: 0,
             last_yaw: None,
+            since: [f32::INFINITY; DEEDS],
             turned: 0.0,
             walked: 0.0,
-            mole: sim.mole().position,
-            burrowed: false,
-            arrived: false,
-            freed: 0,
-            damage: 0.0,
-            won: false,
-            strain: 0.0,
-            moving: false,
-            idle: 0.0,
-            astray: 0.0,
-            deep: 0.0,
-            met: Vec::new(),
-            mood: Mood::Calm,
-            hits: 0,
-            noticed: Since::NEVER,
-            threatened: Since::NEVER,
-            hit: Since::NEVER,
-            fell: Since::NEVER,
-            danger: Since::NEVER,
-            pipe: None,
-            cable: None,
-            burst: Since::NEVER,
-            cut: Since::NEVER,
-            soils: sim
-                .soil()
-                .kinds()
-                .iter()
-                .map(|kind| (Lesson::digging(&kind.name), Since::NEVER))
-                .collect(),
+            coins: 0,
+            on_catapult: false,
+            catapult_broken: false,
+            planks: 0,
+            plane: false,
+            in_danger: false,
+            their_house: Vector::new(their_house.x, THROW_AT, their_house.z),
+            catapult: Vector::ZERO,
+            pile: Vector::ZERO,
+            hole: None,
+            cracking: None,
         }
     }
 
-    pub fn step(&mut self, sim: &Sim, squad: &Squad, events: &[GuardEvent], yaw: f32) {
-        for since in [
-            &mut self.noticed,
-            &mut self.threatened,
-            &mut self.hit,
-            &mut self.fell,
-            &mut self.danger,
-            &mut self.burst,
-            &mut self.cut,
-        ]
-        .into_iter()
-        .chain(self.soils.iter_mut().map(|(_, since)| since))
-        {
-            since.0 += STEP;
+    pub fn step(&mut self, sim: &Sim, tools: &Tools, events: &[Event], coins: u32, yaw: f32) {
+        for since in &mut self.since {
+            *since += STEP;
         }
-        self.follow_mole(sim, yaw);
-        self.follow_house(sim);
-        self.follow_guards(squad, events);
-        if self.steps.is_multiple_of(LOOK_STEPS) {
-            self.look_at_footings(sim);
-            self.look_at_utilities(sim);
-        }
-        self.steps = self.steps.wrapping_add(1);
+        self.coins = coins;
+        self.follow_person(sim, yaw);
+        self.follow_tools(tools, events);
+        self.look_around(sim, tools);
     }
 
-    fn follow_mole(&mut self, sim: &Sim, yaw: f32) {
-        let mole = sim.mole();
+    fn follow_person(&mut self, sim: &Sim, yaw: f32) {
         // Turning past half a circle jumps by a whole one.
         let turned = (yaw - self.last_yaw.unwrap_or(yaw)).abs();
-        self.turned += turned.min(std::f32::consts::TAU - turned);
+        self.turned += turned.min(TAU - turned);
         self.last_yaw = Some(yaw);
-        self.walked += mole.velocity.x.hypot(mole.velocity.z) * STEP;
-        self.mole = mole.position;
-        self.burrowed = mole.burrowed;
+        let velocity = sim.person().velocity;
+        self.walked += velocity.x.hypot(velocity.z) * STEP;
         for event in sim.events() {
             match *event {
-                Event::Dug { soil, .. } | Event::TooHard { soil, .. } => {
-                    self.soils[soil].1 = Since::NOW;
-                }
-                Event::UtilityBroke { kind, .. } => match kind {
-                    UtilityKind::WaterPipe => self.burst = Since::NOW,
-                    UtilityKind::PowerCable => self.cut = Since::NOW,
-                },
-                _ => {}
-            }
-        }
-    }
-
-    fn follow_house(&mut self, sim: &Sim) {
-        let damage = sim.damage_share();
-        self.moving = sim.moving_bodies() > 0;
-        if damage > self.damage || self.moving {
-            self.progress();
-        } else {
-            self.idle += STEP;
-            self.astray += if self.burrowed { STEP } else { 0.0 };
-        }
-        self.damage = damage;
-        self.won = damage >= self.win_share;
-        self.strain = sim.strain().worst;
-        self.deep = if self.too_deep() > TOO_DEEP && self.mole.y < 0.0 {
-            self.deep + STEP
-        } else {
-            0.0
-        };
-        let falls = |e: &Event| matches!(*e, Event::Fell { share, .. } if share >= LARGE_FALL);
-        if sim.events().iter().any(falls) {
-            self.fell = Since::NOW;
-        }
-        if self.must_get_out() {
-            self.danger = Since::NOW;
-        }
-    }
-
-    fn follow_guards(&mut self, squad: &Squad, events: &[GuardEvent]) {
-        let mood = squad.mood();
-        if mood > Mood::Calm && self.mood == Mood::Calm {
-            self.noticed = Since::NOW;
-        }
-        self.mood = mood;
-        if self.steps == 0 {
-            self.met
-                .extend(squad.guards().map(|guard| Lesson::meeting(guard.kind)));
-        }
-        for event in events {
-            match event.what {
-                Happening::Joined => self.met.push(Lesson::meeting(event.kind)),
-                Happening::WindingUp {
-                    action: Action::Whack,
+                Seen::Hit {
+                    owner: Owner::You,
+                    at,
+                    material: Some(_),
                     ..
-                } => self.threatened = Since::NOW,
-                Happening::MoleHit { .. } => {
-                    self.hits += 1;
-                    self.hit = Since::NOW;
-                }
+                } if Owner::of_side(at.z) == Owner::Neighbour => self.note(Deed::HitHouse),
+                Seen::KnockedOver {
+                    owner: Owner::You, ..
+                } => self.note(Deed::WasHit),
                 _ => {}
             }
         }
     }
 
-    fn look_at_footings(&mut self, sim: &Sim) {
-        let mut freed = 0;
-        for foot in self.feet.iter_mut().filter(|foot| foot.holds) {
-            let soil_below = sim.soil().sample(foot.at - Vector::Y * CELL) > 0.0;
-            let house_above = foot.carries.iter().any(|&i| {
-                let home = sim.pieces()[i].slab.pose.translation;
-                (sim.piece_pose(i).translation - home).length() < MOVED
-            });
-            foot.holds = soil_below && house_above;
-            if !soil_below {
-                freed += 1;
-            }
-            let to = foot.at - self.mole;
-            self.arrived |= self.mole.y < 0.0 && to.x.hypot(to.z) < 1.3;
+    fn follow_tools(&mut self, tools: &Tools, events: &[Event]) {
+        const YOU: Owner = Owner::You;
+        for event in events {
+            let deed = match *event {
+                Event::TookHold { owner: YOU } => Deed::TookHold,
+                Event::WindUp { owner: YOU, .. } => Deed::Shot,
+                Event::PlaneCalled { owner: YOU, .. } => Deed::Called,
+                Event::Nailed { owner: YOU, .. } => Deed::Nailed,
+                Event::TookPlanks { owner: YOU } => Deed::TookPlanks,
+                Event::Propped { owner: YOU, .. } => Deed::Propped,
+                Event::MachineFixed { owner: YOU, .. } => Deed::Fixed,
+                Event::Refused {
+                    owner: YOU,
+                    why: Refusal::NoPlanks,
+                } => Deed::LackedPlanks,
+                _ => continue,
+            };
+            self.note(deed);
         }
-        if freed > 0 {
-            self.freed += freed;
-            self.progress();
-        }
-        let distance = |i: usize| (self.feet[i].at - Vector::Y * BELOW - self.mole).length();
-        let nearest = (0..self.feet.len())
-            .filter(|&i| self.feet[i].holds)
-            .min_by(|&a, &b| distance(a).total_cmp(&distance(b)));
-        let stays = self.next.filter(|&next| {
-            self.feet[next].holds
-                && nearest.is_some_and(|nearest| distance(nearest) + NEARER > distance(next))
-        });
-        self.next = stays.or(nearest);
+        let catapult: &Catapult = tools.catapult(YOU);
+        self.catapult = catapult.middle();
+        self.catapult_broken = catapult.state == CatapultState::Broken;
+        self.on_catapult = tools.on_catapult(YOU);
+        self.planks = tools.planks(YOU);
+        self.pile = tools.pile(YOU);
+        self.plane = tools.plane(YOU).is_some();
     }
 
-    fn look_at_utilities(&mut self, sim: &Sim) {
-        let near = |kind| {
-            let (_, at) = sim.nearest_utility(kind, self.mole)?;
-            (self.mole.y < 0.0 && at.distance(self.mole) < PIPE_NEAR).then_some(at)
+    fn look_around(&mut self, sim: &Sim, tools: &Tools) {
+        let feet = sim.person().feet;
+        let belt = feet + Vector::Y * BELT;
+        self.in_danger = tools
+            .threats(Owner::You)
+            .any(|threat| threat.at.distance(belt) < threat.radius + TOO_CLOSE);
+        let nearest = |kind: JobKind| {
+            tools
+                .jobs(Owner::You)
+                .filter(|job| job.kind == kind && job.at.y < feet.y + REACHABLE)
+                .map(|job| job.at)
+                .min_by(|a, b| a.distance(belt).total_cmp(&b.distance(belt)))
         };
-        self.pipe = near(UtilityKind::WaterPipe);
-        self.cable = near(UtilityKind::PowerCable);
+        self.hole = nearest(JobKind::Hole);
+        self.cracking = nearest(JobKind::Cracking);
     }
 
-    /// Where to dig next.
-    pub fn goal(&self) -> Option<Vector> {
-        Some(self.feet[self.next?].at - Vector::Y * BELOW)
+    fn note(&mut self, deed: Deed) {
+        self.since[deed as usize] = 0.0;
     }
 
-    /// How far the next footing is above the mole, in metres. 0 far away from it, where the depth
-    /// does not matter yet.
-    pub fn too_deep(&self) -> f32 {
-        let Some(goal) = self.goal() else { return 0.0 };
-        let to = goal - self.mole;
-        if to.x.hypot(to.z) < NEAR { to.y } else { 0.0 }
-    }
-
-    /// A large part comes down now or very soon, and the mole is below the lawn.
-    pub fn must_get_out(&self) -> bool {
-        self.mole.y < 0.0 && (self.strain >= LETS_GO || self.fell.within(3.0))
-    }
-
-    fn progress(&mut self) {
-        self.idle = 0.0;
-        self.astray = 0.0;
-    }
-
-    pub fn digs(&self, lesson: Lesson) -> bool {
-        self.soils
-            .iter()
-            .any(|(soil, dug)| *soil == Some(lesson) && dug.within(1.0))
+    /// Whether this happened just now.
+    pub fn just(&self, deed: Deed) -> bool {
+        self.since[deed as usize] < 0.5
     }
 }

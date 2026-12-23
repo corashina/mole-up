@@ -1,7 +1,6 @@
-//! Builds a house in small parts, so that the page can draw and answer the player in between. It
+//! Builds a fight in small parts, so that the page can draw and answer the player in between. It
 //! knows nothing about the browser.
 
-use mole_gear::Kit;
 use mole_guide::Lessons;
 use mole_levels::{House, Rules};
 use mole_sim::{Sim, SimBuilder};
@@ -9,9 +8,7 @@ use mole_sim::{Sim, SimBuilder};
 use crate::{Playing, View};
 
 pub struct Loading {
-    /// What the mole carries.
-    kit: Kit,
-    /// Decides what happens by chance in the house.
+    /// Decides what happens by chance in the fight.
     seed: u64,
     /// What the player knows already.
     lessons: Lessons,
@@ -36,46 +33,45 @@ pub enum Progress {
 }
 
 impl Loading {
-    /// `old` is the same house from the last attempt, if there is one. That saves some work.
+    /// `old` is the last fight at the same houses, if there is one. That saves some work.
     #[must_use]
-    pub fn new(old: Option<Sim>, kit: Kit, seed: u64, lessons: Lessons) -> Self {
+    pub fn new(old: Option<Sim>, seed: u64, lessons: Lessons) -> Self {
         let builder = old.map_or_else(SimBuilder::default, SimBuilder::again);
         Self {
-            kit,
             seed,
             lessons,
             stage: Stage::Sign(builder),
         }
     }
 
-    /// Does the next part. Call it with the same house every time.
+    /// Does the next part. Call it with the same houses every time: yours and the
+    /// neighbour's.
     ///
     /// # Errors
-    /// If the graphics card is out of memory. The house can still be played.
+    /// If the graphics card is out of memory. The fight can still be played.
     pub fn step(
         &mut self,
-        house: &House,
+        houses: [&House; 2],
         rules: &Rules,
         view: &mut View,
     ) -> Result<Progress, String> {
         let (stage, progress) = match std::mem::replace(&mut self.stage, Stage::Draw) {
             Stage::Sign(builder) => (Stage::Build(builder), Progress::Wait),
-            Stage::Build(mut builder) => match builder.step(house, rules) {
+            Stage::Build(mut builder) => match builder.step(houses, rules) {
                 None => (Stage::Build(builder), Progress::More),
                 Some(sim) => {
                     let playing = Box::new(Playing::new(
                         sim,
-                        house,
+                        houses,
                         rules,
-                        self.kit.clone(),
                         self.seed,
                         self.lessons.clone(),
                     ));
-                    view.load(house, &playing.level);
+                    view.load(houses, rules);
                     (Stage::Show(playing), Progress::More)
                 }
             },
-            Stage::Show(mut playing) => match view.load_next(&mut playing.level) {
+            Stage::Show(mut playing) => match view.load_next(&mut playing.fight) {
                 Ok(true) => (Stage::Show(playing), Progress::More),
                 Ok(false) => (Stage::Draw, Progress::Ready(playing)),
                 Err(error) => {

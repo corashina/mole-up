@@ -1,11 +1,13 @@
 //! Fixed moments of a fight, to look at one state of the display for as long as you like.
-//! Open the page with `#` and one of these names, such as `#phone`.
+//! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#lost` and
+//! `#building` show the screens around a fight.
 
 use mole_ui::controls::GameAction;
 use mole_ui::fight::{
     Aim, Attack, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
 use mole_ui::guide::{Height, Tip, Way, Word};
+use mole_ui::screens::Ending;
 
 const ROCKS: ToolView = tool(Tool::Rocks, ToolState::Ready);
 const PHONE: ToolView = tool(Tool::Phone, ToolState::Ready);
@@ -30,6 +32,16 @@ const fn house(destroyed: f32, cracking: u8) -> HouseView {
     HouseView {
         destroyed,
         cracking,
+    }
+}
+
+/// How the fight ended, their share and then your share that fell, for the names of a result.
+pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
+    match name {
+        "won" => Some((Ending::Won, 0.74, 0.38)),
+        "perfect" => Some((Ending::Won, 0.71, 0.0)),
+        "lost" => Some((Ending::Lost, 0.46, 0.7)),
+        _ => None,
     }
 }
 

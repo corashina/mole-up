@@ -115,7 +115,6 @@
 }
 @container (max-height: 26em) {
   .mole-ui .home:not([data-cracking], [data-trouble]) .condition { display: none; }
-  .mole-ui .hud .tip { top: 5.2em; }
   .mole-ui .threat { bottom: calc(50% + 2.7em); }
   .mole-ui :is(.prompt, .down) { top: calc(50% + 2.7em); }
   .mole-ui .prompt { padding-block: .15em .25em; }

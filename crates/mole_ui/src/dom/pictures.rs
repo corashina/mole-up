@@ -213,7 +213,7 @@ pub(super) fn backdrop(parent: &Element) -> Result<Element, JsValue> {
     const FLIGHT: &str = "M1010 700C1090 430 1320 380 1490 520";
     let svg = add_svg(parent, "backdrop", "0 0 1920 1080")?;
     // Narrow windows cut off the left, where the menu covers it anyway.
-    svg.set_attribute("preserveAspectRatio", "xMaxYMax slice")?;
+    svg.set_attribute("preserveAspectRatio", "xMaxYMid slice")?;
     shapes(&svg, GARDEN)?;
     let group =
         |class: &str, place: &str| add_shape(&svg, "g", &[("class", class), ("transform", place)]);
@@ -248,10 +248,10 @@ pub(super) fn backdrop(parent: &Element) -> Result<Element, JsValue> {
         (ROCK, "translate(1454 500) rotate(20) scale(1.7)"),
         (ROCK, "translate(1226 404) rotate(-30) scale(1.4)"),
         (CATAPULT, "translate(880 740) scale(4)"),
-        (PIANO, "translate(1610 130) rotate(-16) scale(4)"),
+        (PIANO, "translate(1610 190) rotate(-16) scale(4)"),
     ] {
         shapes(&group("toy", place)?, icon)?;
     }
-    shapes(&svg, &[("n", "M1640 110V50M1710 90V20M1780 80V36")])?;
+    shapes(&svg, &[("n", "M1640 172V122M1710 152V92M1780 142V104")])?;
     Ok(svg)
 }

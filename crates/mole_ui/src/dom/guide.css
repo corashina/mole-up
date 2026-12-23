@@ -5,10 +5,17 @@
 @container (max-width: 66em) {
   .mole-ui .hud .tip { top: 6.4em; max-width: min(32em, 100% - 2.4em); }
 }
-/* Too low for the card and a warning together: the warning is short and more urgent, so the card waits. */
-@container (max-height: 22em) {
-  .mole-ui .hud:has(.caption:not([hidden])) .tip { visibility: hidden; }
-  .mole-ui .hud .captions { bottom: 6.8em; }
+/* The phone in the hand takes the corner, so the lines move above it. */
+@container (max-width: 56em) and (min-height: 27.01em) {
+  .mole-ui .hud:has(.phone:not([hidden])) .captions { bottom: 11em; }
+}
+/* A low window has little room, so the card gets smaller and shares its place with the lines for sounds.
+   The lines wait for the card and for a warning, which says the same and more. */
+@container (max-height: 27em) {
+  .mole-ui .hud .tip { top: 7.3em; font-size: .85em; max-width: min(46em, 100% - 2.4em); padding: .2em .9em .3em; }
+  .mole-ui .hud .tip .arrow { width: 2em; height: 2em; }
+  .mole-ui .hud .captions { top: 6.2em; bottom: auto; }
+  .mole-ui .hud:has(:is(.tip, .threat):not([hidden])) .captions { visibility: hidden; }
 }
 .mole-ui .tip {
   position: absolute; top: 1.1em; left: 50%; translate: -50% 0; rotate: -.5deg;

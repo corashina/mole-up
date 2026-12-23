@@ -418,11 +418,15 @@ impl<'a> Wing<'a> {
             (Axis::Z, Side::South) | (Axis::X, Side::East) => 1.0,
             _ => -1.0,
         };
-        self.block
-            .doors
-            .iter()
-            .map(|d| (end(d.side), self.bay(d.bay)))
-            .collect()
+        let plain = self.block.doors.iter();
+        let plain = plain.map(|d| (end(d.side), self.bay(d.bay)));
+        let ends = |side: Side| match self.block.span {
+            Axis::Z => matches!(side, Side::North | Side::South),
+            Axis::X => matches!(side, Side::West | Side::East),
+        };
+        let planned = self.block.garden_doors();
+        let planned = planned.filter(|d| ends(d.side));
+        plain.chain(planned.map(|d| (end(d.side), d.at))).collect()
     }
 
     /// A little roof on brackets over a door.
@@ -710,7 +714,7 @@ pub fn chimney_top(chimney: &Chimney, rim: Surface, pots: u32) -> Fitting {
     fitting(s.done(), v(x, y - 0.1, z))
 }
 
-fn turned(m: &Mesh, at: Vec3, yaw: f32) -> Mesh {
+pub fn turned(m: &Mesh, at: Vec3, yaw: f32) -> Mesh {
     let mut out = m.clone();
     out.transform_from(
         0,
@@ -727,7 +731,7 @@ pub fn fitting(mesh: Mesh, hold: Vec3) -> Fitting {
     }
 }
 
-fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
+pub fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
     Fitting {
         mesh,
         hold,

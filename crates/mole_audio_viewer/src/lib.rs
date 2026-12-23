@@ -54,12 +54,11 @@ fn scene(x: f32, stress: f32, weak: (f32, f32), collapsing: bool, menu: bool) ->
             right: [1.0, 0.0, 0.0],
         },
         Scene {
-            alertness: 0.0,
+            tension: 0.0,
             stress,
             weakest: [weak.0, weak.1, 0.0],
             collapsing,
             menu,
-            fight: true,
         },
     )
 }
@@ -269,6 +268,7 @@ fn line(name: &str) -> Option<Line> {
         "throw" => Line::Throw,
         "laugh" => Line::Laugh,
         "angry" => Line::Angry,
+        "startled" => Line::Startled,
         "oof" => Line::Oof,
         "despair" => Line::Despair,
         "beaten" => Line::Beaten,
