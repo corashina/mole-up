@@ -8,6 +8,7 @@ use mole_feel::Feel;
 use mole_guide::{Guide, Lessons};
 use mole_levels::{House, Rules};
 use mole_sim::Sim;
+use mole_tools::Kit;
 use mole_ui::fight::Refusal;
 use mole_ui::guide::GuideView;
 
@@ -23,17 +24,25 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `seed` decides what
+    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
+    /// and the neighbour bring. `seed` decides what
     /// happens by chance, and `lessons` is what the player knows already.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, seed: u64, lessons: Lessons) -> Self {
+    pub fn new(
+        sim: Sim,
+        houses: [&House; 2],
+        rules: &Rules,
+        kits: [Kit; 2],
+        seed: u64,
+        lessons: Lessons,
+    ) -> Self {
         Self {
             feel: Feel::default(),
             hands: Follow::default(),
             guide: Guide::new(&sim, lessons),
             sound: SoundLink::new(&sim, rules.win_share),
             refusal: None,
-            fight: Fight::new(sim, houses, rules, seed),
+            fight: Fight::new(sim, houses, rules, kits, seed),
         }
     }
 

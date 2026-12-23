@@ -1,16 +1,17 @@
 //! The words on the display during a fight.
 
+use std::borrow::Cow;
+
+use mole_tools::Item;
+
 use crate::fight::{
-    Attack, Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool,
-    ToolValues,
+    Condition, HouseValues, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool, ToolValues,
 };
 
 /// Over the player's own house.
 pub const YOUR_HOUSE: &str = "Your house";
 /// Over the neighbour's house.
 pub const THEIR_HOUSE: &str = "Their house";
-/// Name of the call on the card of the phone.
-pub const PLANE: &str = "Piano by plane";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
@@ -24,8 +25,7 @@ const RUN: &str = "Get away from here!";
 pub fn tool(tool: Tool) -> &'static str {
     match tool {
         Tool::Rocks => "Rocks",
-        Tool::Catapult => "Catapult",
-        Tool::Phone => "Phone",
+        Tool::Item(item) => item.name(),
     }
 }
 
@@ -86,22 +86,25 @@ pub fn phone(line: PhoneLine) -> String {
 }
 
 /// What the use key does here.
-pub fn prompt(prompt: Prompt) -> &'static str {
-    match prompt {
-        Prompt::HoldCatapult => "Use the catapult",
-        Prompt::LetGoOfCatapult => "Step away",
-        Prompt::RepairCatapult => "Hold to repair",
+pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
+    let words = match prompt {
+        Prompt::HoldMachine(item) => {
+            return format!("Use the {}", item.name().to_lowercase()).into();
+        }
+        Prompt::LetGo => "Step away",
+        Prompt::Repair => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
-    }
+    };
+    words.into()
 }
 
 /// What comes.
 pub fn threat(threat: ThreatValues) -> &'static str {
     match threat.attack {
-        Attack::Catapult => "Catapult stone",
-        Attack::Plane => "Falling piano",
+        Item::Catapult => "Catapult stone",
+        Item::Plane => "Falling piano",
     }
 }
 
