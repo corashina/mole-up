@@ -1,6 +1,6 @@
 [package]
 name = "mole_levels"
-description = "Houses, soils, guards, payouts and prices as data, with checks that every level can be won"
+description = "The houses, the plot that two of them share, prizes and materials as data, with checks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
