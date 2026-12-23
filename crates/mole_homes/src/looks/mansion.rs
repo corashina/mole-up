@@ -244,7 +244,7 @@ pub fn grand_mansion(house: &House) -> Home {
             ],
         );
     }
-    // The fountain and the hedges fill the places that the guards walk around.
+    // The fountain and the hedges fill the places that people walk around.
     s.put(fountain(2.35), 0.0, 15.5, 0.0);
     // The mole starts behind the first one, which is low so that the house shows above it.
     for (from, to, heights) in [
@@ -263,7 +263,7 @@ pub fn grand_mansion(house: &House) -> Home {
         s.put(street_lamp(), x * 5.4, 9.9, 0.0);
         s.put(urn(), x * 3.4, 6.75, 0.0);
     }
-    // The residents wait to the left of the fountain.
+    // Room to stand to the left of the fountain.
     s.put(bench(p::TRIM_CREAM), 5.2, 19.2, -2.5);
     s.put(bench(p::TRIM_CREAM), -8.4, 19.0, 2.3);
     s.home
