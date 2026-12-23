@@ -1,11 +1,12 @@
 use mole_core::Owner;
 use mole_levels::{House, Plot, Rules};
-use rapier3d::math::{Pose, Vector};
+use rapier3d::math::{Pose, Rotation, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Board, Event, Flood, Flying, Furniture, Hole, Intent, Missile, Person, Piece, RoomState, STEP,
-    SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, person, structure::Structure,
+    Board, Event, Flood, Flying, Furniture, Hole, Intent, Missile, MissileKind, Parcel, Person,
+    Piece, RoomState, STEP, SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, person,
+    structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -142,6 +143,16 @@ impl Sim {
             );
             if let Some(owner) = hit {
                 self.knock_over(owner);
+            }
+        }
+        for one in &flying {
+            if let MissileKind::Furniture(parcel) = one.missile.kind {
+                let object = usize::from(parcel.object);
+                let pose = Pose::from_parts(one.missile.at, one.rotation());
+                self.house.hold_furniture(object, pose);
+                if one.is_over() {
+                    self.house.drop_furniture(object, one.missile.velocity);
+                }
             }
         }
         flying.retain(|one| !one.is_over());
@@ -420,6 +431,41 @@ impl Sim {
     #[must_use]
     pub fn piece_patched(&self, piece: usize) -> bool {
         self.house.patched(piece)
+    }
+
+    /// The piece of furniture whose middle is closest to a place, up to `reach` metres away. Walls do
+    /// not matter, and neither does what somebody holds or throws.
+    #[must_use]
+    pub fn furniture_near(&self, at: Vector, reach: f32) -> Option<usize> {
+        self.house.furniture_near(at, reach)
+    }
+
+    /// Where a piece of furniture is now, as something to throw.
+    #[must_use]
+    pub fn parcel(&self, object: usize) -> Option<(Parcel, Vector)> {
+        let furniture = self.furniture().nth(object)?;
+        let half = furniture.half;
+        let radius = libm::cbrtf(half.x * half.y * half.z) * 100.0;
+        let parcel = Parcel {
+            object: u16::try_from(object).ok()?,
+            radius: radius.clamp(15.0, 70.0) as u8,
+            kilograms: furniture.mass.clamp(1.0, 250.0) as u8,
+        };
+        Some((parcel, self.furniture_pose(object).translation))
+    }
+
+    /// Takes a piece of furniture out of the house and holds its middle at a place, for as long as
+    /// somebody carries it. A [`Missile`] with its [`Parcel`] throws it.
+    pub fn hold_furniture(&mut self, object: usize, at: Vector) {
+        let upright = Pose::from_parts(at, Rotation::IDENTITY);
+        self.house.hold_furniture(object, upright);
+    }
+
+    /// Lets go of what somebody holds.
+    pub fn drop_furniture(&mut self, object: usize) {
+        if self.house.holds_furniture(object) {
+            self.house.drop_furniture(object, Vector::ZERO);
+        }
     }
 
     /// Number of bodies that fall, roll or slide.

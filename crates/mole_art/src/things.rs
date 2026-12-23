@@ -3,7 +3,7 @@
 
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{calls, drops, repair, rock};
+use crate::tools::{calls, drops, house, repair, rock};
 use glam::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,10 +29,18 @@ pub enum ThingKind {
     Cable,
     WreckingBall,
     Courier,
+    TennisBall,
+    TennisMachine,
+    /// It turns about its origin.
+    TennisBarrel,
+    /// The origin is the eye of whoever holds it.
+    Vacuum,
+    Washer,
+    Magnet,
 }
 
 impl ThingKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 19] = [
         Self::Rock,
         Self::Stone,
         Self::Piano,
@@ -46,6 +54,12 @@ impl ThingKind {
         Self::Cable,
         Self::WreckingBall,
         Self::Courier,
+        Self::TennisBall,
+        Self::TennisMachine,
+        Self::TennisBarrel,
+        Self::Vacuum,
+        Self::Washer,
+        Self::Magnet,
     ];
 
     /// Middle and radius of a ball around it.
@@ -61,6 +75,10 @@ impl ThingKind {
             Self::CraneArm => (Vec3::Y * 0.5 * calls::ARM, 0.52 * calls::ARM),
             Self::WreckingBall => (Vec3::ZERO, 0.8),
             Self::Courier => (Vec3::Y * 0.95, 1.4),
+            Self::TennisBall => (Vec3::ZERO, 0.12),
+            Self::TennisBarrel => (Vec3::ZERO, 0.8),
+            Self::Vacuum => (Vec3::new(0.0, -0.3, -0.7), 1.0),
+            Self::TennisMachine | Self::Washer | Self::Magnet => (Vec3::Y * 0.8, 1.4),
         }
     }
 }
@@ -80,6 +98,12 @@ pub fn mesh(kind: ThingKind) -> Mesh {
         ThingKind::Cable => calls::cable(),
         ThingKind::WreckingBall => calls::wrecking_ball(),
         ThingKind::Courier => calls::courier(),
+        ThingKind::TennisBall => house::tennis_ball(),
+        ThingKind::TennisMachine => house::tennis_machine(),
+        ThingKind::TennisBarrel => house::tennis_barrel(),
+        ThingKind::Vacuum => house::vacuum(),
+        ThingKind::Washer => house::washer(),
+        ThingKind::Magnet => house::magnet(),
     };
     ao::bake(&mut mesh, 0.1, 0.8, 0.7);
     mesh

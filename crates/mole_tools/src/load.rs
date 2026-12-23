@@ -1,3 +1,5 @@
+use mole_core::Parcel;
+
 /// Something that a tool sends through the air.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Load {
@@ -8,7 +10,13 @@ pub enum Load {
     Bathtub,
     /// From the cannon.
     Potato,
+    TennisBall,
+    /// From the vacuum cleaner.
+    Furniture(Parcel),
 }
+
+/// Lighter furniture, such as a chair, does less, in kilograms.
+const LIGHT: u8 = 30;
 
 impl Load {
     /// Within this distance of the place where it lands, it breaks machines and knocks people
@@ -20,6 +28,9 @@ impl Load {
             Self::Stone => 1.8,
             Self::Piano | Self::Bathtub => 3.0,
             Self::Potato => 1.2,
+            Self::TennisBall => 0.0,
+            Self::Furniture(parcel) if parcel.kilograms < LIGHT => 1.2,
+            Self::Furniture(_) => 1.8,
         }
     }
 
@@ -31,6 +42,9 @@ impl Load {
             Self::Stone => 3,
             Self::Piano | Self::Bathtub => 4,
             Self::Potato => 2,
+            Self::TennisBall => 0,
+            Self::Furniture(parcel) if parcel.kilograms < LIGHT => 2,
+            Self::Furniture(_) => 3,
         }
     }
 }

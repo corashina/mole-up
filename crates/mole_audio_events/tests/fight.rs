@@ -105,6 +105,8 @@ impl Fight {
                     Load::Piano => MissileKind::Piano,
                     Load::Bathtub => MissileKind::Bathtub,
                     Load::Potato => MissileKind::Potato,
+                    Load::TennisBall => MissileKind::TennisBall,
+                    Load::Furniture(parcel) => MissileKind::Furniture(parcel),
                 };
                 self.sim.launch(Missile {
                     kind,

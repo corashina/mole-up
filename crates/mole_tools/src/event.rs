@@ -31,6 +31,10 @@ pub enum Order {
     KnockOver { who: Owner },
     /// Coins from this person to the other one.
     Give { from: Owner, coins: u32 },
+    /// Hold a piece of furniture with its middle at this place, instead of where it was.
+    Carry { object: u16, at: Vec3 },
+    /// Let go of what was carried.
+    Drop { object: u16 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -146,6 +150,10 @@ pub enum Refusal {
     NoPlanks,
     /// Whoever this person phones for is still out.
     LineBusy,
+    /// There is no furniture where this person points the vacuum cleaner.
+    NothingToSuck,
+    /// The magnet finds no metal there.
+    NoMetal,
 }
 
 /// Something large that is about to land.

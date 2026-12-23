@@ -1,6 +1,6 @@
 //! Things that fly over the fence.
 
-use mole_core::{GRAVITY, Owner};
+use mole_core::{GRAVITY, Owner, Parcel};
 use rapier3d::math::{Rotation, Vector};
 
 use crate::{Board, Event, STEP, Soil, collapse::Collapse, person};
@@ -33,6 +33,9 @@ pub enum MissileKind {
     Bathtub,
     /// From the cannon.
     Potato,
+    TennisBall,
+    /// A piece of furniture from one of the houses. See [`crate::Sim::furniture`].
+    Furniture(Parcel),
 }
 
 impl MissileKind {
@@ -45,6 +48,8 @@ impl MissileKind {
             Self::Piano => 0.7,
             Self::Bathtub => 0.55,
             Self::Potato => 0.09,
+            Self::TennisBall => 0.05,
+            Self::Furniture(parcel) => f32::from(parcel.radius) / 100.0,
         }
     }
 
@@ -57,6 +62,8 @@ impl MissileKind {
             Self::Piano => 220.0,
             Self::Bathtub => 90.0,
             Self::Potato => 1.0,
+            Self::TennisBall => 0.06,
+            Self::Furniture(parcel) => f32::from(parcel.kilograms),
         }
     }
 }
@@ -110,7 +117,12 @@ impl Flying {
         // Big things turn slowly.
         let speed = 0.9 / self.missile.kind.radius().sqrt();
         let axis = Vector::new(1.0, 0.3, libm::sinf(self.id as f32)).normalize();
-        Rotation::from_axis_angle(axis, self.id as f32 + flown * speed)
+        // Furniture leaves upright, the way somebody held it.
+        let begin = match self.missile.kind {
+            MissileKind::Furniture(_) => 0.0,
+            _ => self.id as f32,
+        };
+        Rotation::from_axis_angle(axis, begin + flown * speed)
     }
 
     pub(crate) fn is_over(&self) -> bool {
@@ -204,7 +216,10 @@ impl Flying {
             let into = velocity.dot(normal).min(0.0);
             let along = velocity - normal * into;
             self.missile.velocity = along * SLIDES - normal * into * BOUNCES;
-            if self.missile.velocity.length() < RESTS && normal.y > 0.5 {
+            if matches!(kind, MissileKind::Furniture(_)) {
+                // From here on it tumbles like everything else in the house.
+                self.lies = Some(0.0);
+            } else if self.missile.velocity.length() < RESTS && normal.y > 0.5 {
                 self.lies = Some(LIES);
             }
         }

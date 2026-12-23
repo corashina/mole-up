@@ -34,6 +34,8 @@ fn kind(load: Load) -> MissileKind {
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
         Load::Potato => MissileKind::Potato,
+        Load::TennisBall => MissileKind::TennisBall,
+        Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }
 
@@ -44,6 +46,8 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
         MissileKind::Potato => Load::Potato,
+        MissileKind::TennisBall => Load::TennisBall,
+        MissileKind::Furniture(parcel) => Load::Furniture(parcel),
     }
 }
 
@@ -93,8 +97,8 @@ struct Count {
 
 fn which(kind: MissileKind) -> usize {
     match kind {
-        MissileKind::Rock | MissileKind::Potato => 0,
-        MissileKind::Stone => 1,
+        MissileKind::Rock | MissileKind::Potato | MissileKind::TennisBall => 0,
+        MissileKind::Stone | MissileKind::Furniture(_) => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
     }
 }
@@ -207,6 +211,8 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     ..
                 } => _ = sim.hit(at, direction, energy),
                 Order::KnockOver { who } => sim.knock_over(who),
+                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,
                     coins: handed,

@@ -3,7 +3,7 @@
 use mole_core::Owner;
 use mole_render::{Hands, Hold};
 use mole_sim::{STEP, Vector};
-use mole_tools::{Event, JobKind, Tool, Use};
+use mole_tools::{Event, Item, JobKind, Tool, Use};
 
 use crate::Fight;
 
@@ -60,6 +60,10 @@ impl Follow {
     pub fn hands(&self, fight: &Fight, tool: Tool) -> Option<Hands> {
         let (tools, you) = (fight.tools(), Owner::You);
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
+        // The model of the vacuum cleaner has its own hands.
+        if tool == Tool::Item(Item::Vacuum) && tools.holds(you).is_none() && self.worked <= 0.0 {
+            return None;
+        }
         let hold = if tools.holds(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {

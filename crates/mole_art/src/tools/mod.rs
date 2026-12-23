@@ -8,6 +8,7 @@ pub mod calls;
 pub mod catapult;
 pub mod drops;
 pub mod hands;
+pub mod house;
 pub mod phone;
 pub mod plane;
 pub mod repair;
@@ -129,6 +130,12 @@ mod tests {
             ("cable", calls::cable(), 30),
             ("wrecking ball", calls::wrecking_ball(), 600),
             ("courier", calls::courier(), 1_500),
+            ("tennis ball", house::tennis_ball(), 150),
+            ("tennis machine", house::tennis_machine(), 1500),
+            ("tennis barrel", house::tennis_barrel(), 500),
+            ("vacuum", house::vacuum(), 800),
+            ("washer", house::washer(), 1500),
+            ("magnet", house::magnet(), 1500),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

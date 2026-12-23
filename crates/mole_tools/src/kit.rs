@@ -33,6 +33,14 @@ pub enum Item {
     WaterTruck,
     /// Whoever does not open pays.
     Pizza,
+    /// It keeps the other person on the ground.
+    TennisMachine,
+    /// It shoots furniture.
+    Vacuum,
+    /// It hops to the other house and shakes it.
+    Washer,
+    /// It pulls machines and furniture over the fence.
+    Magnet,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -45,6 +53,10 @@ impl Item {
         Self::Crane,
         Self::WaterTruck,
         Self::Pizza,
+        Self::TennisMachine,
+        Self::Vacuum,
+        Self::Washer,
+        Self::Magnet,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -52,7 +64,8 @@ impl Item {
     #[must_use]
     pub fn way(self) -> Way {
         match self {
-            Self::Catapult => Way::Machine,
+            Self::Catapult | Self::TennisMachine | Self::Washer | Self::Magnet => Way::Machine,
+            Self::Vacuum => Way::Hand,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
             #[cfg(test)]
             Self::Crank => Way::Machine,
@@ -68,6 +81,10 @@ impl Item {
             Self::Crane => "crane",
             Self::WaterTruck => "water_truck",
             Self::Pizza => "pizza",
+            Self::TennisMachine => "tennis_machine",
+            Self::Vacuum => "vacuum",
+            Self::Washer => "washing_machine",
+            Self::Magnet => "magnet",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -83,7 +100,9 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
-            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => 0,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza | Self::Vacuum => 0,
+            Self::TennisMachine | Self::Magnet => 3,
+            Self::Washer => 4,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -109,9 +128,19 @@ impl Item {
             Self::Crane => "Wrecking ball",
             Self::WaterTruck => "Water truck",
             Self::Pizza => "Pizza delivery",
+            Self::TennisMachine => "Tennis ball machine",
+            Self::Vacuum => "Vacuum cleaner",
+            Self::Washer => "Jumping washing machine",
+            Self::Magnet => "Giant magnet",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
+    }
+
+    /// Whether a magnet can pull it. The catapult is made of wood.
+    #[must_use]
+    pub fn is_metal(self) -> bool {
+        self.way() == Way::Machine && self != Self::Catapult
     }
 
     /// Whether a call needs a place on the other side. The pizza courier knows the way.

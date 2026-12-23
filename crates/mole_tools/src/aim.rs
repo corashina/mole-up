@@ -40,14 +40,7 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             hold: 0.0,
         }),
         Weapon::Rocks => {
-            // The flat way to throw at full power gets there first.
-            let v2 = Rock::SPEED[1] * Rock::SPEED[1];
-            let gx = GRAVITY * far;
-            let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * way.y * v2);
-            if root < 0.0 || far < 0.01 {
-                return None;
-            }
-            let pitch = libm::atanf((v2 - libm::sqrtf(root)) / gx);
+            let pitch = flat_pitch(way, Rock::SPEED[1])?;
             Some(Aim {
                 yaw,
                 pitch,
@@ -71,6 +64,19 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             })
         }
     }
+}
+
+/// How far up something must start at `speed` to go `way`. Of the two answers this is the flat one,
+/// which gets there first.
+pub(crate) fn flat_pitch(way: Vec3, speed: f32) -> Option<f32> {
+    let far = libm::hypotf(way.x, way.z);
+    let v2 = speed * speed;
+    let gx = GRAVITY * far;
+    let root = v2 * v2 - GRAVITY * (gx * far + 2.0 * way.y * v2);
+    if root < 0.0 || far < 0.01 {
+        return None;
+    }
+    Some(libm::atanf((v2 - libm::sqrtf(root)) / gx))
 }
 
 /// Where something will land, and after how many seconds.
