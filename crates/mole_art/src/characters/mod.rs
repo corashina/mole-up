@@ -164,7 +164,7 @@ impl Character {
             turns(self.kind, to.0, to.1),
         );
         let mixed = std::array::from_fn(|i| Turn {
-            rot: a[i].rot.slerp(b[i].rot, k),
+            rot: blend(a[i].rot, b[i].rot, k),
             shift: a[i].shift.lerp(b[i].shift, k),
             scale: a[i].scale.lerp(b[i].scale, k),
         });
@@ -181,6 +181,19 @@ impl Character {
             out[i] = j.parent.map_or(root, |p| out[p as usize]) * Mat4::from(local);
         }
         out
+    }
+}
+
+/// Turns by way of the rest pose. The shortest way would change sides in the middle of a blend when
+/// an arm that hangs down goes up.
+fn blend(a: Quat, b: Quat, k: f32) -> Quat {
+    let near = |q: Quat| if q.w < 0.0 { -q } else { q };
+    let (a, b) = (near(a), near(b));
+    let q = a * (1.0 - k) + b * k;
+    if q.length_squared() < 1e-4 {
+        b
+    } else {
+        q.normalize()
     }
 }
 
