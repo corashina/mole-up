@@ -4,10 +4,15 @@ use glam::Vec3;
 use mole_core::GRAVITY;
 
 use crate::{
-    catapult,
+    Cannon, Item, catapult, garden,
     intent::direction,
     tools::{Rock, World},
 };
+
+/// Targets higher than this above the hand are not for things that run over the lawn, in metres.
+const LOW: f32 = 1.5;
+/// How long the water stays on one place, in seconds.
+const WATERS: f32 = 1.5;
 
 /// Something to aim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +20,53 @@ pub enum Weapon {
     Rocks,
     Catapult,
     Phone,
+    Gnomes,
+    /// It rolls into the wall below the target.
+    BowlingBall,
+    FryingPan,
+    Slingshot,
+    Fireworks,
+    /// It drives into the wall below the target.
+    Lawnmower,
+    Hose,
+    /// It shoots where its owner looks, so aim from the eye.
+    Cannon,
+    /// The same.
+    Laser,
+}
+
+impl Weapon {
+    /// The item that it is. `None` for rocks, which are always there.
+    #[must_use]
+    pub fn item(self) -> Option<Item> {
+        match self {
+            Self::Rocks => None,
+            Self::Catapult => Some(Item::Catapult),
+            Self::Phone => Some(Item::Plane),
+            Self::Gnomes => Some(Item::Gnomes),
+            Self::BowlingBall => Some(Item::BowlingBall),
+            Self::FryingPan => Some(Item::FryingPan),
+            Self::Slingshot => Some(Item::Slingshot),
+            Self::Fireworks => Some(Item::Fireworks),
+            Self::Lawnmower => Some(Item::Lawnmower),
+            Self::Hose => Some(Item::Hose),
+            Self::Cannon => Some(Item::Cannon),
+            Self::Laser => Some(Item::Laser),
+        }
+    }
+
+    /// Where its shots leave, above the place of a machine or in the eye of a person.
+    #[must_use]
+    pub fn muzzle(self, machine: Vec3) -> Vec3 {
+        let up = match self {
+            Self::Slingshot => garden::SLINGSHOT_MUZZLE,
+            Self::Fireworks => garden::FIREWORKS_MUZZLE,
+            Self::Lawnmower => 0.3,
+            Self::Catapult => 1.6,
+            _ => 0.0,
+        };
+        machine + Vec3::Y * up
+    }
 }
 
 /// How to point a weapon, and for how long to keep the fire button down.
@@ -33,20 +85,46 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     let way = target - from;
     let far = libm::hypotf(way.x, way.z);
     let yaw = libm::atan2f(way.x, -way.z);
+    let straight = |hold| Aim {
+        yaw,
+        pitch: libm::atan2f(way.y, far),
+        hold,
+    };
+    let thrown = |speed, hold| flat_throw(from, target, speed).map(|aim| Aim { hold, ..aim });
     match weapon {
-        Weapon::Phone => Some(Aim {
+        Weapon::Gnomes => thrown(garden::GNOMES.speed[1], garden::GNOMES.fill),
+        Weapon::Slingshot => thrown(garden::SLINGSHOT_SPEED[1], garden::SLINGSHOT_FILL),
+        Weapon::Hose => thrown(garden::WATER_SPEED, WATERS),
+        Weapon::BowlingBall => (way.y < LOW).then_some(Aim {
             yaw,
-            pitch: libm::atan2f(way.y, far),
+            // A little up, so that it clears the fence, and then it rolls.
+            pitch: 0.15,
+            hold: garden::BALL.fill,
+        }),
+        Weapon::FryingPan => {
+            let [near, most] = garden::PAN_RANGE;
+            let share = (way.length() + 1.0 - near) / (most - near);
+            (share <= 1.0).then(|| straight(share.max(0.0) * garden::PAN_FILL))
+        }
+        Weapon::Fireworks => {
+            let reach = garden::ROCKET_SPEED * garden::ROCKET_LASTS;
+            (way.length() < reach).then(|| straight(0.0))
+        }
+        Weapon::Lawnmower => (way.y < LOW).then_some(Aim {
+            yaw,
+            pitch: 0.0,
             hold: 0.0,
         }),
-        Weapon::Rocks => {
-            let pitch = flat_pitch(way, Rock::SPEED[1])?;
-            Some(Aim {
-                yaw,
-                pitch,
-                hold: Rock::FILL,
-            })
-        }
+        Weapon::Phone | Weapon::Laser | Weapon::Cannon => Some(Aim {
+            yaw,
+            pitch: libm::atan2f(way.y, far),
+            hold: if weapon == Weapon::Cannon {
+                Cannon::burst()
+            } else {
+                0.0
+            },
+        }),
+        Weapon::Rocks => thrown(Rock::SPEED[1], Rock::FILL),
         Weapon::Catapult => {
             let (sin, cos) = libm::sincosf(catapult::ANGLE);
             let below = far * sin / cos - way.y;
@@ -66,9 +144,9 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     }
 }
 
-/// How far up something must start at `speed` to go `way`. Of the two answers this is the flat one,
-/// which gets there first.
-pub(crate) fn flat_pitch(way: Vec3, speed: f32) -> Option<f32> {
+/// The flat way to throw something, which gets there first. `None` if it is too far.
+pub(crate) fn flat_throw(from: Vec3, target: Vec3, speed: f32) -> Option<Aim> {
+    let way = target - from;
     let far = libm::hypotf(way.x, way.z);
     let v2 = speed * speed;
     let gx = GRAVITY * far;
@@ -76,7 +154,11 @@ pub(crate) fn flat_pitch(way: Vec3, speed: f32) -> Option<f32> {
     if root < 0.0 || far < 0.01 {
         return None;
     }
-    Some(libm::atanf((v2 - libm::sqrtf(root)) / gx))
+    Some(Aim {
+        yaw: libm::atan2f(way.x, -way.z),
+        pitch: libm::atanf((v2 - libm::sqrtf(root)) / gx),
+        hold: 0.0,
+    })
 }
 
 /// Where something will land, and after how many seconds.

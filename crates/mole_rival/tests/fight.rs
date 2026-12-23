@@ -26,6 +26,7 @@ fn breaks(load: Load) -> f32 {
         Load::TennisBall => 0.0,
         Load::Stone | Load::Furniture(_) => 0.035,
         Load::Piano | Load::Bathtub => 0.15,
+        _ => 0.01,
     }
 }
 
@@ -198,6 +199,7 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
                     Load::Rock | Load::Potato | Load::TennisBall => log.rocks += 1,
                     Load::Stone | Load::Furniture(_) => log.stones += 1,
                     Load::Piano | Load::Bathtub => log.planes += 1,
+                    _ => {}
                 }
                 flying.push(Flying {
                     load,
@@ -211,10 +213,14 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
                 sides[owner.index()].log.repairs += 1;
             }
             Order::Prop { .. }
-            | Order::Soak { .. }
-            | Order::Strike { .. }
+            | Order::Burn { .. }
+            | Order::Mud { .. }
+            | Order::Hit { .. }
             | Order::KnockOver { .. }
             | Order::Give { .. }
+            | Order::Strike { .. }
+            | Order::Soak { .. }
+            | Order::Blow { .. }
             | Order::Carry { .. }
             | Order::Drop { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,

@@ -4,7 +4,7 @@
 use mole_levels::{House, Plot, Rules, Side};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use mole_sim::{
-    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector,
+    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
 use mole_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, World, Yard,
@@ -27,12 +27,19 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 6] = [
+const LOADS: [(Load, MissileKind); 13] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
     (Load::Potato, MissileKind::Potato),
+    (Load::Gnome, MissileKind::Gnome),
+    (Load::Shard, MissileKind::Shard),
+    (Load::BowlingBall, MissileKind::BowlingBall),
+    (Load::FlowerPot, MissileKind::FlowerPot),
+    (Load::FryingPan, MissileKind::FryingPan),
+    (Load::Rocket, MissileKind::Rocket),
+    (Load::Mower, MissileKind::Mower),
     (Load::TennisBall, MissileKind::TennisBall),
 ];
 
@@ -268,19 +275,45 @@ impl Fight {
                     self.jobs
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
+                Order::Burn { from, to, .. } => {
+                    self.sim.burn(from, to);
+                    self.dust.burn(to);
+                }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
                 Order::Give { from, coins } => {
                     self.purses[from.index()].spent += coins;
                     self.purses[from.other().index()].given += coins;
                 }
-                Order::Soak { at, radius } => self.sim.soak(at, radius),
-                Order::Strike {
+                Order::Mud { at, radius } => self.sim.turn_to_mud(at, radius),
+                Order::Hit {
                     at,
                     direction,
                     energy,
                     ..
-                } => _ = self.sim.hit(at, direction, energy),
+                } => self.sim.swing(at, direction, energy),
                 Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::Strike {
+                    load,
+                    owner,
+                    at,
+                    velocity,
+                } => self.sim.strike(Strike {
+                    kind: kind(load),
+                    owner,
+                    at,
+                    velocity,
+                }),
+                Order::Soak {
+                    at,
+                    radius,
+                    seconds,
+                } => self.sim.soak(at, radius, seconds),
+                Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                } => self.sim.blow(owner, from, look, reach),
                 Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {

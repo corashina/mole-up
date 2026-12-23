@@ -4,6 +4,7 @@
 //! The front is -Z. Things that stand have their origin on the ground, and things that fly have it
 //! in their middle.
 
+pub mod arms;
 pub mod calls;
 pub mod catapult;
 pub mod drops;
@@ -130,6 +131,18 @@ mod tests {
             ("cable", calls::cable(), 30),
             ("wrecking ball", calls::wrecking_ball(), 600),
             ("courier", calls::courier(), 1_500),
+            ("cannon", arms::cannon(), 1_000),
+            ("cannon barrel", arms::cannon_barrel(), 950),
+            ("potato", arms::potato(), 90),
+            ("laser", arms::laser(), 700),
+            ("laser head", arms::laser_head(), 750),
+            ("beam", arms::beam(), 20),
+            ("beam line", arms::beam_line(), 20),
+            ("glare", arms::glare(), 100),
+            ("mattress", arms::mattress(), 500),
+            ("torn mattress", arms::mattress_torn(), 650),
+            ("mirror", arms::mirror(), 450),
+            ("broken mirror", arms::mirror_broken(), 450),
             ("tennis ball", house::tennis_ball(), 150),
             ("tennis machine", house::tennis_machine(), 1500),
             ("tennis barrel", house::tennis_barrel(), 500),

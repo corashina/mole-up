@@ -130,7 +130,7 @@ impl Washer {
             return;
         };
         let [soft, hard] = KNOCK;
-        cx.orders.push(Order::Strike {
+        cx.orders.push(Order::Hit {
             owner: cx.owner,
             at,
             direction: ahead,

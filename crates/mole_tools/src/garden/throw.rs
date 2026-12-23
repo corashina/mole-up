@@ -1,0 +1,89 @@
+//! Garden gnomes and the bowling ball, which leave the hand like a rock. What they do on the way is
+//! up to the simulation: a gnome breaks into shards, and a ball rolls.
+
+use super::{Pull, Wait};
+use crate::{Context, Gadget, Input, Item, Load, Moment, Order, Readiness};
+
+/// It leaves the hand this far in front of the eye, in metres.
+const HAND: f32 = 0.4;
+
+/// How one kind of thing is thrown.
+#[derive(Debug)]
+pub(crate) struct Throw {
+    load: Load,
+    item: Item,
+    /// Metres per second after a tap and at full power.
+    pub speed: [f32; 2],
+    /// Seconds to full power.
+    pub fill: f32,
+    /// Seconds until the next one is in the hand.
+    pause: f32,
+}
+
+/// Heavy and clumsy: it does not fly as far as a rock.
+pub(crate) const GNOMES: Throw = Throw {
+    load: Load::Gnome,
+    item: Item::Gnomes,
+    speed: [5.0, 13.5],
+    fill: 0.9,
+    pause: 3.0,
+};
+
+/// It rolls the rest of the way.
+pub(crate) const BALL: Throw = Throw {
+    load: Load::BowlingBall,
+    item: Item::BowlingBall,
+    speed: [4.0, 10.5],
+    fill: 1.1,
+    pause: 6.0,
+};
+
+#[derive(Debug)]
+pub(super) struct Thrower {
+    what: &'static Throw,
+    pull: Pull,
+    wait: Wait,
+}
+
+impl Thrower {
+    pub fn new(what: &'static Throw) -> Self {
+        Self {
+            what,
+            pull: Pull::default(),
+            wait: Wait::default(),
+        }
+    }
+}
+
+impl Gadget for Thrower {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        self.wait.pass();
+        let Some(filled) = self.pull.release(input, self.wait.over()) else {
+            return;
+        };
+        self.wait.begin(self.what.pause * cx.tuning.wait);
+        let [slow, fast] = self.what.speed;
+        let speed = slow + (fast - slow) * (filled / self.what.fill).min(1.0);
+        let look = input.person.intent.look();
+        let at = input.person.eye + look * HAND;
+        cx.orders.push(Order::Launch {
+            load: self.what.load,
+            owner: cx.owner,
+            at,
+            velocity: look * speed,
+        });
+        cx.happens(self.what.item, Moment::Fires, at);
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.wait.over() {
+            Readiness::Ready
+        } else {
+            Readiness::Waiting(self.wait.share())
+        }
+    }
+
+    fn power(&self) -> Option<f32> {
+        self.pull.power(self.what.fill)
+    }
+}

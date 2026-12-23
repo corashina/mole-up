@@ -197,7 +197,7 @@ impl SoundLink {
                     }));
                 }
                 // What lets go in it is heard as falling.
-                Event::RoomFell { .. } => {}
+                Event::RoomFell { .. } | Event::BlownBack { .. } => {}
                 Event::Fell { at, owner, share } => self.fell(at, owner, share, there, director),
                 Event::Exploded { at, .. } => {
                     director.event(Heard::Explosion { at: at.into() });
@@ -303,6 +303,13 @@ fn missile(kind: MissileKind) -> Missile {
         MissileKind::Stone | MissileKind::Furniture(_) => Missile::Boulder,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,
+        MissileKind::Gnome => Missile::Gnome,
+        MissileKind::BowlingBall => Missile::BowlingBall,
+        MissileKind::FryingPan => Missile::FryingPan,
+        MissileKind::Rocket => Missile::Firework,
+        // These have no sounds of their own yet.
+        MissileKind::Shard | MissileKind::FlowerPot => Missile::Rock,
+        MissileKind::Mower => Missile::Boulder,
     }
 }
 

@@ -12,7 +12,8 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Event, Item, Load, Moment, Order, Person, Refusal, Solid, Threat, Tuning, World,
+    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
+    Tuning, World,
     calls::{Crane, Line, Pizza, WaterTruck},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
@@ -31,6 +32,10 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// The machine broke just now.
     fn broke(&mut self) {}
+
+    /// The other side has a leaf blower on. `in_wind` says whether a place is in its wind, which
+    /// blows along `look`.
+    fn blown(&mut self, _in_wind: &dyn Fn(Vec3) -> bool, _look: Vec3) {}
 
     /// For the tool bar.
     fn readiness(&self) -> Readiness {
@@ -62,12 +67,23 @@ pub trait Gadget: Debug + Send + Sync {
 /// runs them itself.
 ///
 /// [`Tools`]: crate::Tools
-pub(crate) fn build(item: Item, _owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
+pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
+        Item::Gnomes
+        | Item::BowlingBall
+        | Item::FryingPan
+        | Item::Slingshot
+        | Item::Fireworks
+        | Item::Lawnmower
+        | Item::Hose
+        | Item::LeafBlower => crate::garden::build(item, owner),
+        Item::Cannon => Some(Box::new(Cannon::new(tuning))),
+        Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
+        Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
         Item::TennisMachine => Some(Box::new(TennisMachine::default())),
         Item::Vacuum => Some(Box::new(Vacuum::default())),
         Item::Washer => Some(Box::new(Washer::default())),
@@ -110,6 +126,10 @@ pub struct Context<'a> {
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
     pub tuning: Tuning,
+    /// Where the plane of the other side is, while it still has its load.
+    pub foe_plane: Option<Vec3>,
+    /// Where the machines of the other side stand that are not broken.
+    pub foe_machines: &'a [Vec3],
     /// The same in every run of the same fight.
     pub seed: u32,
     pub(crate) next_id: &'a mut u32,
@@ -127,6 +147,19 @@ pub enum Effect {
     TakePlanks { owner: Owner },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
+    /// The plane of this person loses its load where it is now.
+    ScarePlane { owner: Owner },
+    /// The leaf blower of a person sends light things of the other side back.
+    Wind {
+        owner: Owner,
+        from: Vec3,
+        look: Vec3,
+        reach: f32,
+    },
+    /// Takes one hit off every machine whose middle is within `reach` of a line.
+    Singe { from: Vec3, to: Vec3, reach: f32 },
+    /// Takes one hit off this thing of a person.
+    Wear { owner: Owner, item: Item },
     /// Holds a machine of this person somewhere else, where nobody can use it. It is back at home
     /// in the first step without this.
     Pull { owner: Owner, item: Item, at: Vec3 },
@@ -287,6 +320,18 @@ impl Part {
 pub enum Model {
     /// The pile that repairs start from.
     Planks,
+    FryingPan,
+    Slingshot,
+    FlowerPot,
+    /// What the other side has shot, and what lies in the garden now.
+    LyingStone,
+    LyingPiano,
+    LyingBathtub,
+    FireworkBox,
+    Rocket,
+    Lawnmower,
+    /// Where the jet of a hose lands.
+    Splash,
     /// Vehicles stand on their origin.
     WaterTruck,
     /// A splash in the jet of the water truck. The origin is the middle.
@@ -300,6 +345,22 @@ pub enum Model {
     WreckingBall,
     /// On a scooter, with a pile of pizzas.
     Courier,
+    /// The carriage. The barrel turns about its own origin.
+    Cannon,
+    CannonBarrel,
+    /// The stand. The head turns about its own origin.
+    Laser,
+    LaserHead,
+    /// Light that burns, and the thin line before it. One metre upwards from the origin.
+    Beam,
+    BeamLine,
+    /// Where the light burns.
+    Glare,
+    /// Shields stand on their origin.
+    Mattress,
+    MattressTorn,
+    Mirror,
+    MirrorBroken,
     TennisMachine,
     /// The origin is where it turns on the machine.
     TennisBarrel,

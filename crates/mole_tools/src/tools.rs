@@ -21,6 +21,11 @@ const DOOR: f32 = 7.0;
 /// Radius of the catapult's stone in metres, for working out where it lands.
 const STONE: f32 = 0.26;
 
+/// Half the width of a leaf blower's wind, as the cosine of an angle, and the distance within which
+/// it catches everything, in metres. `mole_sim` has the same numbers for what it lets fly.
+const WIND: f32 = 0.85;
+const CLOSE: f32 = 1.2;
+
 /// What the tools must know about the houses and the lawn.
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
@@ -159,6 +164,8 @@ pub struct Tools {
     stones: Vec<Stone>,
     slots: Vec<Slot>,
     effects: Vec<Effect>,
+    /// Where the whole machines of both sides stand now.
+    places: [Vec<Vec3>; 2],
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -202,6 +209,7 @@ impl Tools {
         Self {
             slots: slots.collect(),
             effects: Vec::new(),
+            places: [Vec::new(), Vec::new()],
             kits,
             yards,
             hands: [Hands {
@@ -245,6 +253,12 @@ impl Tools {
             self.fire(owner, person, world);
         }
         let solids: Vec<_> = self.solids().collect();
+        for owner in Owner::BOTH {
+            let mut places = std::mem::take(&mut self.places[owner.index()]);
+            places.clear();
+            places.extend(self.holdable(owner).map(|(_, at)| at));
+            self.places[owner.index()] = places;
+        }
         let bodies: Vec<_> = self.bodies().copied().collect();
         for slot in 0..self.slots.len() {
             self.run(slot, people, world, (&solids, &bodies));
@@ -301,6 +315,11 @@ impl Tools {
             bodies,
             body: slot.body.as_mut(),
             tuning: slot.tuning,
+            foe_plane: self.planes[owner.other().index()]
+                .as_ref()
+                .filter(|plane| plane.left > 0.0)
+                .and_then(Plane::position),
+            foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
             orders: &mut self.orders,
@@ -319,25 +338,60 @@ impl Tools {
             }
         }
         for effect in std::mem::take(&mut self.effects) {
-            match effect {
-                Effect::Harm { at, reach, harm } => self.harm(at, reach, harm),
-                Effect::Pull { owner, item, at } => {
-                    let mut slots = self.slots.iter_mut();
-                    let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
-                    if let Some(slot) = slot
-                        && let Some(body) = &mut slot.body
-                    {
-                        slot.pulled = slot.pulled.or(Some(body.at));
-                        body.at = at;
-                        body.away = true;
-                    }
+            self.apply(effect);
+        }
+    }
+
+    pub(crate) fn apply(&mut self, effect: Effect) {
+        match effect {
+            Effect::Harm { at, reach, harm } => self.harm(at, reach, harm),
+            Effect::Pull { owner, item, at } => {
+                let mut slots = self.slots.iter_mut();
+                let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+                if let Some(slot) = slot
+                    && let Some(body) = &mut slot.body
+                {
+                    slot.pulled = slot.pulled.or(Some(body.at));
+                    body.at = at;
+                    body.away = true;
                 }
-                Effect::TakePlanks { owner } => self.hands[owner.index()].planks = 0,
-                Effect::Tie { owner, seconds } => {
-                    self.let_go(owner);
-                    let hands = &mut self.hands[owner.index()];
-                    hands.tied = hands.tied.max(seconds);
+            }
+            Effect::TakePlanks { owner } => self.hands[owner.index()].planks = 0,
+            Effect::Tie { owner, seconds } => {
+                self.let_go(owner);
+                let hands = &mut self.hands[owner.index()];
+                hands.tied = hands.tied.max(seconds);
+            }
+            Effect::Singe { from, to, reach } => self.harm_if(1, |_, item, middle| {
+                item.way() == Way::Machine && beside(from, to, middle) <= reach
+            }),
+            Effect::Wear { owner, item } => {
+                self.harm_if(1, |whose, one, _| (whose, one) == (owner, item));
+            }
+            Effect::ScarePlane { owner } => {
+                if let Some(plane) = &mut self.planes[owner.index()] {
+                    plane.drop_now();
                 }
+            }
+            Effect::Wind {
+                owner,
+                from,
+                look,
+                reach,
+            } => {
+                let in_wind = |at: Vec3| {
+                    let way = at - from;
+                    let far = way.length();
+                    far < reach && (far < CLOSE || way.dot(look) > far * WIND)
+                };
+                let others = self.slots.iter_mut().filter(|slot| slot.owner != owner);
+                others.for_each(|slot| slot.gadget.blown(&in_wind, look));
+                self.orders.push(Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                });
             }
         }
     }
@@ -386,10 +440,15 @@ impl Tools {
 
     /// Damages every machine that is close to a place.
     fn harm(&mut self, at: Vec3, reach: f32, harm: u32) {
+        self.harm_if(harm, |_, _, middle| middle.distance(at) <= reach);
+    }
+
+    /// Damages everything that `reaches` picks by its owner, its item and its middle.
+    fn harm_if(&mut self, harm: u32, reaches: impl Fn(Owner, Item, Vec3) -> bool) {
         for i in 0..self.catapults.len() {
             let machine = &mut self.catapults[i];
             let there = self.kits[machine.owner.index()].has(Item::Catapult);
-            let near = there && machine.middle().distance(at) <= reach;
+            let near = there && reaches(machine.owner, Item::Catapult, machine.middle());
             if !near || machine.state == CatapultState::Broken {
                 continue;
             }
@@ -408,7 +467,7 @@ impl Tools {
         for i in 0..self.slots.len() {
             let slot = &mut self.slots[i];
             let Some(body) = &mut slot.body else { continue };
-            let near = body.middle().distance(at) <= reach;
+            let near = reaches(slot.owner, slot.item, body.middle());
             if !near || body.away || body.broken() {
                 continue;
             }
@@ -464,11 +523,13 @@ impl Tools {
         self.slot(owner, item)?.body.as_ref()
     }
 
-    /// The place on the lawn for this person while they hold a machine.
+    /// The place on the lawn for this person while they hold a machine. Nobody stands still with a
+    /// shield.
     #[must_use]
     pub fn stand(&self, owner: Owner) -> Option<Vec3> {
         match self.holds(owner)? {
             Item::Catapult => Some(self.catapult(owner).stand()),
+            item if item.way() == Way::Shield => None,
             item => self.body(owner, item).map(Body::stand),
         }
     }
@@ -527,15 +588,16 @@ impl Tools {
         slots.find(|slot| slot.owner == owner && slot.item == item)
     }
 
-    /// Where the middle of a machine is that a person can take hold of now.
+    /// Where the middle of a machine or shield is that a person can take hold of now.
     fn holdable(&self, owner: Owner) -> impl Iterator<Item = (Item, Vec3)> {
         let catapult = self.catapult(owner);
         let there = self.kit(owner).has(Item::Catapult) && catapult.state != CatapultState::Broken;
         let catapult = there.then(|| (Item::Catapult, catapult.middle()));
         let others = self.slots.iter().filter_map(move |slot| {
             let body = slot.body.as_ref()?;
-            let free = slot.owner == owner && slot.item.way() == Way::Machine;
-            (free && !body.away && !body.broken()).then(|| (slot.item, body.middle()))
+            let free = matches!(slot.item.way(), Way::Machine | Way::Shield);
+            (free && slot.owner == owner && !body.away && !body.broken())
+                .then(|| (slot.item, body.middle()))
         });
         catapult.into_iter().chain(others)
     }
@@ -946,6 +1008,18 @@ pub(crate) fn mark(owner: Owner, person: &Person, world: &(impl World + ?Sized))
     world
         .ray(person.eye, far)
         .filter(|at| Owner::of_side(at.z) != owner)
+}
+
+/// How far a place is from the straight way between two points. Endless if it is before the first
+/// or behind the last one.
+fn beside(from: Vec3, to: Vec3, place: Vec3) -> f32 {
+    let way = to - from;
+    let share = (place - from).dot(way) / way.length_squared().max(1e-6);
+    if (0.0..=1.0).contains(&share) {
+        from.lerp(to, share).distance(place)
+    } else {
+        f32::INFINITY
+    }
 }
 
 /// The repair that a broken catapult needs.

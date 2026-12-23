@@ -35,6 +35,13 @@ fn kind(load: Load) -> MissileKind {
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
         Load::Potato => MissileKind::Potato,
+        Load::Gnome => MissileKind::Gnome,
+        Load::Shard => MissileKind::Shard,
+        Load::BowlingBall => MissileKind::BowlingBall,
+        Load::FlowerPot => MissileKind::FlowerPot,
+        Load::FryingPan => MissileKind::FryingPan,
+        Load::Rocket => MissileKind::Rocket,
+        Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
@@ -93,13 +100,13 @@ impl Fight {
             self.tools.step(&self.people, &[], &Houses(&self.sim));
             for order in self.tools.orders() {
                 match *order {
-                    Order::Soak { at, radius } => self.sim.soak(at, radius),
-                    Order::Strike {
+                    Order::Mud { at, radius } => self.sim.turn_to_mud(at, radius),
+                    Order::Hit {
                         at,
                         direction,
                         energy,
                         ..
-                    } => _ = self.sim.hit(at, direction, energy),
+                    } => self.sim.swing(at, direction, energy),
                     Order::KnockOver { .. } => self.knocked += 1,
                     Order::Launch {
                         load,

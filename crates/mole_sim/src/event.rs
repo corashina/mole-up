@@ -23,6 +23,12 @@ pub enum Event {
         energy: f32,
         material: Option<usize>,
     },
+    /// The leaf blower of `owner` sent a thing back that somebody else threw.
+    BlownBack {
+        kind: MissileKind,
+        owner: Owner,
+        at: Vector,
+    },
     /// This person was hit. They sit down for a moment, and nobody is hurt.
     KnockedOver { owner: Owner, at: Vector },
     /// Bonds of one material broke.

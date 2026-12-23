@@ -5,7 +5,9 @@ mod common;
 
 use common::{Fight, Owner, THEM, YOU};
 use mole_sim::{Missile, MissileKind, RoomStatus};
-use mole_tools::{Item, Model, Moment, Person, Readiness, Refusal, STEP, Tool, Vec3};
+use mole_tools::{
+    Item, Model, Moment, Person, Readiness, Refusal, STEP, Tool, Vec3, Weapon, aim::aim,
+};
 
 /// The walls that face the fence are 8 m from it.
 const WALL: f32 = 8.0;
@@ -106,6 +108,31 @@ fn whoever_falls_over_drops_the_furniture() {
     fight.fire(YOU, STEP);
     fight.run(1.2);
     assert_eq!(fight.when(Moment::Works).len(), 2);
+}
+
+#[test]
+fn the_slingshot_shoots_furniture_from_the_lawn() {
+    let mut fight = Fight::new(&[Item::Vacuum, Item::Slingshot]);
+    suck(&mut fight, YOU);
+    // Taking something else in the hand drops it.
+    fight.people[YOU.index()].intent.tool = Tool::Rocks;
+    fight.run(2.0);
+    let at = fight.sim.furniture_pose(0).translation;
+    fight.people[YOU.index()].eye = at.with_y(Person::EYES);
+    fight.run(0.2);
+    let there = fight.sim.furniture_pose(0).translation;
+    assert!(there.y > 1.0 && there.distance(at) > 1.0, "{there}");
+    fight.hold(YOU, Item::Slingshot);
+    let eye = fight.people[YOU.index()].eye;
+    let aimed = aim(Weapon::Slingshot, eye, Vec3::new(0.0, 4.0, -WALL)).expect("in reach");
+    let intent = &mut fight.people[YOU.index()].intent;
+    (intent.yaw, intent.pitch) = (aimed.yaw, aimed.pitch + 0.1);
+    fight.fire(YOU, 1.4);
+    fight.run(7.0);
+    let rests = fight.sim.furniture_pose(0).translation;
+    assert_eq!(Owner::of_side(rests.z), THEM, "{rests}");
+    let damage = fight.sim.damage_share(THEM);
+    assert!(damage > 0.004, "{damage}");
 }
 
 #[test]

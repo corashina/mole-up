@@ -3,7 +3,7 @@ use glam::Vec3;
 use crate::{
     Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Person, Readiness,
     Refusal, STEP, Threat,
-    aim::{flat_pitch, launch},
+    aim::{flat_throw, launch},
     over, turned,
 };
 
@@ -68,13 +68,15 @@ impl TennisMachine {
     /// Turns a little towards a person.
     fn follow(&mut self, body: &mut Body, foe: &Person) {
         self.at = foe.feet();
-        let way = foe.feet() + Vec3::Y * 0.9 - muzzle(body);
-        let yaw = turned(body.owner, libm::atan2f(way.x, -way.z), SIDE);
+        let chest = foe.feet() + Vec3::Y * 0.9;
+        // Whoever is out of reach is safe.
+        let Some(aim) = flat_throw(muzzle(body), chest, SPEED) else {
+            return;
+        };
+        let yaw = turned(body.owner, aim.yaw, SIDE);
         let most = TURNS * STEP;
         body.yaw += (yaw - body.yaw).clamp(-most, most);
-        if let Some(pitch) = flat_pitch(way, SPEED) {
-            self.pitch += (pitch - self.pitch).clamp(-most, most);
-        }
+        self.pitch += (aim.pitch - self.pitch).clamp(-most, most);
     }
 
     fn shoot(&mut self, cx: &mut Context, from: Vec3, yaw: f32) {

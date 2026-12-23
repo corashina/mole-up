@@ -132,7 +132,7 @@ impl Magnet {
                 // It feels a little ahead, so that the wall breaks before it is inside.
                 let ahead = (at - from).normalize_or_zero() * 1.2;
                 if let Some(wall) = cx.world.ray(from, at + ahead) {
-                    cx.orders.push(Order::Strike {
+                    cx.orders.push(Order::Hit {
                         owner: cx.owner,
                         at: wall,
                         direction: ahead,

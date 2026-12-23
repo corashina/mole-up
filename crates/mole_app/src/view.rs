@@ -17,7 +17,7 @@ use mole_tools::{
 };
 
 use crate::Fight;
-use crate::things::thing;
+use crate::things::{flies, thing};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -314,8 +314,17 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
-        Doing::Using(Weapon::Rocks) => Action::Aim,
-        Doing::Using(Weapon::Catapult) => Action::Operate,
+        Doing::Using(
+            Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
+        ) => Action::Aim,
+        Doing::Using(
+            Weapon::Catapult
+            | Weapon::Cannon
+            | Weapon::Laser
+            | Weapon::Slingshot
+            | Weapon::Fireworks
+            | Weapon::Lawnmower,
+        ) => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
@@ -341,22 +350,16 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
 /// Everything stiff that flies or stands on the plot for the fight.
 fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
-    let flying = sim.flying().iter().filter_map(move |one| {
-        let kind = match one.missile.kind {
-            MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
-            MissileKind::Stone => ThingKind::Stone,
-            MissileKind::Piano => ThingKind::Piano,
-            MissileKind::Bathtub => ThingKind::Bathtub,
-            MissileKind::TennisBall => ThingKind::TennisBall,
-            // Its house draws it.
-            MissileKind::Furniture(_) => return None,
-        };
-        Some(Thing {
-            kind,
-            position: one.at_between(blend).to_array(),
-            rotation: one.rotation().to_array(),
-            stretch: 1.0,
-        })
+    // Its house draws flying furniture.
+    let flying = sim
+        .flying()
+        .iter()
+        .filter(|one| !matches!(one.missile.kind, MissileKind::Furniture(_)));
+    let flying = flying.map(move |one| Thing {
+        kind: flies(one.missile.kind),
+        position: one.at_between(blend).to_array(),
+        rotation: one.rotation().to_array(),
+        stretch: 1.0,
     });
     let supports = sim.rooms().iter().filter_map(move |room| {
         let at = room.post?;

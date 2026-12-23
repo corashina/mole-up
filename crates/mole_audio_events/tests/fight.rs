@@ -104,9 +104,7 @@ impl Fight {
                     Load::Stone => MissileKind::Stone,
                     Load::Piano => MissileKind::Piano,
                     Load::Bathtub => MissileKind::Bathtub,
-                    Load::Potato => MissileKind::Potato,
-                    Load::TennisBall => MissileKind::TennisBall,
-                    Load::Furniture(parcel) => MissileKind::Furniture(parcel),
+                    _ => unreachable!("these kits have only the first tools"),
                 };
                 self.sim.launch(Missile {
                     kind,
