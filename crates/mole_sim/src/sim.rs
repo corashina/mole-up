@@ -40,7 +40,7 @@ struct Knock {
 /// One fight: two houses, their gardens, you, and everything that flies.
 pub struct Sim {
     soil: Soil,
-    house: Collapse,
+    pub(crate) house: Collapse,
     /// Where you begin, and where you come back to.
     start: Vector,
     person: Person,
