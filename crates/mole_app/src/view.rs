@@ -251,13 +251,9 @@ impl View {
             moment.look[0] + moment.sway.yaw,
             moment.look[1] + moment.sway.pitch,
         ];
-        let in_hand = |part: &&mut Part| {
-            part.model == Model::Vacuum && Owner::of_side(part.at.z) == Owner::You
-        };
-        // What you hold turns with the picture and not with the steps of the fight.
-        if let Some(part) = self.parts.iter_mut().find(in_hand) {
-            (part.at, part.yaw, part.pitch) = (eye, look[0], look[1]);
-        }
+        // Your own hands show your vacuum cleaner.
+        self.parts
+            .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
         self.things.extend(self.parts.iter().map(thing));
         let marks: Vec<Mark> = Owner::BOTH
             .iter()

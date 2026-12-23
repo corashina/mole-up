@@ -273,7 +273,8 @@ impl Gadget for Slingshot {
         if body.broken() || !self.wait.over() || furniture {
             return;
         }
-        let mut pouch = Part::new(model(self.load()), self.pouch(body), body.yaw);
+        let at = self.pouch(body);
+        let mut pouch = Part::new(model(self.load()), at, body.yaw);
         pouch.pitch = self.pitch;
         out.push(pouch);
         let right = direction(body.yaw, 0.0).cross(Vec3::Y);

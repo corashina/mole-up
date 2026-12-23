@@ -155,3 +155,48 @@ pub fn calls(clock: f32) -> Vec<Thing> {
     ));
     all
 }
+
+/// Things from the house that became weapons.
+pub fn home(clock: f32) -> Vec<Thing> {
+    let turn = |a: f32| Quat::from_rotation_y(a);
+    let yaw = 0.3 * (clock * 0.6).sin();
+    let hop = (clock * 4.0).sin().max(0.0);
+    let barrel = turn(yaw) * Quat::from_rotation_x(0.25 + 0.2 * (clock * 0.9).sin());
+    let muzzle = Vec3::new(1.7, 1.15, 0.0);
+    let mut all = vec![
+        thing(ThingKind::TennisMachine, 1.7, 0.0, 0.0, turn(yaw)),
+        thing(ThingKind::TennisBarrel, 1.7, 1.15, 0.0, barrel),
+        thing(
+            ThingKind::Washer,
+            0.0,
+            0.25 * hop,
+            0.0,
+            turn(-0.15) * Quat::from_rotation_z(0.10 * (clock * 2.0).sin()),
+        ),
+        thing(ThingKind::Magnet, -1.8, 0.0, 0.3, turn(0.25)),
+        // Its origin is the eye of whoever carries it.
+        thing(ThingKind::Vacuum, -3.6, 1.45, 0.6, turn(-0.6)),
+        thing(ThingKind::Washer, 0.1, 0.0, 2.6, turn(2.8)),
+        thing(ThingKind::Magnet, -1.9, 0.0, 3.2, turn(3.0)),
+        thing(ThingKind::TennisMachine, 1.9, 0.0, 2.6, turn(3.3)),
+        thing(
+            ThingKind::TennisBarrel,
+            1.9,
+            1.15,
+            2.6,
+            turn(3.3) * Quat::from_rotation_x(0.4),
+        ),
+    ];
+    for i in 0..3 {
+        let t = (clock * 0.8 + i as f32 / 3.0).fract();
+        let at = muzzle + barrel * Vec3::NEG_Z * (0.6 + 6.0 * t) - Vec3::Y * 2.0 * t * t;
+        all.push(thing(
+            ThingKind::TennisBall,
+            at.x,
+            at.y,
+            at.z,
+            turn(clock * 5.0),
+        ));
+    }
+    all
+}

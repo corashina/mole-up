@@ -291,6 +291,9 @@ impl Fight {
         if scene.name == "yard" {
             things.extend(rows::yard(self.clock));
         }
+        if scene.name == "home" {
+            things.extend(rows::home(self.clock));
+        }
         if scene.name == "calls" {
             things.extend(rows::calls(self.clock));
         }

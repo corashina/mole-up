@@ -76,7 +76,7 @@ pub(super) fn tyre(m: &mut Mesh, at: Vec3, r: f32, side: f32) {
 }
 
 /// A flat round disc that looks along `out`, for `segs` triangles.
-fn round(m: &mut Mesh, at: Vec3, out: Vec3, r: f32, segs: usize, s: Surface) {
+pub(super) fn round(m: &mut Mesh, at: Vec3, out: Vec3, r: f32, segs: usize, s: Surface) {
     m.dome(at, v(r, r * 0.25, r), toward(out), HALF, (1, segs), s);
 }
 
@@ -293,7 +293,7 @@ pub fn water_truck() -> Mesh {
         };
         for i in 0..8 {
             let z = |i: usize| -0.62 + 2.9 * i as f32 / 8.0;
-            let top = |i: usize| 1.44 + 0.09 * if i % 2 == 0 { 1.0 } else { -1.0 };
+            let top = |i: usize| 1.44 + 0.09 * if i.is_multiple_of(2) { 1.0 } else { -1.0 };
             let (a, b) = (z(i), z(i + 1));
             let mut p = [at(a, 1.14), at(b, 1.14), at(b, top(i + 1)), at(a, top(i))];
             if side > 0.0 {
