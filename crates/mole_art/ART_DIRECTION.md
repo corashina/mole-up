@@ -78,6 +78,18 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - A layer covers 0.4 to 4.6 m and then repeats. Broad stains from the other pattern hide the repeats.
 - A test checks that all layers tile and keep the brightness.
 
+## Tools
+
+![Tools](../../docs/art/tools.jpg)
+
+- `tools` has the things that the neighbours use. All sizes are in metres and all of them are built once.
+- Tools are home-made. Show what each part was before: bicycle wheels, a washtub, bed springs.
+- `catapult`, `plane` and `hands` have joints. Their `pose` function returns the matrices, as for characters.
+- The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
+- A rock in the hand is smaller than in flight. If not, it hides the target.
+- The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
+- The test `models_stay_small` has a triangle limit for each tool.
+
 ## Underground
 
 The six soils differ in brightness as well as hue, and most have their own buried props: roots and worms in topsoil, bones in clay, shells in sand, stones in gravel, crystals in rock. Mud is dark and wet. Things worth breaking (pipes, cables) are the brightest objects in a tunnel.

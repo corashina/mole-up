@@ -8,7 +8,7 @@ mod motion;
 mod paws;
 mod people;
 mod rig;
-mod shape;
+pub(crate) mod shape;
 
 use crate::mesh::Mesh;
 use crate::shader::MAX_JOINTS;

@@ -23,6 +23,7 @@ pub struct Viewer {
     loose: Vec<Model>,
     landed: Vec<bool>,
     actors: Vec<Model>,
+    gadgets: Vec<Model>,
     fx: Effects,
     clock: f32,
     fall: Option<f32>,
@@ -65,6 +66,7 @@ impl Viewer {
             loose: vec![],
             landed: vec![],
             actors: vec![],
+            gadgets: vec![],
             fx: Effects::default(),
             clock: 0.0,
             fall: None,
@@ -93,7 +95,8 @@ impl Viewer {
         self.play = None;
         self.scene = scenes::build(name);
         self.r.free(&self.fixed);
-        for m in self.loose.drain(..).chain(self.actors.drain(..)) {
+        let old = self.loose.drain(..).chain(self.actors.drain(..));
+        for m in old.chain(self.gadgets.drain(..)) {
             self.r.free(&m);
         }
         self.fixed = self.r.upload(&self.scene.fixed).map_err(fail)?;
@@ -109,6 +112,11 @@ impl Viewer {
             .iter()
             .map(|a| up(&a.character.mesh))
             .collect::<Result<_, _>>()?;
+        self.gadgets = s
+            .gadgets
+            .iter()
+            .map(|g| up(&g.mesh))
+            .collect::<Result<_, _>>()?;
         self.landed = vec![false; s.loose.len()];
         (self.yaw, self.pitch, self.dist) = (s.camera.1, s.camera.2, s.camera.3);
         (self.clock, self.fall, self.action) = (0.0, None, None);
@@ -117,6 +125,7 @@ impl Viewer {
             std::iter::once(&s.fixed)
                 .chain(s.batches.iter())
                 .chain(s.actors.iter().map(|a| &a.character.mesh))
+                .chain(s.gadgets.iter().map(|g| &g.mesh))
         };
         self.size = (
             all().map(|m| m.triangle_count()).sum(),
@@ -293,6 +302,14 @@ impl Viewer {
                 model: m,
                 joints,
                 near,
+            });
+        }
+        for (g, model) in s.gadgets.iter().zip(&self.gadgets) {
+            let eye = view::look_to_mat4(cam.eye, cam.forward, Vec3::Y).inverse();
+            items.push(Draw {
+                model,
+                joints: (g.pose)(t, eye),
+                near: g.near,
             });
         }
         self.fx.update(dt);

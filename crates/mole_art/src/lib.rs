@@ -21,6 +21,7 @@ pub mod palette;
 pub mod shader;
 pub mod soil;
 pub mod texture;
+pub mod tools;
 pub mod trap;
 
 pub use mesh::{Material, Mesh, Vertex};

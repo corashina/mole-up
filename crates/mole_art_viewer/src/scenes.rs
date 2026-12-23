@@ -5,10 +5,12 @@ use glam::{Affine3A, Mat4, Quat, Vec3};
 use mole_art::characters::{self, Action, Character, Kind};
 use mole_art::effects::Burst;
 use mole_art::house::{self, House};
-use mole_art::mesh::Mesh;
+use mole_art::mesh::{Material, Mesh, Surface};
 use mole_art::shader::{MAX_JOINTS, Mood};
 use mole_art::soil::{self, Service, Soil};
+use mole_art::tools::{catapult, drops, fence, hands, phone, plane, repair, rock};
 use mole_art::{ao, garden, palette};
+use std::f32::consts::PI;
 
 pub struct Actor {
     pub character: Character,
@@ -34,8 +36,18 @@ pub struct Emitter {
     pub every: f32,
 }
 
+/// A tool that moves by itself.
+pub struct Gadget {
+    pub mesh: Mesh,
+    /// From the clock and the matrix of the eye.
+    pub pose: fn(f32, Mat4) -> [Mat4; MAX_JOINTS],
+    /// Drawn over everything else, as the hands are.
+    pub near: bool,
+}
+
 pub struct Scene {
     pub mood: Mood,
+    pub gadgets: Vec<Gadget>,
     pub fixed: Mesh,
     pub loose: Vec<Loose>,
     /// The loose parts, [`MAX_JOINTS`] to a mesh, so a house takes few draw calls.
@@ -51,7 +63,9 @@ pub struct Scene {
     pub inside: bool,
 }
 
-pub const NAMES: [&str; 5] = ["cottage", "shed", "tunnel", "cast", "soils"];
+pub const NAMES: [&str; 7] = [
+    "cottage", "shed", "tunnel", "cast", "soils", "tools", "hands",
+];
 
 pub fn build(name: &str) -> Scene {
     match name {
@@ -63,6 +77,8 @@ pub fn build(name: &str) -> Scene {
         "tunnel" => tunnel(),
         "cast" => cast(),
         "soils" => soils(),
+        "tools" => tools(),
+        "hands" => hands(),
         _ => outdoors(
             house::cottage(),
             15.0,
@@ -168,6 +184,7 @@ fn outdoors(h: House, half: f32, camera: (Vec3, f32, f32, f32)) -> Scene {
         ));
     }
     Scene {
+        gadgets: vec![],
         mood: Mood::garden(),
         fixed,
         loose,
@@ -286,6 +303,7 @@ fn tunnel() -> Scene {
     let mut paws = actor(Kind::MolePaws, Action::Work, Vec3::ZERO, 0.0);
     paws.offset = 0.0;
     Scene {
+        gadgets: vec![],
         mood: Mood::tunnel(),
         fixed: m,
         loose: vec![],
@@ -332,6 +350,7 @@ fn cast() -> Scene {
         )
     });
     Scene {
+        gadgets: vec![],
         mood: Mood::garden(),
         fixed,
         loose: vec![],
@@ -342,6 +361,170 @@ fn cast() -> Scene {
         camera: (Vec3::new(0.0, 0.95, 2.0), 0.0, 0.06, 7.2),
         inside: false,
     }
+}
+
+/// Seconds between two shots of the catapult.
+const RELOAD: f32 = 6.0;
+const CATAPULT: Vec3 = Vec3::new(-1.6, 0.0, 0.6);
+
+fn machine() -> Mat4 {
+    Mat4::from_rotation_translation(Quat::from_rotation_y(-0.75), CATAPULT)
+}
+
+/// Circles over the garden.
+fn flight(t: f32) -> Mat4 {
+    let a = t * 0.45;
+    let at = Vec3::new(9.0 * a.cos(), 6.2, 9.0 * a.sin() - 5.0);
+    Mat4::from_translation(at) * Mat4::from_rotation_y(PI - a) * Mat4::from_rotation_z(-0.22)
+}
+
+/// What the first fight needs.
+fn tools() -> Scene {
+    let mut fixed = garden::garden(9.0, (0.0, 0.0));
+    let mut put = |mesh: Mesh, x: f32, y: f32, z: f32, yaw: f32| {
+        let turn = Quat::from_rotation_y(yaw);
+        let at = Affine3A::from_rotation_translation(turn, Vec3::new(x, y, z));
+        fixed.append_at(&mesh, at);
+    };
+    put(fence::build(14.0), 0.0, 0.0, -2.2, 0.0);
+    put(drops::piano(), 0.75, drops::PIANO.y * 0.5, 0.3, -0.35);
+    put(drops::bathtub(), 2.7, drops::BATHTUB.y * 0.5, 0.4, 0.45);
+    put(repair::pile(), -3.6, 0.0, 1.0, 0.5);
+    put(repair::support(), 4.1, 0.0, -0.4, 0.3);
+    let mut wall = Mesh::new();
+    let boards = Surface::new(palette::WALL_TEAL, Material::Boards);
+    wall.block(Vec3::Y * 0.9, Vec3::new(1.9, 1.8, 0.12), 0.02, boards);
+    let patch = Affine3A::from_translation(Vec3::new(0.0, 0.95, 0.06));
+    wall.append_at(&repair::patch(1.0, 0.9, 2), patch);
+    put(wall, -4.4, 0.0, -0.9, 0.5);
+    for (i, (x, z)) in [(0.1, 1.7), (0.4, 1.9), (-0.15, 1.95)]
+        .into_iter()
+        .enumerate()
+    {
+        put(rock::build(i as u32), x, rock::ROCK * 0.8, z, i as f32);
+    }
+    put(rock::boulder(), -0.75, rock::BOULDER * 0.8, 1.6, 0.4);
+    ao::bake(&mut fixed, 0.2, 1.4, 0.85);
+    let baked = |mut mesh: Mesh| {
+        ao::bake(&mut mesh, 0.1, 0.8, 0.7);
+        mesh
+    };
+    let gadget = |mesh, pose| Gadget {
+        mesh: baked(mesh),
+        pose,
+        near: false,
+    };
+    Scene {
+        gadgets: vec![
+            gadget(catapult::build(), |t, _| {
+                let wound = catapult::wound(t % RELOAD, RELOAD - 0.8);
+                catapult::pose(wound, 0.0, 0.0, machine())
+            }),
+            gadget(rock::boulder(), |t, _| {
+                // Flies for as long as the arm is empty.
+                let since = t % RELOAD - 0.1;
+                let from = catapult::stone(0.0, machine());
+                let at = if !(0.0..RELOAD * 0.6).contains(&since) {
+                    catapult::stone(catapult::wound(t % RELOAD, RELOAD - 0.8), machine())
+                } else {
+                    let away = machine().transform_vector3(Vec3::new(0.0, 9.0, -9.0));
+                    from + away * since - Vec3::Y * 5.5 * since * since
+                };
+                [Mat4::from_translation(at); MAX_JOINTS]
+            }),
+            gadget(plane::build(), |t, _| {
+                plane::pose(t, 0.12 * (t * 1.3).sin(), flight(t))
+            }),
+            gadget(drops::piano(), |t, _| {
+                let place = flight(t);
+                let hook = plane::hook(place * Mat4::from_rotation_z(0.03));
+                let turn = Quat::from_mat4(&place) * Quat::from_rotation_z(0.12 * (t * 1.3).sin());
+                let under = Vec3::NEG_Y * drops::PIANO.y * 0.5;
+                [Mat4::from_rotation_translation(turn, hook + under); MAX_JOINTS]
+            }),
+        ],
+        mood: Mood::garden(),
+        fixed,
+        loose: vec![],
+        batches: vec![],
+        actors: vec![],
+        emitters: vec![],
+        sonar: None,
+        camera: (Vec3::new(-0.2, 1.1, 0.0), 0.15, 0.10, 8.6),
+        inside: false,
+    }
+}
+
+/// Every way to hold something, four seconds each.
+fn holding(t: f32) -> [hands::Hand; 2] {
+    use hands::{Hand, Hold};
+    let (i, s) = ((t / 4.0) as usize % 6, t % 4.0);
+    let hold = match i {
+        0 => Hold::Empty,
+        1 if s < 1.6 => Hold::Rock { pull: 0.0 },
+        1 if s < 2.8 => Hold::Rock {
+            pull: (s - 1.6) / 1.0,
+        },
+        1 => Hold::Thrown { since: s - 2.8 },
+        2 => Hold::Phone,
+        3 => Hold::Plank,
+        4 => Hold::Hammer { beat: s },
+        _ => Hold::Machine,
+    };
+    let walk = if i == 0 { 1.0 } else { 0.0 };
+    [0, 1].map(|side| Hand::of(hold, side, t, t * 0.9, walk))
+}
+
+fn hidden() -> [Mat4; MAX_JOINTS] {
+    [Mat4::from_scale(Vec3::ZERO); MAX_JOINTS]
+}
+
+fn hands() -> Scene {
+    let mut scene = outdoors(
+        house::shed(),
+        9.0,
+        (Vec3::new(0.6, 1.6, 5.5), 0.0, 0.0, 7.0),
+    );
+    let gadget = |mesh, pose| Gadget {
+        mesh,
+        pose,
+        near: true,
+    };
+    scene.inside = true;
+    scene.gadgets = vec![
+        gadget(hands::build(), |t, eye| hands::pose(&holding(t), eye)),
+        gadget(rock::build(1), |t, eye| {
+            if (4.0..6.8).contains(&(t % 24.0)) {
+                [hands::held_rock(&holding(t), eye); MAX_JOINTS]
+            } else {
+                hidden()
+            }
+        }),
+        gadget(phone::build(), |t, eye| {
+            if (8.0..12.0).contains(&(t % 24.0)) {
+                [hands::held(&holding(t), 0, eye) * phone::IN_HAND; MAX_JOINTS]
+            } else {
+                hidden()
+            }
+        }),
+        gadget(repair::plank(), |t, eye| {
+            if (12.0..16.0).contains(&(t % 24.0)) {
+                let [l, r] = [0, 1].map(|i| hands::held(&holding(t), i, eye).w_axis.truncate());
+                let turn = Quat::from_mat4(&eye) * Quat::from_rotation_x(-0.5);
+                [Mat4::from_rotation_translation(turn, (l + r) * 0.5); MAX_JOINTS]
+            } else {
+                hidden()
+            }
+        }),
+        gadget(repair::hammer(), |t, eye| {
+            if (16.0..20.0).contains(&(t % 24.0)) {
+                [hands::held(&holding(t), 1, eye); MAX_JOINTS]
+            } else {
+                hidden()
+            }
+        }),
+    ];
+    scene
 }
 
 fn soils() -> Scene {
@@ -404,6 +587,7 @@ fn soils() -> Scene {
     );
     ao::bake(&mut m, 0.12, 0.9, 0.8);
     Scene {
+        gadgets: vec![],
         mood: Mood::garden(),
         fixed: m,
         loose: vec![],
