@@ -197,10 +197,10 @@ fn the_catapult_hits_where_its_warning_says_and_breaks_the_roof() {
     assert!(last > 0.0);
 }
 
-#[test]
-fn the_plane_hits_harder_than_the_catapult() {
+/// What the catapult and then the plane destroy with one hit at a place.
+fn shot_and_called(across: f32) -> [f32; 2] {
     let mut shot = Fight::new();
-    let target = middle(&shot.sim, 4.0);
+    let target = middle(&shot.sim, 4.0) + Vec3::X * across;
     shot.shoot(Owner::You, target);
     shot.run(10.0);
 
@@ -208,20 +208,28 @@ fn the_plane_hits_harder_than_the_catapult() {
     called.call(target);
     assert!(matches!(called.tools.plane(Owner::You), Some(p) if p.owner == Owner::You));
     assert_eq!(CALL_PRICE, 100);
-    called.run(6.9);
+    called.run(6.0);
     assert_eq!(called.tools.threats(Owner::Neighbour).count(), 0);
-    called.run(0.6);
-    let threat = called
-        .tools
-        .threats(Owner::Neighbour)
-        .next()
-        .expect("heard");
+    // It flies along the houses, so it comes to some places earlier.
+    let heard = (0..15).find_map(|_| {
+        called.run(0.1);
+        called.tools.threats(Owner::Neighbour).next()
+    });
+    let threat = heard.expect("heard");
     called.run(threat.left + 0.2);
     let (load, at) = called.hits[0];
     assert!(matches!(load, Load::Piano | Load::Bathtub));
     assert!(at.distance(threat.at) < 1.0, "{at} is not {}", threat.at);
     called.run(4.0);
-    assert!(called.damage() > 2.0 * shot.damage());
+    [shot.damage(), called.damage()]
+}
+
+#[test]
+fn the_plane_hits_harder_than_the_catapult() {
+    // Over a room, over the hall and over another room, because one place can be harder.
+    let all = [-3.0, 0.5, 3.0].map(shot_and_called);
+    let sum = |tool: usize| all.iter().map(|hit| hit[tool]).sum::<f32>();
+    assert!(sum(1) > 2.0 * sum(0), "{all:?}");
 }
 
 #[test]
