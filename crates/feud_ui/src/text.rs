@@ -3,7 +3,7 @@
 use crate::controls::{Binding, GameAction};
 use crate::fight::percent;
 use crate::guide::{Height, Side, Way};
-use crate::screens::{Ending, HouseReport, Notice, Question};
+use crate::screens::{Ending, HouseReport, Mode, Notice, Question};
 use crate::settings::{Slider, Toggle};
 use feud_gear::shop::{Lock, Offer};
 use feud_levels::{GoodsKind, Improvement};
@@ -19,6 +19,7 @@ pub const TAGLINE: &str = "Good neighbours throw back.";
 #[expect(missing_docs, reason = "each is the text of one button")]
 pub mod button {
     pub const PLAY: &str = "Pick a house";
+    pub const FREE_PLAY: &str = "Free play";
     pub const FIGHT: &str = "Start the fight";
     pub const SHOP: &str = "Shop";
     pub const SETTINGS: &str = "Settings";
@@ -37,6 +38,7 @@ pub mod button {
 #[expect(missing_docs, reason = "each is a heading or label")]
 pub mod heading {
     pub const HOUSES: &str = "Pick a house to flatten";
+    pub const ANY_HOUSE: &str = "Free play: pick any house";
     pub const PAUSED: &str = "Tea break";
     pub const PAUSED_NOTE: &str = "The neighbour has put the rocks down too. Very fair.";
     pub const SETTINGS: &str = "Settings";
@@ -231,6 +233,9 @@ pub fn toggle(toggle: Toggle) -> &'static str {
 pub fn best_result(percent: u8) -> String {
     format!("Best: {percent}% down")
 }
+
+/// In free play, where the coins are otherwise.
+pub const ALL_YOURS: &str = "Every tool is yours, and calls are free";
 
 /// The rocks, which nobody has to buy.
 pub const ROCKS: &str = "Rocks";
@@ -453,7 +458,7 @@ pub fn notice(notice: Notice) -> (&'static str, &'static str) {
 }
 
 /// Headline and story of a result.
-pub fn result(report: &HouseReport) -> (&'static str, String) {
+pub fn result(report: &HouseReport, mode: Mode) -> (&'static str, String) {
     let house = &report.house;
     match report.ending {
         Ending::Won if report.last => (
@@ -473,9 +478,16 @@ pub fn result(report: &HouseReport) -> (&'static str, String) {
         ),
         Ending::Lost => (
             "Your house gave up",
-            "The neighbour is sweeping the garden and whistling. Nobody was hurt. Your coins are \
-             still yours."
-                .to_owned(),
+            match mode {
+                Mode::Street => {
+                    "The neighbour is sweeping the garden and whistling. Nobody was hurt. Your \
+                     coins are still yours."
+                }
+                Mode::Free => {
+                    "The neighbour is sweeping the garden and whistling. Nobody was hurt."
+                }
+            }
+            .to_owned(),
         ),
     }
 }

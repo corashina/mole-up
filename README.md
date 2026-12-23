@@ -4,6 +4,8 @@ A browser game written in Rust. Two neighbours live in two equal houses, and eac
 
 ![A fight](docs/art/first-fight.jpg)
 
+"Pick a house" on the title leads through the ten neighbours, with a shop between the fights. "Free play" opens every house and every tool at once.
+
 The rules are in [docs/plan.md](docs/plan.md).
 
 ## Run it

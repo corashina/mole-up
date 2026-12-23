@@ -149,16 +149,20 @@
 .feud-ui .badge .icon { width: 1.6em; height: 1.6em; }
 .feud-ui .stamp { position: absolute; top: 1.5em; right: .5em; padding: .1em .5em; background: var(--accent); border: var(--line); border-radius: .3em .6em; transform: rotate(8deg); font-weight: 900; }
 .feud-ui .coins { display: flex; align-items: center; gap: .4em; padding: .15em .9em .15em .5em; background: var(--paper); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-size: 1.35em; font-weight: 900; transform: rotate(1.2deg); }
+.feud-ui .all-yours { padding: .3em .9em .35em; background: var(--yellow); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-weight: 800; transform: rotate(1.2deg); }
 .feud-ui .coins .icon { width: 1.5em; height: 1.5em; }
 
 /* Before a fight */
 .feud-ui .meet { width: min(62em, 100%); }
+.feud-ui .meet.free { width: min(84em, 100%); }
+.feud-ui .free .bag { grid-template-columns: repeat(auto-fill, minmax(min(20em, 100%), 1fr)); }
 .feud-ui .meet .about { align-items: center; text-align: center; gap: .6em; }
 .feud-ui .meet .about .house { width: 11em; height: 9em; }
 .feud-ui .meet .loves { display: flex; align-items: center; gap: .5em; padding: .2em .8em .25em .5em; background: var(--yellow); border: var(--line); border-radius: .5em .9em .4em .8em; font-weight: 800; }
 .feud-ui .bag { display: grid; gap: .4em; }
 .feud-ui .packing { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7em; padding: .25em .7em .3em .5em; background: none; border: .14em dashed var(--ink); border-radius: .5em .9em .4em .8em; }
 .feud-ui .packing .name { text-align: left; font-weight: 800; }
+.feud-ui .packing .about { grid-column: 2 / -1; align-self: start; margin-top: -.6em; text-align: left; font-size: .88em; }
 .feud-ui .packing .word { font-size: .92em; }
 .feud-ui .packing[aria-pressed=true] { background: var(--yellow); border-style: solid; }
 .feud-ui .packing[aria-pressed=true] .word::after { content: " \2713"; font-weight: 900; }
@@ -245,8 +249,16 @@
 
 .feud-ui .result .news { align-self: start; padding: .25em .7em .3em; background: var(--yellow); border: var(--line); border-radius: .5em .8em .4em .7em; font-weight: 800; }
 
+/* Free play has many tools, and little to say about the house. */
+@container (min-width: 60em) {
+  .feud-ui .free .sheets { grid-template-columns: 17em minmax(0, 1fr); }
+}
+
 /* Large text in a low window: the words matter more than the picture. */
 @container (max-height: 26em) {
+  .feud-ui .title { gap: .6em; padding-top: 0; }
+  .feud-ui .title .tagline { display: none; }
+  .feud-ui .title .signpost { gap: .5em; font-size: 1.1em; }
   .feud-ui .meet .about .house { display: none; }
   .feud-ui .result { gap: .5em; padding: .9em 1.4em; }
   .feud-ui .result .picture { display: none; }

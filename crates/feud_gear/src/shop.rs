@@ -241,6 +241,11 @@ impl Shop {
         Ok(())
     }
 
+    /// The id and the highest level of everything on the shelves.
+    pub fn best(&self) -> impl Iterator<Item = (String, u8)> {
+        self.goods.iter().map(|one| (one.id.clone(), highest(one)))
+    }
+
     /// How much better than a new one the player's tool is.
     #[must_use]
     pub fn improvement(&self, progress: &Progress, id: &str) -> Improvement {
@@ -269,9 +274,13 @@ impl Shop {
 /// The level that the player has, 0 for nothing.
 fn level(goods: &Goods, progress: &Progress) -> u8 {
     // An old save can hold a level that no longer exists.
-    let most = 1 + goods.improvements.len() as u8;
     let bought = progress.tools.get(&goods.id).copied().unwrap_or(0);
-    bought.max(u8::from(goods.price == 0)).min(most)
+    bought.max(u8::from(goods.price == 0)).min(highest(goods))
+}
+
+/// The level with every improvement.
+fn highest(goods: &Goods) -> u8 {
+    1 + goods.improvements.len() as u8
 }
 
 #[cfg(test)]

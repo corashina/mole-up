@@ -74,6 +74,14 @@ pub fn coins_change(change: i64) -> String {
     }
 }
 
+/// Coins for a call.
+pub fn price(coins: u32) -> String {
+    match coins {
+        0 => "Free".to_owned(),
+        _ => coins.to_string(),
+    }
+}
+
 /// What to do with the phone in the hand.
 pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
     match line {

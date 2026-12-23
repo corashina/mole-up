@@ -311,7 +311,8 @@ impl FightDisplay {
             pictures::icon(&self.phone_picture, "icon", pictures::tool(phone.item.id()))?;
             self.phone_name.set_text_content(Some(phone.item.name()));
         }
-        self.price.set_text_content(Some(&phone.price.to_string()));
+        self.price
+            .set_text_content(Some(&words::price(phone.price)));
         self.line.set_text_content(Some(&words::phone(phone)));
         let ready = phone.line == PhoneLine::ReadyToCall;
         self.call_key.set_hidden(!ready);

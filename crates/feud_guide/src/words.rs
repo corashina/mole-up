@@ -73,7 +73,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
             &[
                 Say("Press"),
                 Key(PHONE),
-                Say("and look at their roof. Call for 100 coins with"),
+                Say("and look at their roof. The price is on the phone. Call with"),
                 Key(FIRE),
             ],
         ),
@@ -141,7 +141,7 @@ pub fn reading_seconds(lesson: Lesson) -> f32 {
 #[cfg(test)]
 mod tests {
     use feud_sim::{Intent, Owner, STEP, Sim, Vector};
-    use feud_tools::{CALL_PRICE, Job, JobKind};
+    use feud_tools::{Job, JobKind};
 
     use super::*;
 
@@ -162,11 +162,10 @@ mod tests {
     }
 
     #[test]
-    fn prices_and_shares_are_true() {
+    fn shares_are_true() {
         let rules = feud_levels::campaign().expect("the levels load").rules;
         let share = format!("{:.0}%", rules.win_share * 100.0);
         assert!(says(Lesson::Damage, &share));
-        assert!(says(Lesson::Phone, &format!("{CALL_PRICE} coins")));
     }
 
     #[test]

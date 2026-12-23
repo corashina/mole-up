@@ -10,10 +10,10 @@ mod samples;
 mod world;
 
 use feud_gear::progress::HouseRecord;
-use feud_gear::{Progress, Shop};
+use feud_gear::{FreePlay, Progress, Shop};
 use feud_ui::dom::Ui;
 use feud_ui::guide::GuideView;
-use feud_ui::screens::{Ending, HouseCard, HouseReport};
+use feud_ui::screens::{Ending, HouseCard, HouseReport, Mode};
 use feud_ui::{GameAction, UiAction};
 use samples::Sample;
 use std::cell::RefCell;
@@ -40,6 +40,10 @@ struct Preview {
     shop: Shop,
     progress: Progress,
     houses: Vec<HouseCard>,
+    /// The tools of free play, where every house is open.
+    free: Progress,
+    free_houses: Vec<HouseCard>,
+    mode: Mode,
     canvas: draw::Canvas,
     world: Option<World>,
     /// The page shows only this moment.
@@ -95,6 +99,12 @@ pub fn start() -> Result<(), JsValue> {
         .collect();
     ui.fill_shop(shop.clone());
     ui.show_progress(&progress, houses.clone());
+    let free = FreePlay::default().player(&shop);
+    let mut free_houses = houses.clone();
+    for house in &mut free_houses {
+        house.locked = false;
+    }
+    ui.show_free_play(&free, free_houses.clone());
 
     let hash = window.location().hash()?;
     let name = hash.trim_start_matches('#');
@@ -103,6 +113,9 @@ pub fn start() -> Result<(), JsValue> {
         shop,
         progress,
         houses,
+        free,
+        free_houses,
+        mode: Mode::default(),
         canvas,
         world: None,
         sample: Sample::named(name),
@@ -148,6 +161,11 @@ impl Preview {
                 UiAction::Buy(id) => {
                     let _ = self.shop.buy(&mut self.progress, &id);
                     self.ui.show_progress(&self.progress, self.houses.clone());
+                }
+                UiAction::Play(mode) => self.mode = mode,
+                UiAction::Pack(id) if self.mode == Mode::Free => {
+                    let _ = self.shop.pack(&mut self.free, &id);
+                    self.ui.show_free_play(&self.free, self.free_houses.clone());
                 }
                 UiAction::Pack(id) => {
                     let _ = self.shop.pack(&mut self.progress, &id);
