@@ -1,10 +1,11 @@
 //! Shoots holes in the wall of a house and nails planks over them.
 
-use mole_sim::{Hole, Intent, Sim, Vector};
+use mole_levels::PartKind;
+use mole_sim::{Hole, Intent, Owner, Sim, Vector};
 
 fn cottage() -> Sim {
     let campaign = mole_levels::campaign().expect("levels load");
-    Sim::new(&campaign.houses[2], &campaign.rules)
+    Sim::new([&campaign.houses[2]; 2], &campaign.rules)
 }
 
 fn wait(sim: &mut Sim, seconds: f32) {
@@ -15,7 +16,10 @@ fn wait(sim: &mut Sim, seconds: f32) {
 
 /// A place on the outside of the west wall, at the height of a person.
 fn wall(sim: &Sim) -> Vector {
-    let west = sim.pieces().iter().map(|p| p.centre());
+    let west = sim.pieces().iter();
+    let west = west
+        .filter(|p| p.owner == Owner::Neighbour)
+        .map(|p| p.centre());
     let west = west.filter(|c| (1.0..2.0).contains(&c.y));
     west.min_by(|a, b| a.x.total_cmp(&b.x)).expect("a wall")
 }
@@ -43,14 +47,7 @@ fn planks_close_a_hole_and_hold() {
     shoot(&mut sim, at);
     let holes = near(&sim, at);
     assert!(!holes.is_empty());
-    println!(
-        "{:?}",
-        holes
-            .iter()
-            .map(|h| (h.at, h.out, h.size, h.pieces.len()))
-            .collect::<Vec<_>>()
-    );
-    let damage = sim.damage_share();
+    let damage = sim.damage_share(Owner::Neighbour);
     assert!(damage > 0.0);
     for _ in 0..12 {
         let Some(hole) = near(&sim, at).first().cloned() else {
@@ -73,13 +70,25 @@ fn planks_close_a_hole_and_hold() {
     let before = patched(&sim);
     wait(&mut sim, 10.0);
     assert_eq!(patched(&sim), before, "planks hold");
-    assert!(sim.damage_share() >= damage);
-    assert!(sim.damage_share() < damage + 0.03);
-    // They are weaker than the wall was, and lose nothing twice.
-    let whole = sim.damage_share();
+    assert!(sim.damage_share(Owner::Neighbour) >= damage);
+    assert!(sim.damage_share(Owner::Neighbour) < damage + 0.03);
+    // They are weaker than the wall was, and what falls twice counts once.
+    let planks: Vec<bool> = (0..sim.pieces().len())
+        .map(|i| sim.piece_patched(i))
+        .collect();
     shoot(&mut sim, at);
     assert!(patched(&sim) < before);
-    assert!(sim.damage_share() < whole + damage);
+    let (mut lost, mut all) = (0.0, 0.0);
+    for (i, piece) in sim.pieces().iter().enumerate() {
+        if piece.owner == Owner::Neighbour && piece.kind != PartKind::Footing {
+            all += piece.mass;
+            if planks[i] || !sim.piece_stands(i) {
+                lost += piece.mass;
+            }
+        }
+    }
+    let share = sim.damage_share(Owner::Neighbour);
+    assert!(share <= lost / all + 1e-4, "{share} of {}", lost / all);
 }
 
 #[test]

@@ -1,8 +1,8 @@
-use mole_levels::campaign;
+use mole_levels::{Plot, campaign};
 use rapier3d::prelude::*;
 
 use super::{Collapse, Ground, loosen};
-use crate::{Claws, STEP, Soil, structure::Structure};
+use crate::{Soil, structure::Structure};
 
 /// A gap that nobody sees, in metres.
 const GAP: f32 = 0.05;
@@ -37,23 +37,19 @@ fn hanging(house: &Collapse) -> Vec<RigidBodyHandle> {
 fn fall(house: usize, steps: usize) -> (Soil, Collapse) {
     let campaign = campaign().expect("levels load");
     let (house, rules) = (&campaign.houses[house], &campaign.rules);
-    let structure = Structure::new(house, rules);
-    let mut soil = Soil::new(&house.ground, rules, &structure.hollows);
+    let plot = Plot::new([house; 2], rules);
+    let structure = Structure::new([house; 2], &plot, rules);
+    let mut soil = Soil::new(&plot, &structure.hollows);
     let ground = Ground::new(&soil, None);
     let mut house = Collapse::new(structure, ground);
     house.settle(&soil);
-    let claws = Claws {
-        speed: 60.0,
-        hardness: 9,
-        radius: 1.0,
-    };
     let feet = house.structure.pieces.iter().filter(|p| p.foot_area > 0.0);
     let mut feet: Vec<Vector> = feet.map(|p| p.slab.pose.translation).collect();
     for _ in 0..steps {
         for foot in feet.split_off(feet.len().saturating_sub(4)) {
             let at = foot - Vector::Y * 0.5;
             let mut opened = Vec::new();
-            soil.dig(at, &claws, STEP, |cell| opened.push(cell));
+            soil.dig(at, 1.0, |cell| opened.push(cell));
             house.soil_opened(&soil, &opened, at);
         }
         house.step(&soil, &mut Vec::new());

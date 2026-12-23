@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use mole_core::Owner;
 use mole_levels::PartKind;
 use rapier3d::prelude::*;
 
@@ -25,6 +26,7 @@ pub const WEIGHT: f32 = 0.2;
 pub struct Hole {
     /// The lowest number of the pieces that are gone. It stays while that piece is gone.
     pub id: usize,
+    pub owner: Owner,
     /// The pieces that one load of planks brings back.
     pub pieces: Vec<usize>,
     pub at: Vector,
@@ -89,14 +91,19 @@ impl Collapse {
         let slabs = pieces.iter().map(|&i| &self.structure.pieces[i].slab);
         let at = slabs.map(|s| s.pose.translation * s.area()).sum::<Vector>() / size;
         let across = self.structure.pieces[id].slab.pose.rotation * Vector::Z;
-        let (low, high) = self.structure.bounds;
+        let owner = self.structure.pieces[id].owner;
         let outside = if across.y.abs() > 0.3 {
             Vector::Y
         } else {
-            at - (low + high) / 2.0
+            let house = self.structure.pieces.iter().filter(|p| p.owner == owner);
+            let (sum, count) = house.fold((Vector::ZERO, 0.0), |(sum, count), p| {
+                (sum + p.centre(), count + 1.0)
+            });
+            at - sum / count
         };
         Hole {
             id,
+            owner,
             pieces,
             at,
             out: if across.dot(outside) < 0.0 {

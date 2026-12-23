@@ -518,6 +518,7 @@ name = "mole_sim"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "mole_core",
  "mole_levels",
  "rapier3d",
 ]
