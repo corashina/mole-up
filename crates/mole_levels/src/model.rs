@@ -73,6 +73,10 @@ pub struct PlanRoom {
     /// One entry for each window. Naming a side twice gives it two.
     #[serde(default)]
     pub windows: Vec<Side>,
+    /// Material of its outer walls, if it is not the one of the block. A room with walls of glass
+    /// needs no windows. They stay as thick as the others.
+    #[serde(default)]
+    pub walls: Option<String>,
 }
 
 /// An open doorway to the next room, or a door to the garden.

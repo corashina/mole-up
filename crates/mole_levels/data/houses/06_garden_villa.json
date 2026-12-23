@@ -3,17 +3,40 @@
   "name": "Garden villa",
   "payout": 540,
   "blocks": [
-    { "id": "villa", "at": [-2, 0], "size": [12.0, 9.0], "storeys": 2, "storey_height": 2.8,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.5],
-      "foundation": { "kind": "strip", "depth": 0.9 },
+    { "id": "villa", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
       "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
-      "doors": [{ "side": "south", "bay": 2 }] },
-    { "id": "conservatory", "at": [6.5, 0], "size": [5.0, 6.0], "storeys": 1, "storey_height": 2.6,
-      "walls": "glass", "floors": "wood", "span": "x", "bays": 3,
-      "foundation": { "kind": "slab" },
-      "roof": { "shape": "flat", "height": 0.3, "material": "glass" } }
+      "plan": [
+        { "rooms": [
+            { "id": "salon", "area": [-5, -0.5, -1, 4], "windows": ["south", "south", "west"] },
+            { "id": "kitchen", "area": [-5, -4, -1, -0.5], "windows": ["north", "west"] },
+            { "id": "hall", "area": [-1, -4, 1.4, 4] },
+            { "id": "conservatory", "area": [1.4, -1.5, 5, 4], "walls": "glass" },
+            { "id": "pantry", "area": [1.4, -4, 5, -1.5], "windows": ["north"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 0.4 },
+            { "room": "hall", "side": "north", "at": 0.4 },
+            { "room": "conservatory", "side": "south", "at": 3.2 },
+            { "room": "salon", "side": "east", "at": 2.8 },
+            { "room": "kitchen", "side": "east", "at": -2.8 },
+            { "room": "salon", "side": "north", "at": -3 },
+            { "room": "conservatory", "side": "west", "at": 2 },
+            { "room": "pantry", "side": "west", "at": -2.7 } ],
+          "stairs": { "x": [-0.9, 0.1], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "lilac", "area": [-5, 0, -1, 4], "windows": ["south", "west"] },
+            { "id": "sewing", "area": [-5, -4, -1, 0], "windows": ["north"] },
+            { "id": "landing", "area": [-1, -4, 1.4, 4], "windows": ["south", "north"] },
+            { "id": "bedroom", "area": [1.4, -0.5, 5, 4], "windows": ["south", "south", "east"] },
+            { "id": "bathroom", "area": [1.4, -4, 5, -0.5], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "lilac", "side": "east", "at": 2.8 },
+            { "room": "sewing", "side": "east", "at": -2.8 },
+            { "room": "bedroom", "side": "west", "at": 2 },
+            { "room": "bathroom", "side": "west", "at": -2 } ] } ] }
   ],
   "chimneys": [
-    { "id": "chimney", "at": [-8.5, 0], "size": [1.0, 1.0], "height": 9.6, "depth": 0.9, "material": "brick" }
+    { "id": "chimney", "at": [-5.5, -0.5], "size": [1.0, 1.0], "height": 9.2, "depth": 0.6, "material": "brick" }
   ]
 }

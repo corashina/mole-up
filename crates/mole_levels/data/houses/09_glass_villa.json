@@ -3,14 +3,37 @@
   "name": "Glass villa",
   "payout": 1200,
   "blocks": [
-    { "id": "villa", "at": [-2, 0], "size": [15.0, 9.6], "storeys": 2, "storey_height": 3.0,
-      "walls": "concrete", "floors": "concrete", "span": "z", "bays": 6, "inner_walls": [3.2, 6.4],
-      "foundation": { "kind": "pads", "size": 1.0, "depth": 2.0 },
+    { "id": "villa", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "concrete", "floors": "concrete", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
       "roof": { "shape": "flat", "height": 0.4, "material": "concrete" },
-      "doors": [{ "side": "south", "bay": 2 }] },
-    { "id": "pool_house", "at": [9.5, 0], "size": [8.0, 7.2], "storeys": 1, "storey_height": 3.0,
-      "walls": "glass", "floors": "wood", "span": "x", "bays": 3,
-      "foundation": { "kind": "pads", "size": 0.8, "depth": 0.8 },
-      "roof": { "shape": "flat", "height": 0.4, "material": "metal" } }
+      "plan": [
+        { "rooms": [
+            { "id": "gym", "area": [-5, 0, -2.6, 4], "windows": ["south"] },
+            { "id": "spa", "area": [-5, -4, -2.6, 0], "windows": ["north"] },
+            { "id": "hall", "area": [-2.6, -4, -0.2, 4] },
+            { "id": "living", "area": [-0.2, -1, 5, 4], "walls": "glass" },
+            { "id": "kitchen", "area": [-0.2, -4, 5, -1], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": -1.0 },
+            { "room": "hall", "side": "north", "at": -1.0 },
+            { "room": "living", "side": "south", "at": 3.4 },
+            { "room": "gym", "side": "east", "at": 2.8 },
+            { "room": "spa", "side": "east", "at": -2.8 },
+            { "room": "living", "side": "west", "at": 1.5 },
+            { "room": "kitchen", "side": "west", "at": -2.4 },
+            { "room": "kitchen", "side": "south", "at": 2.4 } ],
+          "stairs": { "x": [-2.5, -1.5], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "dressing", "area": [-5, 0, -2.6, 4], "windows": ["south"] },
+            { "id": "bathroom", "area": [-5, -4, -2.6, 0], "windows": ["north"] },
+            { "id": "landing", "area": [-2.6, -4, -0.2, 4], "windows": ["south", "north"] },
+            { "id": "bedroom", "area": [-0.2, 0, 5, 4], "walls": "glass" },
+            { "id": "studio", "area": [-0.2, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "dressing", "side": "east", "at": 2.8 },
+            { "room": "bathroom", "side": "east", "at": -2.8 },
+            { "room": "bedroom", "side": "west", "at": 2 },
+            { "room": "studio", "side": "west", "at": -2 } ] } ] }
   ]
 }

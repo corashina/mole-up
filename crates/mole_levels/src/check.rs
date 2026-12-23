@@ -40,7 +40,10 @@ fn unknown_materials(house: &House, rules: &Rules) -> Vec<String> {
         .blocks
         .iter()
         .flat_map(|b| [&b.walls, &b.floors, &b.roof.material]);
+    let storeys = house.blocks.iter().flat_map(|b| &b.plan);
+    let rooms = storeys.flat_map(|s| &s.rooms);
     blocks
+        .chain(rooms.filter_map(|r| r.walls.as_ref()))
         .chain(house.chimneys.iter().map(|c| &c.material))
         .filter(|m| !rules.materials.contains_key(*m))
         .map(|m| format!("unknown material {m}"))

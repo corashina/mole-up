@@ -3,15 +3,37 @@
   "name": "Bungalow",
   "payout": 320,
   "blocks": [
-    { "id": "main", "at": [-2.4, 0], "size": [12.0, 8.0], "storeys": 1, "storey_height": 2.7,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 5, "inner_walls": [4.4],
-      "foundation": { "kind": "strip", "depth": 0.7 },
-      "roof": { "shape": "gable", "height": 2.0, "material": "roof_tile" },
-      "doors": [{ "side": "south", "bay": 2 }] },
-    { "id": "garage", "at": [6.2, 1.2], "size": [5.2, 5.6], "storeys": 1, "storey_height": 2.5,
-      "walls": "wood", "floors": "wood", "span": "z", "bays": 2,
-      "foundation": { "kind": "slab" },
-      "roof": { "shape": "flat", "height": 0.3, "material": "metal" },
-      "doors": [{ "side": "south", "bay": 0 }, { "side": "south", "bay": 1 }] }
+    { "id": "main", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "brick", "floors": "wood", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
+      "roof": { "shape": "gable", "height": 1.9, "material": "roof_tile" },
+      "plan": [
+        { "rooms": [
+            { "id": "lounge", "area": [-5, 0, -0.8, 4], "windows": ["south", "south", "west"] },
+            { "id": "kitchen", "area": [-5, -4, -0.8, 0], "windows": ["north", "west"] },
+            { "id": "hall", "area": [-0.8, -4, 1.6, 4] },
+            { "id": "garage", "area": [1.6, -1.2, 5, 4], "windows": ["east"] },
+            { "id": "laundry", "area": [1.6, -4, 5, -1.2], "windows": ["north"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 0.4 },
+            { "room": "hall", "side": "north", "at": 0.4 },
+            { "room": "garage", "side": "south", "at": 3.3 },
+            { "room": "lounge", "side": "east", "at": 2.8 },
+            { "room": "kitchen", "side": "east", "at": -2.8 },
+            { "room": "lounge", "side": "north", "at": -3 },
+            { "room": "garage", "side": "west", "at": 2.8 },
+            { "room": "laundry", "side": "west", "at": -2.6 } ],
+          "stairs": { "x": [0.5, 1.5], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "bedroom", "area": [-5, -1, -0.8, 4], "windows": ["south", "south", "west"] },
+            { "id": "bathroom", "area": [-5, -4, -0.8, -1], "windows": ["north"] },
+            { "id": "landing", "area": [-0.8, -4, 1.6, 4], "windows": ["south", "north"] },
+            { "id": "children", "area": [1.6, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "hobby", "area": [1.6, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "bedroom", "side": "east", "at": 2.4 },
+            { "room": "bathroom", "side": "east", "at": -2.5 },
+            { "room": "children", "side": "west", "at": 2.8 },
+            { "room": "hobby", "side": "west", "at": -2.8 } ] } ] }
   ]
 }

@@ -3,18 +3,40 @@
   "name": "Farmhouse",
   "payout": 920,
   "blocks": [
-    { "id": "house", "at": [-6, 0], "size": [14.4, 8.4], "storeys": 2, "storey_height": 2.8,
-      "walls": "stone", "floors": "wood", "span": "z", "bays": 6, "inner_walls": [2.8, 5.6],
-      "foundation": { "kind": "strip", "depth": 1.0 },
-      "roof": { "shape": "gable", "height": 2.8, "material": "roof_tile" },
-      "doors": [{ "side": "south", "bay": 2 }] },
-    { "id": "barn", "at": [10, 0], "size": [8.0, 9.6], "storeys": 1, "storey_height": 4.8,
-      "walls": "wood", "floors": "wood", "span": "x", "bays": 4,
-      "foundation": { "kind": "pads", "size": 0.8, "depth": 0.8 },
-      "roof": { "shape": "gable", "height": 2.6, "material": "metal" },
-      "doors": [{ "side": "west", "bay": 1 }, { "side": "west", "bay": 2 }] }
+    { "id": "house", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "stone", "floors": "wood", "span": "z", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
+      "roof": { "shape": "gable", "height": 3.0, "material": "roof_tile" },
+      "plan": [
+        { "rooms": [
+            { "id": "kitchen", "area": [-5, -1, 0, 4], "windows": ["south", "south"] },
+            { "id": "scullery", "area": [-5, -4, 0, -1], "windows": ["north", "west"] },
+            { "id": "hall", "area": [0, -4, 2.4, 4] },
+            { "id": "stable", "area": [2.4, 0, 5, 4], "windows": ["south"] },
+            { "id": "store", "area": [2.4, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "hall", "side": "south", "at": 1.2 },
+            { "room": "hall", "side": "north", "at": 1.2 },
+            { "room": "stable", "side": "east", "at": 2 },
+            { "room": "kitchen", "side": "east", "at": 2 },
+            { "room": "scullery", "side": "east", "at": -2.4 },
+            { "room": "scullery", "side": "south", "at": -2.5 },
+            { "room": "stable", "side": "west", "at": 2.8 },
+            { "room": "store", "side": "west", "at": -2.8 } ],
+          "stairs": { "x": [1.2, 2.2], "foot": 1.6, "top": -1.4, "steps": 13 } },
+        { "rooms": [
+            { "id": "bedroom", "area": [-5, 0, 0, 4], "windows": ["south", "south", "west"] },
+            { "id": "children", "area": [-5, -4, 0, 0], "windows": ["north", "west"] },
+            { "id": "landing", "area": [0, -4, 2.4, 4], "windows": ["south", "north"] },
+            { "id": "bathroom", "area": [2.4, 0, 5, 4], "windows": ["south"] },
+            { "id": "spinning", "area": [2.4, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "bedroom", "side": "east", "at": 2 },
+            { "room": "children", "side": "east", "at": -2 },
+            { "room": "bathroom", "side": "west", "at": 2.8 },
+            { "room": "spinning", "side": "west", "at": -2.8 } ] } ] }
   ],
   "chimneys": [
-    { "id": "chimney", "at": [-13.8, 0], "size": [1.2, 1.2], "height": 9.8, "depth": 1.0, "material": "stone" }
+    { "id": "chimney", "at": [-5.6, 0], "size": [1.2, 1.2], "height": 9.4, "depth": 0.6, "material": "stone" }
   ]
 }

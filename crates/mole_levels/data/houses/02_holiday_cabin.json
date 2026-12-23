@@ -3,13 +3,39 @@
   "name": "Holiday cabin",
   "payout": 170,
   "blocks": [
-    { "id": "cabin", "at": [0, 0], "size": [7.2, 5.4], "storeys": 1, "storey_height": 2.6,
-      "walls": "wood", "floors": "wood", "span": "z", "bays": 4, "inner_walls": [1.5, 3.9],
-      "foundation": { "kind": "stilts", "size": 0.6, "depth": 0.5, "height": 0.5 },
-      "roof": { "shape": "gable", "height": 1.8, "material": "wood" },
-      "doors": [{ "side": "south", "bay": 1 }] }
+    { "id": "cabin", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
+      "walls": "wood", "floors": "wood", "span": "x", "bays": 5,
+      "foundation": { "kind": "strip", "depth": 0.6 },
+      "roof": { "shape": "gable", "height": 3.2, "material": "wood" },
+      "plan": [
+        { "rooms": [
+            { "id": "living", "area": [-5, 0, 1.4, 4], "windows": ["south", "south", "west"] },
+            { "id": "kitchen", "area": [-5, -4, -1, 0], "windows": ["north", "west"] },
+            { "id": "lobby", "area": [-1, -4, 1.4, 0] },
+            { "id": "tackle", "area": [1.4, 0, 5, 4], "windows": ["south", "east"] },
+            { "id": "washroom", "area": [1.4, -4, 5, 0], "windows": ["north"] } ],
+          "doors": [
+            { "room": "living", "side": "south", "at": -0.4 },
+            { "room": "lobby", "side": "north", "at": 0.2 },
+            { "room": "living", "side": "north", "at": -0.1 },
+            { "room": "living", "side": "north", "at": -3 },
+            { "room": "kitchen", "side": "east", "at": -2 },
+            { "room": "washroom", "side": "west", "at": -2 },
+            { "room": "tackle", "side": "north", "at": 3.2 } ],
+          "stairs": { "x": [0.3, 1.3], "foot": 3.1, "top": 0.1, "steps": 13 } },
+        { "rooms": [
+            { "id": "loft", "area": [-5, 0, -1, 4], "windows": ["south", "west"] },
+            { "id": "bathroom", "area": [-5, -4, -1, 0], "windows": ["north"] },
+            { "id": "landing", "area": [-1, -4, 1.4, 4], "windows": ["south", "north"] },
+            { "id": "bunks", "area": [1.4, 0, 5, 4], "windows": ["south"] },
+            { "id": "bedroom", "area": [1.4, -4, 5, 0], "windows": ["north", "east"] } ],
+          "doors": [
+            { "room": "loft", "side": "east", "at": 2 },
+            { "room": "bathroom", "side": "east", "at": -2 },
+            { "room": "bedroom", "side": "west", "at": -2 },
+            { "room": "bunks", "side": "north", "at": 3.2 } ] } ] }
   ],
   "soft_spots": [
-    { "part": "cabin.post00", "strength": 0.45 }
+    { "part": "cabin.s0.living.south0", "strength": 0.6 }
   ]
 }
