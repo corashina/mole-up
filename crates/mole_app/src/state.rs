@@ -1,7 +1,6 @@
 //! What the game says about itself, for tests and bug reports. Reading it never changes the game.
 
 use mole_core::Owner;
-use mole_tools::Tool;
 use wasm_bindgen::prelude::*;
 
 use crate::Playing;
@@ -41,7 +40,7 @@ fn page_fields(page: &Page) -> Vec<Field> {
         ("jump", intent.jump.to_string()),
         ("fire", intent.fire.to_string()),
         ("act", intent.act.to_string()),
-        ("phone", (intent.tool == Tool::Phone).to_string()),
+        ("phone", intent.tool.is_phone().to_string()),
         ("house", page.house_is_ready().to_string()),
         ("paused", page.menus.is_paused().to_string()),
         ("draw_calls", page.view.stats().draws.to_string()),

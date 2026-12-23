@@ -1,7 +1,7 @@
 {
   "id": "farmhouse",
   "name": "Farmhouse",
-  "payout": 920,
+  "payout": 1520,
   "blocks": [
     { "id": "house", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "stone", "floors": "wood", "span": "z", "bays": 5,

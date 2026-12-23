@@ -3,6 +3,7 @@
 //! Shapes carry classes instead of colours; the stylesheet fills them in.
 
 use super::build::{add_shape, add_svg};
+pub(super) use super::tools::picture as tool;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -33,11 +34,6 @@ pub(super) const CATAPULT: Icon = &[
     ("p", "M36 46c-4 0-6-2-6-6s2-6 6-6 7 2 7 6-3 6-7 6z"),
     ("light", "M20 33 31 9l5 2-10 23z"),
     ("stone", "M27 9c-2-5 3-9 8-7s7 6 4 10-10 2-12-3z"),
-];
-pub(super) const PHONE: Icon = &[
-    ("a", "M13 4l22-1 2 41-23 1z"),
-    ("glass", "M17 9l15-1 1 23-15 1z"),
-    ("k", "M22 36h6v5h-6z"),
 ];
 pub(super) const PLANKS: Icon = &[
     ("light", "M3 13l41-4 1 10-41 4z"),

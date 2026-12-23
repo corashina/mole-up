@@ -12,9 +12,10 @@ use mole_render::{
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
-use mole_tools::{Catapult as Machine, CatapultState, Load, Plane as Called, Weapon};
+use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
 
 use crate::Fight;
+use crate::things::thing;
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -61,6 +62,8 @@ pub struct View {
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
     things: Vec<Thing>,
+    /// The same for what newer tools show.
+    parts: Vec<Part>,
     /// Furniture of both houses that falls by itself, where it stands at the start.
     furniture: Vec<Body>,
     /// The two houses whose models the renderer has, by their ids.
@@ -79,6 +82,7 @@ impl View {
             vertices: Vec::new(),
             places: Vec::new(),
             things: Vec::new(),
+            parts: Vec::new(),
             furniture: Vec::new(),
             houses: None,
             houses_due: 0,
@@ -238,9 +242,14 @@ impl View {
         );
         self.things.clear();
         self.things.extend(things(fight, blend));
+        self.parts.clear();
+        fight.tools().show(&mut self.parts);
+        self.things.extend(self.parts.iter().map(thing));
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
             .flat_map(|side| fight.tools().threats(*side))
+            // Without a radius it is only news.
+            .filter(|threat| threat.radius > 0.0)
             .map(|threat| Mark {
                 position: threat.at.to_array(),
                 radius: threat.radius,
@@ -251,6 +260,11 @@ impl View {
             .iter()
             .filter_map(|owner| plane(fight.tools().plane(*owner)?))
             .collect();
+        let catapults: Vec<Catapult> = Owner::BOTH
+            .into_iter()
+            .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
+            .map(|owner| catapult(fight.tools().catapult(owner)))
+            .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: moment.eye(sim.person().eye_between(blend)).to_array(),
@@ -260,7 +274,7 @@ impl View {
             places: &self.places,
             people: &[neighbour(fight, blend)],
             things: &self.things,
-            catapults: &Owner::BOTH.map(|owner| catapult(fight.tools().catapult(owner))),
+            catapults: &catapults,
             planes: &planes,
             marks: &marks,
             hands: moment.hands,
@@ -315,19 +329,13 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
     let flying = sim.flying().iter().map(move |one| Thing {
         kind: match one.missile.kind {
-            MissileKind::Rock => ThingKind::Rock,
+            MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
             MissileKind::Stone => ThingKind::Stone,
             MissileKind::Piano => ThingKind::Piano,
             MissileKind::Bathtub => ThingKind::Bathtub,
         },
         position: one.at_between(blend).to_array(),
         rotation: one.rotation().to_array(),
-        stretch: 1.0,
-    });
-    let piles = Owner::BOTH.into_iter().map(|owner| Thing {
-        kind: ThingKind::Planks,
-        position: fight.tools().pile(owner).to_array(),
-        rotation: turned(0.3),
         stretch: 1.0,
     });
     let supports = sim.rooms().iter().filter_map(move |room| {
@@ -342,7 +350,7 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
             stretch: (stands.max.y - stands.min.y) / SUPPORT,
         })
     });
-    flying.chain(piles).chain(supports)
+    flying.chain(supports)
 }
 
 /// The plane while it is in sight.
@@ -365,7 +373,7 @@ fn catapult(machine: &Machine) -> Catapult {
         power: machine.power,
         since: match machine.state {
             CatapultState::WindingUp { left } => -left,
-            CatapultState::Loading { left } => Machine::LOAD - left,
+            CatapultState::Loading { left } => machine.load - left,
             CatapultState::Ready | CatapultState::Broken => LONG_AGO,
         },
         broken: machine.state == CatapultState::Broken,

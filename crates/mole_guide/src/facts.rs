@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use mole_sim::{Event as Seen, Owner, STEP, Sim, Vector};
-use mole_tools::{Catapult, CatapultState, Event, JobKind, Refusal, Tools};
+use mole_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Tools};
 
 /// The arrow for a throw points this high up on the other house, in metres.
 const THROW_AT: f32 = 2.0;
@@ -43,6 +43,11 @@ pub struct Facts {
     pub turned: f32,
     pub walked: f32,
     pub coins: u32,
+    /// What the plane costs this player.
+    pub plane_price: u32,
+    /// What the player has brought.
+    pub has_catapult: bool,
+    pub has_plane: bool,
     pub on_catapult: bool,
     pub catapult_broken: bool,
     pub planks: u32,
@@ -73,6 +78,9 @@ impl Facts {
             turned: 0.0,
             walked: 0.0,
             coins: 0,
+            plane_price: 0,
+            has_catapult: false,
+            has_plane: false,
             on_catapult: false,
             catapult_broken: false,
             planks: 0,
@@ -123,9 +131,15 @@ impl Facts {
         const YOU: Owner = Owner::You;
         for event in events {
             let deed = match *event {
-                Event::TookHold { owner: YOU } => Deed::TookHold,
+                Event::TookHold {
+                    owner: YOU,
+                    item: Item::Catapult,
+                } => Deed::TookHold,
                 Event::WindUp { owner: YOU, .. } => Deed::Shot,
-                Event::LetGo { owner: YOU, .. } => Deed::LetGo,
+                Event::LetGo {
+                    owner: YOU,
+                    item: Item::Catapult,
+                } => Deed::LetGo,
                 Event::PlaneCalled { owner: YOU, .. } => Deed::Called,
                 Event::Nailed { owner: YOU, .. } => Deed::Nailed,
                 Event::TookPlanks { owner: YOU } => Deed::TookPlanks,
@@ -142,6 +156,9 @@ impl Facts {
         let catapult: &Catapult = tools.catapult(YOU);
         self.catapult = catapult.middle();
         self.catapult_broken = catapult.state == CatapultState::Broken;
+        let kit = tools.kit(YOU);
+        (self.has_catapult, self.has_plane) = (kit.has(Item::Catapult), kit.has(Item::Plane));
+        self.plane_price = tools.price(YOU, Item::Plane);
         self.on_catapult = tools.on_catapult(YOU);
         self.planks = tools.planks(YOU);
         self.pile = tools.pile(YOU);
@@ -151,9 +168,9 @@ impl Facts {
     fn look_around(&mut self, sim: &Sim, tools: &Tools) {
         let feet = sim.person().feet;
         let belt = feet + Vector::Y * BELT;
-        self.in_danger = tools
-            .threats(Owner::You)
-            .any(|threat| threat.at.distance(belt) < threat.radius + TOO_CLOSE);
+        self.in_danger = tools.threats(Owner::You).any(|threat| {
+            threat.radius > 0.0 && threat.at.distance(belt) < threat.radius + TOO_CLOSE
+        });
         let nearest = |kind: JobKind| {
             tools
                 .jobs(Owner::You)

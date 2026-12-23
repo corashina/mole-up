@@ -1,0 +1,251 @@
+use crate::Tool;
+
+/// How many items a person takes into a fight. Rocks are always there and need no place.
+pub const PLACES: usize = 5;
+/// Shields stand in the garden and take none of the five places.
+pub const SHIELDS: usize = 2;
+/// Rocks, the five places and the shields.
+pub const MOST_ITEMS: usize = 1 + PLACES + SHIELDS;
+
+/// How an item is used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// It stands in the garden. A person walks up to it and holds on to it.
+    Machine,
+    /// A person takes it in the hand with a number key.
+    Hand,
+    /// The same, but it is the phone: a person points it at a place and pays for the call.
+    Phone,
+    /// It stands in the garden and protects.
+    Shield,
+}
+
+/// Something that a person takes into a fight. To add one, add a value to the end of this list and
+/// to [`Item::ALL`], and answer the questions below.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Catapult,
+    /// A plane that drops something heavy.
+    Plane,
+    /// It swings a wrecking ball.
+    Crane,
+    /// It turns the ground under a house to mud.
+    WaterTruck,
+    /// Whoever does not open pays.
+    Pizza,
+    /// A machine that does nothing, for tests.
+    #[cfg(test)]
+    Crank,
+}
+
+impl Item {
+    pub const ALL: &'static [Self] = &[
+        Self::Catapult,
+        Self::Plane,
+        Self::Crane,
+        Self::WaterTruck,
+        Self::Pizza,
+        #[cfg(test)]
+        Self::Crank,
+    ];
+
+    #[must_use]
+    pub fn way(self) -> Way {
+        match self {
+            Self::Catapult => Way::Machine,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
+            #[cfg(test)]
+            Self::Crank => Way::Machine,
+        }
+    }
+
+    /// The name in saved games and data files. It must never change.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Catapult => "catapult",
+            Self::Plane => "plane",
+            Self::Crane => "crane",
+            Self::WaterTruck => "water_truck",
+            Self::Pizza => "pizza",
+            #[cfg(test)]
+            Self::Crank => "crank",
+        }
+    }
+
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|item| item.id() == id)
+    }
+
+    /// What hits a machine takes before it breaks. See [`crate::Load::harm`].
+    #[must_use]
+    pub fn health(self) -> u32 {
+        match self {
+            Self::Catapult => crate::Catapult::HEALTH,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => 0,
+            #[cfg(test)]
+            Self::Crank => 2,
+        }
+    }
+
+    /// Coins for each use, before improvements. Only calls cost something.
+    #[must_use]
+    pub fn price(self) -> u32 {
+        match self {
+            Self::Plane => crate::CALL_PRICE,
+            Self::Crane | Self::WaterTruck => 160,
+            Self::Pizza => 40,
+            _ => 0,
+        }
+    }
+
+    /// The name on the screen.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Catapult => "Catapult",
+            Self::Plane => "Piano by plane",
+            Self::Crane => "Wrecking ball",
+            Self::WaterTruck => "Water truck",
+            Self::Pizza => "Pizza delivery",
+            #[cfg(test)]
+            Self::Crank => "Crank",
+        }
+    }
+
+    /// Whether a call needs a place on the other side. The pizza courier knows the way.
+    #[must_use]
+    pub fn needs_mark(self) -> bool {
+        self != Self::Pizza
+    }
+
+    /// What a person holds in the hand to use it. Nothing for what stands in the garden.
+    #[must_use]
+    pub fn held(self) -> Option<Tool> {
+        matches!(self.way(), Way::Hand | Way::Phone).then_some(Tool::Item(self))
+    }
+}
+
+/// What the shop has improved. A tool reads what fits it. Nothing here makes a hit stronger.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    /// Share of the usual time to load or to cool down.
+    pub wait: f32,
+    /// Extra hits that a machine takes.
+    pub health: u32,
+    /// Share of the usual price of a call.
+    pub price: f32,
+    /// Extra shots or pieces in one load.
+    pub amount: u32,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            wait: 1.0,
+            health: 0,
+            price: 1.0,
+            amount: 0,
+        }
+    }
+}
+
+impl Tuning {
+    /// Coins for one use of an item with these improvements.
+    #[must_use]
+    pub fn price(&self, item: Item) -> u32 {
+        (item.price() as f32 * self.price).round() as u32
+    }
+}
+
+/// What one person has taken into the fight, in the order of the places.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Kit {
+    places: [Option<(Item, Tuning)>; PLACES],
+    shields: [Option<(Item, Tuning)>; SHIELDS],
+}
+
+impl Default for Kit {
+    /// The catapult and the plane.
+    fn default() -> Self {
+        Self::new([Item::Catapult, Item::Plane])
+    }
+}
+
+impl Kit {
+    /// Items as they are without improvements.
+    #[must_use]
+    pub fn new(items: impl IntoIterator<Item = Item>) -> Self {
+        Self::tuned(items.into_iter().map(|item| (item, Tuning::default())))
+    }
+
+    /// Takes different items for as long as there are places.
+    #[must_use]
+    pub fn tuned(items: impl IntoIterator<Item = (Item, Tuning)>) -> Self {
+        let mut kit = Self {
+            places: [None; PLACES],
+            shields: [None; SHIELDS],
+        };
+        for (item, tuning) in items {
+            if kit.has(item) {
+                continue;
+            }
+            let places = match item.way() {
+                Way::Shield => &mut kit.shields[..],
+                _ => &mut kit.places[..],
+            };
+            if let Some(place) = places.iter_mut().find(|place| place.is_none()) {
+                *place = Some((item, tuning));
+            }
+        }
+        kit
+    }
+
+    fn all(&self) -> impl Iterator<Item = (Item, Tuning)> {
+        self.places.into_iter().chain(self.shields).flatten()
+    }
+
+    /// Everything but rocks, with the shields at the end.
+    pub fn items(&self) -> impl Iterator<Item = Item> {
+        self.all().map(|(item, _)| item)
+    }
+
+    #[must_use]
+    pub fn has(&self, item: Item) -> bool {
+        self.items().any(|one| one == item)
+    }
+
+    /// The improvements of an item. The usual numbers if it is not in the kit.
+    #[must_use]
+    pub fn tuning(&self, item: Item) -> Tuning {
+        let found = self.all().find(|(one, _)| *one == item);
+        found.map_or(Tuning::default(), |(_, tuning)| tuning)
+    }
+
+    /// Everything for the hand, in the order of the number keys. Rocks come first.
+    pub fn carried(&self) -> impl Iterator<Item = Tool> {
+        std::iter::once(Tool::Rocks).chain(self.items().filter_map(Item::held))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kit_keeps_the_order_and_takes_nothing_twice() {
+        let kit = Kit::new([Item::Plane, Item::Catapult, Item::Plane]);
+        assert!(kit.items().eq([Item::Plane, Item::Catapult]));
+        assert!(kit.carried().eq([Tool::Rocks, Tool::Item(Item::Plane)]));
+        assert!(Kit::new([]).carried().eq([Tool::Rocks]));
+    }
+
+    #[test]
+    fn saves_find_every_item_again() {
+        for item in Item::ALL {
+            assert_eq!(Item::from_id(item.id()), Some(*item));
+        }
+        assert_eq!(Item::from_id("claws"), None);
+    }
+}

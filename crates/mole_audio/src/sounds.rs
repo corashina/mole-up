@@ -1,7 +1,7 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{fight, house, menu, neighbour};
+use crate::synth::{animals, fight, garden, house, machines, menu, neighbour, people};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +122,134 @@ sounds! {
     /// Something goes off.
     Explosion = "Explosion", spec(-9.0, 2, 26.0, 2, 0.1, 0.04), fight::explosion;
 
+    /// The potato cannon fires.
+    CannonShot = "Potato cannon fires", spec(-13.0, 3, 24.0, 2, 0.1, 0.05), machines::cannon_shot;
+    /// Potatoes roll into the cannon.
+    CannonFills = "Potato cannon fills up", spec(-23.0, 2, 12.0, 1, 0.5, 0.04), machines::cannon_fills;
+    /// The cannon is ready again.
+    CannonReady = "Potato cannon is ready", spec(-19.0, 1, 16.0, 2, 0.2, 0.03), machines::cannon_ready;
+    /// A potato bursts.
+    Splat = "Potato bursts", spec(-17.0, 3, 14.0, 1, 0.04, 0.08), machines::splat;
+    /// The laser fires in two seconds.
+    LaserWarms = "Laser warms up", spec(-15.0, 1, 30.0, 2, 0.3, 0.0), machines::laser_warms;
+    /// The beam.
+    LaserBurns = "Laser beam", endless(-18.0, 22.0, 2), machines::laser_burns;
+    /// Where the beam meets a wall.
+    LaserSizzles = "Laser burns a wall", endless(-22.0, 14.0, 1), machines::laser_sizzles;
+    /// A machine loses its power.
+    PowerDown = "Power goes away", spec(-20.0, 1, 18.0, 1, 0.2, 0.02), machines::power_down;
+    /// The laser is cool again.
+    LaserReady = "Laser is ready", spec(-23.0, 1, 14.0, 2, 0.2, 0.0), machines::laser_ready;
+    /// A mirror sends the beam back.
+    LaserReturns = "Mirror sends the beam back", spec(-16.0, 1, 24.0, 2, 0.3, 0.02), machines::laser_returns;
+    /// Somebody lifts a mattress or puts it down.
+    MattressMoves = "Mattress is moved", spec(-24.0, 2, 9.0, 1, 0.1, 0.06), machines::mattress_moves;
+    /// The mattress tears.
+    MattressTears = "Mattress tears", spec(-16.0, 1, 18.0, 2, 0.3, 0.04), machines::mattress_tears;
+    /// Somebody lifts a mirror or puts it down.
+    MirrorMoves = "Mirror is moved", spec(-24.0, 2, 9.0, 1, 0.1, 0.05), machines::mirror_moves;
+    /// The mirror breaks.
+    MirrorBreaks = "Mirror breaks", spec(-15.0, 1, 20.0, 2, 0.3, 0.04), machines::mirror_breaks;
+
+    /// Somebody lets an animal go.
+    FingerWhistle = "Whistle for an animal", spec(-19.0, 1, 22.0, 2, 0.3, 0.03), animals::finger_whistle;
+    /// The moles are on their way, or on their way back.
+    MolesSqueak = "Moles squeak", spec(-22.0, 3, 12.0, 1, 0.1, 0.05), animals::moles_squeak;
+    /// A molehill pops up.
+    Molehill = "Molehill pops up", spec(-17.0, 3, 18.0, 2, 0.1, 0.05), animals::molehill;
+    /// The moles dig under the house.
+    MolesDig = "Moles dig", spec(-18.0, 2, 16.0, 2, 0.1, 0.05), animals::moles_dig;
+    /// The dog is at the fence.
+    DogBarks = "Dog barks", spec(-15.0, 3, 26.0, 2, 0.2, 0.04), animals::dog_barks;
+    /// The dog runs.
+    DogRuns = "Dog runs and pants", endless(-23.0, 10.0, 1), animals::dog_runs;
+    /// The dog holds on to what it steals.
+    DogGrowls = "Dog growls", spec(-19.0, 2, 14.0, 2, 0.3, 0.04), animals::dog_growls;
+    /// The dog goes home.
+    DogYelps = "Dog runs home", spec(-19.0, 2, 16.0, 1, 0.3, 0.04), animals::dog_yelps;
+    /// A goat arrives.
+    GoatBleats = "Goat bleats", spec(-17.0, 3, 22.0, 2, 0.2, 0.06), animals::goat_bleats;
+    /// A goat eats a piece of wall.
+    GoatEats = "Goat eats a wall", spec(-18.0, 2, 15.0, 2, 0.1, 0.05), animals::goat_eats;
+    /// A swarm of bees.
+    Bees = "Bees", endless(-19.0, 7.0, 2), animals::bees_hum;
+
+    /// A garden gnome breaks.
+    GnomeSmashes = "Garden gnome breaks", spec(-15.0, 3, 18.0, 2, 0.05, 0.07), garden::gnome_smashes;
+    /// A bowling ball hits something.
+    BallHits = "Bowling ball hits", spec(-14.0, 2, 20.0, 2, 0.06, 0.06), garden::ball_hits;
+    /// A bowling ball rolls on the lawn.
+    BallRollsGrass = "Bowling ball on the lawn", endless(-24.0, 10.0, 1), garden::ball_rolls_grass;
+    /// A bowling ball rolls on a floor.
+    BallRollsFloor = "Bowling ball on a floor", endless(-20.0, 14.0, 2), garden::ball_rolls_floor;
+    /// A frying pan is in the air.
+    PanFlies = "Frying pan flies", endless(-21.0, 12.0, 2), garden::pan_flies;
+    /// A frying pan hits something.
+    PanHits = "Frying pan hits", spec(-15.0, 2, 20.0, 2, 0.06, 0.04), garden::pan_hits;
+    /// Somebody catches the frying pan.
+    PanCaught = "Frying pan is caught", spec(-20.0, 1, 10.0, 2, 0.1, 0.04), garden::pan_caught;
+    /// The giant slingshot is pulled.
+    SlingStretches = "Slingshot is pulled", endless(-19.0, 20.0, 2), garden::sling_stretches;
+    /// The giant slingshot lets go.
+    SlingFires = "Slingshot fires", spec(-13.0, 2, 26.0, 2, 0.2, 0.04), garden::sling_fires;
+    /// A firework is lit.
+    Fuse = "Firework: fuse", spec(-21.0, 1, 18.0, 2, 0.1, 0.04), garden::fuse;
+    /// A firework climbs for a second.
+    RocketFlies = "Firework: climbs", spec(-17.0, 3, 30.0, 2, 0.05, 0.05), garden::rocket_flies;
+    /// A firework bangs.
+    RocketBangs = "Firework: bang", spec(-12.0, 3, 30.0, 2, 0.05, 0.06), garden::rocket_bangs;
+    /// Somebody pulls the cord of a lawnmower.
+    MowerStarts = "Lawnmower starts", spec(-15.0, 1, 28.0, 2, 0.5, 0.02), garden::mower_starts;
+    /// A runaway lawnmower.
+    MowerRuns = "Lawnmower", endless(-16.0, 20.0, 2), garden::mower_runs;
+    /// The lawnmower has met a wall.
+    MowerChokes = "Lawnmower gives up", spec(-15.0, 1, 20.0, 2, 0.3, 0.04), garden::mower_chokes;
+    /// Water leaves a hose.
+    HoseSprays = "Hose", endless(-24.0, 12.0, 1), garden::hose_sprays;
+    /// Water meets a wall or the lawn.
+    WaterSplashes = "Water splashes", endless(-20.0, 18.0, 1), garden::water_splashes;
+    /// A leaf blower.
+    LeafBlower = "Leaf blower", endless(-18.0, 16.0, 2), garden::blower_runs;
+
+    /// A vacuum cleaner. Its pitch says what it does.
+    VacuumRuns = "Vacuum cleaner", endless(-19.0, 14.0, 2), machines::vacuum_runs;
+    /// Something sticks to the nozzle.
+    VacuumCatches = "Vacuum cleaner: thup", spec(-17.0, 2, 12.0, 2, 0.1, 0.06), machines::vacuum_catches;
+    /// A washing machine spins.
+    WasherSpins = "Washing machine spins", endless(-19.0, 16.0, 2), machines::washer_spins;
+    /// A washing machine hops.
+    WasherHops = "Washing machine hops", spec(-15.0, 3, 22.0, 2, 0.1, 0.05), machines::washer_hops;
+    /// A washing machine shakes a room.
+    WasherRattles = "Washing machine shakes a room", endless(-14.0, 22.0, 2), machines::washer_rattles;
+    /// The water leaves the washing machine.
+    WasherDrains = "Washing machine drains", spec(-20.0, 1, 14.0, 1, 0.5, 0.03), machines::washer_drains;
+    /// A tennis ball machine starts.
+    TennisStarts = "Tennis ball machine starts", spec(-17.0, 1, 24.0, 2, 0.3, 0.02), machines::tennis_starts;
+    /// A tennis ball leaves the machine.
+    TennisShot = "Tennis ball machine: pock", spec(-17.0, 3, 20.0, 1, 0.05, 0.05), machines::tennis_shot;
+    /// A tennis ball bounces.
+    TennisBounces = "Tennis ball bounces", spec(-24.0, 3, 9.0, 0, 0.05, 0.07), machines::tennis_bounces;
+    /// A giant magnet. Its pitch says how strong it is.
+    MagnetHums = "Giant magnet", endless(-17.0, 24.0, 2), machines::magnet_hums;
+    /// Something sticks to the magnet.
+    MagnetCatches = "Giant magnet: clang", spec(-14.0, 2, 22.0, 2, 0.1, 0.05), machines::magnet_catches;
+    /// A truck: the water truck or the crane.
+    TruckRuns = "Truck", endless(-20.5, 26.0, 2), machines::truck_runs;
+    /// The truck stops.
+    TruckBrakes = "Truck stops", spec(-17.0, 1, 26.0, 2, 0.5, 0.03), machines::truck_brakes;
+    /// The crane turns its arm.
+    CraneBeeps = "Crane beeps", endless(-19.0, 28.0, 2), machines::crane_beeps;
+    /// The wrecking ball swings.
+    CraneSwings = "Wrecking ball swings", spec(-15.0, 2, 30.0, 2, 0.3, 0.04), machines::crane_swings;
+    /// The wrecking ball hits a wall.
+    WreckingBall = "Wrecking ball hits", spec(-9.0, 2, 36.0, 2, 0.2, 0.04), machines::wrecking_ball;
+    /// A scooter with a pizza.
+    ScooterRuns = "Pizza scooter", endless(-20.0, 20.0, 1), machines::scooter_runs;
+    /// Somebody is at the door.
+    Doorbell = "Doorbell", spec(-18.0, 1, 22.0, 2, 0.5, 0.0), machines::doorbell;
+    /// The courier has a pizza.
+    Courier = "Courier: pizza!", spec(-18.0, 1, 18.0, 1, 0.5, 0.02), people::courier;
+
     /// The neighbour is busy.
     NeighbourGrumble = "Neighbour: grumbles", spec(-24.0, 3, 14.0, 1, 1.0, 0.04), neighbour::grumble;
     /// The neighbour throws.
@@ -132,6 +260,8 @@ sounds! {
     NeighbourCatapult = "Neighbour warns: catapult", spec(-15.0, 2, 26.0, 2, 0.5, 0.02), neighbour::warn_catapult;
     /// The neighbour has called a plane.
     NeighbourPlane = "Neighbour warns: plane", spec(-15.0, 2, 26.0, 2, 0.5, 0.02), neighbour::warn_plane;
+    /// The neighbour is about to use another big tool.
+    NeighbourPlots = "Neighbour warns: something else", spec(-15.0, 2, 26.0, 2, 0.5, 0.02), neighbour::warn_any;
     /// The neighbour's house was hit.
     NeighbourAngry = "Neighbour: hey, my wall!", spec(-17.0, 3, 20.0, 1, 0.5, 0.04), neighbour::angry;
     /// The neighbour has lost a room.
@@ -142,6 +272,27 @@ sounds! {
     NeighbourBeaten = "Neighbour gives up", spec(-18.0, 1, 24.0, 2, 1.0, 0.0), neighbour::beaten;
     /// The neighbour sees something big come down.
     NeighbourStartled = "Neighbour: eek, oh-oh!", spec(-17.0, 2, 20.0, 1, 0.5, 0.04), neighbour::startled;
+
+    /// What the homeowner says.
+    OfHomeowner = "Homeowner", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::homeowner;
+    /// What the camper says.
+    OfCamper = "Camper", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::camper;
+    /// What the pensioner says.
+    OfPensioner = "Pensioner", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::pensioner;
+    /// What the dog owner says.
+    OfDogOwner = "Dog owner", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::dog_owner;
+    /// What the surfer says.
+    OfSurfer = "Surfer", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::surfer;
+    /// What the gardener says.
+    OfGardener = "Gardener", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::gardener;
+    /// What the TV fan says.
+    OfTvFan = "TV fan", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::tv_fan;
+    /// What the farmer says.
+    OfFarmer = "Farmer", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::farmer;
+    /// What the millionaire says.
+    OfMillionaire = "Millionaire", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::millionaire;
+    /// What the pest controller says.
+    OfPestController = "Pest controller", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::pest_controller;
 
     /// First warning: the house shifts a little.
     CreakSoft = "Creak, mild", spec(-23.0, 3, 14.0, 2, 0.4, 0.06), |r| house::creak(r, 0.1);

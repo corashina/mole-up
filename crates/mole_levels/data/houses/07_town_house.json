@@ -1,7 +1,7 @@
 {
   "id": "town_house",
   "name": "Town house",
-  "payout": 700,
+  "payout": 1240,
   "blocks": [
     { "id": "house", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "x", "bays": 5,

@@ -4,8 +4,8 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Event, Flood, Flying, Furniture, Hole, Intent, Missile, Person, Piece, RoomState, STEP,
-    SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, structure::Structure,
+    Board, Event, Flood, Flying, Furniture, Hole, Intent, Missile, Person, Piece, RoomState, STEP,
+    SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, person, structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -44,6 +44,9 @@ pub struct Sim {
     launched: Vec<Missile>,
     flying: Vec<Flying>,
     next_id: u32,
+    boards: Vec<Board>,
+    /// Straight parts of the beams of the next step.
+    beams: Vec<(Vector, Vector)>,
     floods: Floods,
     /// Explosions of the next step: where, size of the hole and power.
     charges: Vec<(Vector, f32, f32)>,
@@ -78,6 +81,8 @@ impl Sim {
             launched: Vec::new(),
             flying: Vec::new(),
             next_id: 0,
+            boards: Vec::new(),
+            beams: Vec::new(),
             floods: Floods::default(),
             charges: Vec::new(),
             events: Vec::new(),
@@ -108,6 +113,7 @@ impl Sim {
             self.knock_over(Owner::You);
         }
         self.fly();
+        self.shine();
         if self.floods.step(&mut self.soil) {
             self.house.soil_softened(&self.soil);
         }
@@ -127,13 +133,32 @@ impl Sim {
         let people = [Some(self.person.feet), self.neighbour];
         let mut flying = std::mem::take(&mut self.flying);
         for one in &mut flying {
-            let hit = one.step(people, &self.soil, &mut self.house, &mut self.events);
+            let hit = one.step(
+                people,
+                &self.boards,
+                &self.soil,
+                &mut self.house,
+                &mut self.events,
+            );
             if let Some(owner) = hit {
                 self.knock_over(owner);
             }
         }
         flying.retain(|one| !one.is_over());
         self.flying = flying;
+    }
+
+    fn shine(&mut self) {
+        for (from, to) in std::mem::take(&mut self.beams) {
+            for owner in Owner::BOTH {
+                let feet = self.feet(owner);
+                if feet.is_some_and(|feet| person::on_line(feet, from, to)) {
+                    self.knock_over(owner);
+                }
+            }
+            let direction = (to - from).normalize_or_zero();
+            self.house.burn(to, direction, &mut self.events);
+        }
     }
 
     fn go_off(&mut self, at: Vector, radius: f32, power: f32) {
@@ -157,7 +182,7 @@ impl Sim {
     }
 
     /// Makes somebody sit down, unless they do already or are still safe.
-    fn knock_over(&mut self, owner: Owner) {
+    pub fn knock_over(&mut self, owner: Owner) {
         let knock = &mut self.knocks[owner.index()];
         if knock.down > 0.0 || knock.safe > 0.0 {
             return;
@@ -213,6 +238,18 @@ impl Sim {
         self.launched.push(missile);
     }
 
+    /// Says which shields stand in the gardens from now on.
+    pub fn set_boards(&mut self, boards: impl IntoIterator<Item = Board>) {
+        self.boards.clear();
+        self.boards.extend(boards);
+    }
+
+    /// Lets a laser burn at `to` in the next step. It came straight from `from`, and makes people
+    /// on its way sit down. Call it in every step for as long as the beam is on.
+    pub fn burn(&mut self, from: Vector, to: Vector) {
+        self.beams.push((from, to));
+    }
+
     /// Everything that flies, or lies where it came down for a moment.
     #[must_use]
     pub fn flying(&self) -> &[Flying] {
@@ -241,6 +278,13 @@ impl Sim {
     /// Lets water into the ground, which turns it to mud.
     pub fn flood(&mut self, at: Vector, radius: f32, seconds: f32) {
         self.floods.start(at, radius, seconds);
+    }
+
+    /// Turns the soil in a ball to mud at once.
+    pub fn soak(&mut self, at: Vector, radius: f32) {
+        if self.soil.soak(at, radius) {
+            self.house.soil_softened(&self.soil);
+        }
     }
 
     /// Water in the ground, for drawing.
@@ -305,6 +349,12 @@ impl Sim {
     /// Returns false if the room has fallen or nothing is there.
     pub fn prop(&mut self, room: usize, at: Vector) -> bool {
         self.house.prop(&self.soil, room, at)
+    }
+
+    /// Whether [`Sim::prop`] would put a post here.
+    #[must_use]
+    pub fn can_prop(&self, room: usize, at: Vector) -> bool {
+        self.house.can_prop(&self.soil, room, at)
     }
 
     /// The place that is closest to breaking.

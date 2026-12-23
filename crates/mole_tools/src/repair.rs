@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::{Person, catapult::HOLD_REACH, intent::direction};
+use crate::{Item, Person, catapult::HOLD_REACH, intent::direction};
 
 /// A person carries this many planks at most, and starts with as many.
 pub const MOST_PLANKS: u32 = 3;
@@ -73,8 +73,8 @@ impl Job {
 /// What the use key does where a person stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Use {
-    TakeHold,
-    LetGo,
+    TakeHold(Item),
+    LetGo(Item),
     TakePlanks,
     /// Repairs while the key stays down.
     Repair(Job),

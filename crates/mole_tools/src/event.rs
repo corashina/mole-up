@@ -1,7 +1,7 @@
 use glam::Vec3;
 use mole_core::Owner;
 
-use crate::Load;
+use crate::{Item, Load};
 
 /// A request to the simulation or to the purse. The caller carries it out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +18,19 @@ pub enum Order {
     Prop { owner: Owner, job: u32 },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
+    /// Turn the ground within `radius` metres to mud.
+    Soak { at: Vec3, radius: f32 },
+    /// Hit whatever stands at this place. `energy` is in joules.
+    Strike {
+        owner: Owner,
+        at: Vec3,
+        direction: Vec3,
+        energy: f32,
+    },
+    /// Make a person sit down.
+    KnockOver { who: Owner },
+    /// Coins from this person to the other one.
+    Give { from: Owner, coins: u32 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -30,9 +43,11 @@ pub enum Event {
     },
     TookHold {
         owner: Owner,
+        item: Item,
     },
     LetGo {
         owner: Owner,
+        item: Item,
     },
     /// The catapult creaks. The stone leaves in [`crate::Catapult::WIND_UP`] seconds.
     WindUp {
@@ -94,6 +109,30 @@ pub enum Event {
         owner: Owner,
         why: Refusal,
     },
+    /// Something that a newer tool did, for sound and dust.
+    Used {
+        owner: Owner,
+        item: Item,
+        moment: Moment,
+        at: Vec3,
+    },
+}
+
+/// The moments of a tool that others see or hear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// It gets ready: creaks, hums or barks.
+    Warns,
+    /// It starts, or a single shot leaves.
+    Fires,
+    /// It has reached its place and does its work there. This can come many times.
+    Works,
+    /// It meets something that stops it.
+    Stopped,
+    /// It is over, or ready again.
+    Ends,
+    /// Somebody phoned for it. The place is the caller.
+    Called,
 }
 
 /// Why nothing happened when a person pressed a button.
@@ -105,6 +144,8 @@ pub enum Refusal {
     NothingToMark,
     PlaneOnItsWay,
     NoPlanks,
+    /// Whoever this person phones for is still out.
+    LineBusy,
 }
 
 /// Something large that is about to land.
@@ -112,16 +153,11 @@ pub enum Refusal {
 pub struct Threat {
     /// Stays the same until it has landed.
     pub id: u32,
-    pub kind: ThreatKind,
+    /// The tool that it comes from.
+    pub item: Item,
     pub at: Vec3,
-    /// A person who is farther away than this is safe.
+    /// A person who is farther away than this is safe. 0 is a warning without danger to people.
     pub radius: f32,
     /// Seconds until it lands.
     pub left: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThreatKind {
-    Catapult,
-    Plane,
 }

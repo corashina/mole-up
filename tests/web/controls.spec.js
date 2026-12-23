@@ -32,7 +32,7 @@ test("the fence stops the player, and R leads back to the garden", async ({ page
 });
 
 test("the number keys take a tool in the hand", async ({ page }) => {
-  await startFight(page);
+  await startFight(page, { tools: { plane: 1 } });
   await page.keyboard.press("Digit2");
   await expect.poll(() => state(page)).toMatchObject({ phone: true });
   await expect(page.locator(".hud")).toContainText("Piano by plane");

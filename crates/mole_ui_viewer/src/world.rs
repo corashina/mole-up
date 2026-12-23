@@ -1,8 +1,9 @@
 //! A toy fight, just enough to make every part of the display react. The real rules live in the
 //! game. You stand at positive z and look along negative z at the neighbour's house.
 
+use mole_tools::Item;
 use mole_ui::fight::{
-    Aim, Attack, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+    Aim, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
 use mole_ui::guide::Way;
 
@@ -49,7 +50,7 @@ pub struct Stone {
 
 /// Something that comes down on your side.
 struct Strike {
-    attack: Attack,
+    attack: Item,
     place: Point,
     seconds: f32,
 }
@@ -251,13 +252,13 @@ impl World {
     fn prompt(&self) -> Option<Prompt> {
         let near = |place: Point| distance(self.feet, place) < REACH_M;
         if self.holding_catapult {
-            return Some(Prompt::LetGoOfCatapult);
+            return Some(Prompt::LetGo);
         }
         if near(CATAPULT) {
             return Some(if self.catapult_broken {
-                Prompt::RepairCatapult
+                Prompt::Repair
             } else {
-                Prompt::HoldCatapult
+                Prompt::HoldMachine(Item::Catapult)
             });
         }
         let hole = self.your_holes.iter().any(|(hole, _)| near(*hole));
@@ -274,21 +275,21 @@ impl World {
             return;
         };
         match prompt {
-            Prompt::HoldCatapult if pressed => self.holding_catapult = true,
-            Prompt::LetGoOfCatapult if pressed => self.holding_catapult = false,
+            Prompt::HoldMachine(_) if pressed => self.holding_catapult = true,
+            Prompt::LetGo if pressed => self.holding_catapult = false,
             Prompt::TakePlanks if pressed => self.planks = MOST_PLANKS,
             Prompt::NailPlanks if self.planks == 0 => {
                 if pressed {
                     self.refusal = Some(Refusal::NoPlanks);
                 }
             }
-            Prompt::NailPlanks | Prompt::RepairCatapult => {
+            Prompt::NailPlanks | Prompt::Repair => {
                 self.work_s += seconds;
                 if self.work_s < work_time(prompt) {
                     return;
                 }
                 self.work_s = 0.0;
-                if prompt == Prompt::RepairCatapult {
+                if prompt == Prompt::Repair {
                     self.catapult_broken = false;
                 } else {
                     let feet = self.feet;
@@ -341,7 +342,7 @@ impl World {
             if distance(CATAPULT, place) < REACH_M {
                 self.catapult_broken = true;
             }
-            if attack == Attack::Plane {
+            if attack == Item::Plane {
                 self.yours = (self.yours + 0.12).min(1.0);
                 self.your_holes.push((place, 1.0));
             }
@@ -355,14 +356,14 @@ impl World {
         self.strikes += 1;
         self.strike = Some(if self.strikes % 2 == 1 {
             Strike {
-                attack: Attack::Catapult,
+                attack: Item::Catapult,
                 place: self.feet,
                 seconds: 3.0,
             }
         } else {
             let x = [-3.0, 2.0, 0.0][self.strikes as usize / 2 % 3];
             Strike {
-                attack: Attack::Plane,
+                attack: Item::Plane,
                 place: [x, 0.0, FRONT],
                 seconds: 5.0,
             }
@@ -386,13 +387,14 @@ impl World {
         let free = !self.holding_catapult;
         [
             (Tool::Rocks, ToolState::Ready, free && !self.phone_out),
-            (Tool::Phone, plane, free && self.phone_out),
-            (Tool::Catapult, catapult, self.holding_catapult),
+            (Tool::PLANE, plane, free && self.phone_out),
+            (Tool::Item(Item::Catapult), catapult, self.holding_catapult),
         ]
         .map(|(tool, state, in_use)| ToolView {
             tool,
             state,
             in_use,
+            price: if tool == Tool::PLANE { PLANE_PRICE } else { 0 },
         })
     }
 
@@ -408,7 +410,6 @@ impl World {
             coins: self.coins,
             planks: Some(self.planks),
             tools,
-            plane_price: PLANE_PRICE,
             aim: if self.power > 0.0 {
                 Aim::Power(self.power)
             } else if self.phone_out && !self.holding_catapult && self.plane.is_none() {
@@ -434,7 +435,7 @@ impl World {
 
 fn work_time(prompt: Prompt) -> f32 {
     match prompt {
-        Prompt::RepairCatapult => 4.0,
+        Prompt::Repair => 4.0,
         Prompt::HoldUpRoom => 3.0,
         _ => 2.0,
     }

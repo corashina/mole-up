@@ -24,6 +24,6 @@ mod synth;
 
 pub use director::{
     BigTool, Bus, Command, Director, Ear, Event, Fight, Ground, Line, LoopId, Material, Missile,
-    Scene, Side, Slider, Ui, Vec3, Voice,
+    Person, Scene, Side, Slider, Ui, Vec3, Voice,
 };
 pub use sounds::Sound;

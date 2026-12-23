@@ -4,10 +4,13 @@
 //! The game fills in a [`FightView`] every frame. [`FightValues`] rounds it to what a player could
 //! see, so the page is only touched when something visible changed.
 
+use mole_tools::Item;
+pub use mole_tools::Tool;
+
 use crate::guide::Way;
 
-/// Places on the tool bar: rocks, and the five tools that a player takes along.
-pub const MAX_TOOLS: usize = 6;
+/// Places on the tool bar: rocks, the five tools that a player takes along, and the shields.
+pub const MAX_TOOLS: usize = mole_tools::MOST_ITEMS;
 /// Steps that a wait, a throw or a piece of work is shown in.
 pub const STEPS: u8 = 32;
 /// Coins that come in within this time add up to one number on the screen.
@@ -16,25 +19,6 @@ const EARNINGS_MS: f64 = 1600.0;
 const TROUBLE: f32 = 0.75;
 /// Below this part it only has holes.
 const HOLES: f32 = 0.35;
-
-/// Something the player can attack with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Tool {
-    Rocks,
-    Catapult,
-    Phone,
-}
-
-impl Tool {
-    /// Whether the player picks it with a key. A machine is used where it stands instead.
-    pub fn is_carried(self) -> bool {
-        match self {
-            Self::Rocks | Self::Phone => true,
-            Self::Catapult => false,
-        }
-    }
-}
 
 /// What a tool is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -64,6 +48,28 @@ pub struct ToolView {
     pub state: ToolState,
     /// Whether the player has it in the hand, or holds on to the machine.
     pub in_use: bool,
+    /// Coins for each use, or 0.
+    pub price: u32,
+}
+
+impl ToolView {
+    /// A tool that lies ready and costs nothing.
+    pub const fn new(tool: Tool) -> Self {
+        Self {
+            tool,
+            state: ToolState::Ready,
+            in_use: false,
+            price: 0,
+        }
+    }
+
+    /// Whether the player picks it with a key. A machine is used where it stands instead.
+    pub fn is_carried(&self) -> bool {
+        match self.tool {
+            Tool::Rocks => true,
+            Tool::Item(item) => item.held().is_some(),
+        }
+    }
 }
 
 /// How one of the houses is doing.
@@ -94,9 +100,9 @@ pub enum Aim {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it all")]
 pub enum Prompt {
-    HoldCatapult,
-    LetGoOfCatapult,
-    RepairCatapult,
+    HoldMachine(Item),
+    LetGo,
+    Repair,
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
@@ -106,25 +112,17 @@ impl Prompt {
     /// Whether the key has to stay down until the work is done.
     pub fn is_held(self) -> bool {
         match self {
-            Self::RepairCatapult | Self::NailPlanks | Self::HoldUpRoom => true,
-            Self::HoldCatapult | Self::LetGoOfCatapult | Self::TakePlanks => false,
+            Self::Repair | Self::NailPlanks | Self::HoldUpRoom => true,
+            Self::HoldMachine(_) | Self::LetGo | Self::TakePlanks => false,
         }
     }
-}
-
-/// Something large that comes down on the player's side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Attack {
-    Catapult,
-    Plane,
 }
 
 /// An attack on its way.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Threat {
-    /// What comes.
-    pub attack: Attack,
+    /// The tool that it comes from.
+    pub attack: Item,
     /// Where it lands, seen from the player. See [`Way::new`].
     pub way: Way,
     /// Whether it hits the player who stays here.
@@ -143,6 +141,7 @@ pub enum Refusal {
     CannotMarkThere,
     NoPlanks,
     PlaneOnItsWay,
+    LineBusy,
 }
 
 /// Everything the display needs to know about this frame.
@@ -160,8 +159,6 @@ pub struct FightView<'a> {
     pub planks: Option<u8>,
     /// The player's tools in a fixed order, at most [`MAX_TOOLS`].
     pub tools: &'a [ToolView],
-    /// What it costs to call the plane.
-    pub plane_price: u32,
     /// What the middle of the screen shows.
     pub aim: Aim,
     /// What the use key does here, and the part that is done, 0 to 1.
@@ -182,7 +179,6 @@ impl Default for FightView<'_> {
             coins: 0,
             planks: None,
             tools: &[],
-            plane_price: 0,
             aim: Aim::Look,
             prompt: None,
             threat: None,
@@ -264,6 +260,8 @@ pub struct ToolValues {
     pub readiness: Readiness,
     /// Whether it is in the hand.
     pub in_use: bool,
+    /// Whether a key takes it.
+    pub carried: bool,
     /// The player can't pay for it now.
     pub too_expensive: bool,
 }
@@ -286,7 +284,9 @@ pub enum PhoneLine {
 /// The card of the phone, for as long as the phone is in the hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PhoneValues {
-    /// Price of the plane.
+    /// Who is called.
+    pub item: Item,
+    /// Coins for the call.
     pub price: u32,
     /// What to do now.
     pub line: PhoneLine,
@@ -308,7 +308,7 @@ pub enum AimValue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "same as `Threat`, in whole seconds")]
 pub struct ThreatValues {
-    pub attack: Attack,
+    pub attack: Item,
     pub degrees: i16,
     pub on_you: bool,
     pub seconds: u8,
@@ -340,24 +340,29 @@ impl FightValues {
     /// Rounds a view.
     pub fn new(view: &FightView<'_>, refusal: Option<Refusal>) -> Self {
         let down_s = whole_seconds(view.down_s);
-        let missing = view.plane_price.saturating_sub(view.coins);
         let mut tools = [None; MAX_TOOLS];
         for (place, tool) in tools.iter_mut().zip(view.tools) {
             *place = Some(ToolValues {
                 tool: tool.tool,
                 readiness: tool.state.into(),
                 in_use: tool.in_use,
-                too_expensive: tool.tool == Tool::Phone && missing > 0,
+                carried: tool.is_carried(),
+                too_expensive: tool.price > view.coins,
             });
         }
-        let phone = tools
-            .iter()
-            .flatten()
-            .find(|tool| tool.tool == Tool::Phone && tool.in_use)
-            .map(|phone| PhoneValues {
-                price: view.plane_price,
-                line: phone_line(phone.readiness, missing, view.aim),
-            });
+        let call = |tool: &ToolView| match tool.tool {
+            Tool::Item(item) if tool.in_use && tool.tool.is_phone() => Some(PhoneValues {
+                item,
+                price: tool.price,
+                line: phone_line(
+                    tool.state.into(),
+                    tool.price.saturating_sub(view.coins),
+                    view.aim,
+                ),
+            }),
+            _ => None,
+        };
+        let phone = view.tools.iter().find_map(call);
         Self {
             yours: HouseValues::new(view.yours, view.target),
             theirs: HouseValues::new(view.theirs, view.target),
@@ -392,7 +397,7 @@ impl FightValues {
     pub fn keys(&self) -> [Option<usize>; MAX_TOOLS] {
         let mut next = 0;
         self.tools.map(|tool| {
-            tool.filter(|tool| tool.tool.is_carried())?;
+            tool.filter(|tool| tool.carried)?;
             next += 1;
             Some(next - 1)
         })
@@ -471,9 +476,10 @@ mod tests {
     use super::*;
 
     const PLANE: ToolView = ToolView {
-        tool: Tool::Phone,
+        tool: Tool::PLANE,
         state: ToolState::Ready,
         in_use: true,
+        price: 60,
     };
 
     fn values(view: FightView<'_>) -> FightValues {
@@ -492,7 +498,6 @@ mod tests {
         let view = FightView {
             tools: &[ToolView { state, ..PLANE }],
             coins,
-            plane_price: 60,
             aim,
             ..FightView::default()
         };
@@ -555,7 +560,11 @@ mod tests {
     fn only_carried_tools_get_a_key() {
         let tool = |tool| ToolView { tool, ..PLANE };
         let view = FightView {
-            tools: &[tool(Tool::Rocks), tool(Tool::Catapult), tool(Tool::Phone)],
+            tools: &[
+                tool(Tool::Rocks),
+                tool(Tool::Item(Item::Catapult)),
+                tool(Tool::PLANE),
+            ],
             ..FightView::default()
         };
         assert_eq!(values(view).keys()[..4], [Some(0), None, Some(1), None]);

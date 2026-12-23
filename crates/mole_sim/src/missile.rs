@@ -3,7 +3,7 @@
 use mole_core::{GRAVITY, Owner};
 use rapier3d::math::{Rotation, Vector};
 
-use crate::{Event, STEP, Soil, collapse::Collapse, person};
+use crate::{Board, Event, STEP, Soil, collapse::Collapse, person};
 
 /// A thing that lies still disappears after this many seconds.
 const LIES: f32 = 2.5;
@@ -18,6 +18,10 @@ const LEAVES_HAND: f32 = 0.3;
 const THROUGH: f32 = 0.55;
 const SLIDES: f32 = 0.65;
 const BOUNCES: f32 = 0.3;
+/// The same for a shield, which is soft.
+const OFF_BOARD: f32 = 0.2;
+/// Things heavier than this plough through a shield, in kilograms.
+const PLOUGHS: f32 = 80.0;
 
 /// Everything that can fly. A new one needs its numbers here and a model.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -27,6 +31,8 @@ pub enum MissileKind {
     Stone,
     Piano,
     Bathtub,
+    /// From the cannon.
+    Potato,
 }
 
 impl MissileKind {
@@ -38,6 +44,7 @@ impl MissileKind {
             Self::Stone => 0.26,
             Self::Piano => 0.7,
             Self::Bathtub => 0.55,
+            Self::Potato => 0.09,
         }
     }
 
@@ -49,6 +56,7 @@ impl MissileKind {
             Self::Stone => 50.0,
             Self::Piano => 220.0,
             Self::Bathtub => 90.0,
+            Self::Potato => 1.0,
         }
     }
 }
@@ -73,6 +81,8 @@ pub struct Flying {
     pub lies: Option<f32>,
     age: f32,
     before: Vector,
+    /// The shield that it went through last.
+    passed: Option<u32>,
 }
 
 impl Flying {
@@ -83,6 +93,7 @@ impl Flying {
             lies: None,
             age: 0.0,
             before: missile.at,
+            passed: None,
         }
     }
 
@@ -110,6 +121,7 @@ impl Flying {
     pub(crate) fn step(
         &mut self,
         people: [Option<Vector>; 2],
+        boards: &[Board],
         soil: &Soil,
         house: &mut Collapse,
         events: &mut Vec<Event>,
@@ -141,6 +153,16 @@ impl Flying {
         }
 
         let wall = house.sweep(at, way, kind.radius());
+        let board = boards
+            .iter()
+            .filter(|board| board.owner != owner && self.passed != Some(board.id))
+            .filter_map(|board| Some((board.id, board.meet(at, way, kind.radius())?)))
+            .min_by(|a, b| a.1.0.total_cmp(&b.1.0))
+            .filter(|(_, (share, _))| wall.is_none_or(|wall| *share < wall.share));
+        if let Some((board, (share, out))) = board {
+            self.meet_board(board, at + way * share, out, events);
+            return None;
+        }
         let end = at + way * wall.map_or(1.0, |wall| wall.share);
         let lowest = end - Vector::Y * kind.radius();
         let (normal, piece) = if soil.sample(lowest) > 0.0 {
@@ -187,6 +209,33 @@ impl Flying {
             }
         }
         None
+    }
+
+    /// Bounces off a shield at `at`, or ploughs through it. `out` points out of the shield.
+    fn meet_board(&mut self, board: u32, at: Vector, out: Vector, events: &mut Vec<Event>) {
+        let Missile {
+            kind,
+            owner,
+            velocity,
+            ..
+        } = self.missile;
+        if velocity.length() > HARMLESS {
+            events.push(Event::Stopped {
+                board,
+                kind,
+                owner,
+                at,
+                energy: kind.mass() * velocity.length_squared() / 2.0,
+            });
+        }
+        self.missile.at = at;
+        self.missile.velocity = if kind.mass() > PLOUGHS {
+            self.passed = Some(board);
+            velocity * THROUGH
+        } else {
+            let into = velocity.dot(out).min(0.0);
+            (velocity - out * into * 2.0) * OFF_BOARD
+        };
     }
 }
 

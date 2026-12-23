@@ -1,6 +1,8 @@
 //! Finds mistakes in the data before a player does.
 
-use crate::{Campaign, House, Part, PartKind, Rules, Side, Support, plan::plan_problems};
+use crate::{
+    Campaign, House, Part, PartKind, Rules, Side, Support, plan::plan_problems, shop::shop_problems,
+};
 
 /// Everything wrong with the campaign, in plain words. Empty when it is fine.
 #[must_use]
@@ -15,6 +17,7 @@ pub fn problems(campaign: &Campaign) -> Vec<String> {
     for house in &campaign.houses {
         found.extend(house_problems(&campaign.rules, house));
     }
+    found.extend(shop_problems(campaign));
     found
 }
 

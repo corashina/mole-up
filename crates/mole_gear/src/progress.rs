@@ -3,7 +3,7 @@
 use crate::save::SaveDocument;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The player's best result against one house.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,7 +28,7 @@ pub struct HouseResult<'a> {
     pub payout: u32,
 }
 
-/// Coins and results. Losing a fight never takes any of it away.
+/// Coins, tools and results. Losing a fight never takes any of it away.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Progress {
@@ -36,6 +36,11 @@ pub struct Progress {
     pub money: u32,
     /// Best result for each house played, by house id.
     pub houses: BTreeMap<String, HouseRecord>,
+    /// Level of each tool that was bought, by its id: 1 for a new one, and 1 more for each
+    /// improvement. Tools that cost nothing are here only once they are improved.
+    pub tools: BTreeMap<String, u8>,
+    /// Tools that the player has and leaves at home, by id.
+    pub at_home: BTreeSet<String>,
 }
 
 impl Progress {
@@ -63,10 +68,11 @@ impl Progress {
 
 impl SaveDocument for Progress {
     const KEY: &'static str = "fence-feud.progress";
-    const VERSION: u64 = 1;
+    const VERSION: u64 = 2;
 
-    fn migrate(_from: u64, _data: Value) -> Option<Value> {
-        None
+    fn migrate(from: u64, data: Value) -> Option<Value> {
+        // Version 2 added the tools. Without them the player has the first ones.
+        (from == 1).then_some(data)
     }
 
     fn repair(mut self) -> Self {

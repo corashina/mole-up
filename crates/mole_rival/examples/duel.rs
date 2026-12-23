@@ -33,6 +33,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Stone => MissileKind::Stone,
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
+        Load::Potato => MissileKind::Potato,
     }
 }
 
@@ -42,6 +43,7 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Stone => Load::Stone,
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
+        MissileKind::Potato => Load::Potato,
     }
 }
 
@@ -91,7 +93,7 @@ struct Count {
 
 fn which(kind: MissileKind) -> usize {
     match kind {
-        MissileKind::Rock => 0,
+        MissileKind::Rock | MissileKind::Potato => 0,
         MissileKind::Stone => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
     }
@@ -111,6 +113,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
     let yard = |owner: Owner| mole_tools::Yard {
         catapult: on_side(owner, -3.0, 4.0),
         planks: on_side(owner, 6.5, 6.0),
+        ..mole_tools::Yard::new(owner)
     };
     let mut tools = Tools::new(Owner::BOTH.map(yard), seed as u32);
     let mut rivals = Owner::BOTH.map(|owner| {
@@ -196,6 +199,21 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
+                Order::Soak { at, radius } => sim.soak(at, radius),
+                Order::Strike {
+                    at,
+                    direction,
+                    energy,
+                    ..
+                } => _ = sim.hit(at, direction, energy),
+                Order::KnockOver { who } => sim.knock_over(who),
+                Order::Give {
+                    from,
+                    coins: handed,
+                } => {
+                    coins[from.index()] -= handed as f32;
+                    coins[from.other().index()] += handed as f32;
+                }
             }
         }
         sim.step(&mole_sim::Intent::default());

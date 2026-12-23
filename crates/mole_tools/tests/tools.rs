@@ -4,8 +4,8 @@ use std::f32::consts::PI;
 
 use mole_core::{GRAVITY, Owner};
 use mole_tools::{
-    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Job, JobKind, Load, MOST_PLANKS,
-    Order, Person, Refusal, STEP, ThreatKind, Tool, Tools, Use, Vec3, Weapon, World, Yard,
+    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load, MOST_PLANKS,
+    Order, Person, Refusal, STEP, Tool, Tools, Use, Vec3, Weapon, World, Yard,
     aim::{self, aim},
 };
 
@@ -36,10 +36,8 @@ impl World for Lawn {
     }
 }
 
-const YARD: Yard = Yard {
-    catapult: Vec3::new(-3.0, 0.0, 5.0),
-    planks: Vec3::new(4.0, 0.0, 7.0),
-};
+const CATAPULT: Vec3 = Vec3::new(-3.0, 0.0, 5.0);
+const PLANKS: Vec3 = Vec3::new(4.0, 0.0, 7.0);
 
 /// A fight in which the neighbour stands still, unless a test moves them.
 struct Fight {
@@ -52,18 +50,18 @@ struct Fight {
 
 impl Fight {
     fn new() -> Self {
-        let turned = |p: Vec3| Vec3::new(-p.x, p.y, -p.z);
-        let theirs = Yard {
-            catapult: turned(YARD.catapult),
-            planks: turned(YARD.planks),
-        };
+        let yards = Owner::BOTH.map(|owner| Yard {
+            catapult: CATAPULT * owner.sign(),
+            planks: PLANKS * owner.sign(),
+            ..Yard::new(owner)
+        });
         let person = |z| Person {
             eye: Vec3::new(0.0, 1.6, z),
             coins: 500,
             ..Person::default()
         };
         Self {
-            tools: Tools::new([YARD, theirs], 7),
+            tools: Tools::new(yards, 7),
             people: [person(4.0), person(-4.0)],
             jobs: Vec::new(),
             events: Vec::new(),
@@ -88,7 +86,7 @@ impl Fight {
     }
 
     fn take_catapult(&mut self) {
-        self.you().eye = YARD.catapult + Vec3::new(0.8, 1.6, 0.8);
+        self.you().eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
         self.press();
         assert!(self.tools.on_catapult(Owner::You));
     }
@@ -159,7 +157,7 @@ fn even_the_weakest_shot_clears_the_fence_and_warns_for_two_seconds() {
         hold: 0.0,
     });
     let threat = fight.tools.threats(Owner::Neighbour).next().expect("warns");
-    assert_eq!(threat.kind, ThreatKind::Catapult);
+    assert_eq!(threat.item, Item::Catapult);
     assert!(threat.left >= 2.0, "{threat:?}");
     assert_eq!(fight.tools.threats(Owner::You).count(), 0);
     fight.run(threat.left);
@@ -239,7 +237,7 @@ fn a_broken_catapult_loses_its_shot_and_can_be_repaired() {
         pitch: 0.0,
         hold: 0.5,
     });
-    let place = YARD.catapult + Vec3::X * 0.5;
+    let place = CATAPULT + Vec3::X * 0.5;
     fight.tools.hit(Load::Rock, place);
     assert!(
         fight.tools.on_catapult(Owner::You),
@@ -276,7 +274,7 @@ fn a_called_plane_comes_after_ten_seconds_and_hits_the_mark() {
     let eye = fight.people[0].eye;
     let look = aim(Weapon::Phone, eye, roof).expect("always");
     let want = fight.want();
-    (want.tool, want.yaw, want.pitch) = (Tool::Phone, look.yaw, look.pitch);
+    (want.tool, want.yaw, want.pitch) = (Tool::PLANE, look.yaw, look.pitch);
     fight.run(STEP);
     assert!(fight.tools.can_mark(Owner::You));
     fight.want().fire = true;
@@ -291,7 +289,7 @@ fn a_called_plane_comes_after_ten_seconds_and_hits_the_mark() {
     assert_eq!(fight.tools.threats(Owner::Neighbour).count(), 0);
     fight.run(3.0);
     let threat = fight.tools.threats(Owner::Neighbour).next().expect("heard");
-    assert_eq!(threat.kind, ThreatKind::Plane);
+    assert_eq!(threat.item, Item::Plane);
     assert!((4.0..5.0).contains(&threat.left), "{threat:?}");
     assert!(threat.at.distance(roof) < 0.1);
     fight.run(3.1);
@@ -313,7 +311,7 @@ fn a_called_plane_comes_after_ten_seconds_and_hits_the_mark() {
 #[test]
 fn a_call_can_be_refused() {
     let mut fight = Fight::new();
-    fight.want().tool = Tool::Phone;
+    fight.want().tool = Tool::PLANE;
     fight.want().pitch = 1.0;
     let call = |fight: &mut Fight| {
         fight.want().fire = true;
@@ -378,7 +376,7 @@ fn planks_close_holes_until_none_are_left() {
     fight.run(STEP);
     fight.press();
     assert_eq!(fight.refusals(), [Refusal::NoPlanks]);
-    fight.you().eye = YARD.planks + Vec3::Y * 1.6;
+    fight.you().eye = PLANKS + Vec3::Y * 1.6;
     fight.jobs.clear();
     fight.press();
     assert_eq!(fight.tools.planks(Owner::You), MOST_PLANKS);
@@ -387,13 +385,13 @@ fn planks_close_holes_until_none_are_left() {
 #[test]
 fn taking_the_phone_lets_go_of_the_catapult() {
     let mut fight = Fight::new();
-    fight.you().eye = YARD.catapult + Vec3::new(0.0, 1.6, 1.5);
+    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.5);
     fight.press();
     assert!(fight.tools.on_catapult(Owner::You));
     let eye = fight.people[0].eye;
     let aim = aim(Weapon::Phone, eye, Vec3::new(0.0, 4.0, -8.0)).expect("in sight");
     (fight.want().yaw, fight.want().pitch) = (aim.yaw, aim.pitch);
-    fight.want().tool = Tool::Phone;
+    fight.want().tool = Tool::PLANE;
     fight.run(STEP);
     assert!(!fight.tools.on_catapult(Owner::You));
     fight.want().fire = true;
@@ -404,11 +402,14 @@ fn taking_the_phone_lets_go_of_the_catapult() {
 #[test]
 fn a_hole_behind_your_back_does_not_get_in_the_way() {
     let mut fight = Fight::new();
-    fight.you().eye = YARD.catapult + Vec3::new(0.0, 1.6, 1.5);
+    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.5);
     let hole = fight.people[0].eye + Vec3::Z;
     fight.jobs = vec![job(JobKind::Hole, 1, hole)];
     fight.run(STEP);
-    assert_eq!(fight.tools.offer(Owner::You), Some(Use::TakeHold));
+    assert_eq!(
+        fight.tools.offer(Owner::You),
+        Some(Use::TakeHold(Item::Catapult))
+    );
     fight.want().yaw = PI;
     fight.run(STEP);
     assert!(matches!(
@@ -526,7 +527,7 @@ fn an_aimed_rock_hits() {
 fn both_sides_play_by_the_same_rules() {
     let mut fight = Fight::new();
     let turned = |p: Vec3| Vec3::new(-p.x, p.y, -p.z);
-    let eye = YARD.catapult + Vec3::new(0.8, 1.6, 0.8);
+    let eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
     (fight.people[0].eye, fight.people[1].eye) = (eye, turned(eye));
     for step in 0..200 {
         for (person, back) in fight.people.iter_mut().zip([0.0, PI]) {
