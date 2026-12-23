@@ -18,7 +18,7 @@ use crate::lamps::{self, Lamp};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
-use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
+use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 
 use crate::zones::Zones;
 
@@ -132,6 +132,8 @@ pub struct Frame<'a> {
     /// Keep the same order here too.
     pub catapults: &'a [Catapult],
     pub planes: &'a [Plane],
+    /// And here.
+    pub animals: &'a [Animal],
     /// Where large things are about to land. The four nearest ones show.
     pub marks: &'a [Mark],
     /// The player's own hands, on top of the picture.
@@ -151,6 +153,7 @@ impl Default for Frame<'_> {
             things: &[],
             catapults: &[],
             planes: &[],
+            animals: &[],
             marks: &[],
             hands: None,
         }
@@ -275,7 +278,7 @@ pub struct Renderer {
     shed: Shed,
     /// All of them are there.
     tooled: bool,
-    cast: Cast,
+    cast: Cast<Kind, Action>,
     effects: Effects,
     shadows: Shadows,
     shadow_view: Mat4,
@@ -472,6 +475,7 @@ impl Renderer {
         let mut tools = self
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
+        tools.extend(self.shed.animals(frame.animals, frame.dt));
         self.cast.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
             .people

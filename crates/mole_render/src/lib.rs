@@ -31,6 +31,7 @@ mod zones;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use gl::Detail;
+pub use mole_art::animals::{AnimalAction, AnimalKind, JUMP_SECONDS, STARTLED_SECONDS};
 pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::home::Home;
@@ -38,4 +39,4 @@ pub use mole_art::soil::Soil;
 pub use mole_art::things::ThingKind;
 pub use mole_art::tools::hands::Hold;
 pub use renderer::{Frame, Level, Person, Place, Renderer, Site, Stats};
-pub use tools::{Catapult, Hands, Mark, Plane, Thing};
+pub use tools::{Animal, Catapult, Hands, Loot, Mark, Plane, Thing};
