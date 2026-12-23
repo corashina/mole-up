@@ -98,6 +98,13 @@ pub fn finish(
     pay
 }
 
+/// Whether the player has won against every neighbour of the street.
+#[must_use]
+pub fn beat_everybody(campaign: &Campaign, progress: &Progress) -> bool {
+    let mut houses = campaign.houses.iter();
+    houses.all(|house| progress.house(&house.id).is_some_and(|past| past.completed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +131,20 @@ mod tests {
         assert_eq!((paid.kept, paid.prize), (390, first.payout));
         assert_eq!(progress.money, 390 + first.payout);
         assert!(!house_cards(&campaign, &progress)[1].locked);
+    }
+
+    #[test]
+    fn the_tenth_win_beats_the_whole_street() {
+        let campaign = campaign();
+        let mut progress = Progress::default();
+        let (last, others) = campaign.houses.split_last().expect("there are houses");
+        for house in others {
+            finish(&campaign, &mut progress, house, 0.7, 0, true);
+        }
+        finish(&campaign, &mut progress, last, 0.6, 0, false);
+        assert!(!beat_everybody(&campaign, &progress));
+        finish(&campaign, &mut progress, last, 0.7, 0, true);
+        assert!(beat_everybody(&campaign, &progress));
     }
 
     #[test]

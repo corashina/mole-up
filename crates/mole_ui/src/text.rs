@@ -456,6 +456,13 @@ pub fn notice(notice: Notice) -> (&'static str, &'static str) {
 pub fn result(report: &HouseReport) -> (&'static str, String) {
     let house = &report.house;
     match report.ending {
+        Ending::Won if report.last => (
+            "The street is yours",
+            format!(
+                "{house} was the last one standing. Every neighbour waves a white tea towel now. \
+                 Nobody was hurt."
+            ),
+        ),
         Ending::Won if report.yours < 0.005 => (
             "Not a scratch",
             format!("{house} lies flat, and yours has all its tiles. Nobody was hurt."),

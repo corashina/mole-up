@@ -235,6 +235,8 @@ impl Menus {
             yours: fight.damage(Owner::You),
             kept: pay.kept,
             prize: pay.prize,
+            last: career::beat_everybody(&self.campaign, &self.progress)
+                && !career::beat_everybody(&self.campaign, &before),
             news: news.map(|one| one.name.clone()).collect(),
         };
         self.progress_changed();

@@ -450,7 +450,9 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     let picture = add(&middle, "div", "picture")?;
     pictures::rubble(&picture, "scene")?;
     if won {
-        pictures::icon(&picture, "icon star", pictures::STAR)?;
+        for _ in 0..if report.last { 3 } else { 1 } {
+            pictures::icon(&picture, "icon star", pictures::STAR)?;
+        }
     }
     let words = add(&middle, "div", "words")?;
     add_text(&words, "p", "", &story)?;

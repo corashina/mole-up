@@ -1,6 +1,6 @@
 //! Fixed moments of a fight, to look at one state of the display for as long as you like.
-//! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#lost` and
-//! `#building` show the screens around a fight.
+//! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#street`,
+//! `#lost` and `#building` show the screens around a fight.
 
 use mole_tools::Item;
 use mole_ui::controls::GameAction;
@@ -39,7 +39,7 @@ const fn house(destroyed: f32, cracking: u8) -> HouseView {
 /// How the fight ended, their share and then your share that fell, for the names of a result.
 pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
     match name {
-        "won" => Some((Ending::Won, 0.74, 0.38)),
+        "won" | "street" => Some((Ending::Won, 0.74, 0.38)),
         "perfect" => Some((Ending::Won, 0.71, 0.0)),
         "lost" => Some((Ending::Lost, 0.46, 0.7)),
         _ => None,

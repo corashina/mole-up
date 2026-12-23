@@ -416,6 +416,8 @@ pub struct HouseReport {
     pub kept: u32,
     /// Coins for the win.
     pub prize: u32,
+    /// This was the last neighbour who was still unbeaten.
+    pub last: bool,
     /// Names of what this win brought into the shop.
     pub news: Vec<String>,
 }
