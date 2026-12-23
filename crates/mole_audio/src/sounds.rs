@@ -157,8 +157,8 @@ sounds! {
     MolesSqueak = "Moles squeak", spec(-22.0, 3, 12.0, 1, 0.1, 0.05), animals::moles_squeak;
     /// A molehill pops up.
     Molehill = "Molehill pops up", spec(-17.0, 3, 18.0, 2, 0.1, 0.05), animals::molehill;
-    /// The moles dig under the house.
-    MolesDig = "Moles dig", spec(-18.0, 2, 16.0, 2, 0.1, 0.05), animals::moles_dig;
+    /// The moles dig under the house. One take covers a few digs.
+    MolesDig = "Moles dig", spec(-18.0, 2, 16.0, 2, 0.8, 0.05), animals::moles_dig;
     /// The dog is at the fence.
     DogBarks = "Dog barks", spec(-15.0, 3, 26.0, 2, 0.2, 0.04), animals::dog_barks;
     /// The dog runs.

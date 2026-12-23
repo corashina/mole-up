@@ -8,7 +8,7 @@ use mole_core::{Owner, Parcel};
 use mole_rival::Event as Did;
 use mole_sim::{Board, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use mole_tools::{
-    Aim, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Weapon, World, Yard, aim::aim,
+    Aim, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Wall, Weapon, World, Yard, aim::aim,
 };
 
 const CATAPULT: Vector = Vector::new(-4.0, 0.0, 4.5);
@@ -35,6 +35,15 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
         self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
+
+    fn corner(&self, side: Owner, near: Vector) -> Option<Vector> {
+        self.0.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vector) -> Option<Wall> {
+        let (at, out) = self.0.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -158,6 +167,13 @@ impl Fight {
                     ..
                 } => self.sim.swing(at, direction, energy),
                 Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Undermine {
+                    side,
+                    corner,
+                    from,
+                    to,
+                } => self.sim.undermine(side, corner, from, to),
+                Order::Bite { at, direction } => self.sim.bite(at, direction),
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 _ => {}
             }
@@ -883,4 +899,100 @@ fn a_magnet_hums_pulls_and_lets_go() {
     let off = fight.first(Sound::PowerDown).expect("it lets go");
     assert!((3.7..4.1).contains(&(clang - first)), "{}", clang - first);
     assert!((off - last).abs() < 0.1, "off at {off}, quiet at {last}");
+}
+
+/// Sends animals against a wooden house after the neighbour has said hello.
+fn lets_go(who: Owner, item: Item) -> Fight {
+    let mut fight = Fight::with(0, Kit::new([item]));
+    fight.run(4.0);
+    let eye = Vector::new(0.0, 1.6, 4.0 * who.sign());
+    let way = Vector::new(3.0, 1.0, -8.0 * who.sign()) - eye;
+    let person = &mut fight.people[who.index()];
+    person.eye = eye;
+    person.intent = Intent {
+        yaw: way.x.atan2(-way.z),
+        pitch: way.y.atan2(way.x.hypot(way.z)),
+        tool: Tool::Item(item),
+        ..Intent::default()
+    };
+    fight.press(who, 0.1);
+    assert_eq!(fight.count(&[Sound::FingerWhistle], 3.9, 4.2), 1);
+    let shouts = usize::from(who == Owner::Neighbour);
+    assert_eq!(fight.count(&[Sound::NeighbourPlots], 3.9, 5.0), shouts);
+    fight
+}
+
+#[test]
+fn moles_pop_up_dig_and_squeak_when_a_rock_lands() {
+    let mut fight = lets_go(Owner::Neighbour, Item::Moles);
+    fight.run(32.0);
+    let hills = fight.count(&[Sound::Molehill], 0.0, 99.0);
+    assert!((4..12).contains(&hills), "{hills} hills");
+    // Eight seconds of digging.
+    let digs = fight.count(&[Sound::MolesDig], 0.0, 99.0);
+    assert!((6..=10).contains(&digs), "{digs} digs");
+    assert_eq!(fight.first(Sound::MolesSqueak), None);
+
+    let mut fight = lets_go(Owner::You, Item::Moles);
+    fight.run(5.0);
+    let at = fight.tools.animals()[0].at;
+    fight.tools.hit(Load::Rock, at);
+    fight.run(1.0);
+    assert_eq!(fight.count(&[Sound::MolesSqueak], 0.0, 99.0), 1);
+}
+
+#[test]
+fn a_dog_barks_growls_and_runs_home() {
+    let mut fight = lets_go(Owner::Neighbour, Item::Dog);
+    fight.run(20.0);
+    let barks = fight.first(Sound::DogBarks).expect("at the fence");
+    let growls = fight.first(Sound::DogGrowls).expect("it steals");
+    let runs = fight.heard(Sound::DogRuns).expect("paws");
+    assert!(runs.0 < barks && barks < growls && growls < runs.1);
+    assert_eq!(fight.count(&[Sound::DogBarks], 0.0, 99.0), 1);
+    assert!(fight.tools.animals().is_empty(), "it is home");
+    let quiet = fight.stopped.iter().rfind(|l| l.1 == Sound::DogRuns);
+    assert!(quiet.expect("it stops").0 > growls);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+}
+
+#[test]
+fn goats_bleat_eat_and_complain() {
+    let mut fight = lets_go(Owner::You, Item::Goats);
+    fight.run(10.0);
+    let bleat = fight.first(Sound::GoatBleats).expect("at the fence");
+    assert!(bleat < fight.first(Sound::GoatEats).expect("they eat"));
+    assert_eq!(fight.count(&[Sound::GoatBleats], 0.0, 99.0), 1);
+    let at = fight.tools.animals()[0].at;
+    fight.tools.hit(Load::Rock, at);
+    fight.run(1.0);
+    assert_eq!(fight.count(&[Sound::GoatBleats], 0.0, 99.0), 2);
+}
+
+#[test]
+fn two_swarms_buzz_until_each_is_home() {
+    let mut fight = Fight::with(0, Kit::new([Item::Bees]));
+    fight.run(4.0);
+    for who in Owner::BOTH {
+        let eye = Vector::new(0.0, 1.6, 4.0 * who.sign());
+        let way = Vector::new(3.0, 1.0, -8.0 * who.sign()) - eye;
+        let person = &mut fight.people[who.index()];
+        person.eye = eye;
+        person.intent = Intent {
+            yaw: way.x.atan2(-way.z),
+            pitch: way.y.atan2(way.x.hypot(way.z)),
+            tool: Tool::Item(Item::Bees),
+            ..Intent::default()
+        };
+    }
+    fight.press(Owner::You, 0.1);
+    fight.run(1.0);
+    fight.press(Owner::Neighbour, 0.1);
+    fight.run(1.0);
+    let buzz = |f: &Fight| f.running.values().filter(|s| **s == Sound::Bees).count();
+    assert_eq!(buzz(&fight), fight.tools.animals().len());
+    assert!(buzz(&fight) >= 1);
+    fight.run(30.0);
+    assert!(fight.tools.animals().is_empty());
+    assert_eq!(buzz(&fight), 0);
 }
