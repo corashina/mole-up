@@ -9,7 +9,7 @@ use mole_levels::{House, Room, Side};
 
 use crate::furniture::Item;
 use crate::shape::{Shape, v, wood};
-use crate::shell::{fitting, inside, turned};
+use crate::shell::{fitting, inside, standing, turned};
 
 const FLOOR: f32 = 0.2;
 /// The top storey has a thin ceiling of its own.
@@ -77,21 +77,19 @@ impl Den {
         };
         let foot = foot + Vec3::Y * self.floor;
         let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
-        let hold = if hangs {
-            foot + back * (deep + 0.04) + Vec3::Y * 1.5
+        self.fittings.push(if hangs {
+            let hold = foot + back * (deep + 0.04) + Vec3::Y * 1.5;
+            inside(turned(&item.mesh, foot, yaw), hold)
         } else {
-            foot - Vec3::Y * 0.1
-        };
-        self.fittings
-            .push(inside(turned(&item.mesh, foot, yaw), hold));
+            standing(&item.mesh, foot, yaw)
+        });
         self
     }
 
     /// Free in the room, or a rug.
     pub fn stand(mut self, x: f32, z: f32, yaw: f32, item: Item) -> Self {
         let foot = v(x, self.floor, z);
-        let mesh = turned(&item.mesh, foot, yaw);
-        self.fittings.push(inside(mesh, foot - Vec3::Y * 0.1));
+        self.fittings.push(standing(&item.mesh, foot, yaw));
         self
     }
 

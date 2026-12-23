@@ -2,7 +2,7 @@
 //! made for the straight house of `mole_levels`; the renderer bends it together with the walls.
 
 use glam::{Affine3A, Quat, Vec3};
-use mole_art::home::{Fitting, Room};
+use mole_art::home::{Body, Fitting, Room};
 use mole_art::house::kit::slab;
 use mole_art::mesh::{Material, Mesh, Surface};
 use mole_art::palette::{self as p, Rgb};
@@ -661,12 +661,13 @@ impl<'a> Wing<'a> {
                 let along = line + inward * (0.2 + item.depth * 0.5);
                 let foot = self.at(along, room.floor, c);
                 let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
-                let (hold, foot) = if hangs {
-                    (self.at(line + inward * 0.05, room.floor + 1.5, c), foot)
+                let yaw = self.yaw(i == 0);
+                all.push(if hangs {
+                    let hold = self.at(line + inward * 0.05, room.floor + 1.5, c);
+                    inside(turned(&item.mesh, foot, yaw), hold)
                 } else {
-                    (foot - Vec3::Y * 0.1, foot)
-                };
-                all.push(inside(turned(&item.mesh, foot, self.yaw(i == 0)), hold));
+                    standing(&item.mesh, foot, yaw)
+                });
                 c += item.width * 0.5 + 0.1;
             }
         }
@@ -676,8 +677,12 @@ impl<'a> Wing<'a> {
             for (i, item) in row.into_iter().enumerate() {
                 let c = edge * (2.0 * (i as f32 + 0.5) / n - 1.0);
                 let foot = self.at(along, room.floor + up, c);
-                let hold = foot + Vec3::Y * if up > 0.0 { 0.1 } else { -0.1 };
-                all.push(inside(turned(&item.mesh, foot, self.yaw(true)), hold));
+                let yaw = self.yaw(true);
+                all.push(if up > 0.0 {
+                    inside(turned(&item.mesh, foot, yaw), foot + Vec3::Y * 0.1)
+                } else {
+                    standing(&item.mesh, foot, yaw)
+                });
             }
         }
         all
@@ -738,6 +743,7 @@ pub fn fitting(mesh: Mesh, hold: Vec3) -> Fitting {
         mesh,
         hold,
         inside: false,
+        body: None,
     }
 }
 
@@ -746,5 +752,37 @@ pub fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
         mesh,
         hold,
         inside: true,
+        body: None,
     }
+}
+
+/// An object that stands on the floor at `foot`. It falls by itself, unless it is small.
+pub fn standing(mesh: &Mesh, foot: Vec3, yaw: f32) -> Fitting {
+    Fitting {
+        body: body(mesh, foot, yaw),
+        ..inside(turned(mesh, foot, yaw), foot - Vec3::Y * 0.1)
+    }
+}
+
+/// The box around a large object. Rugs and small things have none, and stay on the floor.
+fn body(mesh: &Mesh, foot: Vec3, yaw: f32) -> Option<Body> {
+    /// Smallest object with a box of its own: its height, and the space that it takes.
+    const LEAST: (f32, f32) = (0.3, 0.1);
+    /// The box is a little smaller, so that it does not press on walls beside it.
+    const SNUG: f32 = 0.94;
+    /// Furniture is mostly air. Kilograms for each cubic metre of its box.
+    const DENSITY: f32 = 110.0;
+    let (lo, hi) = mesh.bounds()?;
+    let size = hi - lo;
+    let space = size.x * size.y * size.z;
+    if size.y < LEAST.0 || space < LEAST.1 {
+        return None;
+    }
+    let half = size * 0.5 * Vec3::new(SNUG, 1.0, SNUG);
+    Some(Body {
+        middle: foot + Quat::from_rotation_y(yaw) * ((lo + hi) * 0.5),
+        half: half - Vec3::Y * 0.01,
+        yaw,
+        mass: (space * DENSITY).clamp(10.0, 150.0),
+    })
 }

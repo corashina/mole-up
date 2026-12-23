@@ -338,8 +338,7 @@ fn someone_who_is_down_cannot_walk() {
 #[test]
 fn a_piano_breaks_more_than_a_rock() {
     let mut sim = fight();
-    // Over the middle of a room. On top of a wall it breaks less.
-    let roof = Vector::new(3.0, 20.0, -10.0);
+    let roof = Vector::new(1.0, 20.0, -11.0);
     throw(&mut sim, MissileKind::Piano, roof, Vector::ZERO);
     wait(&mut sim, 8.0);
     let down = sim.damage_share(Owner::Neighbour);

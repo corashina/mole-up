@@ -186,6 +186,7 @@ impl<'a> Side<'a> {
             mesh,
             hold: self.point(hold.0, hold.1, -0.02),
             inside: true,
+            body: None,
         });
     }
 

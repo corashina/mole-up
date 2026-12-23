@@ -10,7 +10,7 @@ use mole_render::{
     Action, Burst, Catapult, Frame, Hands, Hold, Kind, Level, Mark, Person, Piece, PieceMaterial,
     Place, Plane, Renderer, Site, Soil, Stats, Thing, ThingKind,
 };
-use mole_sim::{Event, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
+use mole_sim::{Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
 
 /// Soil chunks to draw again in one frame.
 const CHUNKS: usize = 8;
@@ -56,15 +56,23 @@ impl Fight {
             }
         };
         let mut renderer = Renderer::new(gl)?;
+        let sites = [
+            site(Owner::You, houses[0]),
+            site(Owner::Neighbour, houses[1]),
+        ];
+        let mut sim = Sim::new(houses, &campaign.rules);
+        let furniture: Vec<Furniture> = Owner::BOTH
+            .iter()
+            .zip(&sites)
+            .flat_map(|(owner, site)| mole_homes::furniture(&site.home, &plot, *owner))
+            .map(|b| Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass))
+            .collect();
+        sim.furnish(&furniture);
         renderer.set_level(Level {
             half: plot.half.into(),
             fence_height: plot.fence_height,
-            sites: [
-                site(Owner::You, houses[0]),
-                site(Owner::Neighbour, houses[1]),
-            ],
+            sites,
         });
-        let sim = Sim::new(houses, &campaign.rules);
         let slabs = level::slabs(&sim);
         let pieces: Vec<Piece> = slabs
             .iter()
@@ -281,12 +289,13 @@ impl Fight {
         }
         self.draw_soil(CHUNKS)?;
         let blend = self.left / STEP;
-        let places: Vec<Place> = (0..self.sim.pieces().len())
-            .map(|i| {
-                let pose = self.sim.piece_pose_between(i, blend);
-                level::place(pose, self.sim.piece_cracks(i))
-            })
-            .collect();
+        let pieces = (0..self.sim.pieces().len()).map(|i| {
+            let pose = self.sim.piece_pose_between(i, blend);
+            level::place(pose, self.sim.piece_cracks(i))
+        });
+        let furniture = (0..self.sim.furniture().len())
+            .map(|i| level::place(self.sim.furniture_pose_between(i, blend), 0.0));
+        let places: Vec<Place> = pieces.chain(furniture).collect();
         let people = [Person {
             kind: Kind::Homeowner,
             action: self.action.0,
