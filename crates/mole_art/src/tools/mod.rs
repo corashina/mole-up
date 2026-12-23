@@ -6,7 +6,6 @@
 
 pub mod catapult;
 pub mod drops;
-pub mod fence;
 pub mod hands;
 pub mod phone;
 pub mod plane;
@@ -111,7 +110,6 @@ mod tests {
         let all = [
             ("rock", rock::build(1), 200),
             ("stone", rock::boulder(), 400),
-            ("fence of 30 m", fence::build(30.0), 6_000),
             ("catapult", catapult::build(), 3_800),
             ("plane", plane::build(), 5_400),
             ("piano", drops::piano(), 2_200),

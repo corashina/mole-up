@@ -218,7 +218,8 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                 Some(o) if o.what == Filling::Door && !v.edge => Surface::wood(coat.door, Grain::Y),
                 Some(o) if o.what == Filling::Pane => {
                     // From inside nobody sees the lamp in a lit window.
-                    let number = if outside { o.number } else { usize::MAX };
+                    let front = n.dot(at - middle) > 0.0;
+                    let number = if front { o.number } else { usize::MAX };
                     pane(coat, number, (p.y - o.lo.y) / (o.hi.y - o.lo.y))
                 }
                 _ => match (piece.material, kind) {

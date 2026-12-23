@@ -20,6 +20,8 @@ use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
 use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 
+use crate::zones::Zones;
+
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
 /// In a crowd, everybody but the nearest few is drawn that way from nearer on.
@@ -178,6 +180,7 @@ struct Actor {
 
 struct Garden {
     model: Model,
+    zones: Zones,
     shadow: Model,
     /// Things that stand in the garden drop when the soil under them goes.
     poses: Poses,
@@ -531,7 +534,9 @@ impl Renderer {
                 if let Some(mut mesh) = self.garden_due.take() {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
+                    let zones = Zones::sort(&mut mesh);
                     self.garden = Some(Garden {
+                        zones,
                         model: Model::new(gl, &mesh)?,
                         shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
@@ -696,7 +701,10 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                count(&mut self.stats, &garden.model).draw(gl);
+                for range in garden.zones.seen(&camera) {
+                    self.stats.add((1, range.len() as u32));
+                    garden.model.draw_range(gl, range);
+                }
             }
         }
         light(&self.solid);
