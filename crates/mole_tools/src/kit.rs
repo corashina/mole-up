@@ -108,7 +108,7 @@ impl Item {
             Self::Plane => "Piano by plane",
             Self::Crane => "Wrecking ball",
             Self::WaterTruck => "Water truck",
-            Self::Pizza => "Pizza for them",
+            Self::Pizza => "Pizza delivery",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
