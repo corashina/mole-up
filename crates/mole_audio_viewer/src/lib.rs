@@ -4,8 +4,8 @@
 
 use js_sys::Float32Array;
 use mole_audio::{
-    BigTool, Director, Ear, Event, Fight, Ground, Line, Material, Missile, Scene, Side, Slider,
-    Sound, Ui, bank,
+    BigTool, Director, Ear, Event, Fight, Ground, Line, Material, Missile, Person, Scene, Side,
+    Slider, Sound, Ui, bank,
 };
 use mole_audio_web::{GameAudio, Speaker};
 use wasm_bindgen::prelude::*;
@@ -258,8 +258,19 @@ fn missile(name: &str) -> Option<Missile> {
         "boulder" => Missile::Boulder,
         "piano" => Missile::Piano,
         "bathtub" => Missile::Bathtub,
+        "potato" => Missile::Potato,
+        "gnome" => Missile::Gnome,
+        "ball" => Missile::BowlingBall,
+        "pan" => Missile::FryingPan,
+        "tennis" => Missile::TennisBall,
+        "firework" => Missile::Firework,
+        "furniture" => Missile::Furniture,
         _ => return None,
     })
+}
+
+fn sound(name: &str) -> Option<Sound> {
+    Sound::ALL.iter().copied().find(|s| s.label() == name)
 }
 
 fn line(name: &str) -> Option<Line> {
@@ -317,15 +328,43 @@ fn send(
             seconds: amount,
         })),
         "warning" => Some(Event::Fight(Fight::Warning {
-            tool: if kind == "plane" {
-                BigTool::Plane
-            } else {
-                BigTool::Catapult
+            tool: match kind {
+                "plane" => BigTool::Plane,
+                "catapult" => BigTool::Catapult,
+                _ => BigTool::Other,
             },
             at,
             voice,
             seconds: amount,
         })),
+        // `kind` is the name in the catalogue.
+        "makes" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Makes {
+                sound,
+                at,
+                force: 1.0,
+                pitch: amount,
+            })
+        }),
+        "announces" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Announces {
+                sound,
+                at,
+                seconds: amount,
+            })
+        }),
+        "runs" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Runs {
+                id: sound as u32,
+                sound,
+                at,
+                pitch: amount,
+            })
+        }),
+        "stops" => sound(kind).map(|sound| Event::Fight(Fight::Stops { id: sound as u32 })),
+        "greets" => Person::ALL
+            .get(amount as usize)
+            .map(|&who| Event::Fight(Fight::Greets { who, at })),
         "winding" => Some(Event::Fight(Fight::Winding { side, at })),
         "wound" => Some(Event::Fight(Fight::Wound {
             side,

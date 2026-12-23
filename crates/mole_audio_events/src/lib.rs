@@ -13,7 +13,9 @@ mod rubble;
 mod steps;
 mod tools;
 
-use mole_audio::{Director, Ear, Event as Heard, Fight, Line, Material, Missile, Scene, Side};
+use mole_audio::{
+    Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side,
+};
 use mole_core::Owner;
 use mole_rival::Event as Did;
 use mole_sim::{Event, MissileKind, STEP, Sim, Vector};
@@ -29,6 +31,8 @@ const ROOM: f32 = 0.04;
 const HOUSE: f32 = 0.4;
 /// The neighbour complains about a hit at most once in this many seconds.
 const COMPLAINS: f32 = 3.0;
+/// The neighbour introduces themselves this many seconds after the start.
+const GREETS: f32 = 1.2;
 /// Softer hits, in joules, are a rock that rolls to a stop.
 const ROLLS: f32 = 6.0;
 
@@ -44,8 +48,12 @@ pub struct SoundLink {
     /// Seconds until the neighbour complains again.
     patience: f32,
     win_share: f32,
-    /// Pitch of the neighbour's voice, from 0.75 to 1.4. Each neighbour has their own.
-    pub voice: f32,
+    /// Seconds until the neighbour has introduced themselves.
+    greets: f32,
+    /// Whether they say their own line when they dance next, instead of laughing.
+    own_line: bool,
+    /// Who the neighbour is.
+    pub person: Person,
 }
 
 impl SoundLink {
@@ -60,7 +68,9 @@ impl SoundLink {
             sky: Sky::default(),
             patience: 0.0,
             win_share,
-            voice: 1.0,
+            greets: GREETS,
+            own_line: false,
+            person: Person::default(),
         }
     }
 
@@ -77,9 +87,15 @@ impl SoundLink {
     ) {
         let there = Neighbour {
             at: [rival_feet[0], rival_feet[1] + 1.5, rival_feet[2]],
-            voice: self.voice,
+            who: self.person,
         };
         self.patience = (self.patience - STEP).max(0.0);
+        if self.greets > 0.0 {
+            self.greets -= STEP;
+            if self.greets <= 0.0 {
+                director.event(there.greets());
+            }
+        }
         if let Some(step) = self.feet.step(sim) {
             director.event(step.into());
         }
@@ -96,7 +112,14 @@ impl SoundLink {
                 }),
                 Did::Startled => there.says(Line::Startled),
                 Did::Hides => there.says(Line::Grumble),
-                Did::Gloats => there.says(Line::Laugh),
+                Did::Gloats => {
+                    self.own_line = !self.own_line;
+                    if self.own_line {
+                        there.greets()
+                    } else {
+                        there.says(Line::Laugh)
+                    }
+                }
             });
         }
     }
@@ -147,7 +170,7 @@ impl SoundLink {
                     director.event(Heard::Fight(Fight::KnockedOver {
                         side: side(owner),
                         at: at.into(),
-                        voice: self.voice,
+                        voice: self.person.voice(),
                     }))
                 }
                 Event::Cracked {
@@ -240,7 +263,7 @@ impl SoundLink {
 #[derive(Clone, Copy, Debug)]
 struct Neighbour {
     at: [f32; 3],
-    voice: f32,
+    who: Person,
 }
 
 impl Neighbour {
@@ -248,7 +271,14 @@ impl Neighbour {
         Heard::Fight(Fight::Says {
             line,
             at: self.at,
-            voice: self.voice,
+            voice: self.who.voice(),
+        })
+    }
+
+    fn greets(self) -> Heard {
+        Heard::Fight(Fight::Greets {
+            who: self.who,
+            at: self.at,
         })
     }
 }
