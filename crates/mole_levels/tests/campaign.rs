@@ -49,7 +49,7 @@ fn two_houses_cannot_share_a_saved_game_id() {
 
 #[test]
 fn both_houses_are_equal_and_face_each_other_across_the_fence() {
-    let Campaign { rules, houses } = load();
+    let Campaign { rules, houses, .. } = load();
     for house in &houses {
         let plot = Plot::new([house, house], &rules);
         let [yours, theirs] = Owner::BOTH.map(|owner| plot.parts(owner, house, &rules));
@@ -71,7 +71,7 @@ fn both_houses_are_equal_and_face_each_other_across_the_fence() {
 
 #[test]
 fn different_houses_have_their_fronts_as_far_from_the_fence() {
-    let Campaign { rules, houses } = load();
+    let Campaign { rules, houses, .. } = load();
     let plot = Plot::new([&houses[0], &houses[3]], &rules);
     for (owner, house) in Owner::BOTH.into_iter().zip([&houses[0], &houses[3]]) {
         let [_, _, _, front] = house.outline();
@@ -82,7 +82,7 @@ fn different_houses_have_their_fronts_as_far_from_the_fence() {
 
 #[test]
 fn a_person_starts_on_the_lawn_of_their_own_side() {
-    let Campaign { rules, houses } = load();
+    let Campaign { rules, houses, .. } = load();
     let plot = Plot::new([&houses[0]; 2], &rules);
     for owner in Owner::BOTH {
         let [x, z] = plot.start(owner);
@@ -103,4 +103,43 @@ fn prizes_reward_more_destruction_and_a_second_win_never_pays_nothing() {
     assert_eq!(pay(1.0, Some(0.7)), 120);
     assert_eq!(pay(1.0, Some(1.0)), 60);
     assert_eq!(pay(0.7, Some(1.0)), 60);
+}
+
+#[test]
+fn mistakes_in_the_shop_are_reported() {
+    let expect = |change: fn(&mut Campaign), text: &str| {
+        let mut campaign = load();
+        change(&mut campaign);
+        let found = problems(&campaign);
+        assert!(
+            found.iter().any(|p| p.contains(text)),
+            "expected {text:?} in {found:?}"
+        );
+    };
+    expect(
+        |c| c.stock.goods[1].id = c.stock.goods[0].id.clone(),
+        "is in the shop twice",
+    );
+    expect(|c| c.stock.goods[1].price = 0, "free");
+    expect(
+        |c| c.stock.goods[0].improvements.reverse(),
+        "has an improvement that is none",
+    );
+    expect(
+        |c| c.neighbours[0].house = "moon".into(),
+        "0 neighbours live there",
+    );
+}
+
+#[test]
+fn coins_go_home_after_a_loss_and_a_win() {
+    let Campaign { rules, houses, .. } = load();
+    let house = &houses[0];
+    let lost = rules.pay(house, false, 0.4, 90, None);
+    assert_eq!((lost.kept, lost.prize), (90, 0));
+    let won = rules.pay(house, true, 0.7, 200, None);
+    assert_eq!((won.kept, won.prize), (200, house.payout));
+    let again = rules.pay(house, true, 0.7, 200, Some(0.7));
+    assert_eq!((again.kept, again.prize), (50, house.payout / 4));
+    assert_eq!(again.total(), 50 + house.payout / 4);
 }

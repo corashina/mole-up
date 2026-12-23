@@ -1,0 +1,12 @@
+[
+  {"house": "garden_shed", "who": "Homeowner", "favourite": "gnomes", "hint": "Never repairs a thing"},
+  {"house": "holiday_cabin", "who": "Camper", "favourite": "slingshot", "hint": "Wooden walls, and slow to step aside"},
+  {"house": "brick_cottage", "who": "Pensioner", "favourite": "catapult", "hint": "Never leaves the catapult"},
+  {"house": "bungalow", "who": "Dog owner", "favourite": "dog", "hint": "Runs after a dog that you distract"},
+  {"house": "beach_house", "who": "Surfer", "favourite": "cannon", "hint": "Takes long breaks to fill the cannon"},
+  {"house": "garden_villa", "who": "Gardener", "favourite": "water_truck", "hint": "Forgets to repair"},
+  {"house": "town_house", "who": "TV fan", "favourite": "laser", "hint": "Hates mirrors"},
+  {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "hint": "A hose scares the animals home"},
+  {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "hint": "Lives behind glass"},
+  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "hint": "Changes plans all the time"}
+]
