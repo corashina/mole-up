@@ -22,6 +22,7 @@ use mole_art::shader::Mood;
 use mole_levels::House;
 
 use crate::furniture::*;
+use crate::rooms::{Den, railing};
 use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
 use crate::shell::{Style, Wing, chimney_top, fitting};
 use crate::things::*;
@@ -72,6 +73,15 @@ impl<'a> Site<'a> {
         }
     }
 
+    /// Wallpaper and furniture for the rooms of a house with a room plan.
+    fn dens(&mut self, thick: f32, all: Vec<(&str, (Rgb, Material), Fill)>) {
+        for (id, (color, material), fill) in all {
+            let den = fill(Den::new(self.house, id, thick));
+            self.home.rooms.push(den.paper(color, material));
+            self.home.fittings.extend(den.fittings);
+        }
+    }
+
     fn put(&mut self, mesh: Mesh, x: f32, z: f32, yaw: f32) {
         self.home.things.push(Thing {
             mesh,
@@ -86,6 +96,8 @@ impl<'a> Site<'a> {
         }
     }
 }
+
+type Fill = fn(Den) -> Den;
 
 /// A light bend that suits a small house more than a large one.
 fn crook(house: &House, lean: (f32, f32), twist: f32, flare: f32, sag: f32) -> Crook {
@@ -159,6 +171,7 @@ pub fn home(house: &House) -> Home {
         _ => Home::default(),
     };
     let clear = &mut home.grounds.clear;
+    clear.extend(house.footprints());
     for t in &home.things {
         let (lo, hi) = t.mesh.bounds().unwrap_or_default();
         let r = hi.max(-lo);

@@ -5,14 +5,17 @@
 @container (max-width: 66em) {
   .mole-ui .hud .tip { top: 6.4em; max-width: min(32em, 100% - 2.4em); }
 }
-/* A low window has little room for the game, so the card gets smaller. The hint at the bottom may take
-   two lines there, so warnings stay clear of it. And as there is no room for the card and a warning
-   together, the card waits: the warning is short and more urgent. */
+/* The phone in the hand takes the corner, so the lines move above it. */
+@container (max-width: 56em) and (min-height: 27.01em) {
+  .mole-ui .hud:has(.phone:not([hidden])) .captions { bottom: 11em; }
+}
+/* A low window has little room, so the card gets smaller and shares its place with the lines for sounds.
+   The lines wait for the card and for a warning, which says the same and more. */
 @container (max-height: 27em) {
-  .mole-ui .hud .tip { top: 5.7em; font-size: .9em; padding: .3em .9em .4em; gap: .6em; }
+  .mole-ui .hud .tip { top: 7.3em; font-size: .85em; max-width: min(46em, 100% - 2.4em); padding: .2em .9em .3em; }
   .mole-ui .hud .tip .arrow { width: 2em; height: 2em; }
-  .mole-ui .hud .captions { bottom: 6.8em; }
-  .mole-ui .hud:has(.caption:not([hidden])) .tip { visibility: hidden; }
+  .mole-ui .hud .captions { top: 6.2em; bottom: auto; }
+  .mole-ui .hud:has(:is(.tip, .threat):not([hidden])) .captions { visibility: hidden; }
 }
 .mole-ui .tip {
   position: absolute; top: 1.1em; left: 50%; translate: -50% 0; rotate: -.5deg;
@@ -36,8 +39,8 @@
 @keyframes tip-a { from { opacity: 0; translate: -50% -1em; } }
 @keyframes tip-b { from { opacity: 0; translate: -50% -1em; } }
 
-/* Sounds in words, above the hint at the bottom */
-.mole-ui .captions { position: absolute; bottom: 5em; left: 50%; translate: -50% 0; display: flex; flex-direction: column-reverse; align-items: center; gap: .3em; }
+/* Sounds in words, at the bottom */
+.mole-ui .captions { position: absolute; bottom: 4.6em; left: 50%; translate: -50% 0; display: flex; flex-direction: column-reverse; align-items: center; gap: .3em; }
 .mole-ui .caption { display: flex; align-items: center; gap: .45em; padding: .15em .8em .2em; background: rgb(42 32 48 / .88); color: var(--paper); border-radius: .4em .7em; width: max-content; max-width: 94cqw; font-weight: 700; }
 .mole-ui .caption .arrow { width: 1.1em; height: 1.1em; flex: none; }
 .mole-ui .caption .side:empty { display: none; }

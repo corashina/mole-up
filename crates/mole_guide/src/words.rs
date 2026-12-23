@@ -9,7 +9,6 @@ use crate::Lesson;
 
 const FIRE: GameAction = GameAction::Use;
 const USE: GameAction = GameAction::Interact;
-/// Rocks are the first carried tool, and the phone is the second.
 const PHONE: GameAction = GameAction::Tool2;
 
 /// Title and text of a card.
@@ -64,11 +63,10 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Phone => (
             "Call a plane",
             &[
-                Say("Take the phone with"),
+                Say("Press"),
                 Key(PHONE),
-                Say("and look at their roof. Call with"),
+                Say("and look at their roof. Call for 100 coins with"),
                 Key(FIRE),
-                Say("for 100 coins."),
             ],
         ),
         Lesson::Planks => (

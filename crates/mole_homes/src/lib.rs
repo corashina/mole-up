@@ -4,6 +4,7 @@
 
 pub mod furniture;
 mod looks;
+mod rooms;
 mod shape;
 mod shell;
 pub mod things;

@@ -358,7 +358,9 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
-        let Playing { fight, feel, .. } = &mut **playing;
+        let Playing {
+            fight, feel, hands, ..
+        } = &mut **playing;
         feel.frame(seconds);
         let moment = Moment {
             size,
@@ -366,6 +368,7 @@ impl Page {
             blend: self.clock.blend(),
             seconds: seconds * feel.pace(),
             sway: feel.sway(self.menus.settings().reduce_shake),
+            hands: hands.hands(fight, intent.tool),
         };
         report(self.view.frame(fight, &moment));
     }
