@@ -253,6 +253,7 @@ impl Fight {
                     MissileKind::Stone => ThingKind::Stone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
+                    MissileKind::Potato => ThingKind::Potato,
                 },
                 position: f.at_between(blend).to_array(),
                 rotation: f.rotation().to_array(),

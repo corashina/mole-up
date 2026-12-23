@@ -268,6 +268,8 @@ pub enum Model {
     /// Light that burns, and the thin line before it. One metre upwards from the origin.
     Beam,
     BeamLine,
+    /// Where the light burns.
+    Glare,
     /// Shields stand on their origin.
     Mattress,
     MattressTorn,

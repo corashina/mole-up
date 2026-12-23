@@ -14,6 +14,7 @@ pub fn thing(part: &Part) -> Thing {
             Model::LaserHead => ThingKind::LaserHead,
             Model::Beam => ThingKind::Beam,
             Model::BeamLine => ThingKind::BeamLine,
+            Model::Glare => ThingKind::Glare,
             Model::Mattress => ThingKind::Mattress,
             Model::MattressTorn => ThingKind::MattressTorn,
             Model::Mirror => ThingKind::Mirror,

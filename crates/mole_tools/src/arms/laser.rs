@@ -21,6 +21,9 @@ const SINGE: f32 = 0.5;
 /// It singes machines whose middle is closer to it than this, in metres.
 const SINGED: f32 = 0.7;
 
+/// How fast the bright spot at its end turns, in radians per second.
+const GLARE_TURN: f32 = 9.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Ready,
@@ -237,6 +240,12 @@ impl Gadget for Laser {
                 pitch: rise - FRAC_PI_2,
                 stretch: way.length(),
                 ..Part::new(model, pair[0], libm::atan2f(way.x, -way.z))
+            });
+        }
+        if let (State::Burning { left }, Some(end)) = (self.state, self.beam.last()) {
+            out.push(Part {
+                roll: left * GLARE_TURN,
+                ..Part::new(Model::Glare, *end, body.yaw)
             });
         }
     }
