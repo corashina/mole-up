@@ -114,7 +114,7 @@ fn of_tool(event: &Used) -> Option<Cloud> {
             moment: Moment::Fires,
             at,
             ..
-        } => (Burst::Crash(0.15), at),
+        } => (Burst::Crash(0.02), at),
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }

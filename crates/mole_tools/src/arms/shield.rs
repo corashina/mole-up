@@ -57,7 +57,7 @@ impl Gadget for Shield {
     }
 
     fn solid(&self, body: Option<&Body>) -> Option<Solid> {
-        let body = body.filter(|body| !body.broken() && !self.carried)?;
+        let body = body.filter(|_| !self.carried)?;
         Some(Solid {
             owner: body.owner,
             item: self.item,
@@ -88,12 +88,12 @@ impl Gadget for Shield {
         };
         let standing = Part::new(model, body.at, body.yaw);
         out.push(if self.carried {
-            // Flat under the arm, so that whoever carries it still sees the garden.
+            // On its side under the right arm, so that whoever carries it still sees the garden.
             let ahead = launch(body.yaw, 0.0, 1.0);
             let right = Vec3::new(-ahead.z, 0.0, ahead.x);
             Part {
-                at: body.at + Vec3::Y * 0.8 + right * 0.75 - ahead * 0.5,
-                pitch: 0.15 - FRAC_PI_2,
+                at: body.at + Vec3::Y * 0.75 + right * 0.6 - ahead * 0.7,
+                yaw: body.yaw - FRAC_PI_2,
                 roll: FRAC_PI_2,
                 ..standing
             }

@@ -12,7 +12,8 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Threat, Tuning, World,
+    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
+    Tuning, World,
 };
 
 /// One tool of one person, for a whole fight.
@@ -43,12 +44,13 @@ pub trait Gadget: Debug + Send + Sync {
     /// What is about to land, on either side.
     fn threats(&self, _out: &mut Vec<Threat>) {}
 
-    /// The box that stops what the other side sends, while there is one.
+    /// A box that stops what the other side sends, such as a shield or a truck. A broken machine
+    /// has none.
     fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
         None
     }
 
-    /// Something of the other side hit that box.
+    /// Something hit that box. A machine breaks when this takes its last health.
     fn bumped(&mut self, _load: Load, _body: Option<&mut Body>) {}
 
     /// What stands, flies or runs around because of this tool. `body` is its machine.
@@ -87,7 +89,8 @@ pub struct Input<'a> {
 pub struct Context<'a> {
     pub owner: Owner,
     pub world: &'a dyn World,
-    /// The boxes of both sides before this step, with their numbers.
+    /// Every box that stops things, on both sides, as it was before this step. See
+    /// [`crate::Tools::solids`].
     pub solids: &'a [(u32, Solid)],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
@@ -209,18 +212,6 @@ impl Body {
     pub fn stand(&self) -> Vec3 {
         crate::behind(self.at, self.yaw)
     }
-}
-
-/// An upright box in a garden that stops what the other side sends.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Solid {
-    pub item: Item,
-    pub owner: Owner,
-    /// The middle of the box.
-    pub at: Vec3,
-    /// Half the width, height and thickness.
-    pub half: Vec3,
-    pub yaw: f32,
 }
 
 /// What a tool is doing, for the tool bar.

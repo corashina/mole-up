@@ -68,10 +68,11 @@ pub fn head() -> Mesh {
     m
 }
 
+/// Open at both ends, because rounded ones would grow when it is stretched.
 pub fn beam(radius: f32) -> Mesh {
     let mut m = Mesh::new();
     let light = Surface::new(palette::DOOR_RED, Material::Glow);
-    m.tube(&[(Vec3::ZERO, radius), (Vec3::Y, radius)], 6, light);
+    m.lathe(Vec3::ZERO, &[(radius, 0.0), (radius, 1.0)], 6, light);
     m
 }
 

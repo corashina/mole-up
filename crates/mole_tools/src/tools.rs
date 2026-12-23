@@ -322,6 +322,40 @@ impl Tools {
         }
     }
 
+    /// Boxes that stop things that fly, each with a number that stays the same during a fight.
+    pub fn solids(&self) -> impl Iterator<Item = (u32, Solid)> {
+        let whole = (0..)
+            .zip(&self.slots)
+            .filter(|(_, slot)| slot.body.is_none_or(|body| !body.broken()));
+        whole.filter_map(|(id, slot)| Some((id, slot.gadget.solid(slot.body.as_ref())?)))
+    }
+
+    /// Tells the tools that something flew against the box with this number.
+    pub fn bumped(&mut self, solid: u32, load: Load) {
+        let Some(slot) = self.slots.get_mut(solid as usize) else {
+            return;
+        };
+        let before = slot.body.map_or(0, |body| body.health);
+        slot.gadget.bumped(load, slot.body.as_mut());
+        if slot.body.is_some_and(|body| body.health < before) {
+            self.damaged(solid as usize);
+        }
+    }
+
+    /// Reports that a newer machine has lost health, and what comes of it.
+    fn damaged(&mut self, index: usize) {
+        let slot = &mut self.slots[index];
+        let Some(body) = &slot.body else { return };
+        let (owner, item, at) = (slot.owner, slot.item, body.middle());
+        if body.health > 0 {
+            self.events.push(Event::MachineHit { owner, at });
+            return;
+        }
+        slot.gadget.broke();
+        self.events.push(Event::MachineBroke { owner, at });
+        self.let_go_of(owner, item);
+    }
+
     /// Damages every machine that is close to a place.
     fn harm(&mut self, at: Vec3, reach: f32, harm: u32) {
         self.harm_if(harm, |_, _, middle| middle.distance(at) <= reach);
@@ -355,44 +389,9 @@ impl Tools {
             if !near || body.away || body.broken() {
                 continue;
             }
-            let (owner, item, place) = (slot.owner, slot.item, body.middle());
             body.health = body.health.saturating_sub(harm);
-            if body.health > 0 {
-                self.events.push(Event::MachineHit { owner, at: place });
-                continue;
-            }
-            slot.gadget.broke();
-            self.events.push(Event::MachineBroke { owner, at: place });
-            self.let_go_of(owner, item);
+            self.damaged(i);
         }
-    }
-
-    /// The boxes that stop what the other side sends, with their numbers.
-    pub fn solids(&self) -> impl Iterator<Item = (u32, Solid)> {
-        let slots = (0..).zip(&self.slots);
-        slots.filter_map(|(i, slot)| Some((i, slot.gadget.solid(slot.body.as_ref())?)))
-    }
-
-    /// Tells a box that something of the other side hit it.
-    pub fn bumped(&mut self, number: u32, load: Load) {
-        let Some(slot) = self.slots.get_mut(number as usize) else {
-            return;
-        };
-        let before = slot.body.map(|body| body.health);
-        slot.gadget.bumped(load, slot.body.as_mut());
-        let (Some(before), Some(body)) = (before, &slot.body) else {
-            return;
-        };
-        let (owner, item, at) = (slot.owner, slot.item, body.middle());
-        if body.health >= before {
-            return;
-        }
-        if body.health > 0 {
-            return self.events.push(Event::MachineHit { owner, at });
-        }
-        slot.gadget.broke();
-        self.events.push(Event::MachineBroke { owner, at });
-        self.let_go_of(owner, item);
     }
 
     /// What the simulation must do after the last step.

@@ -24,19 +24,21 @@ mod kit;
 mod load;
 mod phone;
 mod repair;
+mod solid;
 mod tools;
 
 pub use aim::{Aim, Weapon};
 pub use arms::{Cannon, Laser, Shield};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
-pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness, Solid};
+pub use gadget::{Body, Context, Effect, Gadget, Input, Model, Part, Readiness};
 pub use glam::Vec3;
 pub use intent::{Intent, Person, Tool};
 pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, Way};
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
+pub use solid::Solid;
 pub use tools::{Tools, World, Yard};
 
 /// Length of one step in seconds.
