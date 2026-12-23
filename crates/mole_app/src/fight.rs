@@ -78,6 +78,8 @@ pub struct Fight {
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
+    /// Somebody has nailed planks over a hole since the last picture.
+    nailed: bool,
     steps: u32,
     win_share: f32,
     /// Seconds since your house was down.
@@ -114,6 +116,7 @@ impl Fight {
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
+            nailed: false,
             steps: 0,
             win_share: rules.win_share,
             lost_for: 0.0,
@@ -191,6 +194,7 @@ impl Fight {
                 }),
                 Order::Patch { job, .. } => {
                     self.sim.patch(job as usize);
+                    self.nailed = true;
                     self.jobs
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
@@ -268,6 +272,15 @@ impl Fight {
     /// Soil chunks to draw again, at most `limit` of them.
     pub fn take_changed_chunks(&mut self, limit: usize) -> Vec<usize> {
         self.sim.take_changed_chunks(limit)
+    }
+
+    /// Pieces to draw as planks, if there are new ones. They may have been in an earlier list too.
+    pub fn take_patched(&mut self) -> Vec<usize> {
+        if !std::mem::take(&mut self.nailed) {
+            return Vec::new();
+        }
+        let pieces = 0..self.sim.pieces().len();
+        pieces.filter(|&i| self.sim.piece_patched(i)).collect()
     }
 
     pub fn dust_mut(&mut self) -> &mut Dust {
