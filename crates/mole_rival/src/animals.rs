@@ -63,7 +63,11 @@ impl Rival {
             Item::Moles => self.weak_corner(scene.targets),
             Item::Goats => {
                 let corner = self.weak_corner(scene.targets)?;
-                world.wood(foe, corner).map(|wall| wall.at)
+                let wall = world.wood(foe, corner).map(|wall| wall.at);
+                // At a brick house they eat the planks, so the player can't repair for a while.
+                let mut loot = scene.tools.loot().iter().filter(|loot| loot.owner == foe);
+                let pile = || Some(loot.find(|loot| loot.item.is_none())?.at);
+                wall.or_else(pile)
             }
             // Without a machine they can't attack, and without planks they can't repair.
             Item::Dog => {

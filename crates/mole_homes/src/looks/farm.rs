@@ -1,6 +1,10 @@
+use mole_levels::Side::{East, North, South, West};
+
+use std::f32::consts::FRAC_PI_2;
+
 use super::*;
 
-/// Cream stone and a red barn with hay, a tractor and pumpkins in autumn.
+/// Cream stone under thatch, joined to a red barn under tin. Hay, a tractor and pumpkins in autumn.
 pub fn farmhouse(house: &House) -> Home {
     let grounds = Grounds {
         lawn: (hex(0x8F9A46), hex(0xBDB558)),
@@ -33,6 +37,17 @@ pub fn farmhouse(house: &House) -> Home {
         grounds,
         autumn,
     );
+    let tin = tiles(p::METAL.mix(p::ROOF_BRICK, 0.25));
+    s.patch(
+        [2.65, 5.0],
+        Coat {
+            wall: (p::WALL_BARN, BOARDS),
+            roof: (tin.color, tin.material),
+            trim: p::TRIM_CREAM,
+            door: p::WALL_BARN.shade(0.8),
+            ..Coat::default()
+        },
+    );
     let thatch = Surface::new(p::HAY.shade(0.78), Material::Fur);
     s.coat(
         "house",
@@ -48,157 +63,215 @@ pub fn farmhouse(house: &House) -> Home {
             ..Coat::default()
         },
     );
-    s.coat(
-        "barn",
-        Coat {
-            wall: (p::WALL_BARN, BOARDS),
-            roof: (p::METAL.mix(p::ROOF_BRICK, 0.25), BOARDS),
-            trim: p::TRIM_CREAM,
-            door: p::WALL_BARN.shade(0.8),
-            ..Coat::default()
-        },
-    );
-    let (w, barn) = (s.wing("house"), s.wing("barn"));
-    let door = w.doors()[0];
-    let tin = boards(p::METAL.mix(p::ROOF_BRICK, 0.25));
-    s.fit(w.eaves(0.8, thatch, p::WOOD_DARK));
-    s.fit(w.gable_timbers(p::WOOD_DARK));
+    let w = s.wing("house");
     let cream = grit(p::TRIM_CREAM);
-    for (side, bay) in [(1.0, 0), (1.0, 2), (1.0, 4), (-1.0, 1), (-1.0, 4)] {
-        s.fit([w.dormer(
-            side,
-            w.bay(bay),
-            0.2,
-            &Style {
-                wall: cream,
-                roof: thatch,
-                trim: p::WOOD_DARK,
-            },
-            bay == 2,
-        )]);
+    s.fit(w.eaves_part((-5.0, 2.4), 0.8, thatch, p::WOOD_DARK));
+    s.fit(w.eaves_part((2.4, 5.0), 0.55, tin, p::TRIM_CREAM));
+    s.fit(w.gable(
+        -1.0,
+        Surface::new(p::TRIM_CREAM.mix(p::PATH_STONE, 0.45), Material::Stone),
+    ));
+    s.fit(w.gable(1.0, boards(p::WALL_BARN)));
+    s.fit(seam(2.4, p::TRIM_CREAM));
+    let style = Style {
+        wall: cream,
+        roof: thatch,
+        trim: p::WOOD_DARK,
+    };
+    s.fit([
+        w.dormer(1.0, -3.7, 0.2, &style, true),
+        w.dormer(1.0, -1.0, 0.2, &style, false),
+        w.dormer(-1.0, -2.4, 0.2, &style, false),
+    ]);
+    for door in w.doors().into_iter().take(2) {
+        s.fit([w.porch(door, 2.0, &style), w.lantern(door, -0.85)]);
     }
-    s.fit([w.porch(
-        door,
-        2.4,
-        &Style {
-            wall: paint(p::WOOD_DARK),
-            roof: thatch,
-            trim: p::WOOD_DARK,
-        },
-    )]);
-    s.fit(barn.eaves(0.6, tin, p::TRIM_CREAM));
-    s.fit(barn.corners(0.24, paint(p::TRIM_CREAM), false));
-    // White crosses on the barn's sides, and an owl's window under the roof.
-    let white = paint(p::TRIM_CREAM);
-    for end in [1.0f32, -1.0] {
-        let c = end * (barn.c + 0.1);
-        for a in [-1.9f32, 1.9] {
-            let at = |s: f32, y: f32| barn.at(a + s, y, c);
-            let cross = Shape::new()
-                .stick(at(-1.4, 0.4), at(1.4, 3.2), 0.2, 1.0, white)
-                .stick(at(1.4, 0.4), at(-1.4, 3.2), 0.2, 1.0, white)
-                .stick(at(-1.4, 0.35), at(1.4, 0.35), 0.2, 1.0, white)
-                .stick(at(-1.4, 3.25), at(1.4, 3.25), 0.2, 1.0, white);
-            s.fit([fitting(
-                cross.done(),
-                barn.at(a, 2.2, end * (barn.c - 0.05)),
-            )]);
-        }
-        let hatch = barn.at(0.0, barn.top + 0.9, c);
-        s.fit([fitting(
-            Shape::new()
-                .slab(hatch, v(1.1, 1.1, 0.08), white)
-                .slab(
-                    hatch + Vec3::Z * (end * 0.04),
-                    v(0.82, 0.82, 0.08),
-                    paint(p::INK),
-                )
-                .done(),
-            barn.at(0.0, barn.top + 0.7, end * (barn.c - 0.05)),
-        )]);
-    }
+    s.fit(barn_front());
+    s.fit([hay_hatch()]);
     s.chimneys(grit(p::PATH_STONE.shade(0.8)), 2);
-    s.rooms(
-        "house",
-        &[
-            (p::WALL_BUTTER.mix(p::PAPER, 0.4), PLAIN),
-            (p::WOOD_LIGHT, BOARDS),
-            (p::WALL_MINT, PLAIN),
-            (p::WALL_CORAL.mix(p::PAPER, 0.4), PLAIN),
-        ],
+    s.fit(railing(house, p::WOOD_LIGHT));
+    let white = (p::PAPER, Material::Plaster);
+    let plank = (p::WOOD_LIGHT.shade(1.05), BOARDS);
+    let butter = (p::WALL_BUTTER.mix(p::PAPER, 0.45), PLAIN);
+    s.dens(
+        0.3,
         vec![
-            vec![
-                stove(),
-                counter(2.4, p::HEDGE),
-                shelf(1.6, true),
-                sacks(p::ROOT),
-                barrel(),
-                barrel(),
-                fridge(p::WALL_BUTTER),
-            ],
-            vec![
-                table(2.2),
-                table(2.2),
-                clock(),
-                shelf(1.6, true),
-                picture(p::HEDGE),
-                rug(4.0, 1.8, p::ROOF_BRICK),
-                pendant(p::MONEY),
-                pendant(p::MONEY),
-            ],
-            vec![
-                sofa(2.2, p::ROOF_BRICK),
-                armchair(p::HEDGE),
-                television(),
-                lamp(p::WALL_BUTTER),
-                plant(1.0),
-                shelf(1.3, false),
-            ],
-            vec![
-                bath(),
-                toilet(),
-                washer(),
-                wardrobe(p::WOOD_LIGHT),
-                bed(1.2, p::HEDGE),
-            ],
-            vec![
-                bunk(p::DOOR_RED, p::HEDGE),
-                bunk(p::WALL_SKY, p::WALL_BUTTER),
-                shelf(1.3, false),
-                rug(3.4, 1.7, p::WALL_TEAL),
-            ],
-            vec![
-                bed(1.7, p::ROOF_BRICK),
-                wardrobe(p::HEDGE),
-                clock(),
-                lamp(p::BLOSSOM),
-                rug(2.8, 1.8, p::WALL_BUTTER),
-            ],
+            ("house.s0.kitchen", butter, |d| {
+                d.wall(West, 0.0, fireplace())
+                    .wall(North, -1.3, stove())
+                    .wall(West, 2.65, counter(1.5, p::HEDGE))
+                    .wall(South, -2.5, barrel())
+                    .stand(-2.5, 1.78, 0.0, table(1.5))
+                    .ceiling(-2.5, 1.78, pendant(p::DOOR_RED))
+            }),
+            ("house.s0.scullery", white, |d| {
+                d.wall(South, -1.05, counter(1.5, p::ROOF_BRICK))
+                    .wall(South, -3.95, shelf(1.2, true))
+                    .wall(North, -1.6, washer())
+                    .wall(North, -3.2, sacks(p::ROOT))
+                    .ceiling(-2.4, -2.4, pendant(p::CLOUD))
+            }),
+            ("house.s0.hall", white, |d| {
+                d.wall(West, 0.95, clock())
+                    .wall(West, -0.5, picture(p::HEDGE))
+                    .stand(0.68, 0.0, FRAC_PI_2, rug(3.2, 0.75, p::ROOF_BRICK))
+                    .ceiling(1.2, 2.7, pendant(p::MONEY))
+            }),
+            ("house.s0.stable", plank, |d| {
+                d.wall(North, 3.65, manger())
+                    .wall(South, 3.7, bales())
+                    .wall(West, 1.55, picture(p::WALL_BUTTER))
+                    .ceiling(3.6, 2.2, pendant(p::DOOR_RED))
+            }),
+            ("house.s0.store", plank, |d| {
+                d.wall(South, 3.62, shelf(1.6, true))
+                    .wall(East, -1.75, sacks(p::HAY).scale(0.85))
+                    .wall(North, 3.95, barrel())
+                    .ceiling(3.6, -2.2, pendant(p::MONEY))
+            }),
+            (
+                "house.s1.bedroom",
+                (p::WALL_CORAL.mix(p::PAPER, 0.5), PLAIN),
+                |d| {
+                    d.wall(North, -2.9, bed(1.7, p::ROOF_BRICK))
+                        .wall(North, -0.88, wardrobe(p::HEDGE))
+                        .wall(North, -1.72, nightstand(p::WOOD_LIGHT))
+                        .wall(South, -2.5, armchair(p::HEDGE))
+                        .stand(-2.4, 2.55, 0.0, rug(2.4, 0.9, p::WALL_BUTTER))
+                        .ceiling(-2.4, 2.5, pendant(p::WALL_BUTTER))
+                },
+            ),
+            (
+                "house.s1.children",
+                (p::WALL_MINT.mix(p::PAPER, 0.3), PLAIN),
+                |d| {
+                    d.wall(South, -3.1, bunk(p::DOOR_RED, p::WALL_SKY))
+                        .wall(North, -2.5, toys())
+                        .wall(South, -1.0, dresser(p::WALL_BUTTER))
+                        .wall(West, -3.1, crates().scale(0.8))
+                        .stand(-2.3, -2.4, 0.0, rug(2.2, 1.2, p::WALL_TEAL))
+                        .ceiling(-2.3, -2.4, pendant(p::DOOR_RED))
+                },
+            ),
+            ("house.s1.landing", white, |d| {
+                d.wall(West, 0.0, picture(p::ROOF_BRICK))
+                    .wall(West, -3.2, lamp(p::HEDGE))
+                    .wall(West, 3.2, plant(0.7))
+                    .ceiling(0.7, 2.5, pendant(p::MONEY))
+            }),
+            (
+                "house.s1.bathroom",
+                (p::WALL_SKY.mix(p::PAPER, 0.6), TILES),
+                |d| {
+                    d.wall(North, 3.6, bath())
+                        .wall(East, 1.75, toilet())
+                        .wall(East, 2.9, washstand())
+                        .stand(3.4, 1.9, FRAC_PI_2, rug(1.3, 0.9, p::ROOF_BRICK))
+                        .ceiling(3.5, 1.9, pendant(p::CLOUD))
+                },
+            ),
+            ("house.s1.spinning", butter, |d| {
+                d.stand(3.45, -1.95, -0.4, spinning_wheel())
+                    .stand(3.5, -2.2, 0.0, rug(1.8, 1.4, p::HEDGE))
+                    .wall(South, 4.1, armchair(p::ROOF_BRICK))
+                    .wall(South, 3.05, shelf(0.8, false))
+                    .ceiling(3.5, -1.8, pendant(p::ROOF_BRICK))
+            }),
         ],
     );
-    s.rooms(
-        "barn",
-        &[(p::WOOD_LIGHT.shade(0.9), BOARDS)],
-        vec![vec![
-            hay(),
-            hay(),
-            workbench(1.8),
-            barrel(),
-            sacks(p::HAY),
-            crates(),
-            hay(),
-            pendant(p::DOOR_RED),
-        ]],
-    );
-    s.put(tractor(p::HEDGE), 0.4, -12.4, 0.8);
-    s.put(wind_pump(), -19.6, -13.6, 0.4);
-    s.put(hay_stack(), 12.6, 12.6, 0.4);
-    s.put(hay_stack(), 9.4, -11.6, 1.2);
-    s.put(pumpkins(), -11.6, 11.8, 0.2);
-    s.put(pumpkins(), -14.2, 12.6, 1.4);
-    s.put(scarecrow(), -12.4, 14.6, 0.2);
-    s.put(vegetables(5.0, 2.5), -6.5, -16.8, 0.0);
-    s.put(milk_churns(), -3.6, 4.9, 0.0);
-    s.put(well(), -20.6, 2.0, 0.6);
+    s.finish(|room| {
+        let (trim, windows) = match room {
+            "house.s0.kitchen" => (p::WOOD_DARK, Hanging::Curtains(p::DOOR_RED)),
+            "house.s0.scullery" => (p::WOOD_DARK, Hanging::Blind(p::WALL_BUTTER)),
+            "house.s1.bedroom" => (p::WOOD_DARK, Hanging::Curtains(p::HEDGE)),
+            "house.s1.children" => (p::WOOD_DARK, Hanging::Curtains(p::WALL_BUTTER)),
+            "house.s1.bathroom" => (p::WOOD_DARK, Hanging::Blind(p::ROOF_BRICK)),
+            "house.s1.spinning" => (p::WOOD_DARK, Hanging::Curtains(p::ROOF_BRICK)),
+            _ => (p::WOOD_DARK, Hanging::Nothing),
+        };
+        Finish {
+            trim,
+            windows,
+            moulding: false,
+            ..Finish::default()
+        }
+    });
+    s.put(tractor(p::HEDGE), 8.8, 4.0, 0.5);
+    s.put(hay_bale(), 7.0, -1.6, 0.4);
+    s.put(hay_bale(), 7.4, -3.4, 1.3);
+    s.put(wind_pump(), -10.4, -5.4, 0.4);
+    s.put(pumpkins(), -7.6, 8.2, 0.2);
+    s.put(pumpkins(), -9.4, 7.4, 1.4);
+    s.put(scarecrow(), -8.8, 9.6, 0.2);
+    s.put(milk_churns(), 2.45, 4.6, 0.0);
     s.home
+}
+
+/// Bales for a low place.
+fn bales() -> Item {
+    hay().scale(0.7)
+}
+
+/// Crossed white boards like on barn doors: beside the window, and beside the door in the east.
+fn barn_front() -> Vec<Fitting> {
+    let white = paint(p::TRIM_CREAM);
+    // Middle, half width and half height of a leaf, and the way that it looks.
+    let leaf = |at: Vec3, w: f32, h: f32, out: Vec3| {
+        let along = out.cross(Vec3::Y).abs();
+        let q = |x: f32, y: f32| at + along * (x * w) + Vec3::Y * (y * h) + out * 0.05;
+        let mut s = Shape::new();
+        for (a, b) in [
+            (q(-1.0, -1.0), q(1.0, 1.0)),
+            (q(1.0, -1.0), q(-1.0, 1.0)),
+            (q(-1.05, -1.0), q(1.05, -1.0)),
+            (q(-1.05, 1.0), q(1.05, 1.0)),
+            (q(-1.0, -1.0), q(-1.0, 1.0)),
+            (q(1.0, -1.0), q(1.0, 1.0)),
+        ] {
+            s = s.stick(a, b, 0.13, 1.0, white);
+        }
+        fitting(s.done(), at - out * 0.05)
+    };
+    let mut all = vec![
+        leaf(v(5.0, 1.3, -1.9), 1.2, 1.0, Vec3::X),
+        leaf(v(5.0, 1.3, 0.35), 0.8, 1.0, Vec3::X),
+    ];
+    for y in [1.6, 4.23] {
+        for x in [2.76, 4.64] {
+            all.push(leaf(v(x, y, 4.0), 0.2, 0.62, Vec3::Z));
+        }
+    }
+    all
+}
+
+/// The hatch in the gable of the barn, with a beam, a rope and hay that wants out.
+fn hay_hatch() -> Fitting {
+    let white = paint(p::TRIM_CREAM);
+    let at = v(5.0, 6.35, 0.0);
+    let hay = cloth(p::HAY);
+    let s = Shape::new()
+        .slab(at, v(0.12, 1.35, 1.3), white)
+        .slab(at + v(0.03, 0.0, 0.0), v(0.12, 1.1, 1.05), paint(p::INK))
+        .stick(
+            at + v(-0.2, 1.0, 0.0),
+            at + v(1.0, 1.05, 0.0),
+            0.16,
+            1.0,
+            wood(p::WOOD_DARK),
+        )
+        .stick(
+            at + v(0.85, 1.0, 0.0),
+            at + v(0.85, -0.2, 0.0),
+            0.04,
+            1.0,
+            cloth(p::ROOT),
+        )
+        .blob(at + v(0.1, -0.35, 0.05), v(0.24, 0.24, 0.45), hay)
+        .on(at + v(0.85, -0.65, 0.0), v(0.5, 0.42, 0.7), hay)
+        .on(
+            at + v(0.85, -0.66, 0.0),
+            v(0.51, 0.44, 0.06),
+            cloth(p::DOOR_RED),
+        );
+    fitting(s.done(), v(4.85, 6.9, 0.1))
 }

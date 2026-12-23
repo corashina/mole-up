@@ -105,6 +105,8 @@ impl Den {
 /// A rail around the opening above the stairs, open where the last step arrives.
 pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
     let block = &house.blocks[0];
+    let rules = mole_levels::rules().expect("the rules load");
+    let thick = rules.materials[&block.walls].wall_thickness;
     let mut all = Vec::new();
     for (i, storey) in block.plan.iter().enumerate() {
         let Some(stairs) = &storey.stairs else {
@@ -112,23 +114,46 @@ pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
         };
         let [cx, cz] = block.at;
         let y = (i + 1) as f32 * block.storey_height + FLOOR;
-        // The side away from the wall, in the middle of the hall.
-        let free = if stairs.x[0].abs() < stairs.x[1].abs() {
-            stairs.x[0] - 0.06
-        } else {
-            stairs.x[1] + 0.06
-        };
-        let wall = if free < stairs.x[0] {
-            stairs.x[1]
-        } else {
-            stairs.x[0]
+        // A side that is close to a wall needs no rail.
+        let middle = [
+            stairs.x[0].midpoint(stairs.x[1]),
+            stairs.foot.midpoint(stairs.top),
+        ];
+        let above =
+            block.plan.get(i + 1).and_then(|storey| {
+                storey.rooms.iter().map(|r| r.area).find(|a| {
+                    (a[0]..a[2]).contains(&middle[0]) && (a[1]..a[3]).contains(&middle[1])
+                })
+            });
+        let Some([west, _, east, _]) = above else {
+            continue;
         };
         let away = (stairs.foot - stairs.top).signum();
         let end = stairs.foot + away * 0.06;
-        for (a, b) in [
-            ([free, stairs.top], [free, end]),
-            ([free, end], [wall, end]),
-        ] {
+        let open = [stairs.x[0] - west > 0.6, east - stairs.x[1] > 0.6];
+        let edge = [0, 1].map(|k| {
+            let way = if k == 0 { -1.0 } else { 1.0 };
+            if open[k] {
+                return stairs.x[k] + way * 0.06;
+            }
+            // It starts at the wall and not in it.
+            let wall = [west, east][k];
+            let outer = wall.abs() > block.size[0] * 0.5 - 0.01;
+            let face = wall - way * (thick * if outer { 1.0 } else { 0.5 } + 0.045);
+            if k == 0 {
+                stairs.x[k].max(face)
+            } else {
+                stairs.x[k].min(face)
+            }
+        });
+        let mut rails = vec![([edge[0], end], [edge[1], end], v(0.0, 0.0, away * 0.1))];
+        for k in 0..2 {
+            if open[k] {
+                let out = v(if k == 0 { -0.1 } else { 0.1 }, 0.0, 0.0);
+                rails.push(([edge[k], stairs.top], [edge[k], end], out));
+            }
+        }
+        for (a, b, out) in rails {
             let at = |t: f32| {
                 v(
                     cx + a[0] + (b[0] - a[0]) * t,
@@ -154,15 +179,6 @@ pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
                     s = s.stick(q, q + Vec3::Y * 0.92, 0.045, 1.0, wood(trim));
                 }
                 // On the floor beside the opening.
-                let out = if a[0] == b[0] {
-                    v(
-                        (free - stairs.x[0].midpoint(stairs.x[1])).signum() * 0.1,
-                        0.0,
-                        0.0,
-                    )
-                } else {
-                    v(0.0, 0.0, away * 0.1)
-                };
                 all.push(fitting(s.done(), from.lerp(to, 0.5) + out - Vec3::Y * 0.1));
             }
         }

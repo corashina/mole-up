@@ -580,7 +580,12 @@ impl Rival {
                 (task.stand, task.target) = (outing.stand, outing.target);
             }
             Wish::Use(item) if item.way() == Way::Machine => {
-                task.target = self.pick_target(scene)?;
+                let metal =
+                    (item == Item::Magnet).then(|| metal_machine(scene, self.owner.other()));
+                task.target = match metal.flatten() {
+                    Some(at) => at,
+                    None => self.pick_target(scene)?,
+                };
                 task.stand = self.machine_spot(scene, item)?;
             }
             Wish::Use(item) if item.way() == Way::Hand => {
@@ -1194,7 +1199,7 @@ fn same(a: &Job, b: &Job) -> bool {
 
 /// How to aim a tool. `None` for a tool that the neighbour has not learnt yet.
 fn weapon(item: Item) -> Option<Weapon> {
-    const KNOWN: [Weapon; 9] = [
+    const KNOWN: [Weapon; 12] = [
         Weapon::Catapult,
         Weapon::Gnomes,
         Weapon::BowlingBall,
@@ -1204,6 +1209,9 @@ fn weapon(item: Item) -> Option<Weapon> {
         Weapon::Hose,
         Weapon::Cannon,
         Weapon::Laser,
+        Weapon::TennisMachine,
+        Weapon::Washer,
+        Weapon::Magnet,
     ];
     // They point at a place with the hand, just as with the phone.
     if item.marks() {
@@ -1223,6 +1231,16 @@ fn low(weapon: Weapon, target: Vec3) -> Vec3 {
 fn mirror_stands(scene: &Scene, owner: Owner) -> bool {
     let mut solids = scene.tools.solids();
     solids.any(|(_, solid)| solid.item == Item::Mirror && solid.owner == owner)
+}
+
+/// A metal machine of this person that still works.
+fn metal_machine(scene: &Scene, foe: Owner) -> Option<Vec3> {
+    let bodies =
+        scene.tools.kit(foe).items().filter(|item| {
+            item.is_metal() && scene.tools.readiness(foe, *item) != Readiness::Broken
+        });
+    let mut bodies = bodies.filter_map(|item| scene.tools.body(foe, item));
+    bodies.find(|body| !body.away).map(|body| body.at)
 }
 
 /// The middles of the machines in the other garden that still work.

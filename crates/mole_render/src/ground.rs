@@ -8,6 +8,9 @@ use std::ops::Range;
 
 use crate::gl::{ball, ball_seen, bytes, describe_vertices};
 
+/// Soil deeper than this below the lawn shows only where someone has dug, in metres.
+const HOLE: f32 = 0.1;
+
 /// Part of a buffer, counted in elements.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Block {
@@ -48,6 +51,8 @@ struct Chunk {
     /// Without the padding.
     triangles: u32,
     ball: (Vec3, f32),
+    /// Someone has dug here.
+    dug: bool,
 }
 
 pub struct Ground {
@@ -138,6 +143,7 @@ impl Ground {
             indices,
             triangles: need[1] as u32 / 3,
             ball: ball(mesh),
+            dug: mesh.vertices.iter().any(|v| v.pos[1] < -HOLE),
         });
         Ok(())
     }
@@ -185,9 +191,28 @@ impl Ground {
 
     /// Draws the chunks that can show up in a view. Returns draw calls and triangles.
     pub fn draw(&self, gl: &glow::Context, view_proj: &Mat4) -> (u32, u32) {
+        self.draw_some(gl, view_proj, |_| true)
+    }
+
+    /// Draws only what throws a shadow. A lawn without holes throws none.
+    pub fn draw_shadow(&self, gl: &glow::Context, view_proj: &Mat4) -> (u32, u32) {
+        let dug: Vec<_> = self.chunks.iter().flatten().filter(|c| c.dug).collect();
+        self.draw_some(gl, view_proj, |c| {
+            // The lawn next to a hole keeps the sun out of it.
+            let near = |d: &&Chunk| d.ball.0.distance(c.ball.0) < d.ball.1 + c.ball.1;
+            dug.iter().any(near)
+        })
+    }
+
+    fn draw_some(
+        &self,
+        gl: &glow::Context,
+        view_proj: &Mat4,
+        wanted: impl Fn(&Chunk) -> bool,
+    ) -> (u32, u32) {
         let mut triangles = 0;
         let seen = self.chunks.iter().flatten().filter(|c| {
-            let seen = ball_seen(view_proj, c.ball.0, c.ball.1);
+            let seen = ball_seen(view_proj, c.ball.0, c.ball.1) && wanted(c);
             triangles += if seen { c.triangles } else { 0 };
             seen
         });

@@ -1,14 +1,13 @@
-//! Parts fixed to the outside of a house, and furniture spread through its rooms. All of it is
+//! Parts fixed to the outside of a house. All of them are
 //! made for the straight house of `mole_levels`; the renderer bends it together with the walls.
 
 use glam::{Affine3A, Quat, Vec3};
-use mole_art::home::{Body, Fitting, Room};
+use mole_art::home::{Body, Fitting};
 use mole_art::house::kit::slab;
-use mole_art::mesh::{Material, Mesh, Surface};
+use mole_art::mesh::{Mesh, Surface};
 use mole_art::palette::{self as p, Rgb};
-use mole_levels::{Axis, Block, Chimney, Foundation, House, RoofShape, Side};
+use mole_levels::{Axis, Block, Chimney, House, Side};
 
-use crate::furniture::{Item, Spot};
 use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
 
 const FLOOR: f32 = 0.2;
@@ -30,15 +29,46 @@ impl Style {
     }
 }
 
+/// A door to the garden.
+#[derive(Clone, Copy, Debug)]
+pub struct Door {
+    /// The middle of its sill, on the outer face of the wall.
+    pub at: Vec3,
+    side: Side,
+}
+
+impl Door {
+    fn out(&self) -> Vec3 {
+        match self.side {
+            Side::North => -Vec3::Z,
+            Side::South => Vec3::Z,
+            Side::West => -Vec3::X,
+            Side::East => Vec3::X,
+        }
+    }
+
+    fn along(&self) -> Vec3 {
+        if self.out().x == 0.0 {
+            Vec3::X
+        } else {
+            Vec3::Z
+        }
+    }
+
+    /// The turn that makes +Z look into the garden.
+    fn yaw(&self) -> f32 {
+        let out = self.out();
+        out.x.atan2(out.z)
+    }
+}
+
 /// One block of a house, measured from its middle: `along` the span and `across` the bays.
 pub struct Wing<'a> {
     pub block: &'a Block,
-    house: &'a House,
     /// Half its length along the span and across it.
     pub s: f32,
     pub c: f32,
-    /// Where the ground floor starts, and where the roof does.
-    pub base: f32,
+    /// Where the roof starts.
     pub top: f32,
 }
 
@@ -54,17 +84,11 @@ impl<'a> Wing<'a> {
             Axis::Z => (d, w),
             Axis::X => (w, d),
         };
-        let base = match block.foundation {
-            Foundation::Stilts { height, .. } => height,
-            _ => 0.0,
-        };
         Self {
             block,
-            house,
             s: s * 0.5,
             c: c * 0.5,
-            base,
-            top: base + block.storeys as f32 * block.storey_height,
+            top: block.storeys as f32 * block.storey_height,
         }
     }
 
@@ -95,21 +119,6 @@ impl<'a> Wing<'a> {
         self.top + self.block.roof.height * (1.0 - along.abs() / self.s)
     }
 
-    /// Whether another wing already fills this place.
-    fn covered(&self, q: Vec3) -> bool {
-        self.house.blocks.iter().any(|b| {
-            let other = Wing::new(self.house, &b.id);
-            let away = |i: usize, q: f32| (q - b.at[i]).abs() - b.size[i] * 0.5;
-            let top = other.top
-                + if b.roof.shape == RoofShape::Gable {
-                    0.0
-                } else {
-                    b.roof.height
-                };
-            b.id != self.block.id && away(0, q.x) < 0.02 && away(1, q.z) < 0.02 && q.y < top
-        })
-    }
-
     /// Four corners in house space, turned to face `out`.
     fn quad(&self, q: [(f32, f32, f32); 4], out: Vec3) -> [Vec3; 4] {
         let q = q.map(|(s, y, c)| self.at(s, y, c));
@@ -122,10 +131,18 @@ impl<'a> Wing<'a> {
 
     /// A gable roof that hangs over its walls, with a ridge and boards along the gables.
     pub fn eaves(&self, over: f32, roof: Surface, trim: Rgb) -> Vec<Fitting> {
+        self.eaves_part((-self.c, self.c), over, roof, trim)
+    }
+
+    /// The same for a part of the roof, from one place across the span to another.
+    pub fn eaves_part(
+        &self,
+        (from, to): (f32, f32),
+        over: f32,
+        roof: Surface,
+        trim: Rgb,
+    ) -> Vec<Fitting> {
         let mut all = Vec::new();
-        if self.block.roof.shape == RoofShape::Flat {
-            return all;
-        }
         let rise = self.block.roof.height / self.s;
         let lift = PLATE * (1.0 + rise * rise).sqrt();
         let up = |s: f32, by: f32| self.slope(s) + by * lift;
@@ -135,15 +152,14 @@ impl<'a> Wing<'a> {
             let n = (length / 1.25).round().max(1.0);
             (0..n as i32).map(move |i| (length * i as f32 / n, length * (i + 1) as f32 / n))
         };
+        let ends = [(self.c - to, 1.0f32), (from + self.c, -1.0)].into_iter();
+        let ends = ends.filter(|(gap, _)| *gap < 0.01).map(|(_, end)| end);
         for side in [1.0f32, -1.0] {
             let out = |s: f32| s * side;
             // The lower edge.
-            for (a, b) in steps(2.0 * self.c) {
-                let (a, b) = (a - self.c, b - self.c);
+            for (a, b) in steps(to - from) {
+                let (a, b) = (from + a, from + b);
                 let middle = (a + b) * 0.5;
-                if self.covered(self.at(out(self.s + 0.2), self.top - 0.2, middle)) {
-                    continue;
-                }
                 let (near, far) = (self.s - 0.12, self.s + over);
                 let sheet = |by: f32| {
                     [(near, a), (far, a), (far, b), (near, b)]
@@ -160,18 +176,11 @@ impl<'a> Wing<'a> {
             }
             // The boards up the gable.
             let length = self.s + over;
-            for end in [1.0f32, -1.0] {
+            for end in ends.clone() {
                 for (a, b) in steps(length) {
                     let (a, b) = (a * side, b * side);
                     let middle = (a + b) * 0.5;
                     let inside = middle.clamp(-self.s + 0.2, self.s - 0.2);
-                    if self.covered(self.at(
-                        inside,
-                        self.slope(inside) - 0.3,
-                        end * (self.c + 0.15),
-                    )) {
-                        continue;
-                    }
                     let height = |s: f32| self.top + (self.s - s.abs()) * rise;
                     let (near, far) = (end * (self.c - 0.06), end * (self.c + over * 0.75));
                     let sheet = |by: f32| {
@@ -197,9 +206,16 @@ impl<'a> Wing<'a> {
             }
         }
         // The ridge.
-        let reach = self.c + over * 0.75;
-        for (i, (a, b)) in steps(2.0 * reach).enumerate() {
-            let (a, b) = (a - reach, b - reach);
+        let reach = |place: f32| {
+            if place.abs() > self.c - 0.01 {
+                place + place.signum() * over * 0.75
+            } else {
+                place
+            }
+        };
+        let (from, to) = (reach(from), reach(to));
+        for (i, (a, b)) in steps(to - from).enumerate() {
+            let (a, b) = (from + a, from + b);
             let y = self.top + self.block.roof.height + lift;
             let mut m = Mesh::new();
             let wobble = 0.02 * (i % 3) as f32;
@@ -244,10 +260,6 @@ impl<'a> Wing<'a> {
             for i in 0..n as i32 {
                 let (q, r) = (a.lerp(b, i as f32 / n), a.lerp(b, (i + 1) as f32 / n));
                 let middle = (q + r) * 0.5 + inward * thick * 0.5 + v(x, 0.0, z);
-                if self.covered(middle - inward * (thick * 0.5 + over + 0.1) + Vec3::Y * (y - 0.1))
-                {
-                    continue;
-                }
                 let along = (r - q).abs();
                 let size = v(
                     along.x.max(thick),
@@ -267,15 +279,10 @@ impl<'a> Wing<'a> {
     pub fn corners(&self, w: f32, s: Surface, stones: bool) -> Vec<Fitting> {
         let mut all = Vec::new();
         for storey in 0..self.block.storeys {
-            let y0 = self.base + storey as f32 * self.block.storey_height + FLOOR;
+            let y0 = storey as f32 * self.block.storey_height + FLOOR;
             let y1 = y0 + self.block.storey_height - FLOOR;
             for (i, k) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
                 let corner = |y: f32| self.at(i * self.s, y, k * self.c);
-                let probe = self.at(i * (self.s - 0.1), y0 + 1.0, k * (self.c + 0.1));
-                let other = self.at(i * (self.s + 0.1), y0 + 1.0, k * (self.c - 0.1));
-                if self.covered(probe) || self.covered(other) {
-                    continue;
-                }
                 let inward =
                     (self.at(0.0, 0.0, 0.0) - self.at(i * self.s, 0.0, k * self.c)).signum();
                 let mut shape = Shape::new();
@@ -311,15 +318,67 @@ impl<'a> Wing<'a> {
         all
     }
 
+    /// The triangle of wall under the roof at one end, 1 or -1. The simulation has none. It comes in
+    /// strips, each held by the roof above it.
+    pub fn gable(&self, end: f32, wall: Surface) -> Vec<Fitting> {
+        let n = 8;
+        let edge = |i: i32| self.s * (2.0 * i as f32 / n as f32 - 1.0);
+        let strips = (0..n).map(|i| {
+            let (a, b) = (edge(i), edge(i + 1));
+            let face = |c: f32| {
+                [
+                    (a, self.top - 0.04, c),
+                    (b, self.top - 0.04, c),
+                    (b, self.slope(b), c),
+                    (a, self.slope(a), c),
+                ]
+            };
+            let ahead = self.at(0.0, 0.0, end) - self.at(0.0, 0.0, 0.0);
+            let shape = Shape::new()
+                .panel(self.quad(face(end * (self.c - 0.01)), ahead), wall)
+                .panel(self.quad(face(end * (self.c - 0.1)), -ahead), wall);
+            let middle = (a + b) * 0.5;
+            fitting(
+                shape.done(),
+                self.at(middle, self.slope(middle), end * (self.c - 0.2)),
+            )
+        });
+        strips.collect()
+    }
+
+    /// A window in the gable at one end.
+    pub fn gable_window(
+        &self,
+        end: f32,
+        y: f32,
+        (w, h): (f32, f32),
+        trim: Rgb,
+        lit: bool,
+    ) -> Fitting {
+        let pane = if lit {
+            glow(p::WINDOW_GLOW)
+        } else {
+            shiny(p::WINDOW_GLASS)
+        };
+        let frame = paint(trim);
+        let s = Shape::new()
+            .slab(Vec3::ZERO, v(w + 0.2, h + 0.2, 0.12), frame)
+            .face(v(0.0, 0.0, 0.065), w, h, pane)
+            .slab(v(0.0, 0.0, 0.05), v(0.06, h, 0.06), frame)
+            .slab(v(0.0, 0.0, 0.05), v(w, 0.06, 0.06), frame)
+            .slab(v(0.0, -h * 0.5 - 0.1, 0.06), v(w + 0.34, 0.09, 0.2), frame);
+        let at = self.at(0.0, self.top + y, end * self.c);
+        let out = self.at(0.0, 0.0, end) - self.at(0.0, 0.0, 0.0);
+        let hold = self.at(0.1, self.slope(0.1), end * (self.c - 0.2));
+        fitting(turned(&s.0, at, out.x.atan2(out.z)), hold)
+    }
+
     /// Crossed timbers in the gables.
     pub fn gable_timbers(&self, trim: Rgb) -> Vec<Fitting> {
         let mut all = Vec::new();
         let h = self.block.roof.height;
         for end in [1.0f32, -1.0] {
             let c = end * (self.c + 0.03);
-            if self.covered(self.at(0.0, self.top + h * 0.4, c + end * 0.1)) {
-                continue;
-            }
             let at = |s: f32, y: f32| self.at(s * self.s, self.top + y * h, c);
             let mut shape = Shape::new();
             for (a, b) in [
@@ -412,37 +471,26 @@ impl<'a> Wing<'a> {
         )
     }
 
-    /// Height of the ground floor above the lawn.
-    pub fn floor(&self) -> f32 {
-        self.base + FLOOR
-    }
-
-    /// Middle of a bay, across.
-    pub fn bay(&self, i: u32) -> f32 {
-        self.c * (2.0 * (i as f32 + 0.5) / self.block.bays as f32 - 1.0)
-    }
-
-    /// Doors at the ends of the span: 1 or -1, then across.
-    pub fn doors(&self) -> Vec<(f32, f32)> {
-        let end = |side: Side| match (self.block.span, side) {
-            (Axis::Z, Side::South) | (Axis::X, Side::East) => 1.0,
-            _ => -1.0,
+    pub fn doors(&self) -> Vec<Door> {
+        let [x, z] = self.block.at;
+        let [w, d] = self.block.size.map(|s| s * 0.5);
+        let place = |side, at: f32| match side {
+            Side::North => v(x + at, FLOOR, z - d),
+            Side::South => v(x + at, FLOOR, z + d),
+            Side::West => v(x - w, FLOOR, z + at),
+            Side::East => v(x + w, FLOOR, z + at),
         };
-        let plain = self.block.doors.iter();
-        let plain = plain.map(|d| (end(d.side), self.bay(d.bay)));
-        let ends = |side: Side| match self.block.span {
-            Axis::Z => matches!(side, Side::North | Side::South),
-            Axis::X => matches!(side, Side::West | Side::East),
-        };
-        let planned = self.block.garden_doors();
-        let planned = planned.filter(|d| ends(d.side));
-        plain.chain(planned.map(|d| (end(d.side), d.at))).collect()
+        let all = self.block.garden_doors();
+        all.map(|d| Door {
+            at: place(d.side, d.at),
+            side: d.side,
+        })
+        .collect()
     }
 
     /// A little roof on brackets over a door.
-    pub fn porch(&self, (side, across): (f32, f32), w: f32, style: &Style) -> Fitting {
+    pub fn porch(&self, door: Door, w: f32, style: &Style) -> Fitting {
         let Style { roof, trim, .. } = *style;
-        let y = self.base + FLOOR + 2.2;
         let mut s = Shape::new();
         for x in [-w * 0.42, w * 0.42] {
             s = s
@@ -463,14 +511,14 @@ impl<'a> Wing<'a> {
             roof,
             style.dark(),
         );
-        let at = self.at(side * self.s, y, across);
+        let at = door.at + Vec3::Y * 2.2;
         // The wall above the door holds it, not the door.
-        let hold = self.at(side * (self.s - 0.05), y + 0.12, across);
-        fitting(turned(&s.0, at, self.yaw(side > 0.0)), hold)
+        let hold = at + Vec3::Y * 0.12 - door.out() * 0.05;
+        fitting(turned(&s.0, at, door.yaw()), hold)
     }
 
-    /// A lit lamp on the wall beside a door.
-    pub fn lantern(&self, (side, across): (f32, f32), beside: f32) -> Fitting {
+    /// A lit lamp on the wall beside a door, towards the east or the south.
+    pub fn lantern(&self, door: Door, beside: f32) -> Fitting {
         let iron = shiny(p::METAL_DARK);
         let lamp = Shape::new()
             .stick(v(0.0, 0.2, 0.0), v(0.0, 0.26, 0.22), 0.05, 1.0, iron)
@@ -486,9 +534,9 @@ impl<'a> Wing<'a> {
                 6,
                 iron,
             );
-        let at = self.at(side * self.s, self.base + FLOOR + 1.6, across + beside);
-        let hold = at - (self.at(side, 0.0, 0.0) - self.at(0.0, 0.0, 0.0)) * 0.04;
-        fitting(turned(&lamp.0, at, self.yaw(side > 0.0)), hold)
+        let at = door.at + Vec3::Y * 1.6 + door.along() * beside;
+        let hold = at - door.out() * 0.04;
+        fitting(turned(&lamp.0, at, door.yaw()), hold)
     }
 
     /// A round tower that hangs on a corner from the first floor up. Each storey is one part.
@@ -506,7 +554,7 @@ impl<'a> Wing<'a> {
         let hold = |y: f32| self.at(along - i * 0.1, y, across - k * 0.1);
         let sides = 10;
         let mut all = Vec::new();
-        let first = self.base + self.block.storey_height;
+        let first = self.block.storey_height;
         let stone = paint(trim);
         let foot = Shape::new().turned(
             at(first),
@@ -523,7 +571,7 @@ impl<'a> Wing<'a> {
         );
         all.push(fitting(foot.done(), hold(first - 0.5)));
         for storey in 1..self.block.storeys {
-            let y = self.base + storey as f32 * self.block.storey_height;
+            let y = storey as f32 * self.block.storey_height;
             let h = self.block.storey_height;
             let mut s = Shape::new()
                 .turned(at(y), &[(r, 0.1), (r, h - 0.12)], sides, wall)
@@ -580,122 +628,6 @@ impl<'a> Wing<'a> {
         all.push(fitting(cap.done(), hold(y - 0.3)));
         all
     }
-
-    /// Wallpaper for every room, from the ground floor up and along the span.
-    pub fn papers(&self, papers: &[(Rgb, Material)]) -> Vec<Room> {
-        let mut all = Vec::new();
-        for (i, r) in self.rooms().into_iter().enumerate() {
-            let a = self.at(r.from, r.floor - FLOOR, -self.c);
-            let b = self.at(r.to, r.floor - FLOOR + self.block.storey_height, self.c);
-            all.push(Room {
-                min: a.min(b),
-                max: a.max(b),
-                paper: papers[i % papers.len()],
-            });
-        }
-        all
-    }
-
-    /// The rooms: each floor, from the low end of the span to the high end.
-    pub fn rooms(&self) -> Vec<Space> {
-        let mut lines = vec![-self.s];
-        lines.extend(self.block.inner_walls.iter().map(|w| w - self.s));
-        lines.push(self.s);
-        let cellar = match self.block.foundation {
-            Foundation::Cellar { height, .. } => Some((-height + FLOOR, height)),
-            _ => None,
-        };
-        let floors = (0..self.block.storeys).map(|i| {
-            (
-                self.base + i as f32 * self.block.storey_height + FLOOR,
-                self.block.storey_height,
-            )
-        });
-        let mut all = Vec::new();
-        for (floor, high) in floors.chain(cellar) {
-            for w in lines.windows(2) {
-                all.push(Space {
-                    from: w[0],
-                    to: w[1],
-                    floor,
-                    high: high - FLOOR,
-                });
-            }
-        }
-        all
-    }
-
-    /// Spreads furniture through a room: along both walls, down the middle and on the ceiling.
-    pub fn furnish(&self, room: &Space, items: Vec<Item>) -> Vec<Fitting> {
-        let mut all = Vec::new();
-        let edge = self.c - 0.3;
-        let mut walls: [Vec<Item>; 2] = [Vec::new(), Vec::new()];
-        let mut used = [0.0f32; 2];
-        let (mut middle, mut ceiling, mut rugs) = (Vec::new(), Vec::new(), Vec::new());
-        for item in items {
-            let flat = item.mesh.bounds().is_some_and(|(_, hi)| hi.y < 0.12);
-            match item.spot {
-                Spot::Wall => {
-                    let i = usize::from(used[0] > used[1]);
-                    // Too much for this room.
-                    if used[i] + item.width + 0.1 <= 2.0 * edge {
-                        used[i] += item.width + 0.1;
-                        walls[i].push(item);
-                    }
-                }
-                Spot::Middle if flat => rugs.push(item),
-                Spot::Middle => middle.push(item),
-                Spot::Ceiling => ceiling.push(item),
-            }
-        }
-        for (i, row) in walls.into_iter().enumerate() {
-            let gap = (2.0 * edge - used[i]) / (row.len() + 1) as f32;
-            let mut c = -edge;
-            for item in row {
-                c += gap + item.width * 0.5;
-                let (line, inward) = if i == 0 {
-                    (room.from, 1.0)
-                } else {
-                    (room.to, -1.0)
-                };
-                let along = line + inward * (0.2 + item.depth * 0.5);
-                let foot = self.at(along, room.floor, c);
-                let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
-                let yaw = self.yaw(i == 0);
-                all.push(if hangs {
-                    let hold = self.at(line + inward * 0.05, room.floor + 1.5, c);
-                    inside(turned(&item.mesh, foot, yaw), hold)
-                } else {
-                    standing(&item.mesh, foot, yaw)
-                });
-                c += item.width * 0.5 + 0.1;
-            }
-        }
-        let along = (room.from + room.to) * 0.5;
-        for (row, up) in [(rugs, 0.0), (middle, 0.0), (ceiling, room.high)] {
-            let n = row.len() as f32;
-            for (i, item) in row.into_iter().enumerate() {
-                let c = edge * (2.0 * (i as f32 + 0.5) / n - 1.0);
-                let foot = self.at(along, room.floor + up, c);
-                let yaw = self.yaw(true);
-                all.push(if up > 0.0 {
-                    inside(turned(&item.mesh, foot, yaw), foot + Vec3::Y * 0.1)
-                } else {
-                    standing(&item.mesh, foot, yaw)
-                });
-            }
-        }
-        all
-    }
-}
-
-/// One storey between two inner walls.
-#[derive(Clone, Copy, Debug)]
-pub struct Space {
-    pub from: f32,
-    pub to: f32,
-    pub floor: f32,
-    pub high: f32,
 }
 
 /// A rim and pots on top of a chimney.

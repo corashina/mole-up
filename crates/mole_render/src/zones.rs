@@ -15,16 +15,14 @@ const LAST: f32 = 3.0;
 /// Room for things that fall into holes or lean, in metres.
 const SLACK: f32 = 1.5;
 
-/// Zones that are farther than this from the eye show a copy with fewer corners, in metres.
-const FAR: f32 = 9.0;
-/// In the copy, corners closer to each other than this are one.
-const CELL: f32 = 0.12;
+/// Zones that are farther than the first number from the eye show a copy with fewer corners. In the
+/// copy, corners closer to each other than the second number are one. Both in metres.
+const LEVELS: [(f32, f32); 2] = [(9.0, 0.12), (16.0, 0.24)];
 
 /// The triangles of one zone and a ball around them.
 struct Zone {
-    triangles: Range<u32>,
-    /// The copy for the distance.
-    coarse: Range<u32>,
+    /// In full, then the copy of each level.
+    versions: [Range<u32>; LEVELS.len() + 1],
     middle: Vec3,
     radius: f32,
 }
@@ -58,33 +56,40 @@ impl Zones {
                 let from = start;
                 start += own.len() as u32;
                 Zone {
-                    triangles: from..start,
-                    coarse: 0..0,
+                    versions: std::array::from_fn(|_| from..start),
                     middle: (lo + hi) * 0.5,
                     radius: lo.distance(hi) * 0.5 + SLACK,
                 }
             })
             .collect();
         mesh.indices = all.concat();
-        for zone in &mut zones {
-            let own = zone.triangles.start as usize * 3..zone.triangles.end as usize * 3;
-            let from = mesh.triangle_count() as u32;
-            coarse::add(mesh, own, CELL);
-            zone.coarse = from..mesh.triangle_count() as u32;
+        // Level by level, so that zones next to each other are one range.
+        for (number, (_, cell)) in LEVELS.into_iter().enumerate() {
+            for zone in &mut zones {
+                let own = &zone.versions[0];
+                let own = own.start as usize * 3..own.end as usize * 3;
+                let from = mesh.triangle_count() as u32;
+                coarse::add(mesh, own, cell);
+                zone.versions[number + 1] = from..mesh.triangle_count() as u32;
+            }
         }
         Self(zones)
     }
 
     /// The triangles to draw for a look from `eye`, as few ranges as possible.
     pub fn seen(&self, camera: &Mat4, eye: Vec3) -> Vec<Range<u32>> {
-        let (far, near): (Vec<&Zone>, Vec<&Zone>) = self
+        let mut wanted: Vec<&Range<u32>> = self
             .0
             .iter()
             .filter(|zone| ball_seen(camera, zone.middle, zone.radius))
-            .partition(|zone| eye.distance(zone.middle) - zone.radius > FAR);
-        let near = near.into_iter().map(|zone| &zone.triangles);
+            .map(|zone| {
+                let away = eye.distance(zone.middle) - zone.radius;
+                &zone.versions[LEVELS.iter().filter(|(from, _)| away > *from).count()]
+            })
+            .collect();
+        wanted.sort_by_key(|r| r.start);
         let mut out: Vec<Range<u32>> = Vec::new();
-        for next in near.chain(far.into_iter().map(|zone| &zone.coarse)) {
+        for next in wanted {
             match out.last_mut() {
                 Some(last) if last.end == next.start => last.end = next.end,
                 _ => out.push(next.clone()),

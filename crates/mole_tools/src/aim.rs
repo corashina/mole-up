@@ -33,6 +33,12 @@ pub enum Weapon {
     Cannon,
     /// The same.
     Laser,
+    /// It finds the other person by itself.
+    TennisMachine,
+    /// It hops the way that its owner looks.
+    Washer,
+    /// It pulls at the place that its owner looks at.
+    Magnet,
 }
 
 impl Weapon {
@@ -52,6 +58,9 @@ impl Weapon {
             Self::Hose => Some(Item::Hose),
             Self::Cannon => Some(Item::Cannon),
             Self::Laser => Some(Item::Laser),
+            Self::TennisMachine => Some(Item::TennisMachine),
+            Self::Washer => Some(Item::Washer),
+            Self::Magnet => Some(Item::Magnet),
         }
     }
 
@@ -115,7 +124,12 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             pitch: 0.0,
             hold: 0.0,
         }),
-        Weapon::Phone | Weapon::Laser | Weapon::Cannon => Some(Aim {
+        Weapon::Phone
+        | Weapon::Laser
+        | Weapon::Cannon
+        | Weapon::TennisMachine
+        | Weapon::Washer
+        | Weapon::Magnet => Some(Aim {
             yaw,
             pitch: libm::atan2f(way.y, far),
             hold: if weapon == Weapon::Cannon {

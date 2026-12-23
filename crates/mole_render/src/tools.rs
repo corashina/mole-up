@@ -25,7 +25,9 @@ const LET_GO: f32 = 0.05;
 const FORESEEN: f32 = 5.0;
 /// From this many times the radius of its ball on, a thing shows its copy with fewer corners.
 const DISTANT: f32 = 5.0;
-/// Size of the smallest parts in the copy, as a share of the longest side.
+/// This many times farther away, it shows the copy with the fewest corners.
+const ROUGH: f32 = 2.5;
+/// Size of the smallest parts in the first copy, as a share of the longest side.
 const CELL: f32 = 0.022;
 /// The same for animals, in metres.
 const DISTANT_ANIMAL: f32 = 13.0;
@@ -166,8 +168,10 @@ pub struct Drawn {
 struct Stock {
     shape: Shape,
     model: Model,
-    /// A copy with fewer corners. It throws the shadow, and one sees it from far away.
+    /// A copy with fewer corners for the distance.
     coarse: Model,
+    /// A copy with even fewer. It throws the shadow, and one sees it from across the fence.
+    rough: Model,
 }
 
 /// All models, and what they need to remember between two frames.
@@ -208,15 +212,15 @@ impl Shed {
         // Some of them are as thin as a wire, so their copy would be gone.
         let thin = matches!(shape, Shape::Thing(kind) if !kind.throws_shadow());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
-        let cell = if thin {
-            1e-3
-        } else {
-            (long * CELL).clamp(0.02, 0.2)
+        let copy = |times: f32| {
+            let cell = (long * CELL).clamp(0.02, 0.2) * times;
+            coarse::coarse(&mesh, if thin { 1e-3 } else { cell })
         };
         self.stock.push(Stock {
             shape,
             model: Model::new(gl, &mesh)?,
-            coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
+            coarse: Model::new(gl, &copy(1.0))?,
+            rough: Model::new(gl, &copy(2.0))?,
         });
         Ok(mesh.triangle_count())
     }
@@ -232,16 +236,19 @@ impl Shed {
             Shape::Animal(_) => DISTANT_ANIMAL,
             _ => radius * DISTANT,
         };
-        let far = eye.distance(middle) > from;
-        self.find(drawn.shape)
-            .map(|s| if far { &s.coarse } else { &s.model })
+        let away = eye.distance(middle) / from;
+        self.find(drawn.shape).map(|s| match away {
+            ..1.0 => &s.model,
+            1.0..ROUGH => &s.coarse,
+            _ => &s.rough,
+        })
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
         if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
-        self.find(shape).map(|s| &s.coarse)
+        self.find(shape).map(|s| &s.rough)
     }
 
     /// Call once a frame, before the others.

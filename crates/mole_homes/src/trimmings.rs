@@ -72,7 +72,10 @@ pub fn trimmings(parts: &[Part], rooms: &[Room], finish: impl Fn(&str) -> Finish
         for (i, side) in &sides {
             let wall = side.wall;
             let hole = wall.hole();
-            side.boards(hole, &look, &mut all);
+            // Behind glass everybody would see the back of the boards.
+            if wall.material != "glass" {
+                side.boards(hole, &look, &mut all);
+            }
             let Some((lo, hi)) = hole else { continue };
             match wall.opening {
                 Some(Opening::Window) => side.window(lo, hi, look.windows, &mut all),
@@ -359,18 +362,22 @@ fn moulding(w: f32, trim: Rgb) -> Shape {
 }
 
 fn panels(w: f32, color: Rgb, trim: Rgb) -> Shape {
-    let board = [(SKIRTING - 0.02, 0.008), (PANELS - 0.05, 0.008)];
-    let foot = [(0.0, 0.026), (SKIRTING - 0.02, 0.026), (SKIRTING, 0.008)];
+    let board = [(SKIRTING - 0.02, 0.018), (PANELS - 0.05, 0.018)];
+    let foot = [(0.0, 0.03), (SKIRTING - 0.02, 0.03), (SKIRTING, 0.018)];
     let rail = [
-        (PANELS - 0.06, 0.008),
+        (PANELS - 0.06, 0.018),
         (PANELS - 0.015, 0.035),
         (PANELS, 0.0),
     ];
     let middle = (SKIRTING + PANELS - 0.06) * 0.5;
     let shape = strip(Shape::new(), w, &board, wood(color));
     let shape = strip(shape, w, &foot, paint(trim));
-    strip(shape, w, &rail, paint(trim)).raised(
-        v(0.0, middle, 0.008),
+    let shape = strip(shape, w, &rail, paint(trim));
+    if w < 0.2 {
+        return shape;
+    }
+    shape.raised(
+        v(0.0, middle, 0.018),
         w - 0.09,
         PANELS - SKIRTING - 0.15,
         0.016,

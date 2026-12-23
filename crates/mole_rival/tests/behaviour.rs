@@ -573,6 +573,8 @@ fn every_tool_that_a_neighbour_brings_is_used_against_the_other_house() {
         ("plane", 1.0),
         ("crane", 1.0),
         ("water_truck", 1.0),
+        ("tennis_machine", 1.0),
+        ("washing_machine", 1.0),
     ];
     for (id, _) in LIKES {
         let item = Item::from_id(id).expect("a tool");
@@ -611,4 +613,19 @@ fn a_mattress_goes_in_front_of_the_wall_that_was_hit() {
     assert!(garden.tools.holds(ME).is_none(), "still in the hands");
     assert!((at.x - 3.0).abs() < 1.0, "it stands at {at}");
     assert!((-8.0..-4.0).contains(&at.z), "it stands at {at}");
+}
+
+#[test]
+fn the_magnet_pulls_a_machine_over_the_fence() {
+    let who = Character {
+        likes: &[("magnet", 1.0)],
+        ..Character::millionaire()
+    };
+    let mut garden = Garden::with(who, 3);
+    garden.tools = common::tools_with(1, Kit::new([Item::Magnet, Item::Cannon]));
+    let gone = garden.count(60.0, |g| {
+        let mut machines = g.tools.kit(Owner::You).items();
+        machines.any(|item| g.tools.body(Owner::You, item).is_some_and(|m| m.at.z < 0.0))
+    });
+    assert!(gone > 0);
 }
