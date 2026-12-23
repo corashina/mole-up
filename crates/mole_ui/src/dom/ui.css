@@ -17,7 +17,6 @@
   --sky: #79c3d6;
   --water: #2f9fe0;
   --stone: #cdb994;
-  --sonar: #4cf0d2;
   --focus: #1f5fd0;
 
   /* 20px at 1920x1080. Every size below is in em, so the player's text size
@@ -54,21 +53,14 @@
 .mole-ui svg .a { fill: var(--accent); }
 .mole-ui svg .y { fill: var(--yellow); }
 .mole-ui svg .s { fill: var(--soil); }
-.mole-ui svg .g { fill: var(--grass); }
-.mole-ui svg .f, .mole-ui svg .snout, .mole-ui svg .pink { fill: #f29a9b; }
 .mole-ui svg .k { fill: var(--ink); stroke: none; }
 .mole-ui svg .n { fill: none; }
-.mole-ui svg .x { fill: none; stroke: var(--accent); stroke-width: 5; }
 .mole-ui svg .light { fill: var(--soil-light); }
 .mole-ui svg .stone { fill: var(--stone); }
-.mole-ui svg .water { fill: var(--water); }
-.mole-ui svg .shine { fill: none; stroke: var(--paper); }
 .mole-ui svg .glass { fill: var(--water); }
 .mole-ui svg .w1 { fill: var(--paper); }
 .mole-ui svg .w2 { fill: #e5b98a; }
 .mole-ui svg .w3 { fill: #b9cf9b; }
-.mole-ui svg .fur { fill: #4b3f63; }
-.mole-ui svg .belly { fill: #7a6a96; }
 
 /* The garden behind the menus */
 .mole-ui .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--sky); }
@@ -77,13 +69,11 @@
 .mole-ui .backdrop .cloud { fill: var(--paper); }
 .mole-ui .backdrop .hedge { fill: var(--grass-dark); }
 .mole-ui .backdrop .grass { fill: var(--grass); }
-.mole-ui .backdrop .soil { fill: var(--soil); }
-.mole-ui .backdrop .pebble { fill: var(--soil-light); stroke-width: 6; }
-.mole-ui .backdrop .tunnel-edge { fill: none; stroke-width: 206; }
-.mole-ui .backdrop .tunnel { fill: none; stroke: var(--soil-dark); stroke-width: 188; }
 .mole-ui .backdrop .n { stroke-width: 10; }
-.mole-ui .backdrop g path { stroke-width: 2.6; }
-.mole-ui .backdrop g + path + g path { stroke-width: 8; }
+.mole-ui .backdrop .flight { fill: none; stroke: var(--paper); stroke-width: 8; stroke-dasharray: 4 30; }
+.mole-ui .backdrop .home path { stroke-width: 2.6; }
+.mole-ui .backdrop .toy path { stroke-width: 2.4; }
+.mole-ui .backdrop .fence path { stroke-width: 8; }
 
 /* Menus */
 .mole-ui .menus, .mole-ui .layer { position: absolute; inset: 0; }
@@ -120,7 +110,7 @@
 .mole-ui .signpost .sign:nth-child(even) { transform: rotate(.8deg); }
 .mole-ui [data-c]:not([aria-disabled]):hover { filter: brightness(1.07); }
 .mole-ui .sign:active { translate: .1em .14em; box-shadow: .06em .08em 0 var(--ink); }
-/* Focus is blue and doubled so that it stands out on paper, wood and soil, and
+/* Focus is blue and doubled so that it stands out on paper and wood, and
    is always shown: it is where Enter goes. */
 .mole-ui [data-c]:focus { outline: .24em solid var(--focus); outline-offset: .16em; box-shadow: 0 0 0 .18em var(--paper), .16em .22em 0 .1em var(--ink); }
 .mole-ui [aria-disabled] { cursor: not-allowed; }
@@ -128,7 +118,7 @@
 /* Title */
 .mole-ui .title { justify-self: start; align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 1.1em; padding: 3vh 0 0 3vw; }
 .mole-ui .title h1 { line-height: 0; transform: rotate(-2deg); }
-.mole-ui .logo { width: min(44vw, 70vh); min-width: 16rem; }
+.mole-ui .logo { width: min(36vw, 58vh); min-width: 13rem; }
 .mole-ui .logo path { stroke-width: 9; }
 .mole-ui .logo .drop { transform: translate(9px, 12px); }
 .mole-ui .logo .drop path { fill: var(--ink); stroke-width: 14; }
@@ -157,31 +147,6 @@
 .mole-ui .stamp { position: absolute; top: 1.5em; right: .5em; padding: .1em .5em; background: var(--accent); border: var(--line); border-radius: .3em .6em; transform: rotate(8deg); font-weight: 900; }
 .mole-ui .coins { display: flex; align-items: center; gap: .4em; padding: .15em .9em .15em .5em; background: var(--paper); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-size: 1.35em; font-weight: 900; transform: rotate(1.2deg); }
 .mole-ui .coins .icon { width: 1.5em; height: 1.5em; }
-
-/* The shop: tags hanging on a pegboard */
-.mole-ui .shop { background-color: var(--wood); background-image: radial-gradient(circle, var(--wood-dark) .16em, transparent .17em); background-size: 1.5em 1.5em; }
-.mole-ui .pegs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21em, 100%), 1fr)); gap: 1.7em 1.4em; padding-top: .6em; }
-.mole-ui .tag {
-  position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto 1fr auto; column-gap: 1em; row-gap: .25em;
-  padding: 1.1em 1.1em 1em;
-  background: var(--paper);
-  border: var(--line);
-  border-radius: 1.4em 1.4em .5em .7em / 1.1em 1.3em .6em .5em;
-}
-.mole-ui .tag:nth-child(odd) { transform: rotate(-.6deg); }
-.mole-ui .tag:nth-child(3n+2) { transform: rotate(.7deg); }
-.mole-ui .tag::before { content: ""; position: absolute; top: -.55em; left: calc(50% - .5em); width: 1em; height: 1em; background: var(--soil); border: var(--line); border-radius: 50%; }
-.mole-ui .tag > * { grid-column: 2; }
-.mole-ui .tag > .tool { grid-column: 1; grid-row: 1 / span 4; width: 4.6em; height: 4.6em; margin-top: .3em; }
-.mole-ui .tag .level { display: flex; flex-wrap: wrap; align-items: center; gap: .15em .6em; font-size: .92em; }
-.mole-ui .pips { display: flex; gap: .25em; }
-.mole-ui .pip { width: .95em; height: .95em; border: .14em solid var(--ink); border-radius: 45% 55% 50% 50%; }
-.mole-ui .pip.on { background: var(--ink); }
-.mole-ui .tag .about { font-size: .95em; }
-.mole-ui .tag .improves { font-weight: 800; font-size: .95em; }
-.mole-ui .price { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em; padding: .35em .8em .4em; background: var(--accent); border: var(--line); border-radius: .5em .8em .4em .9em; font-weight: 900; }
-.mole-ui .price .icon { width: 1.5em; height: 1.5em; }
-.mole-ui .price[aria-disabled] { background: var(--paper-dim); font-weight: 700; border-style: dashed; }
 
 /* Settings */
 .mole-ui .sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24em, 100%), 1fr)); gap: 1.2em; align-items: start; }
@@ -220,116 +185,34 @@
 .mole-ui .result .picture { position: relative; flex: none; width: 15em; height: 12.5em; background: var(--sky); border: var(--line); border-radius: .4em .7em .3em .6em; transform: rotate(-1.5deg); overflow: hidden; }
 .mole-ui .result .scene { position: absolute; left: 6%; bottom: 0; width: 88%; height: 88%; }
 .mole-ui .result.won .picture { box-shadow: inset 0 -2em 0 var(--grass); }
-.mole-ui .result.caught .picture { background: var(--paper-dim); }
-.mole-ui .result .ring { position: absolute; inset: 4%; width: 92%; height: 92%; }
-.mole-ui .result .ring path { fill: none; stroke-width: 12; }
-.mole-ui .result .ring .ring-band { stroke: var(--accent); stroke-width: 7; }
+.mole-ui .result.lost .picture { background: var(--paper-dim); }
+.mole-ui .result .star { position: absolute; top: .4em; right: .5em; width: 3.4em; height: 3.4em; rotate: 8deg; }
 .mole-ui .result .words { flex: 1 1 18em; display: flex; flex-direction: column; gap: 1em; }
 .mole-ui .bill div { display: flex; justify-content: space-between; gap: 1em; padding: .2em 0; border-bottom: .12em dashed var(--ink); }
 .mole-ui .bill dd { font-weight: 900; font-size: 1.15em; }
 
-/* HUD: small cards at the edges. The middle stays clear. */
-.mole-ui .hud { position: absolute; inset: 0; }
-.mole-ui .corner { position: absolute; display: flex; align-items: center; gap: .6em; line-height: 1.15; }
-.mole-ui .corner b { display: block; font-weight: 900; font-size: 1.1em; }
-.mole-ui .alert, .mole-ui .house-meter, .mole-ui .body {
-  padding: .35em .8em .4em .5em; background: var(--paper); border: var(--line); border-radius: .5em 1em .6em .9em / .9em .5em 1em .6em;
-}
-.mole-ui .alert { top: 1.1em; left: 1.2em; rotate: -1deg; }
-.mole-ui .house-meter { top: 1.1em; right: 1.2em; rotate: .9deg; }
-.mole-ui .body { bottom: 1.1em; left: 1.2em; rotate: .7deg; }
-.mole-ui .tools { bottom: 1.1em; right: 1.2em; align-items: flex-end; gap: .7em; }
-.mole-ui .alert .face { display: none; width: 2.7em; height: 2.7em; }
-.mole-ui [data-stage=calm] [data-face=calm], .mole-ui [data-stage=curious] [data-face=curious],
-.mole-ui [data-stage=alert] [data-face=alert], .mole-ui [data-stage=hunting] [data-face=hunting] { display: block; }
-.mole-ui .alert[data-stage=curious] { background: var(--yellow); }
-.mole-ui .alert[data-stage=alert] { background: #f9a04b; }
-.mole-ui .alert[data-stage=hunting] { background: var(--accent); }
-.mole-ui .bar { width: 6em; height: .75em; margin-top: .25em; padding: 0; background: var(--paper); border: .13em solid var(--ink); border-radius: .4em .3em; overflow: hidden; }
-.mole-ui .bar i { display: block; height: 100%; background: var(--ink); transform-origin: left; }
-.mole-ui .house-meter span { font-size: .9em; }
-.mole-ui .house-shape { position: relative; width: 3em; height: 3em; }
-.mole-ui .house-shape svg { position: absolute; inset: 0; }
-.mole-ui .filling { position: absolute; inset: 0; background: var(--soil-dark); clip-path: polygon(50% 5%, 95% 45%, 85% 47%, 87% 95%, 13% 95%, 15% 47%, 5% 47%); }
-.mole-ui .filling i { position: absolute; inset: 5% 0; background: var(--accent); transform-origin: bottom; }
-.mole-ui .notch { position: absolute; inset: 5% -.35em 5% -.35em; border-top: .16em dashed var(--ink); filter: drop-shadow(0 .1em 0 var(--paper)); }
-.mole-ui .crack { visibility: hidden; }
-.mole-ui [data-cracks="1"] .c1, .mole-ui [data-cracks="2"] :is(.c1, .c2), .mole-ui [data-cracks="3"] .crack { visibility: visible; }
-.mole-ui .lives { display: flex; gap: .15em; }
-.mole-ui .lives .icon { width: 1.9em; height: 1.9em; }
-.mole-ui .lives [data-lost] path { fill: none; stroke-dasharray: 4 5; opacity: .75; }
-.mole-ui .lives [data-lost] .p { visibility: hidden; }
-.mole-ui .body > span { font-size: .95em; white-space: nowrap; }
-.mole-ui .slot { position: relative; width: 3.4em; height: 3.4em; display: grid; place-items: center; background: var(--paper); border: var(--line); border-radius: .6em .9em .5em .8em; }
-.mole-ui .slot:nth-child(odd) { rotate: -1.5deg; }
-.mole-ui .slot:nth-child(even) { rotate: 1.2deg; }
-.mole-ui .slot .icon { width: 2.3em; height: 2.3em; margin-top: -.35em; }
-.mole-ui .slot .cover { position: absolute; inset: 0; background: var(--soil-dark); opacity: .72; transform: scaleY(0); transform-origin: bottom; border-radius: .4em .7em .3em .6em; }
-.mole-ui .slot[data-open] { background: var(--yellow); }
-.mole-ui .slot .cap { position: absolute; bottom: -.55em; padding: 0 .4em .05em; min-width: 1.6em; font-size: .9em; white-space: nowrap; }
-.mole-ui .slot .count { position: absolute; top: -.5em; right: -.45em; padding: 0 .3em; background: var(--paper); border: .13em solid var(--ink); border-radius: .5em; font-size: .9em; font-weight: 900; }
-.mole-ui .slot .count:empty { display: none; }
-.mole-ui .hint { position: absolute; bottom: 1.1em; left: 50%; max-width: min(32em, 44vw); translate: -50% 0; padding: .4em 1em .5em; text-align: center; background: var(--ink); color: var(--paper); border-radius: .6em 1em .5em .9em; font-weight: 700; }
-
-/* Footsteps: arcs at their direction, or a shiver when it isn't known */
-/* Above the open map: whoever is coming matters more. */
-/* An ellipse round the middle of the screen leaves the view clear and stays out of the corners. */
-.mole-ui .tremor { position: absolute; z-index: 1; left: calc(50% - 4em); top: calc(50% - 1.5em); width: 8em; height: 3em; transform: translate(calc(var(--right) * var(--reach, 41vw)), calc(var(--down) * 33vh)) rotate(var(--turn)); }
-.mole-ui :has(> .map:not([hidden])) > .tremor { --reach: 13vw; }
-.mole-ui .tremor .arcs, .mole-ui .waves { width: 100%; height: 100%; }
-.mole-ui .hud :is(.arcs, .waves) path { fill: none; }
-.mole-ui .hud :is(.arcs, .waves) .edge { stroke-width: 13; }
-.mole-ui .hud :is(.arcs, .waves) .line { stroke: var(--yellow); stroke-width: 6; }
-.mole-ui .who { position: absolute; left: calc(50% - 5em); top: 3em; width: 10em; display: flex; justify-content: center; align-items: center; }
-.mole-ui .who .icon { width: 1.9em; height: 1.9em; margin-right: -.3em; z-index: 1; }
-.mole-ui .who b { padding: .02em .5em .08em; background: var(--paper); border: .13em solid var(--ink); border-radius: .4em .7em; white-space: nowrap; }
-.mole-ui .shiver { position: absolute; left: calc(50% - 7em); bottom: 5em; width: 14em; display: flex; flex-direction: column; align-items: center; }
-.mole-ui .waves { height: 2.8em; }
-.mole-ui .shiver span { padding: .05em .7em .1em; background: var(--paper); border: .13em solid var(--ink); border-radius: .4em .7em; font-weight: 800; }
-
-/* The sonar screen and the map. With large text they shrink before they cover the panels in the corners. */
-.mole-ui .sonar { position: absolute; right: 1.2em; bottom: 5.9em; width: 12.5em; }
-.mole-ui .sonar canvas { display: block; width: min(12.5em, 100vh - 15em); height: min(12.5em, 100vh - 15em); margin-left: auto; rotate: -1deg; }
-.mole-ui .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: .2em .7em; }
-.mole-ui .legend span { display: flex; align-items: center; gap: .3em; }
-.mole-ui .legend b { font-weight: 700; font-size: .92em; }
-.mole-ui .legend .icon { width: 1.2em; height: 1.2em; }
-.mole-ui .sonar .legend { margin-top: .3em; padding: .15em .5em .2em; background: var(--paper); border: var(--line); border-radius: .5em .8em .4em .7em; }
-.mole-ui .sonar .legend:not(:has(span:not([hidden]))) { visibility: hidden; }
-.mole-ui .map { position: absolute; left: 1.2em; top: 50%; translate: 0 -50%; padding: .8em 1em; display: flex; flex-direction: column; gap: .5em; align-items: center; background: var(--paper); border: .2em solid var(--ink); border-radius: var(--crooked); rotate: -1.2deg; }
-.mole-ui .map canvas { height: min(48vh, 30vw, 100vh - 15em); background: var(--paper-dim); border: var(--line); border-radius: .3em .5em .4em .6em; }
-
 /* Movement: short, and only things the browser can move without a new layout */
 .mole-ui .entering > section { animation: arrive .2s cubic-bezier(.3, 1.5, .6, 1); }
-.mole-ui .bought { animation: pop-a .3s cubic-bezier(.3, 1.6, .6, 1); }
 .mole-ui [data-kick=a] { animation: pop-a .25s cubic-bezier(.3, 1.6, .6, 1); }
 .mole-ui [data-kick=b] { animation: pop-b .25s cubic-bezier(.3, 1.6, .6, 1); }
 .mole-ui [aria-disabled][data-kick=a] { animation-name: no-a; }
 .mole-ui [aria-disabled][data-kick=b] { animation-name: no-b; }
-.mole-ui .waves { animation: wobble .16s linear infinite alternate; }
-.mole-ui .ouch { position: absolute; inset: 0; border: 1.6em solid var(--accent); opacity: 0; }
-.mole-ui .ouch[data-kick=a] { animation: ouch-a .5s ease-out; }
-.mole-ui .ouch[data-kick=b] { animation: ouch-b .5s ease-out; }
 .mole-ui .loading {
   position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2em;
   background: var(--soil-dark); color: var(--paper); font-size: 1.4em; font-weight: 800;
   visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s;
 }
 .mole-ui .loading[data-shown] { visibility: visible; opacity: 1; transition: none; }
-.mole-ui .loading .paws { display: flex; gap: 1em; }
-.mole-ui .loading .paw { will-change: transform; }
+.mole-ui .loading .tools { display: flex; gap: 1em; }
+.mole-ui .loading .tools div { will-change: transform; }
 .mole-ui .loading .icon { width: 5em; height: 5em; }
-.mole-ui .loading[data-shown] .paw { animation: dig .5s ease-in-out infinite alternate; }
+.mole-ui .loading[data-shown] .tools div { animation: build .5s ease-in-out infinite alternate; }
 .mole-ui .loading[data-shown] .right { animation-delay: -.5s; }
-@keyframes dig { from { transform: translateY(-.9em) rotate(-8deg); } to { transform: translateY(.9em) rotate(8deg); } }
+@keyframes build { from { transform: translateY(-.9em) rotate(-8deg); } to { transform: translateY(.9em) rotate(8deg); } }
 @keyframes arrive { from { opacity: 0; scale: .95; translate: 0 1em; } }
 @keyframes pop-a { from { scale: 1.12 .9; } }
 @keyframes pop-b { from { scale: 1.12 .9; } }
 @keyframes no-a { 25% { translate: -.3em 0; } 75% { translate: .3em 0; } }
 @keyframes no-b { 25% { translate: -.3em 0; } 75% { translate: .3em 0; } }
-@keyframes wobble { from { transform: translateX(-.25em); } to { transform: translateX(.25em); } }
-@keyframes ouch-a { from { opacity: .9; } }
-@keyframes ouch-b { from { opacity: .9; } }
 /* `!important` because these settings must win over every rule above. */
 .mole-ui.calm, .mole-ui.calm * { animation: none !important; transition: none !important; }
-.mole-ui.no-flash .ouch { display: none; }

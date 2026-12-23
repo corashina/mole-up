@@ -1,49 +1,46 @@
-//! What the player keeps between houses, and between visits.
+//! What the player keeps between fights, and between visits.
 
-use crate::equipment::Loadout;
 use crate::save::SaveDocument;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// The player's best result on one house.
+/// The player's best result against one house.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HouseRecord {
-    /// Whether the house has ever been brought down.
+    /// Whether the player has ever won against it.
     pub completed: bool,
     /// The most of it ever collapsed, 0 to 100.
     pub best_collapse_percent: u8,
 }
 
-/// How one attempt at a house ended.
+/// How one fight ended.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HouseResult<'a> {
     /// The house's permanent id.
     pub house_id: &'a str,
-    /// Whether enough of it collapsed to win.
+    /// Whether the player won.
     pub completed: bool,
     /// How much of it collapsed, 0 to 1.
     pub collapsed: f32,
-    /// Money earned, worked out by the level rules.
+    /// Coins earned in the fight.
     pub payout: u32,
 }
 
-/// Money, equipment and results. Being caught never takes any of it away.
+/// Coins and results. Losing a fight never takes any of it away.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Progress {
-    /// Money to spend in the shop.
+    /// The coins the player has.
     pub money: u32,
-    /// Equipment owned.
-    pub loadout: Loadout,
     /// Best result for each house played, by house id.
     pub houses: BTreeMap<String, HouseRecord>,
 }
 
 impl Progress {
     /// Adds the payout and keeps the better of the old and new result. Call it
-    /// once for each attempt.
+    /// once for each fight.
     pub fn finish_house(&mut self, result: HouseResult<'_>) {
         self.money = self.money.saturating_add(result.payout);
         let record = self.houses.entry(result.house_id.to_owned()).or_default();
@@ -65,7 +62,7 @@ impl Progress {
 }
 
 impl SaveDocument for Progress {
-    const KEY: &'static str = "mole-up.progress";
+    const KEY: &'static str = "fence-feud.progress";
     const VERSION: u64 = 1;
 
     fn migrate(_from: u64, _data: Value) -> Option<Value> {
@@ -86,7 +83,7 @@ mod tests {
 
     fn result(completed: bool, collapsed: f32, payout: u32) -> HouseResult<'static> {
         HouseResult {
-            house_id: "garden_shed",
+            house_id: "brick_cottage",
             completed,
             collapsed,
             payout,
@@ -99,7 +96,7 @@ mod tests {
         progress.finish_house(result(true, 0.92, 100));
         progress.finish_house(result(false, 0.30, 10));
         assert_eq!(
-            progress.house("garden_shed"),
+            progress.house("brick_cottage"),
             Some(&HouseRecord {
                 completed: true,
                 best_collapse_percent: 92
@@ -129,6 +126,6 @@ mod tests {
     fn just_short_of_the_target_is_not_rounded_up() {
         let mut progress = Progress::default();
         progress.finish_house(result(false, 0.699, 0));
-        assert_eq!(progress.houses["garden_shed"].best_collapse_percent, 69);
+        assert_eq!(progress.houses["brick_cottage"].best_collapse_percent, 69);
     }
 }

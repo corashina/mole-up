@@ -9,7 +9,7 @@ use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
 use mole_art::things::{self, ThingKind};
-use mole_art::{ao, coarse};
+use mole_art::ao;
 
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
@@ -510,7 +510,7 @@ impl Renderer {
                     let poses = Poses::new(gl, self.props.len())?;
                     self.garden = Some(Garden {
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
                     });
@@ -533,8 +533,8 @@ impl Renderer {
             let character = characters::build(kind);
             self.models.push(Actor {
                 model: Model::new(&self.gl, &character.mesh)?,
-                coarse: Model::new(&self.gl, &coarse::far(&character))?,
-                shadow: Model::new(&self.gl, &coarse::coarse(&character.mesh, 0.15))?,
+                coarse: Model::new(&self.gl, &mole_art::coarse::far(&character))?,
+                shadow: Model::new(&self.gl, &mole_art::coarse::coarse(&character.mesh, 0.15))?,
                 character,
             });
         }
@@ -825,8 +825,8 @@ impl House {
         if let Some(crook) = &home.crook {
             crook.bend(&mut mesh);
         }
-        rooms::add(&mut mesh, &mut rooms);
         let (middle, radius) = ball(&mesh);
+        rooms::add(&mut mesh, &mut rooms);
         let poses = Poses::new(gl, pieces.len())?;
         let mut house = Self {
             model: Model::new(gl, &mesh)?,

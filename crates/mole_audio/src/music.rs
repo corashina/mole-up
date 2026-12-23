@@ -9,6 +9,11 @@
 //! seeing somebody, and sinking again. It opens the tune on the home chord, returns one semitone
 //! higher, and comes back in F major when the house falls.
 //!
+//! The fight between the neighbours has its own piece over the same harmony, see [`Mood::Feud`]: a
+//! tango, because that is a dance for two people who cannot let go of each other. Its tune is an
+//! argument. The clarinet nags on one side of the stage, the bassoon mocks it on the other, and
+//! in the last bars of each round they shout at the same time.
+//!
 //! How to play it: at every bar line call [`bar`] with the mood from [`MoodTracker::mood`], and
 //! multiply each note by the gain of its [`Layer`] from [`MoodTracker::layer_gains`].
 
@@ -542,11 +547,19 @@ pub enum Mood {
     Alert,
     /// The house is coming down.
     Collapse,
+    /// Two neighbours fight. How much of it is heard follows how lively the fight is.
+    Feud,
 }
 
 impl Mood {
     /// Every mood.
-    pub const ALL: &[Self] = &[Self::Shop, Self::Sneak, Self::Alert, Self::Collapse];
+    pub const ALL: &[Self] = &[
+        Self::Shop,
+        Self::Sneak,
+        Self::Alert,
+        Self::Collapse,
+        Self::Feud,
+    ];
 
     /// Layer gains for playing this mood without a [`MoodTracker`], such as in the shop.
     #[must_use]
@@ -556,6 +569,7 @@ impl Mood {
             Self::Sneak => [1.0, 0.0, CALM_TUNE, 0.0, 0.0],
             Self::Alert => [1.0, 1.0, 1.0, 1.0, 0.0],
             Self::Collapse => [1.0, 1.0, 1.0, 0.0, 1.0],
+            Self::Feud => [1.0, 1.0, 1.0, 0.0, 0.0],
         }
     }
 }
@@ -571,11 +585,19 @@ pub enum Stinger {
     Purchase,
     /// A guard has just noticed the mole.
     Spotted,
+    /// The neighbour is about to do something big.
+    BigAttack,
 }
 
 impl Stinger {
     /// Every stinger.
-    pub const ALL: &[Self] = &[Self::HouseDown, Self::Caught, Self::Purchase, Self::Spotted];
+    pub const ALL: &[Self] = &[
+        Self::HouseDown,
+        Self::Caught,
+        Self::Purchase,
+        Self::Spotted,
+        Self::BigAttack,
+    ];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -844,9 +866,123 @@ const ROMP: Phrase = Phrase {
     ],
 };
 
+/// The argument: "da-da-DEE-da, DUM", said once by each side, then again with less patience, and
+/// then by both together. Who plays which bar is in [`TALKERS`].
+const QUARREL: Phrase = Phrase {
+    chords: [DM, DM, A7, A7, GM, DM, EB, A7],
+    tune: [
+        &[
+            (0.0, 69),
+            (0.75, 69),
+            (1.0, 70),
+            (1.5, 69),
+            (2.0, 74),
+            (3.0, 69),
+        ],
+        &[(0.0, 77), (0.75, 76), (1.0, 74), (1.5, 72), (2.0, 69)],
+        &[
+            (0.0, 73),
+            (0.75, 73),
+            (1.0, 74),
+            (1.5, 73),
+            (2.0, 76),
+            (3.0, 73),
+        ],
+        &[(0.0, 79), (0.75, 77), (1.0, 76), (1.5, 74), (2.0, 73)],
+        &[(0.0, 70), (0.75, 70), (1.0, 72), (1.5, 70), (2.0, 74)],
+        &[(0.0, 69), (0.75, 69), (1.0, 70), (1.5, 69), (2.0, 77)],
+        &[
+            (0.0, 75),
+            (0.5, 74),
+            (1.0, 75),
+            (1.5, 74),
+            (2.0, 79),
+            (3.0, 75),
+        ],
+        &[(0.0, 73), (0.5, 76), (1.0, 73), (1.5, 70), (2.0, 69)],
+    ],
+};
+
+/// As [`QUARREL`], but somebody has the last word.
+const QUARREL_END: Phrase = Phrase {
+    chords: [DM, DM, A7, A7, GM, DM, A7, DM],
+    tune: [
+        QUARREL.tune[0],
+        QUARREL.tune[1],
+        QUARREL.tune[2],
+        QUARREL.tune[3],
+        QUARREL.tune[4],
+        QUARREL.tune[5],
+        &[
+            (0.0, 76),
+            (0.5, 74),
+            (1.0, 73),
+            (1.5, 70),
+            (2.0, 69),
+            (3.0, 73),
+        ],
+        &[(0.0, 74), (0.75, 69), (1.0, 65), (1.5, 69), (2.0, 62)],
+    ],
+};
+
+/// Middle section: long, smug lines about what a nice house one has.
+const BRAG: Phrase = Phrase {
+    chords: [BB, F, C7, F, GM, DM, EB, A7],
+    tune: [
+        &[(0.0, 74), (1.5, 75), (2.0, 74), (3.0, 70)],
+        &[(0.0, 72), (1.5, 74), (2.0, 72), (3.0, 69)],
+        &[(0.0, 70), (1.5, 72), (2.0, 70), (3.0, 67)],
+        &[
+            (0.0, 69),
+            (1.0, 72),
+            (1.5, 71),
+            (2.0, 72),
+            (3.0, 77),
+            (3.5, 76),
+        ],
+        &[(0.0, 74), (0.75, 74), (1.0, 75), (1.5, 74), (2.0, 79)],
+        &[(0.0, 77), (0.75, 76), (1.0, 74), (1.5, 73), (2.0, 74)],
+        &[(0.0, 75), (1.0, 79), (1.5, 78), (2.0, 75)],
+        &[
+            (0.0, 73),
+            (0.5, 74),
+            (1.0, 76),
+            (1.5, 77),
+            (2.0, 79),
+            (3.0, 73),
+        ],
+    ],
+};
+
+/// Who plays each bar of a phrase in [`Mood::Feud`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Talker {
+    You,
+    Them,
+    Both,
+    /// Somebody thinks of an answer.
+    Nobody,
+}
+
+use Talker::{Both, Nobody, Them, You};
+const TALKERS: [[Talker; 8]; 5] = [
+    [You, You, Them, Them, You, Them, Both, Both],
+    [Them, Them, You, You, Them, You, Both, Both],
+    [You, You, Them, Them, You, Them, Both, Nobody],
+    [Them, Nobody, You, Nobody, Them, You, Both, Both],
+    [You, Them, You, Them, Both, Both, Nobody, Both],
+];
+
 /// The eight-bar phrase that a bar belongs to.
 fn phrase(mood: Mood, bar_index: u32) -> &'static Phrase {
     let section = bar_index / 8;
+    if mood == Mood::Feud {
+        return match section % 4 {
+            0 | 1 => &QUARREL,
+            2 => &BRAG,
+            _ => &QUARREL_END,
+        };
+    }
     if mood == Mood::Collapse {
         if section.is_multiple_of(2) {
             &TUMBLE
@@ -883,6 +1019,10 @@ fn swing(beat: f32) -> f32 {
 struct Page {
     notes: Vec<Note>,
     rng: Rng,
+    /// Plays the beats as written, without the limp.
+    straight: bool,
+    /// Moves the players to one side of the stage.
+    lean: f32,
 }
 
 impl Page {
@@ -890,6 +1030,8 @@ impl Page {
         Self {
             notes: Vec::with_capacity(48),
             rng: Rng::new(seed),
+            straight: false,
+            lean: 0.0,
         }
     }
 
@@ -904,11 +1046,11 @@ impl Page {
             0.0
         };
         self.notes.push(Note {
-            beat: swing(beat) + self.rng.range(0.0, 0.012),
+            beat: if self.straight { beat } else { swing(beat) } + self.rng.range(0.0, 0.012),
             instrument,
             midi: midi + octaves * 12.0,
             gain: gain * self.rng.range(0.88, 1.0),
-            pan: instrument.seat(),
+            pan: (instrument.seat() + self.lean).clamp(-0.8, 0.8),
             layer,
         });
     }
@@ -993,6 +1135,52 @@ const HURRY: [Bass; 3] = [
     ],
 ];
 
+/// The limping bass of a tango.
+const TANGO: [Bass; 5] = [
+    &[
+        (0.0, Step::Root),
+        (1.5, Step::Fifth),
+        (2.0, Step::Root),
+        (3.0, Step::Fifth),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.5, Step::Root),
+        (2.0, Step::Fifth),
+        (3.5, Step::Lead),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.0, Step::Root),
+        (2.0, Step::Fifth),
+        (3.0, Step::Root),
+    ],
+    &[
+        (0.0, Step::Root),
+        (1.5, Step::Third),
+        (2.0, Step::Fifth),
+        (3.0, Step::Lead),
+    ],
+    &[
+        (0.0, Step::Root),
+        (0.5, Step::Fifth),
+        (2.0, Step::Root),
+        (3.0, Step::Fifth),
+        (3.5, Step::Lead),
+    ],
+];
+
+/// Castanet rhythms on the woodblock, as beats and pitch offsets.
+const CASTANETS: [&[(f32, f32)]; 7] = [
+    &[(0.5, 0.0), (0.75, 0.0), (1.0, 4.0), (3.0, 0.0)],
+    &[(1.5, 0.0), (1.75, 0.0), (2.0, 4.0)],
+    &[(0.5, 0.0), (1.0, 4.0), (2.5, 0.0), (2.75, 0.0), (3.0, 4.0)],
+    &[(1.0, 0.0), (3.0, 4.0), (3.5, 0.0)],
+    &[(0.5, 0.0), (0.75, 0.0), (1.0, 4.0), (2.5, 0.0), (3.0, 0.0)],
+    &[(2.5, 0.0), (2.75, 0.0), (3.0, 4.0), (3.5, 0.0)],
+    &[(1.0, 4.0), (1.5, 0.0), (3.0, 0.0), (3.25, 0.0), (3.5, 4.0)],
+];
+
 /// Woodblock rhythms as beats and pitch offsets.
 const TICKS: [&[(f32, f32)]; 7] = [
     &[(1.0, 0.0), (3.0, -5.0)],
@@ -1056,6 +1244,7 @@ pub fn bar(mood: Mood, bar_index: u32, seed: u32) -> Vec<Note> {
         Mood::Sneak => sneak(&mut page, &place),
         Mood::Alert => alert(&mut page, &place),
         Mood::Collapse => collapse(&mut page, &place),
+        Mood::Feud => feud(&mut page, &place),
     }
     page.finish()
 }
@@ -1419,6 +1608,88 @@ fn collapse(page: &mut Page, place: &Place) {
     }
 }
 
+fn feud(page: &mut Page, place: &Place) {
+    use Instrument::*;
+    // How far apart the two stand. The neighbour is not always on the right in the game, but an
+    // argument needs two sides.
+    const APART: f32 = 0.42;
+    page.straight = true;
+    let turn = place.index.wrapping_add(place.shift);
+    let root = f32::from(place.chord.bass);
+    let who = pick(&pick(&TALKERS, place.section), place.at);
+
+    bass(page, place, pick(&TANGO, turn), PizzLow, 0.0, 0.24);
+    // Short chords that shrug on the off-beats.
+    let shrugs: &[f32] = pick(&[&[1.0, 3.0], &[0.75, 3.0], &[1.0, 2.5, 3.0]], turn);
+    for &beat in shrugs {
+        page.play(Layer::Bed, PizzHigh, beat, place.chord.tone(1, 62.0), 0.1);
+        page.play(Layer::Bed, PizzHigh, beat, place.chord.tone(2, 66.0), 0.1);
+    }
+
+    // The first time round it is as written. Later they ornament, and lend their seats to others.
+    let loose = if place.section == 0 { 0.0 } else { 0.65 };
+    let (you, them) = pick(
+        &[
+            ((ClarinetShort, 0.0, 0.12), (Bassoon, -12.0, 0.22)),
+            ((PizzHigh, 0.0, 0.36), (Trombone, -12.0, 0.15)),
+            ((ClarinetShort, 0.0, 0.12), (Trombone, -12.0, 0.15)),
+            ((Marimba, 0.0, 0.26), (Bassoon, -12.0, 0.22)),
+        ],
+        place.section,
+    );
+    if who == You || who == Both {
+        page.lean = -APART;
+        tune(page, place, you.0, you.1, you.2, loose);
+    }
+    if who == Them || who == Both {
+        page.lean = APART;
+        // When both shout, this side only hits the words that matter.
+        tune(
+            page,
+            place,
+            them.0,
+            them.1,
+            them.2,
+            if who == Both { 1.0 } else { loose },
+        );
+    }
+    if who == Nobody {
+        // Fingers drum on the fence.
+        page.lean = APART;
+        for (i, beat) in [2.5, 2.75, 3.0, 3.25].into_iter().enumerate() {
+            page.tap(Layer::Tune, Woodblock, beat, -8.0 + 2.0 * i as f32, 0.1);
+        }
+    }
+    page.lean = 0.0;
+
+    // The livelier the fight, the more people join in.
+    for &(beat, up) in pick(&CASTANETS, turn) {
+        page.tap(Layer::Groove, Woodblock, beat, up, 0.13);
+    }
+    for (beat, gain) in [(0.0, 0.1), (1.5, 0.12), (2.0, 0.09), (3.0, 0.14)] {
+        page.tap(Layer::Groove, Snare, beat, 0.0, gain);
+    }
+    if place.at % 4 == 3 {
+        page.tap(Layer::Groove, Snare, 3.5, 0.0, 0.1);
+        page.tap(Layer::Groove, Snare, 3.75, 0.0, 0.12);
+    }
+    page.play(Layer::Groove, Tuba, 0.0, root - 12.0, 0.22);
+    page.play(
+        Layer::Groove,
+        Tuba,
+        2.0,
+        place.chord.low_fifth() - 12.0,
+        0.17,
+    );
+
+    // Something big is coming: strings hold their breath and the kettledrum walks closer.
+    danger(page, place, 0.13);
+    for (i, beat) in [0.0, 1.0, 2.0, 2.5, 3.0, 3.5].into_iter().enumerate() {
+        page.play(Layer::Danger, Timpani, beat, root, 0.1 + 0.02 * i as f32);
+    }
+    omen(page, place);
+}
+
 /// Writes a stinger, sorted by beat. It may run past one bar and fits over any chord change if
 /// the background music is stopped or turned down while it plays.
 #[must_use]
@@ -1497,6 +1768,23 @@ pub fn stinger(kind: Stinger) -> Vec<Note> {
             page.play(layer, Strings, 0.5, 69.0, 0.16);
             page.play(layer, Strings, 0.5, 63.0, 0.13);
         }
+        Stinger::BigAttack => {
+            // "Chan-CHAAN": two steps of a tango, the second a semitone too high.
+            page.straight = true;
+            for (beat, up, gain) in [(0.0, 0.0, 0.75), (0.5, 1.0, 1.0)] {
+                for (instrument, midi, level) in [
+                    (Trombone, 50.0, 0.24),
+                    (Trombone, 57.0, 0.2),
+                    (PizzHigh, 74.0, 0.24),
+                    (Tuba, 38.0, 0.3),
+                    (Timpani, 38.0, 0.28),
+                ] {
+                    page.play(layer, instrument, beat, midi + up, level * gain);
+                }
+            }
+            page.play(layer, Strings, 0.5, 63.0, 0.18);
+            page.play(layer, Strings, 0.5, 69.0, 0.15);
+        }
     }
     page.finish()
 }
@@ -1528,6 +1816,8 @@ pub struct MoodTracker {
     alertness: f32,
     stress: f32,
     gains: [f32; 5],
+    /// How near a big attack is. Only a fight between neighbours has it.
+    danger: Option<f32>,
     /// Seconds before the current mood is allowed to end.
     hold: f32,
     /// Time not yet used up by a whole step.
@@ -1549,6 +1839,7 @@ impl MoodTracker {
             alertness: 0.0,
             stress: 0.0,
             gains: Mood::Sneak.default_gains(),
+            danger: None,
             hold: 0.0,
             spare: 0.0,
         }
@@ -1558,11 +1849,28 @@ impl MoodTracker {
     /// the house is to falling, both from 0 to 1. Set `collapsing` while the house is coming down.
     /// Values that are out of range or not numbers are treated as the nearest sensible value.
     pub fn update(&mut self, dt: f32, alertness: f32, stress: f32, collapsing: bool) {
+        self.danger = None;
         self.spare += tidy(dt, LONGEST_FRAME);
         let (alertness, stress) = (tidy(alertness, 1.0), tidy(stress, 1.0));
         while self.spare >= STEP {
             self.spare -= STEP;
             self.step(alertness, stress, collapsing);
+        }
+    }
+
+    /// Advances a fight between neighbours by `dt` seconds. `heat` is how lively it is, `danger` is
+    /// 1 while a big attack is on its way, and `stress` is how close your house is to losing a
+    /// room, all from 0 to 1. Set `collapsing` when the fight is won and the house comes down.
+    pub fn feud(&mut self, dt: f32, heat: f32, danger: f32, stress: f32, collapsing: bool) {
+        self.spare += tidy(dt, LONGEST_FRAME);
+        let danger = tidy(danger, 1.0);
+        let mut near = self.danger.unwrap_or(0.0);
+        let (heat, stress) = (tidy(heat, 1.0), tidy(stress, 1.0));
+        while self.spare >= STEP {
+            self.spare -= STEP;
+            glide(&mut near, danger, 0.4, 1.2);
+            self.danger = Some(near);
+            self.step(heat, stress, collapsing);
         }
     }
 
@@ -1575,6 +1883,10 @@ impl MoodTracker {
         if collapsing {
             self.mood = Mood::Collapse;
             self.hold = COLLAPSE_HOLD;
+        } else if self.danger.is_some() {
+            if self.hold == 0.0 || self.mood != Mood::Collapse {
+                self.mood = Mood::Feud;
+            }
         } else if self.mood == Mood::Alert {
             if self.alertness < ALERT_OFF && self.hold == 0.0 {
                 self.mood = Mood::Sneak;
@@ -1595,6 +1907,13 @@ impl MoodTracker {
                 1.0,
                 1.0,
                 ramp(self.alertness, 0.2, 0.7),
+                ramp(self.stress, 0.5, 0.95),
+            ],
+            Mood::Feud => [
+                1.0,
+                ramp(self.alertness, 0.15, 0.6),
+                CALM_TUNE + (1.0 - CALM_TUNE) * ramp(self.alertness, 0.1, 0.4),
+                self.danger.unwrap_or(0.0),
                 ramp(self.stress, 0.5, 0.95),
             ],
             Mood::Sneak | Mood::Shop => [
