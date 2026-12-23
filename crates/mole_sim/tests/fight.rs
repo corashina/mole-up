@@ -33,7 +33,8 @@ fn throw(sim: &mut Sim, kind: MissileKind, at: Vector, velocity: Vector) {
     });
 }
 
-/// Middle of a wall piece on the front of the neighbour's house, that no other wall is in front of.
+/// Middle of a wall piece on the front of the neighbour's house, beside the door, that no other wall
+/// is in front of.
 fn front_wall(sim: &Sim, material: &str) -> Vector {
     let names: Vec<&str> = sim.materials().collect();
     let front = sim
@@ -41,7 +42,7 @@ fn front_wall(sim: &Sim, material: &str) -> Vector {
         .iter()
         .filter(|p| p.owner == Owner::Neighbour && names[p.material] == material)
         .map(|p| p.centre())
-        .filter(|c| (1.0..2.6).contains(&c.y) && c.z > -8.3)
+        .filter(|c| (1.0..2.6).contains(&c.y) && c.z > -8.3 && c.x.abs() > 1.2)
         .min_by(|a, b| a.x.abs().total_cmp(&b.x.abs()));
     front.expect("a wall")
 }
@@ -201,12 +202,11 @@ fn a_full_throw_reaches_the_other_house_and_a_short_one_does_not() {
 }
 
 #[test]
-fn rocks_break_wood_and_glass_at_once_and_brick_a_little_later() {
+fn a_rock_breaks_glass_and_brick_at_once() {
     let mut sim = fight();
     let (glass, brick) = (front_wall(&sim, "glass"), front_wall(&sim, "brick"));
     assert_eq!(rocks_to_break(&mut sim, glass), 1);
-    let hits = rocks_to_break(&mut fight(), brick);
-    assert!((2..=3).contains(&hits), "{hits} rocks");
+    assert_eq!(rocks_to_break(&mut fight(), brick), 1);
 }
 
 #[test]

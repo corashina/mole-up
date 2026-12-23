@@ -4,8 +4,8 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Event, Flood, Flying, Hole, Intent, Missile, Person, Piece, STEP, SimBuilder, Soil, Strain,
-    collapse::Collapse, flood::Floods, structure::Structure,
+    Event, Flood, Flying, Hole, Intent, Missile, Person, Piece, RoomState, STEP, SimBuilder, Soil,
+    Strain, collapse::Collapse, flood::Floods, structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -251,6 +251,24 @@ impl Sim {
     #[must_use]
     pub fn damage_share(&self, owner: Owner) -> f32 {
         self.house.damage_share[owner.index()]
+    }
+
+    /// Every room of both houses, in the order that pieces and events use.
+    #[must_use]
+    pub fn rooms(&self) -> &[RoomState] {
+        &self.house.rooms
+    }
+
+    /// The room that a point is in, as an index in [`Sim::rooms`]. Fallen rooms count too.
+    #[must_use]
+    pub fn room_at(&self, at: Vector) -> Option<usize> {
+        self.house.room_at(at)
+    }
+
+    /// Puts a post under a room, which holds it up as long as something solid is below the post.
+    /// Returns false if the room has fallen or nothing is there.
+    pub fn prop(&mut self, room: usize, at: Vector) -> bool {
+        self.house.prop(&self.soil, room, at)
     }
 
     /// The place that is closest to breaking.

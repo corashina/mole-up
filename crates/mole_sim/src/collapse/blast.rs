@@ -59,7 +59,7 @@ impl Collapse {
         }
         self.measure_footing(soil);
         self.report_cracks(&broken, events);
-        self.release_loose(events);
+        self.review_rooms(soil, true, events);
         self.split(&hit);
         self.throw(at, reach * THROW_REACH, power);
         self.check_support = true;
