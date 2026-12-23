@@ -49,7 +49,7 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 |---|---|
 | `crates/mole_app` | The page: start-up, frame loop, one fight and all wiring |
 | `crates/mole_sim` | Houses that break, soil, people and things that fly |
-| `crates/mole_tools` | Rules of the catapult, the plane, rocks and repairs |
+| `crates/mole_tools` | Rules of all tools, from rocks to bees, and of repairs |
 | `crates/mole_rival` | The neighbour played by the computer |
 | `crates/mole_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
 | `crates/mole_gear` | Coins, results, the shop, the five tools you take along, and saves |

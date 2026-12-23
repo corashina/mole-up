@@ -45,6 +45,7 @@ pub fn thing(part: &Part) -> Thing {
             Model::Vacuum => ThingKind::Vacuum,
             Model::Washer => ThingKind::Washer,
             Model::Magnet => ThingKind::Magnet,
+            Model::Molehill => ThingKind::Molehill,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),

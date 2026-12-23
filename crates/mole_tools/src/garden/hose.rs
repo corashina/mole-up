@@ -5,8 +5,8 @@ use mole_core::GRAVITY;
 
 use super::Tank;
 use crate::{
-    Body, Context, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal, STEP,
-    aim::landing_of,
+    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal,
+    STEP, aim::landing_of,
 };
 
 /// Metres per second. Aimed a little up, the water reaches a wall 14 m away.
@@ -77,6 +77,10 @@ impl Gadget for Hose {
                 at: landing.at,
                 radius: RADIUS,
                 seconds: DRIES,
+            });
+            cx.effects.push(Effect::Splash {
+                at: landing.at,
+                reach: RADIUS,
             });
         }
         self.jet = Some(jet);

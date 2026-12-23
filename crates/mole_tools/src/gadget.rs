@@ -12,8 +12,9 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid, Threat,
-    Tuning, World,
+    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
+    Threat, Tuning, World,
+    animals::Animals,
     calls::{Crane, Line, Pizza, WaterTruck},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
@@ -26,6 +27,12 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Something has landed. Machines are damaged already, so most tools need nothing here.
     fn landed(&mut self, _load: Load, _at: Vec3) {}
+
+    /// Water comes down on everything within `reach` metres.
+    fn splashed(&mut self, _at: Vec3, _reach: f32) {}
+
+    /// A room of a house has lost its support and is about to fall.
+    fn creaks(&mut self, _at: Vec3) {}
 
     /// The person has taken something else in the hand, let go of the machine, or fallen over.
     fn let_go(&mut self) {}
@@ -61,6 +68,9 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// What stands, flies or runs around because of this tool. `body` is its machine.
     fn show(&self, _body: Option<&Body>, _out: &mut Vec<Part>) {}
+
+    /// Animals that are out because of this tool.
+    fn animals(&self, _out: &mut Vec<Animal>) {}
 }
 
 /// Makes the tool for an item. The catapult and the plane are older than this, and [`Tools`]
@@ -88,6 +98,9 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Vacuum => Some(Box::new(Vacuum::default())),
         Item::Washer => Some(Box::new(Washer::default())),
         Item::Magnet => Some(Box::new(Magnet::default())),
+        Item::Moles | Item::Dog | Item::Goats | Item::Bees => {
+            Some(Box::new(Animals::new(item, owner)))
+        }
         #[cfg(test)]
         Item::Crank => Some(Box::new(crate::tools::tests::Crank::default())),
     }
@@ -99,6 +112,8 @@ pub struct Input<'a> {
     pub person: &'a Person,
     /// The person on the other side.
     pub foe: &'a Person,
+    /// Everything in both gardens that can be stolen now.
+    pub loot: &'a [Loot],
     /// It is in the hand, or the person holds on to the machine, and they have a hand free.
     pub used: bool,
     /// The fire button is down, or went down in this step. Both are false unless `used`.
@@ -163,6 +178,22 @@ pub enum Effect {
     /// Holds a machine of this person somewhere else, where nobody can use it. It is back at home
     /// in the first step without this.
     Pull { owner: Owner, item: Item, at: Vec3 },
+    /// Takes the pile of planks, or a part of a machine, which breaks.
+    Steal(Loot),
+    /// Brings back what was stolen.
+    GiveBack(Loot),
+    /// Water, or a mower, that sends all animals within `reach` metres home, bees included.
+    Splash { at: Vec3, reach: f32 },
+}
+
+/// Something in a garden that can be stolen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loot {
+    /// Whose it is.
+    pub owner: Owner,
+    /// The machine, or `None` for the pile of planks.
+    pub item: Option<Item>,
+    pub at: Vec3,
 }
 
 impl Context<'_> {
@@ -374,6 +405,8 @@ pub enum Model {
     Vacuum,
     Washer,
     Magnet,
+    /// A heap of soil that moles pushed up.
+    Molehill,
 }
 
 impl Model {

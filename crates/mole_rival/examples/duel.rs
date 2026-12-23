@@ -13,7 +13,9 @@ use mole_core::Owner;
 use mole_levels::{Campaign, House, PartKind, Plot};
 use mole_rival::{Character, Foe, Rival, Scene, Yard};
 use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
-use mole_tools::{Item, Job, JobKind, Kit, Load, Order, STEP, Tools, Vec3, World};
+use mole_tools::{
+    Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tools, Vec3, Wall, World,
+};
 
 const WIN: f32 = 0.7;
 const COINS_FOR_A_HOUSE: f32 = 700.0;
@@ -30,6 +32,15 @@ impl World for Houses<'_> {
         (reach > 0.0)
             .then(|| self.0.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
+    }
+
+    fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
+        self.0.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vec3) -> Option<Wall> {
+        let (at, out) = self.0.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -296,6 +307,30 @@ fn fight(
                     last_hit[Owner::of_side(to.z).index()] = "beams";
                     sim.burn(from, to);
                 }
+                Order::Undermine {
+                    side,
+                    corner,
+                    from,
+                    to,
+                } => {
+                    last_hit[side.index()] = Item::Moles.id();
+                    sim.undermine(side, corner, from, to);
+                }
+                Order::Bite { at, direction } => {
+                    last_hit[Owner::of_side(at.z).index()] = Item::Goats.id();
+                    sim.bite(at, direction);
+                }
+            }
+        }
+        for seen in tools.events() {
+            if let Event::Used {
+                owner,
+                item: item @ (Item::Moles | Item::Dog | Item::Goats | Item::Bees),
+                moment: Moment::Fires,
+                ..
+            } = *seen
+            {
+                counts[owner.index()].uses(item.id());
             }
         }
         sim.step(&mole_sim::Intent::default());

@@ -20,6 +20,7 @@
 //! assert_eq!(sim.damage_share(Owner::Neighbour), 0.0);
 //! ```
 
+mod animals;
 mod board;
 mod builder;
 mod collapse;

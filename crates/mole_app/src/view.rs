@@ -7,17 +7,17 @@ use mole_core::Owner;
 use mole_feel::Sway;
 use mole_levels::{House, PartKind, Plot, Rules};
 use mole_render::{
-    Action, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind, PieceMaterial,
-    PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
+    Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
+    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
 use mole_tools::{
-    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Weapon,
+    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
 
 use crate::things::{flies, thing};
-use crate::{Fight, neighbours};
+use crate::{Fight, animals, neighbours};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -259,11 +259,18 @@ impl View {
         self.parts
             .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
         self.things.extend(self.parts.iter().map(thing));
+        let animals = fight.tools().animals();
+        let animals: Vec<Animal> = {
+            let eye = sim.person().eye_between(blend);
+            animals
+                .iter()
+                .map(|one| animals::animal(one, eye))
+                .collect()
+        };
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
             .flat_map(|side| fight.tools().threats(*side))
-            // Without a radius it is only news.
-            .filter(|threat| threat.radius > 0.0)
+            .filter(Threat::lands)
             .map(|threat| Mark {
                 position: threat.at.to_array(),
                 radius: threat.radius,
@@ -288,7 +295,7 @@ impl View {
             places: &self.places,
             people: &[neighbour(self.neighbour, fight, blend)],
             things: &self.things,
-            animals: &[],
+            animals: &animals,
             catapults: &catapults,
             planes: &planes,
             marks: &marks,

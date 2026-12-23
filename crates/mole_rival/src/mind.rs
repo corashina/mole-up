@@ -26,6 +26,8 @@ pub(crate) enum Wish {
     Fetch,
     /// Go to the door, where somebody rings.
     Answer,
+    /// Throw a rock beside animals that came over the fence.
+    ScareAnimals,
     /// Walk up and down, for want of anything better.
     Stroll,
 }
@@ -53,6 +55,8 @@ pub(crate) struct Facts<'a> {
     /// Something lies on the lawn.
     pub toy: bool,
     pub doorbell: bool,
+    /// Animals of the player are doing harm in sight.
+    pub animals: bool,
     /// How far the neighbour is behind, from 0 to 1.
     pub losing: f32,
 }
@@ -100,6 +104,7 @@ pub(crate) fn choose(
         (Wish::Rest, f.tired, 2.0),
         (Wish::Fetch, f.toy, 1.4),
         (Wish::Answer, f.doorbell, 1.0),
+        (Wish::ScareAnimals, f.animals && who.likes_rocks > 0.0, 1.0),
         (Wish::Stroll, f.may_attack, 0.0),
     ];
     let shield = f.shield.map(|item| {
@@ -149,6 +154,7 @@ mod tests {
         tired: false,
         toy: false,
         doorbell: false,
+        animals: false,
         losing: 0.3,
     };
 

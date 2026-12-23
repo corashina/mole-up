@@ -111,6 +111,8 @@ impl Follow {
                 },
                 on: f32::from(self.runs == Some(item)),
             }
+        } else if tool.marks() {
+            Hold::Empty
         } else if self.thrown < THROW {
             Hold::Thrown { since: self.thrown }
         } else if let Some(pull) = tools.power(you) {

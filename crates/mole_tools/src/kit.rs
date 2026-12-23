@@ -65,6 +65,11 @@ pub enum Item {
     Washer,
     /// It pulls machines and furniture over the fence.
     Magnet,
+    /// Four kinds of animals to let go. See `animals.rs`.
+    Moles,
+    Dog,
+    Goats,
+    Bees,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -93,6 +98,10 @@ impl Item {
         Self::Vacuum,
         Self::Washer,
         Self::Magnet,
+        Self::Moles,
+        Self::Dog,
+        Self::Goats,
+        Self::Bees,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -110,6 +119,7 @@ impl Item {
                 Way::Hand
             }
             Self::Mattress | Self::Mirror => Way::Shield,
+            Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -140,6 +150,10 @@ impl Item {
             Self::Vacuum => "vacuum",
             Self::Washer => "washing_machine",
             Self::Magnet => "magnet",
+            Self::Moles => "moles",
+            Self::Dog => "dog",
+            Self::Goats => "goats",
+            Self::Bees => "bees",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -169,6 +183,7 @@ impl Item {
             | Self::Vacuum => 0,
             Self::Mattress => 5,
             Self::Mirror => 1,
+            Self::Moles | Self::Dog | Self::Goats | Self::Bees => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -210,6 +225,10 @@ impl Item {
             Self::Vacuum => "Vacuum cleaner",
             Self::Washer => "Jumping washing machine",
             Self::Magnet => "Giant magnet",
+            Self::Moles => "Moles",
+            Self::Dog => "Dog",
+            Self::Goats => "Goats",
+            Self::Bees => "Bees",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
@@ -226,6 +245,13 @@ impl Item {
     #[must_use]
     pub fn needs_mark(self) -> bool {
         self != Self::Pizza
+    }
+
+    /// Whether a person points it at a place on the other side to use it.
+    #[must_use]
+    pub fn marks(self) -> bool {
+        self.way() == Way::Phone
+            || matches!(self, Self::Moles | Self::Dog | Self::Goats | Self::Bees)
     }
 
     /// What a person holds in the hand to use it. Nothing for what stands in the garden.

@@ -53,6 +53,16 @@ pub enum Order {
     Carry { object: u16, at: Vec3 },
     /// Let go of what was carried.
     Drop { object: u16 },
+    /// Dig the ground away below the footings of the house on this side that are between `from` and
+    /// `to` metres from the corner.
+    Undermine {
+        side: Owner,
+        corner: Vec3,
+        from: f32,
+        to: f32,
+    },
+    /// Take one piece of a wooden wall away.
+    Bite { at: Vec3, direction: Vec3 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -172,6 +182,12 @@ pub enum Refusal {
     NothingToSuck,
     /// The magnet finds no metal there.
     NoMetal,
+    /// These animals are still out.
+    AnimalsOut,
+    /// They came home a short time ago.
+    AnimalsRest,
+    /// Goats eat nothing but wood.
+    NoWood,
 }
 
 /// Something large that is about to land.
@@ -186,4 +202,12 @@ pub struct Threat {
     pub radius: f32,
     /// Seconds until it lands.
     pub left: f32,
+}
+
+impl Threat {
+    /// Whether something hits the ground there. Bees only come, and without a radius it is news.
+    #[must_use]
+    pub fn lands(&self) -> bool {
+        self.radius > 0.0 && self.item != Item::Bees
+    }
 }
