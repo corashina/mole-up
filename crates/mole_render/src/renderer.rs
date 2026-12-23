@@ -17,7 +17,7 @@ use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
-use crate::shadows::Shadows;
+use crate::shadows::{PARTS, Shadows};
 use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 
 use crate::zones::Zones;
@@ -596,7 +596,7 @@ impl Renderer {
 
     fn draw_shadows(&mut self, people: &[Posed], tools: &[Drawn], dt: f32) {
         let Some(later) = &self.later else { return };
-        let (still, moving) = self
+        let (parts, moving) = self
             .shadows
             .due(!people.is_empty() || !tools.is_empty(), dt);
         let gl = &self.gl;
@@ -605,15 +605,19 @@ impl Renderer {
             p.bind(gl, &[("u_poses", 2)]);
             p.set(gl, "u_shadow_proj", &matrix);
         };
-        if still {
-            self.fixed.begin_still_shadows(gl);
-            begin(&later.shadow);
-            later
-                .shadow
-                .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
-            self.stats
-                .add(self.ground.draw_shadow(gl, &self.shadow_view));
-            if let Some(garden) = &self.garden {
+        let last = parts.contains(&(PARTS - 1));
+        if !parts.is_empty() {
+            self.fixed.begin_still_shadows(gl, parts.start == 0);
+        }
+        for part in parts.clone() {
+            if part < PARTS - 1 {
+                begin(&later.shadow);
+                let still = [Mat4::IDENTITY; MAX_JOINTS];
+                later.shadow.set(gl, "u_joints", floats(&still));
+                let ground = &self.ground;
+                self.stats
+                    .add(ground.draw_shadow(gl, &self.shadow_view, part > 0));
+            } else if let Some(garden) = &self.garden {
                 begin(&later.piece_shadow);
                 garden.poses.bind(gl);
                 count(&mut self.stats, &garden.shadow).draw(gl);
@@ -628,7 +632,7 @@ impl Renderer {
                 house.model.draw_first(gl, house.skin.shadow);
             }
         };
-        if still && self.shadows.house_is_still {
+        if last && self.shadows.house_is_still {
             houses(&mut self.stats);
         }
         if moving {
@@ -650,7 +654,7 @@ impl Renderer {
                 }
             }
         }
-        if still || moving {
+        if moving || !parts.is_empty() {
             self.fixed.end_shadows(gl);
         }
     }

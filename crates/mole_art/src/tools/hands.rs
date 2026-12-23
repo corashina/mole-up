@@ -3,12 +3,12 @@
 
 use super::{cloth, v};
 use crate::characters::shape::Sculpt;
-use crate::mesh::{Mesh, Surface};
+use crate::mesh::{Material, Mesh, Surface};
 use crate::palette;
 use crate::shader::MAX_JOINTS;
 use crate::things::ThingKind;
 use glam::{EulerRot, Mat4, Quat, Vec3};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 /// `-1` for the left hand, `+1` for the right.
 const SIDE: [f32; 2] = [-1.0, 1.0];
@@ -52,6 +52,11 @@ pub fn build() -> Mesh {
     for i in 0..2 {
         let mut h = Mesh::new();
         one(&mut h);
+        if i == 0 {
+            watch(&mut h);
+        } else {
+            keepsakes(&mut h);
+        }
         // Creases between the fingers.
         crate::ao::bake(&mut h, 0.010, 0.05, 0.32);
         if i == 0 {
@@ -70,7 +75,7 @@ pub fn build() -> Mesh {
 fn one(m: &mut Mesh) {
     let tone = palette::SKIN_PEACH;
     let skin = |j: usize| Surface::paint(tone).joint(j as u8);
-    // Forearm with a rolled sleeve, a watch and freckles.
+    // Forearm with a rolled sleeve and freckles.
     let arm = v(0.0, 0.0, -FOREARM);
     m.limb(
         &[
@@ -85,11 +90,11 @@ fn one(m: &mut Mesh) {
     );
     let sleeve = cloth(palette::WALL_TEAL).joint(ARM as u8);
     m.limb(
-        &[(arm * -0.5, 0.115), (arm * 0.1, 0.100), (arm * 0.42, 0.088)],
+        &[(arm * -0.5, 0.115), (arm * 0.1, 0.100), (arm * 0.60, 0.078)],
         12,
         sleeve,
     );
-    for (z, r) in [(0.40, 0.092), (0.47, 0.089)] {
+    for (z, r) in [(0.58, 0.083), (0.645, 0.080)] {
         // Two soft folds of the rolled cuff.
         let ring: Vec<Vec3> = (0..14)
             .map(|q| {
@@ -102,6 +107,23 @@ fn one(m: &mut Mesh) {
             0.017,
             6,
             sleeve.color(palette::WALL_TEAL.shade(1.12)),
+        );
+    }
+    for (turn, z) in [
+        (-1.9, 0.74),
+        (-1.3, 0.79),
+        (-1.7, 0.83),
+        (-0.9, 0.73),
+        (1.5, 0.80),
+    ] {
+        let (s, c) = f32::sin_cos(turn);
+        let r = 0.0545 - 0.085 * (z - 0.73);
+        m.ball(
+            arm * z + v(c * r, s * r, 0.0),
+            Vec3::splat(0.0035),
+            Quat::IDENTITY,
+            3,
+            skin(ARM).color(tone.mix(palette::HAIR_GINGER, 0.45)),
         );
     }
     // Palm: broad, with a heel and pads below.
@@ -133,6 +155,25 @@ fn one(m: &mut Mesh) {
         7,
         skin(PALM),
     );
+    // Two lines across the palm.
+    for (z, bow, ends) in [
+        (-0.092, 0.012, (-0.030, 0.044)),
+        (-0.070, -0.014, (-0.040, 0.030)),
+    ] {
+        let line: Vec<(Vec3, f32)> = (0..=6)
+            .map(|q| {
+                let t = q as f32 / 6.0;
+                let x = ends.0 + (ends.1 - ends.0) * t;
+                let z = z + bow * (2.0 * t - 1.0);
+                (v(x, palm_y(x, z), z), 0.0022 * (0.4 + (t * PI).sin()))
+            })
+            .collect();
+        m.tube(
+            &line,
+            4,
+            skin(PALM).color(tone.mix(palette::HAIR_GINGER, 0.42)),
+        );
+    }
     let rosy = tone.mix(palette::BLUSH, 0.30);
     for (n, (x, r, long)) in FINGERS.into_iter().enumerate() {
         let (low, high) = if n == 0 {
@@ -192,6 +233,78 @@ fn one(m: &mut Mesh) {
         0.0245,
         skin(THUMB_TIP).color(rosy),
     );
+}
+
+/// How low the palm of [`one`] is, seen from below.
+fn palm_y(x: f32, z: f32) -> f32 {
+    let pads = [
+        (v(0.002, 0.0, -0.066), v(0.060, 0.030, 0.066)),
+        (v(-0.030, -0.014, -0.045), v(0.029, 0.026, 0.040)),
+        (v(0.030, -0.014, -0.050), v(0.026, 0.023, 0.046)),
+    ];
+    let low = pads.map(|(c, r)| {
+        let (a, b) = ((x - c.x) / r.x, (z - c.z) / r.z);
+        c.y - r.y * (1.0 - a * a - b * b).max(0.0).sqrt()
+    });
+    low.into_iter().fold(0.0, f32::min)
+}
+
+/// A round watch on a leather strap.
+fn watch(m: &mut Mesh) {
+    let at = v(0.0, 0.0, -FOREARM * 0.90);
+    let leather = cloth(palette::WOOD_DARK).joint(ARM as u8);
+    m.limb(
+        &[
+            (at + Vec3::Z * 0.016, 0.0470),
+            (at - Vec3::Z * 0.016, 0.0435),
+        ],
+        14,
+        leather,
+    );
+    let flat = Quat::from_rotation_x(-0.1);
+    let top = at + Vec3::Y * 0.044;
+    let mut disc = |up: f32, r: f32, h: f32, s: Surface| {
+        m.ball(top + Vec3::Y * up, v(r, h, r), flat, 5, s.joint(ARM as u8));
+    };
+    disc(
+        0.002,
+        0.029,
+        0.011,
+        Surface::new(palette::MONEY, Material::Shiny),
+    );
+    disc(0.007, 0.024, 0.008, Surface::paint(palette::PAPER));
+    let ink = Surface::paint(palette::INK).joint(ARM as u8);
+    for (turn, long) in [(0.6f32, 0.013), (-1.4, 0.018)] {
+        let to = flat * v(turn.sin(), 0.0, -turn.cos());
+        let from = top + Vec3::Y * 0.0155;
+        m.beam(from, from + to * long, (0.0035, 0.002), 0.6, 0.0, ink);
+    }
+}
+
+/// A plaster on the pointer and a string of beads around the wrist.
+fn keepsakes(m: &mut Mesh) {
+    let (x, r, _) = FINGERS[0];
+    let out = Quat::from_rotation_y(-x * 2.4);
+    let at = |t: f32| v(x, 0.004, KNUCKLE) + out * v(0.0, 0.0, -BONE * t);
+    let plaster = Surface::paint(palette::WALL_BUTTER).joint(POINTER as u8);
+    m.limb(&[(at(0.30), r * 1.05), (at(0.66), r * 1.05)], 9, plaster);
+    let beads = [
+        palette::WALL_BUTTER,
+        palette::DOOR_RED,
+        palette::WALL_SKY,
+        palette::PAPER,
+    ];
+    let n = 13;
+    for q in 0..n {
+        let (s, c) = (q as f32 * TAU / n as f32).sin_cos();
+        m.ball(
+            v(c * 0.0445, s * 0.0445, -FOREARM * 0.88 + 0.004 * c),
+            Vec3::splat(0.0118),
+            Quat::IDENTITY,
+            3,
+            Surface::new(beads[q % beads.len()], Material::Shiny).joint(ARM as u8),
+        );
+    }
 }
 
 fn nail(m: &mut Mesh, at: Vec3, turn: Quat, r: f32, s: Surface) {
