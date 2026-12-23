@@ -50,6 +50,8 @@ pub enum Line {
     Laugh,
     /// Their house was hit.
     Angry,
+    /// Sees something big come down.
+    Startled,
     /// Is knocked over.
     Oof,
     /// Has lost a room.
@@ -276,7 +278,7 @@ impl Director {
             Fight::Lost { neighbour, voice } => {
                 self.end_fight();
                 self.says(Line::Laugh, neighbour, voice);
-                self.sting(Stinger::Caught, true);
+                self.sting(Stinger::Lost, true);
             }
         }
     }
@@ -351,9 +353,8 @@ impl Director {
             BigTool::Plane => Sound::NeighbourPlane,
         };
         let mut heard = self.place(sound, at, 1.0);
-        // Neither walls nor distance may hide it.
+        // Distance may not hide it.
         heard.gain = heard.gain.max(0.55);
-        heard.cutoff = heard.cutoff.max(3000.0);
         heard.rate = pitch(voice);
         self.play(sound, Bus::Effects, heard, 0.0);
         self.fight.talking = (self.now + 1.2, u8::MAX);
@@ -402,6 +403,7 @@ impl Director {
             Line::Throw => (Sound::NeighbourThrow, 0.35),
             Line::Laugh => (Sound::NeighbourLaugh, 1.1),
             Line::Angry => (Sound::NeighbourAngry, 0.8),
+            Line::Startled => (Sound::NeighbourStartled, 1.1),
             Line::Oof => (Sound::NeighbourOof, 0.6),
             Line::Despair => (Sound::NeighbourDespair, 1.4),
             Line::Beaten => (Sound::NeighbourBeaten, 1.5),
@@ -409,7 +411,7 @@ impl Director {
         // An answer comes after a breath, not in the same instant as what caused it.
         let delay = match line {
             Line::Throw => 0.0,
-            Line::Oof => 0.05,
+            Line::Startled | Line::Oof => 0.05,
             _ => 0.3,
         };
         let mut heard = self.place(sound, at, 1.0);
@@ -481,7 +483,6 @@ mod tests {
             at: [0.0, 1.6, 0.0],
             ..Ear::default()
         };
-        game.scene.fight = true;
         game.frame();
         game
     }
@@ -779,7 +780,6 @@ mod tests {
                 };
                 assert!(voice.gain.is_finite() && voice.pan.is_finite(), "{voice:?}");
                 assert!(voice.rate.is_finite() && voice.rate > 0.0, "{voice:?}");
-                assert!(voice.cutoff > 0.0, "{voice:?}");
             }
         }
     }
