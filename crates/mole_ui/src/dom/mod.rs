@@ -11,6 +11,7 @@ mod loading;
 mod menus;
 mod pictures;
 mod store;
+mod tools;
 
 use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
@@ -25,8 +26,8 @@ use guide::GuideCards;
 use js_sys::{Function, Promise, Reflect};
 use loading::Loading;
 use menus::Content;
-use mole_gear::Progress;
 use mole_gear::save::{self, Loaded, SaveDocument};
+use mole_gear::{Progress, Shop};
 use std::cell::RefCell;
 use std::rc::Rc;
 pub use store::LocalStore;
@@ -81,6 +82,14 @@ struct State {
 }
 
 impl Ui {
+    /// Fills the shelves of the shop. Call it once, before `show_progress`.
+    pub fn fill_shop(&self, shop: Shop) {
+        self.with(|state| {
+            state.content.shop = shop;
+            Ok(())
+        });
+    }
+
     /// Builds the interface inside an element that covers the game's canvas, and
     /// shows the title. Settings are loaded and saved from here on.
     pub fn new(parent: &HtmlElement) -> Result<Self, JsValue> {
@@ -113,6 +122,8 @@ impl Ui {
             screens: Screens::default(),
             content: Content {
                 progress: Progress::default(),
+                shop: Shop::default(),
+                just_bought: None,
                 houses: Vec::new(),
                 report: None,
                 settings: Settings::default(),
@@ -143,7 +154,7 @@ impl Ui {
         Ok(ui)
     }
 
-    /// Shows the player's coins and houses. Call it at the start and
+    /// Shows the player's coins, tools and houses. Call it at the start and
     /// whenever the progress changes.
     pub fn show_progress(&self, progress: &Progress, houses: Vec<HouseCard>) {
         self.with(|state| {
@@ -361,7 +372,9 @@ impl State {
         let before = self.screens.top();
         let action = self.screens.handle(command, &mut self.content.settings);
         self.content.key_refused = false;
-        match action {
+        self.content.just_bought = None;
+        match &action {
+            Some(UiAction::Buy(id)) => self.content.just_bought = Some(id.clone()),
             Some(UiAction::SettingsChanged) => {
                 let settings = self.content.settings.clone();
                 self.save(&settings);

@@ -148,6 +148,53 @@
 .mole-ui .coins { display: flex; align-items: center; gap: .4em; padding: .15em .9em .15em .5em; background: var(--paper); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-size: 1.35em; font-weight: 900; transform: rotate(1.2deg); }
 .mole-ui .coins .icon { width: 1.5em; height: 1.5em; }
 
+/* Before a fight */
+.mole-ui .meet { width: min(62em, 100%); }
+.mole-ui .meet .about { align-items: center; text-align: center; gap: .6em; }
+.mole-ui .meet .about .house { width: 11em; height: 9em; }
+.mole-ui .meet .loves { display: flex; align-items: center; gap: .5em; padding: .2em .8em .25em .5em; background: var(--yellow); border: var(--line); border-radius: .5em .9em .4em .8em; font-weight: 800; }
+.mole-ui .bag { display: grid; gap: .4em; }
+.mole-ui .packing { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7em; padding: .25em .7em .3em .5em; background: none; border: .14em dashed var(--ink); border-radius: .5em .9em .4em .8em; }
+.mole-ui .packing .name { text-align: left; font-weight: 800; }
+.mole-ui .packing .word { font-size: .92em; }
+.mole-ui .packing[aria-pressed=true] { background: var(--yellow); border-style: solid; }
+.mole-ui .packing[aria-pressed=true] .word::after { content: " \2713"; font-weight: 900; }
+.mole-ui .packing[aria-disabled] { background: var(--paper-dim); }
+.mole-ui .always { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .9em; margin-top: .5em; font-size: .92em; }
+.mole-ui .always .one { display: flex; align-items: center; gap: .35em; font-weight: 800; }
+.mole-ui .always .icon { width: 1.7em; height: 1.7em; }
+
+/* The shop: tags hanging on a pegboard */
+.mole-ui .shop { background-color: var(--wood); background-image: radial-gradient(circle, var(--wood-dark) .16em, transparent .17em); background-size: 1.5em 1.5em; }
+.mole-ui .shelves { display: grid; gap: 1.6em; padding-top: .6em; }
+.mole-ui .pegs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21em, 100%), 1fr)); gap: 1.7em 1.4em; }
+.mole-ui .tag {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; align-items: start; gap: .25em .9em;
+  padding: 1em 1.1em 1.1em;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: .7em 1.1em .6em 1em / 1em .6em 1.1em .7em;
+}
+.mole-ui .tag:nth-child(odd) { transform: rotate(-.6deg); }
+.mole-ui .tag:nth-child(3n+2) { transform: rotate(.7deg); }
+.mole-ui .tag::before { content: ""; position: absolute; top: -.55em; left: calc(50% - .5em); width: 1em; height: 1em; background: var(--soil); border: var(--line); border-radius: 50%; }
+.mole-ui .tag > * { grid-column: 2; }
+.mole-ui .tag > .tool { grid-column: 1; grid-row: 1 / span 4; width: 4.6em; height: 4.6em; margin-top: .3em; }
+.mole-ui .tag .level { display: flex; flex-wrap: wrap; align-items: center; gap: .15em .6em; font-size: .92em; }
+.mole-ui .pips { display: flex; gap: .25em; }
+.mole-ui .pip { width: .95em; height: .95em; border: .14em solid var(--ink); border-radius: 45% 55% 50% 50%; }
+.mole-ui .pip.on { background: var(--ink); }
+.mole-ui .tag .about { font-size: .95em; }
+.mole-ui .tag .improves { font-weight: 800; font-size: .95em; }
+.mole-ui .price { grid-column: 1 / -1; align-self: end; display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em; padding: .35em .8em .4em; background: var(--accent); border: var(--line); border-radius: .5em .8em .4em .9em; font-weight: 900; }
+.mole-ui .price .icon { width: 1.5em; height: 1.5em; }
+.mole-ui .price[aria-disabled] { background: var(--paper-dim); font-weight: 700; border-style: dashed; }
+.mole-ui .bought { animation: pop-a .3s cubic-bezier(.3, 1.6, .6, 1); }
+.mole-ui .not-yet ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17em, 100%), 1fr)); gap: .5em 1em; margin: .3em 0 0; padding: 0; list-style: none; }
+.mole-ui .not-yet li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .6em; line-height: 1.2; }
+.mole-ui .not-yet li .icon { grid-row: 1 / span 2; opacity: .55; }
+.mole-ui .not-yet li span { font-size: .92em; }
+
 /* Settings */
 .mole-ui .sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24em, 100%), 1fr)); gap: 1.2em; align-items: start; }
 .mole-ui .sheet { display: flex; flex-direction: column; gap: .35em; padding: 1em 1.1em 1.1em; background: var(--paper); border: var(--line); border-radius: .6em 1.1em .5em 1em / 1em .5em 1.1em .6em; }
@@ -190,6 +237,8 @@
 .mole-ui .result .words { flex: 1 1 18em; display: flex; flex-direction: column; gap: 1em; }
 .mole-ui .bill div { display: flex; justify-content: space-between; gap: 1em; padding: .2em 0; border-bottom: .12em dashed var(--ink); }
 .mole-ui .bill dd { font-weight: 900; font-size: 1.15em; }
+
+.mole-ui .result .news { align-self: start; padding: .25em .7em .3em; background: var(--yellow); border: var(--line); border-radius: .5em .8em .4em .7em; font-weight: 800; }
 
 /* Large text in a low window: the words matter more than the picture. */
 @container (max-height: 26em) {

@@ -5,6 +5,8 @@ use crate::fight::percent;
 use crate::guide::{Height, Side, Way};
 use crate::screens::{Ending, HouseReport, Notice, Question};
 use crate::settings::{Slider, Toggle};
+use mole_gear::shop::{Lock, Offer};
+use mole_levels::{GoodsKind, Improvement};
 use std::collections::BTreeMap;
 
 pub mod fight;
@@ -17,6 +19,8 @@ pub const TAGLINE: &str = "Good neighbours throw back.";
 #[expect(missing_docs, reason = "each is the text of one button")]
 pub mod button {
     pub const PLAY: &str = "Pick a house";
+    pub const FIGHT: &str = "Start the fight";
+    pub const SHOP: &str = "Shop";
     pub const SETTINGS: &str = "Settings";
     pub const BACK: &str = "Back";
     pub const RESUME: &str = "Back to the fight";
@@ -42,10 +46,18 @@ pub mod heading {
     pub const CONTROLS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
     pub const START_OVER: &str = "Start over";
+    pub const SHOP: &str = "The toolshed sale";
+    pub const NOT_YET: &str = "Not for sale yet";
+    pub const TAKE_ALONG: &str = "What you take along";
+    pub const ALWAYS: &str = "Always there";
+    pub const COMES: &str = "Comes along";
+    pub const STAYS: &str = "Stays at home";
+    pub const NO_ROOM: &str = "No room";
     pub const COINS: &str = "Coins";
     pub const THEIR_HOUSE: &str = "Their house";
     pub const YOUR_HOUSE: &str = "Your house";
-    pub const EARNED: &str = "Coins earned";
+    pub const KEPT: &str = "Coins from the damage";
+    pub const PRIZE: &str = "Coins for the win";
     pub const IN_THE_JAR: &str = "Coins in the jar";
     pub const FLATTENED: &str = "Flattened";
     pub const LOCKED: &str = "Locked";
@@ -220,6 +232,109 @@ pub fn best_result(percent: u8) -> String {
     format!("Best: {percent}% down")
 }
 
+/// The rocks, which nobody has to buy.
+pub const ROCKS: &str = "Rocks";
+
+/// Heading before a fight.
+pub fn next_door(who: &str) -> String {
+    format!("Next door: {who}")
+}
+
+/// What the neighbour likes to use.
+pub fn favourite(tool: &str) -> String {
+    format!("Loves this: {tool}")
+}
+
+/// The hint at a weak point.
+pub fn hint(hint: &str) -> String {
+    format!("People say: \u{201c}{hint}.\u{201d}")
+}
+
+/// What beating the neighbour pays.
+pub fn prize(coins: u32) -> String {
+    format!("Beat them for {coins} coins, and keep what the damage earns")
+}
+
+/// How many of the places are taken.
+pub fn places(taken: usize, places: usize) -> String {
+    format!("{taken} of {places} places taken")
+}
+
+/// How good the player's tool is.
+pub fn level(offer: &Offer<'_>) -> String {
+    match offer.level {
+        0 => "Not yours yet".to_owned(),
+        1 if offer.goods.improvements.is_empty() => "Yours".to_owned(),
+        1 => "Yours, not improved yet".to_owned(),
+        level if usize::from(level) > offer.goods.improvements.len() => {
+            "Yours, as good as it gets".to_owned()
+        }
+        level => format!(
+            "Yours, improved {} of {} times",
+            level - 1,
+            offer.goods.improvements.len()
+        ),
+    }
+}
+
+/// On the button that buys a tool or its next improvement.
+pub fn buy(level: u8, price: u32) -> String {
+    let what = if level == 0 { "Buy" } else { "Improve" };
+    format!("{what} for {price}")
+}
+
+/// On that button when the coins don't reach.
+pub fn too_expensive(price: u32, missing: u32) -> String {
+    format!("Costs {price}, {missing} short")
+}
+
+/// On that button when there is nothing left to improve.
+pub const FINISHED: &str = "Nothing left to improve";
+
+/// What the player has to do to see something in the shop.
+pub fn lock(lock: Lock<'_>) -> String {
+    match lock {
+        Lock::Beat(neighbour) => format!("Beat the {}", neighbour.who),
+        Lock::BeatMore(1) => "Beat 1 more neighbour".to_owned(),
+        Lock::BeatMore(more) => format!("Beat {more} more neighbours"),
+    }
+}
+
+/// What the next improvement changes.
+pub fn improvement(kind: GoodsKind, now: Improvement, next: Improvement) -> String {
+    let less = |now: f32, next: f32| ((1.0 - next / now.max(0.01)) * 100.0).round() as u32;
+    let mut news = Vec::new();
+    if next.wait < now.wait {
+        let what = if kind == GoodsKind::Call {
+            "Comes"
+        } else {
+            "Ready"
+        };
+        news.push(format!("{what} {}% sooner", less(now.wait, next.wait)));
+    }
+    if next.health > now.health {
+        let more = next.health - now.health;
+        news.push(if kind == GoodsKind::Shield {
+            format!("Takes {more} more hits")
+        } else {
+            format!("Takes {more} more rocks to break")
+        });
+    }
+    if next.call_price < now.call_price {
+        let percent = less(now.call_price, next.call_price);
+        news.push(format!("Calls cost {percent}% less"));
+    }
+    if next.amount > now.amount {
+        news.push(format!("{} more each time", next.amount - now.amount));
+    }
+    news.join(". ")
+}
+
+/// What a win brought into the shop.
+pub fn news(names: &[String]) -> String {
+    format!("New in the shop: {}", names.join(", "))
+}
+
 /// While a house is built.
 pub fn loading(house: &str) -> String {
     format!("Building the {} twice", house.to_lowercase())
@@ -360,6 +475,36 @@ mod tests {
     fn key_shows_what_the_players_keyboard_prints() {
         let layout = KeyLayout::from([("KeyQ".to_owned(), "a".to_owned())]);
         assert_eq!(binding(Binding::Key("KeyQ"), &layout), "A");
+    }
+
+    #[test]
+    fn every_improvement_in_the_shop_says_what_it_changes() {
+        let campaign = mole_levels::campaign().unwrap();
+        for goods in &campaign.stock.goods {
+            let mut now = Improvement::NONE;
+            for next in &goods.improvements {
+                let words = improvement(goods.kind, now, *next);
+                assert!(!words.is_empty(), "{}", goods.id);
+                now = *next;
+            }
+        }
+    }
+
+    #[test]
+    fn improvement_counts_from_what_the_player_has() {
+        let now = Improvement {
+            wait: 0.8,
+            ..Improvement::NONE
+        };
+        let next = Improvement {
+            wait: 0.6,
+            health: 3,
+            ..now
+        };
+        assert_eq!(
+            improvement(GoodsKind::Machine, now, next),
+            "Ready 25% sooner. Takes 3 more rocks to break"
+        );
     }
 
     #[test]

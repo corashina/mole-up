@@ -2,18 +2,23 @@
 //! something on it changes, which only happens when the player presses a button.
 
 use super::build::{Control, Controls, add, add_text};
-use super::pictures;
+use super::{pictures, tools};
 use crate::controls::GameAction;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Notice, Question, Screen};
 use crate::settings::{Settings, Slider, Toggle};
 use crate::text::{self, KeyLayout, button, heading};
-use mole_gear::Progress;
+use mole_gear::shop::{Lock, Offer, OfferState};
+use mole_gear::{Progress, Shop};
+use mole_levels::Goods;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
 /// Everything a menu may show.
 pub(super) struct Content {
     pub progress: Progress,
+    pub shop: Shop,
+    /// Id of the tool that the player has bought with the last press.
+    pub just_bought: Option<String>,
     pub houses: Vec<HouseCard>,
     pub report: Option<HouseReport>,
     pub settings: Settings,
@@ -36,6 +41,8 @@ pub(super) fn draw(
     match screen {
         Screen::Title => title(parent, controls),
         Screen::Houses => houses(parent, content, controls),
+        Screen::Meet(house) => meet(parent, house, content, controls),
+        Screen::Shop => shop(parent, content, controls),
         Screen::Playing => Ok(()),
         Screen::Pause => pause(parent, controls),
         Screen::Settings => settings(parent, content, controls),
@@ -61,7 +68,7 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     let page = panel(parent, "board houses", heading::HOUSES)?;
     top_row(&page, heading::HOUSES, content)?;
     let lots = scroller(&page, "lots")?;
-    for house in &content.houses {
+    for (number, house) in content.houses.iter().enumerate() {
         let record = content.progress.house(&house.id);
         let flattened = record.is_some_and(|r| r.completed);
         let lot = add(&lots, "button", "lot")?;
@@ -76,7 +83,7 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
             }
         }
         add_text(&lot, "span", "name", &house.name)?;
-        add_text(&lot, "span", "remark", &house.remark)?;
+        add_text(&lot, "span", "remark", &house.who)?;
         if let Some(record) = record {
             let best = text::best_result(record.best_collapse_percent);
             add_text(&lot, "span", "best", &best)?;
@@ -90,12 +97,167 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
             add_text(&badge, "span", "", heading::LOCKED)?;
             Control::Blocked
         } else {
-            Control::Press(Command::Start(house.id.clone()))
+            Control::Press(Command::Meet(number))
         };
         controls.attach(&lot, control)?;
     }
     let bottom = add(&page, "footer", "row")?;
     controls.button(&bottom, "sign", button::BACK, Command::Back)?;
+    controls.button(&bottom, "sign", button::SHOP, Command::OpenShop)?;
+    Ok(())
+}
+
+/// Before a fight: what is known about the neighbour, and the choice of tools.
+fn meet(parent: &Element, number: usize, content: &Content, controls: &mut Controls) -> Drawn {
+    let Some(house) = content.houses.get(number) else {
+        return Ok(());
+    };
+    let title = text::next_door(&house.who);
+    let page = panel(parent, "board meet", &title)?;
+    top_row(&page, &title, content)?;
+    let sheets = scroller(&page, "sheets")?;
+
+    let about = add(&sheets, "div", "sheet about")?;
+    pictures::house(&about, "house", house.size)?;
+    add_text(&about, "h2", "", &house.name)?;
+    if let Some((id, name)) = &house.favourite {
+        let line = add(&about, "p", "loves")?;
+        pictures::icon(&line, "icon", tools::picture(id))?;
+        add_text(&line, "span", "", &text::favourite(name))?;
+    }
+    add_text(&about, "p", "", &text::hint(&house.hint))?;
+    add_text(&about, "p", "small", &text::prize(house.prize))?;
+
+    let bag = add(&sheets, "div", "sheet")?;
+    add_text(&bag, "h2", "", heading::TAKE_ALONG)?;
+    let (progress, shop) = (&content.progress, &content.shop);
+    let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
+    let taken = text::places(packed.len(), shop.places());
+    add_text(&bag, "p", "small", &taken)?.set_attribute("role", "status")?;
+    let list = add(&bag, "div", "bag")?;
+    for tool in shop.tools(progress) {
+        let comes = packed.contains(&tool.id.as_str());
+        let full = !comes && packed.len() >= shop.places();
+        let row = add(&list, "button", "packing")?;
+        row.set_attribute("type", "button")?;
+        row.set_attribute("aria-pressed", if comes { "true" } else { "false" })?;
+        pictures::icon(&row, "icon", tools::picture(&tool.id))?;
+        add_text(&row, "span", "name", &tool.name)?;
+        let word = match (comes, full) {
+            (true, _) => heading::COMES,
+            (false, false) => heading::STAYS,
+            (false, true) => heading::NO_ROOM,
+        };
+        add_text(&row, "span", "word", word)?;
+        let control = if full {
+            Control::Blocked
+        } else {
+            Control::Press(Command::Pack(tool.id.clone()))
+        };
+        controls.attach(&row, control)?;
+    }
+    let always = add(&bag, "p", "always")?;
+    add_text(&always, "span", "", heading::ALWAYS)?;
+    let shields = shop.shields(progress);
+    let shields = shields.map(|one| (one.id.as_str(), one.name.as_str()));
+    for (id, name) in [("rocks", text::ROCKS)].into_iter().chain(shields) {
+        let one = add(&always, "span", "one")?;
+        pictures::icon(&one, "icon", tools::picture(id))?;
+        add_text(&one, "span", "", name)?;
+    }
+
+    let bottom = add(&page, "footer", "row")?;
+    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
+    controls.button(&bottom, "sign", button::SHOP, Command::OpenShop)?;
+    controls.first = controls.list.len();
+    let start = Command::Start(house.id.clone());
+    controls.button(&bottom, "sign main", button::FIGHT, start)?;
+    Ok(())
+}
+
+fn shop(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
+    let page = panel(parent, "board shop", heading::SHOP)?;
+    top_row(&page, heading::SHOP, content)?;
+    let shelves = scroller(&page, "shelves")?;
+    let mut locked = Vec::new();
+    let pegs = add(&shelves, "div", "pegs")?;
+    let mut first = None;
+    for offer in content.shop.offers(&content.progress) {
+        if let OfferState::Locked(lock) = offer.state {
+            locked.push((offer.goods, lock));
+            continue;
+        }
+        if matches!(offer.state, OfferState::ForSale { .. }) {
+            first = first.or(Some(controls.list.len()));
+        }
+        tag(&pegs, &offer, content, controls)?;
+    }
+    not_yet(&shelves, &locked)?;
+    let bottom = add(&page, "footer", "row")?;
+    // With nothing to buy, the way out comes first.
+    controls.first = first.unwrap_or(controls.list.len());
+    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
+    Ok(())
+}
+
+/// One of the goods, as a tag on a hook.
+fn tag(pegs: &Element, offer: &Offer<'_>, content: &Content, controls: &mut Controls) -> Drawn {
+    let goods = offer.goods;
+    let bought = content.just_bought.as_ref() == Some(&goods.id);
+    let tag = add(pegs, "article", if bought { "tag bought" } else { "tag" })?;
+    pictures::icon(&tag, "icon tool", tools::picture(&goods.id))?;
+    add_text(&tag, "h2", "", &goods.name)?;
+    let line = add(&tag, "p", "level")?;
+    let pips = add(&line, "span", "pips")?;
+    for level in 0..=goods.improvements.len() {
+        let mine = level < usize::from(offer.level);
+        add(&pips, "i", if mine { "pip on" } else { "pip" })?;
+    }
+    add_text(&line, "span", "", &text::level(offer))?;
+    add_text(&tag, "p", "about", &goods.about)?;
+    let next = usize::from(offer.level).checked_sub(1);
+    if let Some(next) = next.and_then(|next| goods.improvements.get(next)) {
+        let now = content.shop.improvement(&content.progress, &goods.id);
+        let improves = text::improvement(goods.kind, now, *next);
+        add_text(&tag, "p", "improves", &improves)?;
+    }
+    let (label, control) = match offer.state {
+        OfferState::ForSale { price } => (
+            text::buy(offer.level, price),
+            Control::Press(Command::Buy(goods.id.clone())),
+        ),
+        OfferState::TooExpensive { price, missing } => {
+            (text::too_expensive(price, missing), Control::Blocked)
+        }
+        OfferState::Finished | OfferState::Locked(_) => {
+            (text::FINISHED.to_owned(), Control::Blocked)
+        }
+    };
+    let button = add(&tag, "button", "price")?;
+    button.set_attribute("type", "button")?;
+    if offer.state != OfferState::Finished {
+        pictures::icon(&button, "icon", pictures::COIN)?;
+    }
+    add_text(&button, "span", "", &label)?;
+    // The name comes first for whoever hears the button instead of seeing the tag.
+    button.set_attribute("aria-label", &format!("{}: {label}", goods.name))?;
+    controls.attach(&button, control)
+}
+
+/// What the player can look forward to.
+fn not_yet(shelves: &Element, locked: &[(&Goods, Lock<'_>)]) -> Drawn {
+    if locked.is_empty() {
+        return Ok(());
+    }
+    let sheet = add(shelves, "div", "sheet not-yet")?;
+    add_text(&sheet, "h2", "", heading::NOT_YET)?;
+    let list = add(&sheet, "ul", "")?;
+    for (goods, lock) in locked {
+        let line = add(&list, "li", "")?;
+        pictures::icon(&line, "icon", tools::picture(&goods.id))?;
+        add_text(&line, "b", "", &goods.name)?;
+        add_text(&line, "span", "", &text::lock(*lock))?;
+    }
     Ok(())
 }
 
@@ -296,26 +458,34 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     for (label, value) in [
         (heading::THEIR_HOUSE, text::result_percent(report.theirs)),
         (heading::YOUR_HOUSE, text::result_percent(report.yours)),
-        (heading::EARNED, report.payout.to_string()),
+        (heading::KEPT, report.kept.to_string()),
+        (heading::PRIZE, report.prize.to_string()),
         (heading::IN_THE_JAR, content.progress.money.to_string()),
     ] {
         let line = add(&bill, "div", "")?;
         add_text(&line, "dt", "", label)?;
         add_text(&line, "dd", "", &value)?;
     }
+    if !report.news.is_empty() {
+        add_text(&words, "p", "news", &text::news(&report.news))?;
+    }
     let row = add(&page, "div", "row")?;
-    let again = if won {
-        button::FLATTEN_AGAIN
+    let (label, class) = if won {
+        (button::FLATTEN_AGAIN, "sign")
     } else {
-        button::TRY_AGAIN
+        (button::TRY_AGAIN, "sign main")
     };
-    let (again_class, next_class) = if won {
-        ("sign", "sign main")
+    // Another choice of tools may help, but only somebody with many of them has a choice.
+    let choice = content.shop.tools(&content.progress).count() > content.shop.places();
+    let again = if choice {
+        Command::MeetAgain
     } else {
-        ("sign main", "sign")
+        Command::PlayAgain
     };
-    controls.button(&row, again_class, again, Command::PlayAgain)?;
-    controls.button(&row, next_class, button::OTHER_HOUSE, Command::Back)?;
+    controls.button(&row, class, label, again)?;
+    let shop = if won { "sign main" } else { "sign" };
+    controls.button(&row, shop, button::SHOP, Command::OpenShop)?;
+    controls.button(&row, "sign", button::OTHER_HOUSE, Command::Back)?;
     controls.first = usize::from(won);
     Ok(())
 }

@@ -541,6 +541,7 @@ version = "0.1.0"
 dependencies = [
  "js-sys",
  "mole_gear",
+ "mole_levels",
  "serde",
  "serde_json",
  "wasm-bindgen",

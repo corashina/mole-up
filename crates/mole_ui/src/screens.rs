@@ -12,8 +12,13 @@ use mole_gear::save::{Loaded, SaveError};
 pub enum Screen {
     /// The first thing the player sees.
     Title,
-    /// Picking a house.
+    /// Picking a neighbour.
     Houses,
+    /// Before a fight: who lives there, and what to take along. Holds the place of the house in the
+    /// list.
+    Meet(usize),
+    /// Buying and improving tools.
+    Shop,
     /// In a fight, with only the display showing.
     Playing,
     /// The pause menu.
@@ -96,6 +101,10 @@ pub enum UiAction {
     StartHouse(String),
     /// Put both houses back up and start over.
     RestartHouse,
+    /// Buy the tool with this id, or its next improvement, and call `Ui::show_progress`.
+    Buy(String),
+    /// Take the tool with this id along, or leave it at home, and call `Ui::show_progress`.
+    Pack(String),
     /// Unload the current house.
     LeaveHouse,
     /// The world must stand still.
@@ -114,8 +123,15 @@ pub enum UiAction {
 pub enum Command {
     Back,
     OpenHouses,
+    OpenShop,
     OpenSettings,
+    /// Get ready for a house, by its place in the list.
+    Meet(usize),
+    /// Get ready for the last house again.
+    MeetAgain,
     Start(String),
+    Buy(String),
+    Pack(String),
     /// Open a question.
     Ask(Question),
     /// Answer the open question with yes.
@@ -141,6 +157,7 @@ struct Open {
 pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
+    last_met: usize,
 }
 
 impl Default for Screens {
@@ -152,6 +169,7 @@ impl Default for Screens {
         Self {
             stack: vec![title],
             listening: None,
+            last_met: 0,
         }
     }
 }
@@ -221,9 +239,24 @@ impl Screens {
         match command {
             Command::Back => return self.back(),
             Command::OpenHouses => self.push(Screen::Houses),
+            Command::OpenShop => self.push(Screen::Shop),
             Command::OpenSettings => self.push(Screen::Settings),
+            Command::Meet(house) => {
+                self.last_met = house;
+                self.push(Screen::Meet(house));
+            }
+            Command::MeetAgain => self.push(Screen::Meet(self.last_met)),
+            Command::Buy(id) => return Some(UiAction::Buy(id)),
+            Command::Pack(id) => return Some(UiAction::Pack(id)),
             Command::Ask(question) => self.push(Screen::Confirm(question)),
             Command::Start(id) => {
+                // A fight ends at the list of houses, also one that began after another.
+                if let Some(house) = self.house_position() {
+                    self.stack.truncate(house);
+                }
+                if matches!(self.top(), Screen::Meet(_)) {
+                    self.pop();
+                }
                 self.push(Screen::Playing);
                 return Some(UiAction::StartHouse(id));
             }
@@ -335,8 +368,14 @@ pub struct HouseCard {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// One short line about who lives there, or why it is locked.
-    pub remark: String,
+    /// Who lives there, such as "Pensioner".
+    pub who: String,
+    /// A hint at their weak point.
+    pub hint: String,
+    /// Id and name of the tool they like best.
+    pub favourite: Option<(String, String)>,
+    /// Coins for beating them now.
+    pub prize: u32,
     /// How big to draw it, 1 for a shed to 10 for a mansion.
     pub size: u8,
     /// Whether it can't be played yet.
@@ -354,8 +393,12 @@ pub struct HouseReport {
     pub theirs: f32,
     /// How much of the player's house fell, 0 to 1.
     pub yours: f32,
-    /// Coins earned.
-    pub payout: u32,
+    /// What is left of the coins from the damage.
+    pub kept: u32,
+    /// Coins for the win.
+    pub prize: u32,
+    /// Names of what this win brought into the shop.
+    pub news: Vec<String>,
 }
 
 #[cfg(test)]
@@ -475,6 +518,42 @@ mod tests {
         let mut player = in_house();
         player.screens.show_result(Ending::Lost);
         assert_eq!(player.does(Command::Back), Some(UiAction::LeaveHouse));
+        assert_eq!(player.screens.top(), Screen::Houses);
+    }
+
+    #[test]
+    fn getting_ready_comes_before_a_fight_and_not_after_it() {
+        let mut player = at_title();
+        player.does(Command::OpenHouses);
+        player.does(Command::Meet(2));
+        player.does(Command::OpenShop);
+        player.does(Command::Back);
+        assert_eq!(player.screens.top(), Screen::Meet(2));
+        player.does(Command::Start("cottage".to_owned()));
+        assert_eq!(player.screens.top(), Screen::Playing);
+        player.screens.show_result(Ending::Won);
+        player.does(Command::Back);
+        assert_eq!(player.screens.top(), Screen::Houses);
+    }
+
+    #[test]
+    fn a_lost_fight_can_be_prepared_again() {
+        let mut player = at_title();
+        player.does(Command::OpenHouses);
+        player.does(Command::Meet(2));
+        player.does(Command::Start("cottage".to_owned()));
+        player.screens.show_result(Ending::Lost);
+        player.does(Command::MeetAgain);
+        assert_eq!(player.screens.top(), Screen::Meet(2));
+        assert!(player.screens.is_paused(), "the old fight waits");
+        assert_eq!(
+            player.does(Command::Start("cottage".to_owned())),
+            Some(UiAction::StartHouse("cottage".to_owned()))
+        );
+        assert_eq!(player.screens.top(), Screen::Playing);
+        assert!(!player.screens.is_paused());
+        player.screens.show_result(Ending::Won);
+        player.does(Command::Back);
         assert_eq!(player.screens.top(), Screen::Houses);
     }
 

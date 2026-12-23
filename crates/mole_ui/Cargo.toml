@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 mole_gear = { path = "../mole_gear" }
+mole_levels = { path = "../mole_levels" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
