@@ -5,7 +5,9 @@ use super::{
     Visit,
     vehicle::{STREET, Stage, Vehicle},
 };
-use crate::{Context, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat};
+use crate::{
+    Context, Effect, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat,
+};
 
 /// Seconds from the call until it stops, from then until the water flows, and of water.
 const COMES: f32 = 8.0;
@@ -99,7 +101,11 @@ impl Visit for WaterTruck {
             let looks = |t: f32| (t / SPREADS) as u32;
             if looks(-now) != looks(-now + STEP) {
                 let radius = FIRST + (RADIUS - FIRST) * share;
-                cx.orders.push(Order::Soak {
+                cx.effects.push(Effect::Splash {
+                    at: self.at,
+                    reach: radius,
+                });
+                cx.orders.push(Order::Mud {
                     at: self.at,
                     radius,
                 });

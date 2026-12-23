@@ -32,12 +32,19 @@ impl World for Houses<'_> {
     }
 }
 
-const KINDS: [(Load, MissileKind); 5] = [
+const KINDS: [(Load, MissileKind); 12] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
     (Load::Potato, MissileKind::Potato),
+    (Load::Gnome, MissileKind::Gnome),
+    (Load::Shard, MissileKind::Shard),
+    (Load::BowlingBall, MissileKind::BowlingBall),
+    (Load::FlowerPot, MissileKind::FlowerPot),
+    (Load::FryingPan, MissileKind::FryingPan),
+    (Load::Rocket, MissileKind::Rocket),
+    (Load::Mower, MissileKind::Mower),
 ];
 
 /// What the player's hands do in one step.

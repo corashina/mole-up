@@ -7,7 +7,7 @@
 use mole_core::Owner;
 use mole_levels::{Campaign, House, PartKind, Plot};
 use mole_rival::{Character, Foe, Rival, Scene, Yard};
-use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
+use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
 use mole_tools::{
     Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tools, Vec3, Wall, World,
 };
@@ -46,6 +46,13 @@ fn kind(load: Load) -> MissileKind {
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
         Load::Potato => MissileKind::Potato,
+        Load::Gnome => MissileKind::Gnome,
+        Load::Shard => MissileKind::Shard,
+        Load::BowlingBall => MissileKind::BowlingBall,
+        Load::FlowerPot => MissileKind::FlowerPot,
+        Load::FryingPan => MissileKind::FryingPan,
+        Load::Rocket => MissileKind::Rocket,
+        Load::Mower => MissileKind::Mower,
     }
 }
 
@@ -56,6 +63,13 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
         MissileKind::Potato => Load::Potato,
+        MissileKind::Gnome => Load::Gnome,
+        MissileKind::Shard => Load::Shard,
+        MissileKind::BowlingBall => Load::BowlingBall,
+        MissileKind::FlowerPot => Load::FlowerPot,
+        MissileKind::FryingPan => Load::FryingPan,
+        MissileKind::Rocket => Load::Rocket,
+        MissileKind::Mower => Load::Mower,
     }
 }
 
@@ -111,6 +125,8 @@ fn which(kind: MissileKind) -> usize {
         MissileKind::Rock | MissileKind::Potato => 0,
         MissileKind::Stone => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
+        // The neighbour does not use the other tools yet.
+        _ => 0,
     }
 }
 
@@ -203,6 +219,28 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     counts[owner.index()].patched += u32::from(sim.patch(job as usize));
                     work.retain(|j| j.kind != JobKind::Hole || j.id != job);
                 }
+                Order::Strike {
+                    load,
+                    owner,
+                    at,
+                    velocity,
+                } => sim.strike(Strike {
+                    kind: kind(load),
+                    owner,
+                    at,
+                    velocity,
+                }),
+                Order::Soak {
+                    at,
+                    radius,
+                    seconds,
+                } => sim.soak(at, radius, seconds),
+                Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                } => sim.blow(owner, from, look, reach),
                 Order::Prop { owner, job } => {
                     let this = |j: &Job| j.kind == JobKind::Cracking && j.id == job;
                     if let Some(place) = work.iter().position(this) {
@@ -214,14 +252,13 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
-                Order::Burn { from, to, .. } => sim.burn(from, to),
-                Order::Soak { at, radius } => sim.soak(at, radius),
-                Order::Strike {
+                Order::Mud { at, radius } => sim.turn_to_mud(at, radius),
+                Order::Hit {
                     at,
                     direction,
                     energy,
                     ..
-                } => _ = sim.hit(at, direction, energy),
+                } => sim.swing(at, direction, energy),
                 Order::KnockOver { who } => sim.knock_over(who),
                 Order::Give {
                     from,
@@ -230,6 +267,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     coins[from.index()] -= handed as f32;
                     coins[from.other().index()] += handed as f32;
                 }
+                Order::Burn { from, to, .. } => sim.burn(from, to),
                 Order::Undermine {
                     side,
                     corner,
@@ -248,6 +286,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
         for seen in tools.events() {
             if let Event::Used {
                 owner,
+                item: Item::Moles | Item::Dog | Item::Goats | Item::Bees,
                 moment: Moment::Fires,
                 ..
             } = *seen

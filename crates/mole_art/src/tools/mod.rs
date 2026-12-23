@@ -123,6 +123,13 @@ mod tests {
             ("support", repair::support(), 900),
             ("pile", repair::pile(), 900),
             ("hammer", repair::hammer(), 300),
+            ("water truck", calls::water_truck(), 1_650),
+            ("splash", calls::water(), 200),
+            ("crane", calls::crane(), 1_600),
+            ("crane arm", calls::crane_arm(), 500),
+            ("cable", calls::cable(), 30),
+            ("wrecking ball", calls::wrecking_ball(), 600),
+            ("courier", calls::courier(), 1_500),
             ("cannon", arms::cannon(), 1_000),
             ("cannon barrel", arms::cannon_barrel(), 950),
             ("potato", arms::potato(), 90),
@@ -135,13 +142,6 @@ mod tests {
             ("torn mattress", arms::mattress_torn(), 650),
             ("mirror", arms::mirror(), 450),
             ("broken mirror", arms::mirror_broken(), 450),
-            ("water truck", calls::water_truck(), 1_650),
-            ("splash", calls::water(), 200),
-            ("crane", calls::crane(), 1_600),
-            ("crane arm", calls::crane_arm(), 500),
-            ("cable", calls::cable(), 30),
-            ("wrecking ball", calls::wrecking_ball(), 600),
-            ("courier", calls::courier(), 1_500),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

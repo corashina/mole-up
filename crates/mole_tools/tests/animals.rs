@@ -319,3 +319,35 @@ fn a_dog_that_finds_nothing_repairs_nothing() {
     let state = fight.tools.catapult(THEM).state;
     assert_eq!(state, mole_tools::CatapultState::Broken);
 }
+
+#[test]
+fn the_hose_sends_moles_home() {
+    let mut fight = Fight::against(COTTAGE);
+    let kits = [[Item::Moles], [Item::Hose]].map(Kit::new);
+    fight.tools = Tools::with_kits(Owner::BOTH.map(Yard::new), kits, 3);
+    fight.send(YOU, Item::Moles, wall(4.5));
+    fight.run(6.0);
+    let way = fight.animal().at - fight.people[1].eye;
+    // The jet falls on the way, so aim over the hill.
+    for up in [-0.5, -0.3, -0.1, 0.1] {
+        fight.people[1].intent = Intent {
+            yaw: way.x.atan2(-way.z),
+            pitch: up,
+            tool: Tool::Item(Item::Hose),
+            fire: true,
+            ..Intent::default()
+        };
+        fight.run(0.5);
+    }
+    let home = |e: &Event| {
+        matches!(
+            e,
+            Event::Used {
+                item: Item::Moles,
+                moment: Moment::Stopped,
+                ..
+            }
+        )
+    };
+    assert!(fight.events.iter().any(home));
+}

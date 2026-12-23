@@ -746,9 +746,8 @@ impl Rival {
                 let target = self.with_miss(task);
                 let from = match weapon {
                     Weapon::Catapult => scene.tools.catapult(self.owner).muzzle(),
-                    Weapon::Rocks | Weapon::Phone | Weapon::Cannon | Weapon::Laser => {
-                        self.at + EYES
-                    }
+                    // The neighbour does not use the other tools yet.
+                    _ => self.at + EYES,
                 };
                 let Some(aim) = aim(weapon, from, target) else {
                     // Out of reach, so aim somewhere else next time.

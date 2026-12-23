@@ -259,6 +259,8 @@ impl Fight {
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
                     MissileKind::Potato => ThingKind::Potato,
+                    // This page throws nothing else yet.
+                    _ => ThingKind::Rock,
                 },
                 position: f.at_between(blend).to_array(),
                 rotation: f.rotation().to_array(),
