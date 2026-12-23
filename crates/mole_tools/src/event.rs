@@ -186,7 +186,7 @@ pub enum Refusal {
     AnimalsOut,
     /// They came home a short time ago.
     AnimalsRest,
-    /// Goats eat nothing but wood.
+    /// Goats eat nothing but wood, and there is none.
     NoWood,
 }
 
