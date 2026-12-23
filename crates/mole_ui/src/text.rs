@@ -10,6 +10,8 @@ use mole_gear::{Equipment, GearBalance};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+pub mod fight;
+
 /// Working title of the game.
 pub const GAME: &str = "Mole Up";
 /// Under the title.
