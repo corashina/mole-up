@@ -20,6 +20,7 @@
 //! assert_eq!(sim.damage_share(Owner::Neighbour), 0.0);
 //! ```
 
+mod board;
 mod builder;
 mod collapse;
 mod event;
@@ -33,6 +34,7 @@ mod soil;
 mod soil_mesh;
 mod structure;
 
+pub use board::Board;
 pub use builder::SimBuilder;
 pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
 pub use event::{Event, Strain};

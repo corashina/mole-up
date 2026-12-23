@@ -33,6 +33,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Stone => MissileKind::Stone,
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
+        Load::Potato => MissileKind::Potato,
     }
 }
 
@@ -42,6 +43,7 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Stone => Load::Stone,
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
+        MissileKind::Potato => Load::Potato,
     }
 }
 
@@ -91,7 +93,7 @@ struct Count {
 
 fn which(kind: MissileKind) -> usize {
     match kind {
-        MissileKind::Rock => 0,
+        MissileKind::Rock | MissileKind::Potato => 0,
         MissileKind::Stone => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
     }
