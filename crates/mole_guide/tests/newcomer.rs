@@ -45,6 +45,8 @@ const KINDS: [(Load, MissileKind); 5] = [
 struct Keys {
     forward: f32,
     right: f32,
+    /// Back to the garden.
+    home: bool,
     tools: Intent,
 }
 
@@ -126,6 +128,9 @@ impl Fight {
                 .collect();
         }
         self.steps += 1;
+        if keys.home {
+            self.sim.go_home();
+        }
         let you = Person {
             intent: keys.tools,
             eye: self.sim.person().eye(),
@@ -256,6 +261,11 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
                 ..Keys::default()
             }
         }
+        Lesson::Stuck => Keys {
+            home: true,
+            tools: still,
+            ..Keys::default()
+        },
         Lesson::LetGo => Keys {
             tools: Intent {
                 act: seconds % 0.6 < 0.1,

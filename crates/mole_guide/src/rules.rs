@@ -16,6 +16,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
     match lesson {
         Lesson::Dodge => facts.in_danger,
         Lesson::Hit => facts.just(Deed::WasHit),
+        Lesson::Stuck => facts.stuck,
         Lesson::Prop => facts.cracking.is_some(),
         Lesson::Shoot => facts.on_catapult,
         Lesson::LetGo => facts.on_catapult && lessons.knows(Lesson::Shoot),
@@ -44,6 +45,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
 pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
     match lesson {
         Lesson::Dodge => !facts.in_danger,
+        Lesson::Stuck => facts.just(Deed::WentHome),
         Lesson::Prop => facts.just(Deed::Propped),
         Lesson::Shoot => facts.just(Deed::Shot),
         Lesson::LetGo => facts.just(Deed::LetGo),
@@ -68,6 +70,7 @@ pub fn needs_no_card(lesson: Lesson, facts: &Facts) -> bool {
 /// A card that is up may stay.
 pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
     match lesson {
+        Lesson::Stuck => facts.stuck,
         Lesson::Prop => facts.cracking.is_some(),
         Lesson::Shoot | Lesson::LetGo => facts.on_catapult,
         Lesson::Fix => facts.catapult_broken,
@@ -82,7 +85,7 @@ pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
 pub fn urgency(lesson: Lesson) -> u8 {
     match lesson {
         Lesson::Dodge => 4,
-        Lesson::Hit => 3,
+        Lesson::Hit | Lesson::Stuck => 3,
         Lesson::Prop => 2,
         Lesson::Shoot | Lesson::LetGo | Lesson::Pile => 1,
         _ => 0,
@@ -109,9 +112,31 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         // An arrow would point at the danger, and people run where arrows point.
         Lesson::Dodge
         | Lesson::Hit
+        | Lesson::Stuck
         | Lesson::Shoot
         | Lesson::LetGo
         | Lesson::Walk
         | Lesson::Damage => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mole_sim::Sim;
+
+    use super::*;
+
+    #[test]
+    fn a_stuck_player_hears_of_the_way_out_before_anything_else() {
+        let campaign = mole_levels::campaign().expect("the levels load");
+        let mut facts = Facts::new(&Sim::new(campaign.pair(0), &campaign.rules));
+        let lessons = Lessons::default();
+        assert!(!is_wanted(Lesson::Stuck, &facts, &lessons));
+        facts.stuck = true;
+        let first = Lesson::ALL
+            .into_iter()
+            .find(|lesson| is_wanted(*lesson, &facts, &lessons));
+        assert_eq!(first, Some(Lesson::Stuck));
+        assert!(urgency(Lesson::Stuck) > urgency(Lesson::Prop));
     }
 }
