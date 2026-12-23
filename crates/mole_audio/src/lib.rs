@@ -6,10 +6,10 @@
 //! carries the commands out.
 //!
 //! ```
-//! use mole_audio::{Director, Ear, Event, Scene, Soil};
+//! use mole_audio::{Director, Ear, Fight, Scene, Side};
 //!
 //! let mut director = Director::new(1);
-//! director.event(Event::Dig { soil: Soil::Clay, at: [0.0, -1.0, 0.0], strength: 1.0 });
+//! director.event(Fight::Throw { side: Side::Mine, at: [0.0, 1.6, 0.0] }.into());
 //! let mut commands = Vec::new();
 //! director.update(0.0, 1.0 / 60.0, &Ear::default(), &Scene::default(), &mut commands);
 //! assert!(!commands.is_empty());
@@ -23,7 +23,7 @@ pub mod sounds;
 mod synth;
 
 pub use director::{
-    Activity, Bus, Command, Cry, Director, Ear, Event, Guard, GuardMood, LoopId, LoopSound,
-    Material, Scene, Slider, Soil, SonarTarget, Ui, Vec3, Voice,
+    BigTool, Bus, Command, Director, Ear, Event, Fight, Ground, Line, LoopId, Material, Missile,
+    Scene, Side, Slider, Ui, Vec3, Voice,
 };
 pub use sounds::Sound;

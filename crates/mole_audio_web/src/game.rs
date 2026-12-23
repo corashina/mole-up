@@ -139,7 +139,6 @@ impl GameAudio {
         let voice = mole_audio::Voice {
             gain: 1.0,
             pan: 0.0,
-            cutoff: f32::INFINITY,
             rate: 1.0,
         };
         let now = self.context.current_time();

@@ -4,8 +4,8 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Event, Flood, Flying, Furniture, Intent, Missile, Person, Piece, RoomState, STEP, SimBuilder,
-    Soil, Strain, collapse::Collapse, flood::Floods, structure::Structure,
+    Event, Flood, Flying, Furniture, Hole, Intent, Missile, Person, Piece, RoomState, STEP,
+    SimBuilder, Soil, Strain, collapse::Collapse, flood::Floods, structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -35,6 +35,8 @@ struct Knock {
 pub struct Sim {
     soil: Soil,
     house: Collapse,
+    /// Where you begin, and where you come back to.
+    start: Vector,
     person: Person,
     /// Where the neighbour stands. Another part of the game walks them.
     neighbour: Option<Vector>,
@@ -69,6 +71,7 @@ impl Sim {
         Self {
             soil,
             house: collapse,
+            start: Vector::new(x, 0.0, z),
             person: Person::new(Vector::new(x, 0.0, z)),
             neighbour: None,
             knocks: [Knock::default(); 2],
@@ -176,6 +179,16 @@ impl Sim {
     #[must_use]
     pub fn person(&self) -> &Person {
         &self.person
+    }
+
+    /// Puts you back where you began, for a player who is stuck. Not while you sit on the ground.
+    /// Returns whether it did.
+    pub fn go_home(&mut self) -> bool {
+        let stands = self.down(Owner::You) <= 0.0;
+        if stands {
+            self.person = Person::new(self.start);
+        }
+        stands
     }
 
     /// Says where the neighbour stands, so that things can hit them. `None` if nobody is there.
@@ -338,6 +351,25 @@ impl Sim {
     #[must_use]
     pub fn piece_cracks(&self, piece: usize) -> f32 {
         self.house.cracks(piece)
+    }
+
+    /// Gaps in both houses that planks can close. This looks at the whole house, so ask a few times
+    /// a second and not in every step.
+    #[must_use]
+    pub fn holes(&self) -> Vec<Hole> {
+        self.house.holes()
+    }
+
+    /// Closes the hole with this [`Hole::id`]. The damage stays as it is. Returns false when that
+    /// hole is not there any more.
+    pub fn patch(&mut self, hole: usize) -> bool {
+        self.house.patch(hole)
+    }
+
+    /// Whether a piece was lost and planks stand in its place now. Draw it as planks.
+    #[must_use]
+    pub fn piece_patched(&self, piece: usize) -> bool {
+        self.house.patched(piece)
     }
 
     /// Number of bodies that fall, roll or slide.

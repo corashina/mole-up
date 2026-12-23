@@ -8,14 +8,15 @@ publish.workspace = true
 
 [dependencies]
 mole_gear = { path = "../mole_gear" }
-mole_guards = { path = "../mole_guards" }
 mole_sim = { path = "../mole_sim" }
+mole_tools = { path = "../mole_tools" }
 mole_ui = { path = "../mole_ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
 mole_levels = { path = "../mole_levels" }
+mole_rival = { path = "../mole_rival" }
 
 [lints]
 workspace = true

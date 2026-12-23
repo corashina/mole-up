@@ -1,6 +1,6 @@
 [package]
 name = "mole_feel"
-description = "How the game feels: small camera movements, paw rhythm, slow motion, and the run to an open hole"
+description = "How the game feels: small camera movements and slow motion"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

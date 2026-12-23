@@ -22,7 +22,7 @@ use mole_art::shader::Mood;
 use mole_levels::House;
 
 use crate::furniture::*;
-use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
 use crate::shell::{Style, Wing, chimney_top, fitting};
 use crate::things::*;
 
@@ -159,9 +159,6 @@ pub fn home(house: &House) -> Home {
         _ => Home::default(),
     };
     let clear = &mut home.grounds.clear;
-    clear.extend(house.blocked());
-    let spots = house.viewpoints.iter().chain([&house.start]);
-    clear.extend(spots.map(|[x, z]| [x - 0.4, z - 0.4, x + 0.4, z + 0.4]));
     for t in &home.things {
         let (lo, hi) = t.mesh.bounds().unwrap_or_default();
         let r = hi.max(-lo);

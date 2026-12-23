@@ -1,11 +1,10 @@
-//! Residents, guards and the mole's own paws, with code-driven poses.
+//! People and animals, with code-driven poses.
 //!
 //! Characters are rigid parts on joints: no skinning, one draw call each. Round
 //! shapes overlap at every joint so that no turn opens a gap.
 
 mod dog;
 mod motion;
-mod paws;
 mod people;
 mod rig;
 mod shape;
@@ -22,8 +21,6 @@ pub enum Kind {
     PestController,
     ResidentTall,
     ResidentSmall,
-    /// First-person paws. The origin is the camera, looking along -Z.
-    MolePaws,
 }
 
 /// What a character is doing. `t` is seconds since it began. Poses loop, but
@@ -90,6 +87,14 @@ pub struct Character {
 pub const BLEND_SECONDS: f32 = 0.15;
 
 impl Character {
+    /// Whether a joint is the head or hangs from it: jaw, eyelids and ears.
+    pub fn in_head(&self, joint: u8) -> bool {
+        self.joints.iter().enumerate().any(|(i, j)| {
+            j.name == "head"
+                && (i == joint as usize || self.joints[joint as usize].parent == Some(i as u8))
+        })
+    }
+
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
         self.assemble(&turns(self.kind, action, t), root)
@@ -140,22 +145,19 @@ pub fn build(kind: Kind) -> Character {
         Kind::PestController => (people::pest_controller(), people::PEST.joints()),
         Kind::ResidentTall => (people::resident_tall(), people::TALL.joints()),
         Kind::ResidentSmall => (people::resident_small(), people::SMALL.joints()),
-        Kind::MolePaws => (paws::mesh(), paws::joints()),
     };
     Character { kind, mesh, joints }
 }
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
-    use Action::{Alert, Dazed, Idle, Point, Strike, WindUp, Work};
+    use Action::{Alert, Dazed, Point, Strike, WindUp, Work};
     let action = match (kind, action) {
-        (Kind::MolePaws, WindUp | Strike | Point | Dazed) => Idle,
         (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
         (Kind::Gardener | Kind::PestController, Strike) => Work,
         (_, a) => a,
     };
     match kind {
         Kind::Dog => dog::turns(action, t),
-        Kind::MolePaws => paws::turns(action, t),
         _ => motion::person(kind, action, t),
     }
 }

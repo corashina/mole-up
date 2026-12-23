@@ -14,7 +14,7 @@ More pictures: [shed](../../docs/art/shed.jpg), [tunnel](../../docs/art/tunnel.j
 |---|---|
 | Shape | Big, chunky, few. Nothing is perfectly square: walls lean 1 to 4 degrees, tops are wider or narrower than bottoms, roofs are oversized and sag. |
 | Edges | Always soft. Use `Mesh::hexa` and `Mesh::block` with a visible bevel: 2 to 4 cm on furniture and trim, 4 to 8 cm on beams and stones. |
-| Detail | Put it where players look: faces, hands, doors, windows, tools. Leave large walls calm. Detail is modelled or in vertex colours, never in image files. |
+| Detail | Put it where players look: faces, hands, doors, windows, tools. Large walls get theirs from a [surface](#surfaces), never from triangles. Nothing comes from image files. |
 | Colour | Only from `palette.rs`. One leading wall colour per house, cream trim, one red accent. Vary planks and tiles by `shade(0.9..1.1)`. |
 | Value | It must still read in black and white. Guards are the darkest or brightest thing near them. |
 | Light | One sun per house, coloured shade, never black (see "The ten houses"). Tunnels have a warm lamp and cool gloom, never pure black. |
@@ -42,7 +42,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
-- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. [Rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show a copy without small things (`mole_render/src/coarse.rs`). [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
 - Garden things stay clear of the start, the viewpoints and the walks of the guards. `cargo test -p mole_homes` checks this.
 - A house without a look of its own gets a plain one.
 
@@ -57,6 +57,27 @@ Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads a
 - **Residents:** pyjamas and nightcaps.
 - **Mole paws:** wide pink hands, five thick cream claws, violet fur cuffs.
 
+## Surfaces
+
+![Before and after](../../docs/art/surfaces.jpg)
+
+Each `Material` has a layer of close-up detail with relief that catches the light. It is made in code (`detail.rs`), costs no triangles and stays in place when a wall breaks. So choose the material first, and model only what changes the outline.
+
+| Material | Use it for |
+|---|---|
+| `Bricks`, `Stone`, `Boards`, `Plaster` | walls, chimneys, floors, ceilings |
+| `Paper` | wallpaper: stripes with small flowers, in a lighter tone of the colour |
+| `Tiles` | roofs |
+| `Wood` | furniture, doors, handles; grain runs along the vertex's axis |
+| `Cloth`, `Fur` | clothes, sofas, curtains, rugs; hair, animals, thatch |
+| `Leaves`, `Grass` | trees, hedges; lawns |
+| `Grit`, `Soft` | soil and rough stone; sand, petals |
+| `Paint`, `Shiny`, `Glow` | skin and paint; metal and glass; lamps |
+
+- The colour of a vertex stays the main colour. A layer makes it lighter and darker by equal parts.
+- A layer covers 0.4 to 4.6 m and then repeats. Broad stains from the other pattern hide the repeats.
+- A test checks that all layers tile and keep the brightness.
+
 ## Underground
 
 The six soils differ in brightness as well as hue, and most have their own buried props: roots and worms in topsoil, bones in clay, shells in sand, stones in gravel, crystals in rock. Mud is dark and wet. Things worth breaking (pipes, cables) are the brightest objects in a tunnel.
@@ -70,8 +91,9 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Triangles on screen | 150,000 |
 | Draw calls | 100 |
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
+| One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `mole_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | one 128 x 128 pattern made at start-up, one 1024 shadow map and a kept copy of its still parts |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail; one 1024 shadow map and a kept copy of its still parts |
 | Sprites (dust, dirt, sparks) | 256 |
 | Downloaded art files | none |
 
@@ -107,6 +129,8 @@ Things in the garden fall into a hole when the soil under their foot goes, and t
 Pipes and cables are drawn only where digging uncovers them, so the rest of a run costs nothing. A break leaves a hole of 0.6 m between two jagged ends. The game calls `set_pipes` for each level and `break_pipe` for each break. [Picture](../../docs/art/pipes.jpg).
 
 `Frame::charges` draws the mole's explosives: round cartoon bombs with a fuse that burns down. The renderer throws the sparks. A bomb swells faster and faster before the bang. [Picture](../../docs/art/charge.jpg).
+
+People far away are drawn with fewer triangles, and in a crowd already from 7 m. Their heads keep more of them, because faces matter most.
 
 Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 

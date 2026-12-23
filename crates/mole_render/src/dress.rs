@@ -2,11 +2,12 @@
 
 use glam::{Quat, Vec2, Vec3};
 use mole_art::garden::Turf;
-use mole_art::home::{Coat, Home};
+use mole_art::home::{Coat, Fitting, Home};
 use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self, Rgb};
 use mole_art::soil::{self, Soil};
 
+use crate::coarse::{self, Furnished};
 use crate::trim::{self, Filling, Openings};
 
 /// One corner of the soil surface. Normals point out of the soil.
@@ -156,6 +157,8 @@ pub struct Dressed {
     pub shadow: u32,
     /// Triangles that show while the house is whole. The rest is inside.
     pub outside: u32,
+    /// The furniture, room by room.
+    pub rooms: Vec<Furnished>,
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
@@ -209,7 +212,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                     }
                     (material, _) if v.edge => broken(material, along),
                     (_, PieceKind::Floor) if n.y < -0.5 => {
-                        Surface::paint(palette::PLASTER.shade(0.92))
+                        Surface::new(palette::PLASTER.shade(0.92), Material::Plaster)
                     }
                     (_, PieceKind::Wall) if !outside => paper(home, p + n * 0.25),
                     (material, kind) => look(coat, material, kind, along),
@@ -237,14 +240,13 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         m.append(bit);
         set_number(m, base, number);
     };
-    let fit = |m: &mut Mesh, inside: bool| {
-        for fitting in home.fittings.iter().filter(|f| f.inside == inside) {
-            if let Some(number) = trim::nearest(&standing, fitting.hold) {
-                add(m, number, &fitting.mesh);
-            }
+    let fit = |m: &mut Mesh, fitting: &Fitting| {
+        if let Some(number) = trim::nearest(&standing, fitting.hold) {
+            add(m, number, &fitting.mesh);
         }
     };
-    fit(&mut m, false);
+    let (inside, outer): (Vec<_>, Vec<_>) = home.fittings.iter().partition(|f| f.inside);
+    outer.into_iter().for_each(|f| fit(&mut m, f));
     let shadow = m.triangle_count() as u32;
     m.indices.append(&mut dark);
     openings.trim(
@@ -253,11 +255,22 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         |number, bit| add(&mut m, number, bit),
     );
     let outside = m.triangle_count() as u32;
-    fit(&mut m, true);
+    let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
+    for f in inside {
+        // The hold is in the floor, below the room.
+        by_room[coarse::room(home, f.hold + Vec3::Y * 0.3)].push(f);
+    }
+    let mut rooms = Vec::new();
+    for furniture in by_room.iter().filter(|all| !all.is_empty()) {
+        let start = m.triangle_count() as u32;
+        furniture.iter().for_each(|f| fit(&mut m, f));
+        rooms.push(Furnished::new(start..m.triangle_count() as u32));
+    }
     Dressed {
         mesh: m,
         shadow,
         outside,
+        rooms,
     }
 }
 
@@ -303,9 +316,13 @@ fn paper(home: &Home, at: Vec3) -> Surface {
         .rooms
         .iter()
         .find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all());
-    room.map_or(Surface::paint(palette::INTERIOR_PAPER), |r| {
-        Surface::new(r.paper.0, r.paper.1)
-    })
+    room.map_or(
+        Surface::new(palette::INTERIOR_PAPER, Material::Paper),
+        |r| {
+            let plain = r.paper.1 == Material::Paint;
+            Surface::new(r.paper.0, if plain { Material::Paper } else { r.paper.1 })
+        },
+    )
 }
 
 /// Glass, brighter at the top. Some windows have a lamp behind them.
@@ -388,7 +405,16 @@ fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mole_art::garden::Grounds;
+    use mole_art::garden::{Grounds, Lot};
+
+    fn turf() -> Turf {
+        let lot = Lot {
+            house: (10.0, 8.0),
+            grounds: &Grounds::default(),
+            middle: 12.0,
+        };
+        Turf::new((12.0, 18.0), &[lot])
+    }
 
     #[test]
     fn piece_numbers_pass_255() {
@@ -420,11 +446,11 @@ mod tests {
 
     #[test]
     fn grass_grows_only_on_top() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
+        let turf = turf();
         let v = |y, up| SoilVertex {
-            position: [6.0, y, 0.0],
+            position: [6.0, y, 1.0],
             normal: [0.0, up, 0.0],
-            soil: Soil::Clay,
+            soil: Soil::Mud,
         };
         let m = soil(
             &[v(0.0, 1.0), v(-1.0, 1.0), v(0.0, -1.0)],
@@ -432,20 +458,20 @@ mod tests {
             Some(&turf),
         );
         let kinds: Vec<u8> = m.vertices.iter().map(|v| v.info[0]).collect();
-        let (soft, grit) = (Material::Soft as u8, Material::Grit as u8);
-        assert_eq!(kinds, [soft, grit, grit]);
+        let (grass, wet) = (Material::Grass as u8, Material::Shiny as u8);
+        assert_eq!(kinds, [grass, wet, wet]);
     }
 
     #[test]
     fn untouched_lawn_gets_fewer_triangles_that_face_up() {
-        let turf = Turf::new((12.0, 12.0), (5.0, 4.0), &Grounds::default());
+        let turf = turf();
         let (n, step) = (16u32, 0.25);
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         for j in 0..=n {
             for i in 0..=n {
                 vertices.push(SoilVertex {
-                    position: [i as f32 * step, 0.0, j as f32 * step],
+                    position: [i as f32 * step, 0.0, 1.0 + j as f32 * step],
                     normal: [0.0, 1.0, 0.0],
                     soil: Soil::Topsoil,
                 });

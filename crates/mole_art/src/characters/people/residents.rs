@@ -38,7 +38,7 @@ pub fn resident_tall() -> Mesh {
         9,
     );
     let mut body = Mesh::new();
-    body.loft(&trunk, 24, soft(b).joint(BODY), |_, q| stripe(q));
+    body.loft(&trunk, 24, cloth(b).joint(BODY), |_, q| stripe(q));
     m.append(&body);
     // Jacket hem, collar, buttons.
     m.loft(
@@ -49,7 +49,7 @@ pub fn resident_tall() -> Mesh {
             [0.625, 0.30, 0.28, 0.0, 0.0],
         ],
         16,
-        soft(pal::PIPE_WATER).joint(BODY),
+        cloth(pal::PIPE_WATER).joint(BODY),
         |_, _| pal::PIPE_WATER,
     );
     m.loft(
@@ -60,7 +60,7 @@ pub fn resident_tall() -> Mesh {
             [1.22, 0.06, 0.06, 0.0, 0.005],
         ],
         12,
-        soft(pal::PIPE_WATER).joint(BODY),
+        cloth(pal::PIPE_WATER).joint(BODY),
         |_, _| pal::PIPE_WATER,
     );
     for y in [0.72f32, 0.86, 1.00] {
@@ -132,7 +132,7 @@ pub fn resident_tall() -> Mesh {
             bags: true,
         },
     );
-    let hair = soft(pal::HAIR_DARK);
+    let hair = fur(pal::HAIR_DARK);
     brow(
         &mut m,
         vec3(0.10, 1.625, 0.205),
@@ -180,13 +180,13 @@ pub fn resident_tall() -> Mesh {
             [1.685, 0.13, 0.13, 0.0, 0.0],
         ],
         14,
-        soft(mask).joint(HEAD),
+        cloth(mask).joint(HEAD),
         |_, _| mask.shade(0.8),
     );
     for i in 0..2 {
         let p = vec3(0.080 * side(i), 1.672, 0.165);
         let r = Quat::from_euler(glam::EulerRot::YXZ, 0.35 * side(i), -0.62, 0.10);
-        m.ball(p, vec3(0.086, 0.058, 0.028), r, 5, soft(mask).joint(HEAD));
+        m.ball(p, vec3(0.086, 0.058, 0.028), r, 5, cloth(mask).joint(HEAD));
         // Embroidered closed eye.
         let at = |x: f32, y: f32| p + r * vec3(x, y, 0.026);
         m.limb(
@@ -214,7 +214,7 @@ pub fn resident_tall() -> Mesh {
             [1.73, 0.03, 0.03, 0.025, -0.04],
         ],
         9,
-        soft(pal::BLOSSOM).joint(SWAY),
+        cloth(pal::BLOSSOM).joint(SWAY),
         |_, _| pal::BLOSSOM,
     );
     for (x, y, z, tx, ty) in [
@@ -233,7 +233,7 @@ pub fn resident_tall() -> Mesh {
     let sleeve = Sleeve {
         r: (0.080, 0.070, 0.088),
         long: 0.58,
-        cloth: soft(b),
+        cloth: cloth(b),
         cuff: pal::PIPE_WATER,
         skin: paint(skin),
         wrist: 0.036,
@@ -248,7 +248,7 @@ pub fn resident_tall() -> Mesh {
             0.35,
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.115, 0.092), soft(b), stripe);
+        leg(&mut m, rig, i, (0.115, 0.092), cloth(b), stripe);
         let f = rig.foot(i).with_y(0.0);
         let ring = |y: f32, r: f32| -> Ring { [y, r, r, f.x, f.z] };
         m.loft(
@@ -259,10 +259,10 @@ pub fn resident_tall() -> Mesh {
                 ring(0.175, 0.08),
             ],
             10,
-            soft(pal::PIPE_WATER).joint(LEG[i]),
+            cloth(pal::PIPE_WATER).joint(LEG[i]),
             |_, _| pal::PIPE_WATER,
         );
-        let shoe = soft(pal::WALL_TEAL).joint(FOOT[i]);
+        let shoe = cloth(pal::WALL_TEAL).joint(FOOT[i]);
         m.foot(
             f,
             &[
@@ -283,7 +283,7 @@ pub fn resident_tall() -> Mesh {
             Vec3::splat(0.034),
             Quat::IDENTITY,
             4,
-            soft(pal::TRIM_CREAM).joint(FOOT[i]),
+            cloth(pal::TRIM_CREAM).joint(FOOT[i]),
         );
     }
     m
@@ -322,7 +322,7 @@ pub fn resident_small() -> Mesh {
         10,
     );
     let mut body = Mesh::new();
-    body.loft(&gown, 18, soft(shirt).joint(BODY), |r, _| {
+    body.loft(&gown, 18, cloth(shirt).joint(BODY), |r, _| {
         if r <= 1 { pal::TRIM_CREAM } else { shirt }
     });
     m.append(&body);
@@ -340,7 +340,7 @@ pub fn resident_small() -> Mesh {
             (-2.4, 0.26, 0.034),
             (0.95, 0.21, 0.028),
         ],
-        soft(pal::TRIM_CREAM).joint(BODY),
+        cloth(pal::TRIM_CREAM).joint(BODY),
     );
     m.loft(
         &[
@@ -350,7 +350,7 @@ pub fn resident_small() -> Mesh {
             [0.585, 0.07, 0.07, 0.0, 0.0],
         ],
         12,
-        soft(pal::TRIM_CREAM).joint(BODY),
+        cloth(pal::TRIM_CREAM).joint(BODY),
         |_, _| pal::TRIM_CREAM,
     );
 
@@ -410,7 +410,7 @@ pub fn resident_small() -> Mesh {
         0.010,
         -0.35,
         0.008,
-        soft(pal::HAIR_DARK).joint(HEAD),
+        fur(pal::HAIR_DARK).joint(HEAD),
     );
     brow(
         &mut m,
@@ -419,7 +419,7 @@ pub fn resident_small() -> Mesh {
         0.010,
         0.30,
         0.008,
-        soft(pal::HAIR_DARK).joint(HEAD),
+        fur(pal::HAIR_DARK).joint(HEAD),
     );
     mouth(
         &mut m,
@@ -438,7 +438,7 @@ pub fn resident_small() -> Mesh {
         vec3(0.180, 0.13, 0.13),
         Quat::IDENTITY,
         6,
-        soft(pal::HAIR_DARK).joint(HEAD),
+        fur(pal::HAIR_DARK).joint(HEAD),
     );
     for (x, y, l) in [
         (-0.05f32, 0.865, 0.045),
@@ -451,7 +451,7 @@ pub fn resident_small() -> Mesh {
                 (vec3(x + 0.02, y - l + 0.02, 0.175), 0.005),
             ],
             4,
-            soft(pal::HAIR_DARK).joint(HEAD),
+            fur(pal::HAIR_DARK).joint(HEAD),
         );
     }
     // Nightcap: rolled brim, then a cone that flops to one side.
@@ -465,7 +465,7 @@ pub fn resident_small() -> Mesh {
             [0.918, 0.12, 0.12, 0.0, -0.01],
         ],
         14,
-        soft(pal::TRIM_CREAM).joint(SWAY),
+        cloth(pal::TRIM_CREAM).joint(SWAY),
         |_, _| pal::TRIM_CREAM,
     );
     m.limb_painted(
@@ -477,7 +477,7 @@ pub fn resident_small() -> Mesh {
             (vec3(-0.13, 1.055, -0.03), 0.055),
         ],
         11,
-        soft(teal).joint(SWAY),
+        cloth(teal).joint(SWAY),
         |r| if r % 2 == 1 { pal::TRIM_CREAM } else { teal },
     );
     m.limb_painted(
@@ -487,7 +487,7 @@ pub fn resident_small() -> Mesh {
             (vec3(-0.235, 0.97, -0.03), 0.028),
         ],
         9,
-        soft(teal).joint(EXTRA),
+        cloth(teal).joint(EXTRA),
         |r| if r % 2 == 0 { teal } else { pal::TRIM_CREAM },
     );
     m.ball(
@@ -495,14 +495,14 @@ pub fn resident_small() -> Mesh {
         Vec3::splat(0.055),
         Quat::IDENTITY,
         5,
-        soft(pal::PIPE_GAS).joint(EXTRA),
+        cloth(pal::PIPE_GAS).joint(EXTRA),
     );
     contact(&mut m, 0.5);
 
     let sleeve = Sleeve {
         r: (0.058, 0.052, 0.060),
         long: 0.42,
-        cloth: soft(shirt),
+        cloth: cloth(shirt),
         cuff: pal::TRIM_CREAM,
         skin: paint(skin),
         wrist: 0.030,
@@ -555,8 +555,8 @@ pub fn resident_small() -> Mesh {
 /// A well-loved bear, held round the middle.
 fn teddy(at: Vec3) -> Mesh {
     let mut m = Mesh::new();
-    let fur = soft(pal::WOOD_LIGHT).joint(TOOL);
-    let pale = soft(pal::ROOT).joint(TOOL);
+    let pale = fur(pal::ROOT).joint(TOOL);
+    let fur = fur(pal::WOOD_LIGHT).joint(TOOL);
     m.ball(
         at + vec3(0.0, -0.02, 0.0),
         vec3(0.062, 0.075, 0.055),

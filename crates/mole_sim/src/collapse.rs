@@ -10,11 +10,13 @@ mod blast;
 mod furniture;
 mod hit;
 mod people;
+mod repair;
 mod rooms;
 #[cfg(test)]
 mod tests;
 
 pub use furniture::Furniture;
+pub use repair::Hole;
 pub use rooms::{RoomState, RoomStatus};
 
 use std::sync::Mutex;
@@ -120,6 +122,8 @@ struct BondState {
     /// How close it is to breaking, from 0 to 1, by load and by damage together.
     strain: f32,
     broken: bool,
+    /// Joined again with nails.
+    nailed: bool,
 }
 
 struct PieceState {
@@ -137,6 +141,8 @@ struct PieceState {
     touch: f32,
     /// How many pieces its body has, once it has fallen.
     group: usize,
+    /// Planks have taken its place. It still counts as lost.
+    patched: bool,
     /// Square metres of footing that a post below it stands for.
     post: f32,
 }
@@ -401,6 +407,7 @@ impl Collapse {
                     settle: 0.0,
                     touch: 0.0,
                     group: 0,
+                    patched: false,
                     post: 0.0,
                 }
             })
@@ -439,6 +446,7 @@ impl Collapse {
                     damage: 0.0,
                     strain: 0.0,
                     broken: false,
+                    nailed: false,
                 }
             })
             .collect();
@@ -615,7 +623,8 @@ impl Collapse {
                 } else {
                     0.0
                 };
-                let mut force = self.structure.pieces[i].mass * GRAVITY;
+                let weight = if piece.patched { repair::WEIGHT } else { 1.0 };
+                let mut force = self.structure.pieces[i].mass * GRAVITY * weight;
                 let mut stiffness = ground;
                 for link in self.links(i) {
                     force += link.stiffness * self.pieces[link.other].sag;
@@ -758,25 +767,27 @@ impl Collapse {
     /// this looks at what is around them.
     fn hangs(&self, handle: RigidBodyHandle, body: &RigidBody) -> bool {
         let w = &self.world;
-        !body.colliders().iter().any(|&piece| {
-            let piece = &w.colliders[piece];
-            let height = piece.position().translation.y;
-            let holds = |_: ColliderHandle, other: &Collider| {
-                other.user_data == NOT_A_PIECE || other.position().translation.y < height
-            };
-            let others = QueryFilter::default()
-                .exclude_rigid_body(handle)
-                .predicate(&holds);
-            let dispatcher = w.narrow_phase.query_dispatcher();
-            let grown = piece.shape().as_cuboid().map(|c| c.half_extents + GAP);
-            grown.is_some_and(|half| {
-                w.broad_phase
-                    .as_query_pipeline(dispatcher, &w.bodies, &w.colliders, others)
-                    .intersect_shape(*piece.position(), &Cuboid::new(half))
-                    .next()
-                    .is_some()
+        // Planks can have taken the last piece out of a body.
+        !body.colliders().is_empty()
+            && !body.colliders().iter().any(|&piece| {
+                let piece = &w.colliders[piece];
+                let height = piece.position().translation.y;
+                let holds = |_: ColliderHandle, other: &Collider| {
+                    other.user_data == NOT_A_PIECE || other.position().translation.y < height
+                };
+                let others = QueryFilter::default()
+                    .exclude_rigid_body(handle)
+                    .predicate(&holds);
+                let dispatcher = w.narrow_phase.query_dispatcher();
+                let grown = piece.shape().as_cuboid().map(|c| c.half_extents + GAP);
+                grown.is_some_and(|half| {
+                    w.broad_phase
+                        .as_query_pipeline(dispatcher, &w.bodies, &w.colliders, others)
+                        .intersect_shape(*piece.position(), &Cuboid::new(half))
+                        .next()
+                        .is_some()
+                })
             })
-        })
     }
 
     /// Whether a fallen piece rests on soil, or on rubble that is part of the ground by now.
@@ -1198,7 +1209,14 @@ impl Collapse {
     fn measure_damage(&mut self) {
         let mut down = [0.0; 2];
         for (i, piece) in self.structure.pieces.iter().enumerate() {
-            if piece.kind == PartKind::Footing || self.standing(i) {
+            if piece.kind == PartKind::Footing {
+                continue;
+            }
+            if self.pieces[i].patched {
+                down[piece.owner.index()] += piece.mass;
+                continue;
+            }
+            if self.standing(i) {
                 continue;
             }
             let body = self.world.bodies[self.pieces[i].body].position();
@@ -1246,6 +1264,11 @@ impl Collapse {
             before.translation.lerp(body.translation, blend),
             before.rotation.slerp(body.rotation, blend),
         )
+    }
+
+    /// Whether planks stand where this piece was.
+    pub fn patched(&self, i: usize) -> bool {
+        self.pieces[i].patched && self.standing(i)
     }
 
     /// How cracked a piece looks, from 0 to 1.

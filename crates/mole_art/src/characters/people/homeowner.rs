@@ -37,7 +37,7 @@ pub fn homeowner() -> Mesh {
         8,
     );
     let mut vest = Mesh::new();
-    vest.loft(&trunk, 14, soft(pal::TRIM_CREAM).joint(BODY), |r, _| {
+    vest.loft(&trunk, 14, cloth(pal::TRIM_CREAM).joint(BODY), |r, _| {
         if r >= 5 {
             pal::SKIN_PEACH
         } else {
@@ -78,7 +78,7 @@ pub fn homeowner() -> Mesh {
         [0.575, 0.352, 0.320, 0.0, 0.02],
         [0.62, 0.352, 0.325, 0.0, 0.02],
     ];
-    m.loft(&shorts, 16, soft(pal::TRIM_CREAM).joint(BODY), |r, q| {
+    m.loft(&shorts, 16, cloth(pal::TRIM_CREAM).joint(BODY), |r, q| {
         if r == 2 { pal::DOOR_RED } else { stripe(q) }
     });
 
@@ -107,7 +107,7 @@ pub fn homeowner() -> Mesh {
         open_front(0.50),
         0.035,
         seg,
-        soft(gown).joint(BODY),
+        cloth(gown).joint(BODY),
         move |r, q| if r <= 1 { trim } else { lapel(r, q) },
     );
     let skirt = [
@@ -121,7 +121,7 @@ pub fn homeowner() -> Mesh {
         open_front(0.66),
         0.035,
         seg,
-        soft(gown).joint(SWAY),
+        cloth(gown).joint(SWAY),
         move |r, q| if r <= 1 { trim } else { hem(r, q) },
     );
     // Nobody tied it.
@@ -134,7 +134,7 @@ pub fn homeowner() -> Mesh {
                 (vec3(x * 0.96, y1, z + 0.05), 0.03),
             ],
             4,
-            soft(trim).joint(SWAY),
+            cloth(trim).joint(SWAY),
         );
     }
 
@@ -189,7 +189,7 @@ pub fn homeowner() -> Mesh {
             bags: true,
         },
     );
-    let hair = soft(pal::HAIR_GINGER);
+    let hair = fur(pal::HAIR_GINGER);
     brow(
         &mut m,
         vec3(0.115, 1.545, 0.235),
@@ -259,7 +259,7 @@ pub fn homeowner() -> Mesh {
         (vec3(-0.115, 1.625, -0.01), vec3(0.75, 0.45, 0.45)),
     ] {
         let mut t = Mesh::new();
-        let pink = soft(pal::BLOSSOM).joint(HEAD);
+        let pink = cloth(pal::BLOSSOM).joint(HEAD);
         let roll = |y: f32, r: f32| -> Ring { [y, r, r, 0.0, 0.0] };
         t.loft(
             &[
@@ -291,7 +291,7 @@ pub fn homeowner() -> Mesh {
     let sleeve = Sleeve {
         r: (0.115, 0.095, 0.105),
         long: 0.42,
-        cloth: soft(gown),
+        cloth: cloth(gown),
         cuff: trim,
         skin: paint(skin),
         wrist: 0.052,
@@ -318,13 +318,13 @@ pub fn homeowner() -> Mesh {
                 ring(0.50, 0.08),
             ],
             10,
-            soft(pal::TRIM_CREAM).joint(LEG[i]),
+            cloth(pal::TRIM_CREAM).joint(LEG[i]),
             |_, q| stripe(q),
         );
     }
     // Left: a bunny slipper. Right: a bare foot.
     let f = rig.foot(0).with_y(0.0);
-    let fluff = soft(pal::BLOSSOM).joint(FOOT[0]);
+    let fluff = fur(pal::BLOSSOM).joint(FOOT[0]);
     m.foot(
         f,
         &[
