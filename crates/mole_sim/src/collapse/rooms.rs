@@ -13,13 +13,16 @@ const CREAK: f32 = 4.0;
 /// one below it, and each room up to this much later by chance, in seconds.
 const STOREY_LATER: f32 = 0.35;
 const CHANCE_LATER: f32 = 0.45;
+/// A room that still hangs on standing ones waits this long after another room of the house has
+/// fallen, in seconds. So a house comes down in steps that a person can see, and stop.
+const NEXT_ROOM: f32 = 3.0;
 /// Parts of a room below this share of its weight are no room of their own.
 const MAIN_PART: f32 = 0.25;
 /// A room with less than this share of its weight still up counts as fallen.
 const RUIN: f32 = 0.35;
 /// The middle of a room must lie this far inside its supports, in metres. In narrow rooms it is this
 /// share of their width.
-const MARGIN: f32 = 0.45;
+const MARGIN: f32 = 0.4;
 const NARROW: f32 = 0.12;
 /// A footing with less than this share of its soil holds nothing up.
 const LEAST_FOOTING: f32 = 0.2;
@@ -67,6 +70,8 @@ pub struct RoomState {
     leans: bool,
     /// Extra seconds before it falls.
     later: f32,
+    /// Seconds that it hangs on for because other rooms fell first.
+    waits: f32,
     /// The post that holds it up.
     pub post: Option<Vector>,
 }
@@ -81,6 +86,8 @@ struct Section {
     /// Large enough to stand or fall as a room.
     main: bool,
     held: bool,
+    /// Not held, but its joints to held sections still carry its weight for a while.
+    hangs: bool,
 }
 
 /// Something that holds a section up at one place.
@@ -121,6 +128,7 @@ impl Collapse {
                 creaked: 0.0,
                 leans: false,
                 later: random(i as i32, 0, 7) * CHANCE_LATER,
+                waits: 0.0,
                 post: None,
             })
             .collect();
@@ -169,6 +177,7 @@ impl Collapse {
             match (room.status, falling[r]) {
                 (RoomStatus::Standing, true) => {
                     room.creaked = 0.0;
+                    room.waits = 0.0;
                     let left = CREAK + room.later;
                     room.status = RoomStatus::Cracking { left };
                     events.push(Event::Cracking {
@@ -199,7 +208,8 @@ impl Collapse {
             if let RoomStatus::Cracking { left } = &mut room.status {
                 room.creaked += STEP;
                 let above = room.storey - lowest[room.owner.index()].unwrap_or(room.storey);
-                *left = (CREAK + room.later + STOREY_LATER * above as f32 - room.creaked).max(0.0);
+                let time = CREAK + room.later + room.waits + STOREY_LATER * above as f32;
+                *left = (time - room.creaked).max(0.0);
             }
         }
     }
@@ -238,6 +248,7 @@ impl Collapse {
                 centre: centre / mass,
                 pieces,
                 held: false,
+                hangs: false,
             });
         }
         sections
@@ -260,11 +271,15 @@ impl Collapse {
                 .filter(|&s| !sections[s].held && self.is_held(s, sections, &supports[s]))
                 .collect();
             if ready.is_empty() {
-                return;
+                break;
             }
             for s in ready {
                 sections[s].held = true;
             }
+        }
+        for s in 0..sections.len() {
+            let force = held_force(sections, &supports[s]);
+            sections[s].hangs = !sections[s].held && force >= sections[s].mass * GRAVITY;
         }
     }
 
@@ -308,11 +323,10 @@ impl Collapse {
     fn is_held(&self, s: usize, sections: &[Section], supports: &[Support]) -> bool {
         let section = &sections[s];
         let good = |x: &&Support| x.from.is_none_or(|from| sections[from].held);
-        let force: f32 = supports.iter().filter(good).map(|x| x.force).sum();
         if section.main && self.rooms[section.room].post.is_some() {
             return true;
         }
-        if force < section.mass * GRAVITY {
+        if held_force(sections, supports) < section.mass * GRAVITY {
             return false;
         }
         // A small part hangs on as long as its joints last. They wear out by themselves.
@@ -362,6 +376,7 @@ impl Collapse {
                 !s.held && !(s.main && waits(&self.rooms[s.room]))
             })
             .collect();
+        self.take_turns(sections, &mut drops);
         // Small parts stay with a creaking room that they are joined to.
         let mut section_of = vec![usize::MAX; self.pieces.len()];
         for (s, section) in sections.iter().enumerate() {
@@ -417,6 +432,28 @@ impl Collapse {
             self.let_go(&group, events);
         }
         self.check_support = true;
+    }
+
+    /// Lets only one of the rooms that still hang on others fall at a time in each house.
+    fn take_turns(&mut self, sections: &[Section], drops: &mut [bool]) {
+        let mut fell = [false; 2];
+        for (section, drops) in sections.iter().zip(&mut *drops) {
+            let house = self.rooms[section.room].owner.index();
+            let falls = *drops && section.main;
+            *drops &= !(falls && section.hangs && fell[house]);
+            fell[house] |= *drops && falls;
+        }
+        for (section, _) in sections.iter().zip(drops).filter(|(_, drops)| !**drops) {
+            let room = &mut self.rooms[section.room];
+            if let RoomStatus::Cracking { left } = &mut room.status
+                && section.main
+                && section.hangs
+                && fell[room.owner.index()]
+            {
+                room.waits += (NEXT_ROOM - *left).max(0.0);
+                *left = left.max(NEXT_ROOM);
+            }
+        }
     }
 
     /// Whether a piece of a falling room is part of a wall that a held room keeps. The piece
@@ -527,4 +564,10 @@ fn balanced<I: Iterator<Item = Vector>>(
         let farthest = supports().map(along).fold(f32::NEG_INFINITY, f32::max);
         farthest > along(centre) + margin
     })
+}
+
+/// Newtons that the ground and the held sections can carry.
+fn held_force(sections: &[Section], supports: &[Support]) -> f32 {
+    let good = |x: &&Support| x.from.is_none_or(|from| sections[from].held);
+    supports.iter().filter(good).map(|x| x.force).sum()
 }
