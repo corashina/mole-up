@@ -143,7 +143,7 @@ impl Neighbour {
         Fight::Warning {
             tool,
             at: self.at,
-            voice: self.voice,
+            voice: self.who.voice(),
             seconds,
         }
     }

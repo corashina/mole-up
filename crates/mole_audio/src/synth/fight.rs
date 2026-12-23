@@ -6,12 +6,12 @@ use super::voice::{AH, EH, OO, mumble, syllable};
 use crate::dsp::*;
 use std::f32::consts::TAU;
 
-const fn mode(hz: f32, decay: f32, gain: f32) -> Mode {
+pub(super) const fn mode(hz: f32, decay: f32, gain: f32) -> Mode {
     Mode { hz, decay, gain }
 }
 
 /// Air rushing past something: noise whose colour rises and falls with the speed.
-fn whoosh(rng: &mut Rng, length: f32, low: f32, high: f32) -> Vec<f32> {
+pub(super) fn whoosh(rng: &mut Rng, length: f32, low: f32, high: f32) -> Vec<f32> {
     let mut b = silence(length);
     let mut f = Biquad::band_pass(low, 1.5);
     for (i, s) in b.iter_mut().enumerate() {
@@ -27,7 +27,7 @@ fn whoosh(rng: &mut Rng, length: f32, low: f32, high: f32) -> Vec<f32> {
 }
 
 /// A metal spring: a chirp of bending waves, with the high ones first.
-fn sproing(target: &mut [f32], at: f32, hz: f32, length: f32, gain: f32) {
+pub(super) fn sproing(target: &mut [f32], at: f32, hz: f32, length: f32, gain: f32) {
     let start = samples(at).min(target.len());
     let mut phase = 0.0_f32;
     for (i, s) in target[start..].iter_mut().enumerate() {
@@ -714,7 +714,7 @@ impl Grains {
 }
 
 /// Loose dirt raining down.
-fn dirt_fall(rng: &mut Rng) -> Vec<f32> {
+pub(super) fn dirt_fall(rng: &mut Rng) -> Vec<f32> {
     let mut b = silence(1.1);
     Grains {
         per_second: 520.0,
@@ -734,7 +734,7 @@ fn dirt_fall(rng: &mut Rng) -> Vec<f32> {
 }
 
 /// A rising blip, which is the sound of a bubble closing.
-fn bubble(target: &mut [f32], at: f32, hz: f32, length: f32, gain: f32) {
+pub(super) fn bubble(target: &mut [f32], at: f32, hz: f32, length: f32, gain: f32) {
     let mut phase = 0.0_f32;
     for (i, s) in target
         .iter_mut()
