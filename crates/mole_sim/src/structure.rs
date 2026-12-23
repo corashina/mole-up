@@ -7,7 +7,7 @@ use rapier3d::math::Vector;
 
 use crate::{
     random::random,
-    slab::{Slab, cut},
+    slab::{Faces, Slab, cut},
 };
 
 /// About how many pieces a large house is cut into. Small houses get fewer.
@@ -173,6 +173,7 @@ fn find_feet(piece: &mut Piece, bottom: f32) {
         .map(|p| libm::hypotf(p[0], p[1]))
         .fold(0.0, f32::max)
         + piece.slab.thickness;
+    let faces = piece.slab.faces();
     let step = 0.125;
     let n = (reach / step).ceil() as i32;
     let mut area = 0.0;
@@ -183,7 +184,7 @@ fn find_feet(piece: &mut Piece, bottom: f32) {
                 bottom,
                 c.z + (z as f32 + 0.5) * step,
             );
-            if piece.slab.distance(foot + Vector::Y * 0.02) > 0.0 {
+            if !faces.contains(foot + Vector::Y * 0.02) {
                 continue;
             }
             area += step * step;
@@ -247,14 +248,22 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
 
     // For each pair: the area each side feels, and the sum of the directions from low to high index.
     let mut contacts: BTreeMap<(usize, usize), ([f32; 2], Vector)> = BTreeMap::new();
+    let faces: Vec<Faces> = pieces.iter().map(|p| p.slab.faces()).collect();
     for (i, piece) in pieces.iter().enumerate() {
-        feel(&piece.slab, |point, normal, area| {
-            let near = boxes.get(&cell(point)).into_iter().flatten().copied();
-            let found = near
-                .filter(|&j| j != i && balls[j].0.distance_squared(point) < balls[j].1)
-                .map(|j| (j, pieces[j].slab.distance(point)))
+        // Points come in rows, so the next one is usually in the same box.
+        let mut last: ([i32; 3], &[usize]) = ([i32::MAX; 3], &[]);
+        feel(&piece.slab, &faces[i], |point, normal, area| {
+            let here = cell(point);
+            if here != last.0 {
+                last = (here, boxes.get(&here).map_or(&[], Vec::as_slice));
+            }
+            let found = last
+                .1
+                .iter()
+                .filter(|&&j| j != i && balls[j].0.distance_squared(point) < balls[j].1)
+                .filter_map(|&j| Some((j, faces[j].distance_below(REACH, point)?)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((j, _)) = found.filter(|f| f.1 < REACH) else {
+            let Some((j, _)) = found else {
                 return;
             };
             let contact = contacts.entry((i.min(j), i.max(j))).or_default();
@@ -284,7 +293,7 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
 }
 
 /// Calls `touch` with points just outside every face of a slab.
-fn feel(slab: &Slab, mut touch: impl FnMut(Vector, Vector, f32)) {
+fn feel(slab: &Slab, faces: &Faces, mut touch: impl FnMut(Vector, Vector, f32)) {
     const GAP: f32 = 0.03;
     let half = slab.thickness / 2.0;
     let mut call = |local: Vector, normal: Vector, area: f32| {
@@ -323,7 +332,7 @@ fn feel(slab: &Slab, mut touch: impl FnMut(Vector, Vector, f32)) {
     for x in -n..=n {
         for y in -n..=n {
             let p = Vector::new(x as f32 * PROBE, y as f32 * PROBE, 0.0);
-            if slab.distance(slab.pose.transform_point(p)) > 0.0 {
+            if !faces.contains(slab.pose.transform_point(p)) {
                 continue;
             }
             for side in [-1.0, 1.0] {

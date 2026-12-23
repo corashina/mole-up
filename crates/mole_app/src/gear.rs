@@ -358,6 +358,7 @@ pub fn kit_with(house: &House, owned: &[(mole_gear::Equipment, u8)]) -> Kit {
 mod tests {
     use mole_gear::Equipment;
     use mole_levels::campaign;
+    use mole_sim::SimBuilder;
 
     use super::*;
     use crate::{Intent, Level};
@@ -365,7 +366,13 @@ mod tests {
     fn play(number: usize, owned: &[(Equipment, u8)]) -> Level {
         let campaign = campaign().expect("the levels load");
         let house = &campaign.houses[number];
-        Level::new(house, &campaign.rules, kit_with(house, owned), 1)
+        Level::new(
+            Sim::new(house, &campaign.rules),
+            house,
+            &campaign.rules,
+            kit_with(house, owned),
+            1,
+        )
     }
 
     fn dig_towards(level: &mut Level, target: [f32; 3], seconds: f32) {
@@ -617,6 +624,47 @@ mod tests {
             assert_eq!(grouped, footings.count(), "{}", house.id);
             assert!(sections.len() <= 60, "{}: {}", house.id, sections.len());
         }
+    }
+
+    #[test]
+    fn a_house_built_again_forgets_charges_and_frightened_residents() {
+        let campaign = campaign().expect("the levels load");
+        let (house, rules) = (&campaign.houses[3], &campaign.rules);
+        let owned = [(Equipment::Explosives, 1)];
+        let again = |old: Level| {
+            let mut builder = SimBuilder::again(old.into_sim());
+            let sim = std::iter::repeat_with(|| builder.step(house, rules)).find_map(|sim| sim);
+            let sim = sim.expect("the builder finishes");
+            Level::new(sim, house, rules, kit_with(house, &owned), 1)
+        };
+        // Where everything is, several times until long after the fuse would have burnt.
+        let story = |level: &mut Level| -> Vec<String> {
+            let tell = |level: &mut Level| {
+                let people: Vec<_> = level.residents().people(1.0).map(|p| p.position).collect();
+                let charges = level.gear().charges().count();
+                let sim = level.sim();
+                let house = (sim.moving_bodies(), sim.strain().worst);
+                let floods = sim.floods().len();
+                wait(level, 1.0);
+                format!(
+                    "{people:?} {charges} {house:?} {floods} {:?}",
+                    level.mole_position()
+                )
+            };
+            (0..8).map(|_| tell(level)).collect()
+        };
+        let first = story(&mut play(3, &owned));
+
+        let mut level = play(3, &owned);
+        level.plant_charge().expect("there is one");
+        wait(&mut level, 5.0);
+        assert_eq!(level.plant_charge(), Err(UseError::NoCharges));
+        // A second one is still in the soil when the player gives up.
+        let mut level = again(level);
+        level.plant_charge().expect("the charge is back");
+        wait(&mut level, 1.0);
+        let mut level = again(level);
+        assert_eq!(story(&mut level), first);
     }
 
     #[test]

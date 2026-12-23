@@ -53,9 +53,10 @@ impl AutoResolution {
         SCALES[self.level]
     }
 
-    /// Adds the time since the last frame.
-    pub fn frame(&mut self, seconds: f64) {
-        if !(0.0..LONGEST_FRAME).contains(&seconds) {
+    /// Adds the time since the last frame. `simulation` is the part of it that the
+    /// simulation took. If that alone makes a frame slow, a smaller picture would not help.
+    pub fn frame(&mut self, seconds: f64, simulation: f64) {
+        if !(0.0..LONGEST_FRAME).contains(&seconds) || simulation > SLOW_FRAME {
             return;
         }
         self.time += seconds;
@@ -116,7 +117,7 @@ mod tests {
         while time < seconds {
             let scale = f64::from(auto.scale());
             let frame = (gpu * scale * scale).max(cpu).max(1.0 / 60.0);
-            auto.frame(frame);
+            auto.frame(frame, cpu);
             time += frame;
         }
     }
@@ -146,6 +147,26 @@ mod tests {
     }
 
     #[test]
+    fn a_heavy_collapse_does_not_blur_the_picture_even_for_a_moment() {
+        let mut auto = AutoResolution::default();
+        let mut time = 0.0;
+        while time < 5.0 {
+            auto.frame(0.030, 0.026);
+            assert_eq!(auto.scale(), 1.0);
+            time += 0.030;
+        }
+    }
+
+    #[test]
+    fn waiting_for_something_else_does_not_blur_the_picture_for_long() {
+        let mut auto = AutoResolution::default();
+        for _ in 0..1000 {
+            auto.frame(0.030, 0.002);
+        }
+        assert_eq!(auto.scale(), 1.0);
+    }
+
+    #[test]
     fn full_picture_returns_after_a_heavy_moment() {
         let mut auto = AutoResolution::default();
         play(&mut auto, 3.0, 0.030, 0.004);
@@ -171,8 +192,8 @@ mod tests {
     fn hidden_tab_changes_nothing() {
         let mut auto = AutoResolution::default();
         for _ in 0..100 {
-            auto.frame(1.0);
-            auto.frame(f64::NAN);
+            auto.frame(1.0, 0.0);
+            auto.frame(f64::NAN, 0.0);
         }
         assert_eq!(auto.scale(), 1.0);
     }

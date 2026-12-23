@@ -12,6 +12,8 @@ use crate::{Level, career};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
+/// While a level loads, the page looks at the time after this many.
+const CHUNKS_PER_LOAD: usize = 32;
 /// Strength of the water from a burst pipe. The mole digs in it, so it must see the soil.
 const CLEAR_WATER: f32 = 0.3;
 
@@ -53,6 +55,9 @@ pub struct View {
     charges: Vec<Charge>,
     clouds: Vec<Cloud>,
     soils: Vec<Soil>,
+    /// The house whose model the renderer has, by its id.
+    house: Option<String>,
+    house_due: bool,
     /// Which pipes and cables are shown broken.
     broken: Vec<bool>,
 }
@@ -71,15 +76,22 @@ impl View {
             charges: Vec::new(),
             clouds: Vec::new(),
             soils: Vec::new(),
+            house: None,
+            house_due: false,
             broken: Vec::new(),
         })
     }
 
-    /// Shows a new level.
-    ///
-    /// # Errors
-    /// If the graphics card is out of memory.
-    pub fn load(&mut self, house: &House, level: &mut Level) -> Result<(), String> {
+    /// Starts to show a new level. [`View::load_next`] does the work.
+    pub fn load(&mut self, house: &House, level: &Level) {
+        self.soils = level.dust().soils().to_vec();
+        if self.house.as_ref() == Some(&house.id) {
+            self.renderer.restart();
+            self.lay_pipes(house);
+            return;
+        }
+        self.house = Some(house.id.clone());
+        self.house_due = true;
         let [plot_x, plot_z] = house.ground.plot;
         let [[west, north], _, [east, south], _] = career::outline(house);
         self.renderer.set_level(Garden {
@@ -88,6 +100,10 @@ impl View {
             house: (2.0 * east.max(-west), 2.0 * south.max(-north)),
             home: mole_homes::home(house),
         });
+        self.lay_pipes(house);
+    }
+
+    fn lay_pipes(&mut self, house: &House) {
         let pipes: Vec<Pipe> = house
             .utilities
             .iter()
@@ -101,9 +117,25 @@ impl View {
             .collect();
         self.renderer.set_pipes(&pipes);
         self.broken = vec![false; pipes.len()];
-        self.soils = level.dust().soils().to_vec();
-        self.draw_soil(level, usize::MAX)?;
+    }
 
+    /// Loads the next part of a level: some of the soil, or the house. Returns whether there was
+    /// anything left to load. The garden comes by itself, in the first pictures.
+    ///
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn load_next(&mut self, level: &mut Level) -> Result<bool, String> {
+        if self.draw_soil(level, CHUNKS_PER_LOAD)? > 0 {
+            return Ok(true);
+        }
+        if std::mem::take(&mut self.house_due) {
+            self.load_house(level)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn load_house(&mut self, level: &Level) -> Result<(), String> {
         let sim = level.sim();
         let materials: Vec<PieceMaterial> = sim.materials().map(material).collect();
         let corners: Vec<Vec<PieceVertex>> = sim
@@ -144,8 +176,10 @@ impl View {
         self.renderer.set_pieces(&pieces)
     }
 
-    fn draw_soil(&mut self, level: &mut Level, limit: usize) -> Result<(), String> {
-        for chunk in level.take_changed_chunks(limit) {
+    /// Returns how many chunks it drew.
+    fn draw_soil(&mut self, level: &mut Level, limit: usize) -> Result<usize, String> {
+        let chunks = level.take_changed_chunks(limit);
+        for &chunk in &chunks {
             level.sim().soil().mesh_chunk(chunk, &mut self.mesh);
             self.vertices.clear();
             self.vertices
@@ -157,7 +191,7 @@ impl View {
             self.renderer
                 .set_soil(chunk, &self.vertices, &self.mesh.indices)?;
         }
-        Ok(())
+        Ok(chunks.len())
     }
 
     /// Loads the next part and draws an empty garden.

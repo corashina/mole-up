@@ -263,6 +263,8 @@ pub struct Renderer {
     garden: Option<Garden>,
     /// The shapes of the garden until then.
     garden_due: Option<Mesh>,
+    /// Whether the things in the garden lie where the soil of a new level leaves them.
+    garden_settled: bool,
     props: Props,
     pipes: Pipes,
     ground: Ground,
@@ -314,6 +316,7 @@ impl Renderer {
             turf: None,
             garden: None,
             garden_due: None,
+            garden_settled: true,
             props: Props::default(),
             pipes: Pipes::default(),
             house: None,
@@ -361,10 +364,26 @@ impl Renderer {
         }
         self.props = Props::new(&garden.feet);
         self.garden_due = Some(garden.mesh);
+        self.garden_settled = false;
         self.pipes.set(&[]);
         self.effects = Effects::default();
         self.lights = Lights::default();
         self.shadows.changed = true;
+    }
+
+    /// Starts the same level again. The house and the garden stay, because building them takes
+    /// most of the time. Only the soil and the pipes have to be set again.
+    pub fn restart(&mut self) {
+        self.ground.clear();
+        self.props.reset();
+        self.garden_settled = false;
+        self.pipes.set(&[]);
+        self.cast = Cast::default();
+        if let Some(house) = &mut self.house {
+            house.open = false;
+        }
+        self.effects = Effects::default();
+        self.shadows = Shadows::default();
     }
 
     /// Lays the pipes and cables of a level. Call it before [`Self::set_soil`]: digging shows them.
@@ -460,7 +479,7 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_due.is_none()
+        matches!(self.stage, Stage::Ready) && self.garden_settled
     }
 
     /// Draws one picture into the current framebuffer.
@@ -576,16 +595,18 @@ impl Renderer {
                 if let Some(mut mesh) = self.garden_due.take() {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
-                    let mut garden = Garden {
+                    self.garden = Some(Garden {
                         model: Model::new(gl, &mesh)?,
                         shadow: Model::new(gl, &coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
                         poses,
-                    };
+                    });
+                }
+                if let (Some(garden), false) = (&mut self.garden, self.garden_settled) {
                     // What hangs over a hole already lies in it.
                     self.props.fall(60.0);
                     garden.place(gl, &self.props);
-                    self.garden = Some(garden);
+                    self.garden_settled = true;
                     self.shadows.changed = true;
                 }
                 Stage::Ready
