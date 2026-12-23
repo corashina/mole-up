@@ -460,7 +460,9 @@ version = "0.1.0"
 dependencies = [
  "mole_gear",
  "mole_levels",
+ "mole_rival",
  "mole_sim",
+ "mole_tools",
  "mole_ui",
  "serde",
  "serde_json",
