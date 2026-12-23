@@ -17,10 +17,20 @@ const REACH: f32 = 4.0;
 /// The last mole looks out for this long before it is gone, in seconds.
 pub const LEAVE: f32 = 1.5;
 
+/// Molehills on the way, after the first one at the fence.
+fn hills(moles: &Pack) -> f32 {
+    ((moles.goal - moles.from).length() / APART).ceil().max(1.0)
+}
+
+/// Seconds since the newest molehill appeared.
+pub fn since_hill(moles: &Pack) -> f32 {
+    moles.seconds % (TRAVEL / hills(moles))
+}
+
 pub fn come(moles: &mut Pack, cx: &mut Context) {
     let way = moles.goal - moles.from;
     let share = (moles.seconds / TRAVEL).min(1.0);
-    let hills = (way.length() / APART).ceil().max(1.0);
+    let hills = hills(moles);
     // The last hill is at the corner, when they arrive.
     let due = 1 + (share * hills + 1e-3) as usize;
     if moles.hills.len() < due {

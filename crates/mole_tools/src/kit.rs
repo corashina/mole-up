@@ -27,6 +27,14 @@ pub enum Item {
     Catapult,
     /// A plane that drops something heavy.
     Plane,
+    /// Shoots potatoes, fast and straight.
+    Cannon,
+    /// Cuts a house along a line.
+    Laser,
+    /// Stops what flies.
+    Mattress,
+    /// Sends a laser back.
+    Mirror,
     /// It swings a wrecking ball.
     Crane,
     /// It turns the ground under a house to mud.
@@ -47,6 +55,10 @@ impl Item {
     pub const ALL: &'static [Self] = &[
         Self::Catapult,
         Self::Plane,
+        Self::Cannon,
+        Self::Laser,
+        Self::Mattress,
+        Self::Mirror,
         Self::Crane,
         Self::WaterTruck,
         Self::Pizza,
@@ -62,6 +74,8 @@ impl Item {
     pub fn way(self) -> Way {
         match self {
             Self::Catapult => Way::Machine,
+            Self::Cannon | Self::Laser => Way::Machine,
+            Self::Mattress | Self::Mirror => Way::Shield,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
             #[cfg(test)]
@@ -75,6 +89,10 @@ impl Item {
         match self {
             Self::Catapult => "catapult",
             Self::Plane => "plane",
+            Self::Cannon => "cannon",
+            Self::Laser => "laser",
+            Self::Mattress => "mattress",
+            Self::Mirror => "mirror",
             Self::Crane => "crane",
             Self::WaterTruck => "water_truck",
             Self::Pizza => "pizza",
@@ -97,6 +115,9 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
+            Self::Cannon | Self::Laser => 4,
+            Self::Mattress => 5,
+            Self::Mirror => 1,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => 0,
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => 0,
             #[cfg(test)]
@@ -121,6 +142,10 @@ impl Item {
         match self {
             Self::Catapult => "Catapult",
             Self::Plane => "Piano by plane",
+            Self::Cannon => "Potato cannon",
+            Self::Laser => "Laser",
+            Self::Mattress => "Mattress",
+            Self::Mirror => "Mirror",
             Self::Crane => "Wrecking ball",
             Self::WaterTruck => "Water truck",
             Self::Pizza => "Pizza delivery",

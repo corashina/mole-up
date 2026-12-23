@@ -105,6 +105,7 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
 fn prompt(offer: Use) -> Prompt {
     match offer {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
+        Use::LetGo(item) if item.way() == mole_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
         Use::Repair(job) => match job.kind {

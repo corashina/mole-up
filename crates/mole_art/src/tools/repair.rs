@@ -41,6 +41,36 @@ pub fn plank() -> Mesh {
     m
 }
 
+/// A small wheel on a broken board along X, as somebody finds it in the mouth of a dog.
+pub fn machine_part() -> Mesh {
+    let mut m = Mesh::new();
+    let x = Vec3::X;
+    board(
+        &mut m,
+        x * -0.42,
+        x * 0.34,
+        Vec3::Z,
+        0.13,
+        palette::WALL_TEAL,
+    );
+    board(
+        &mut m,
+        v(0.33, 0.025, 0.0),
+        v(0.47, 0.05, 0.0),
+        Vec3::Z,
+        0.05,
+        tone(1),
+    );
+    let mut wheel = Mesh::new();
+    super::arms::disc(&mut wheel, Vec3::ZERO, 0.17, palette::DOOR_RED);
+    let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    m.append_at(
+        &wheel,
+        Affine3A::from_rotation_translation(turn, v(-0.26, 0.0, 0.07)),
+    );
+    m
+}
+
 /// Crooked planks over a hole of `w` by `h` metres. The hole's middle is the origin, and the
 /// planks are on its +Z side. The last ones go across the others.
 pub fn patch(w: f32, h: f32, seed: u32) -> Mesh {

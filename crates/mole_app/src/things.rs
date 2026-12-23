@@ -8,6 +8,17 @@ pub fn thing(part: &Part) -> Thing {
     Thing {
         kind: match part.model {
             Model::Planks => ThingKind::Planks,
+            Model::Cannon => ThingKind::Cannon,
+            Model::CannonBarrel => ThingKind::CannonBarrel,
+            Model::Laser => ThingKind::Laser,
+            Model::LaserHead => ThingKind::LaserHead,
+            Model::Beam => ThingKind::Beam,
+            Model::BeamLine => ThingKind::BeamLine,
+            Model::Glare => ThingKind::Glare,
+            Model::Mattress => ThingKind::Mattress,
+            Model::MattressTorn => ThingKind::MattressTorn,
+            Model::Mirror => ThingKind::Mirror,
+            Model::MirrorBroken => ThingKind::MirrorBroken,
             Model::WaterTruck => ThingKind::WaterTruck,
             Model::Water => ThingKind::Water,
             Model::Crane => ThingKind::Crane,
@@ -24,7 +35,7 @@ pub fn thing(part: &Part) -> Thing {
 }
 
 /// The turn of a [`Part`], as x, y, z, w.
-pub fn turned([yaw, pitch, roll]: [f32; 3]) -> [f32; 4] {
+fn turned([yaw, pitch, roll]: [f32; 3]) -> [f32; 4] {
     let ((ys, yc), (xs, xc), (zs, zc)) = (
         (-yaw / 2.0).sin_cos(),
         (pitch / 2.0).sin_cos(),

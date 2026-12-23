@@ -7,8 +7,8 @@ use mole_core::Owner;
 use mole_feel::Sway;
 use mole_levels::{House, PartKind, Plot, Rules};
 use mole_render::{
-    Action, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind, PieceMaterial,
-    PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
+    Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
+    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
@@ -247,10 +247,7 @@ impl View {
         fight.tools().show(&mut self.parts);
         self.things.extend(self.parts.iter().map(thing));
         let animals = fight.tools().animals();
-        self.things
-            .extend(animals.iter().filter_map(animals::thing));
-        let mut people = vec![neighbour(fight, blend)];
-        people.extend(animals.iter().filter_map(animals::dog));
+        let animals: Vec<Animal> = animals.iter().map(animals::animal).collect();
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
             .flat_map(|side| fight.tools().threats(*side))
@@ -278,8 +275,9 @@ impl View {
             pitch: moment.look[1] + moment.sway.pitch,
             dt: moment.seconds,
             places: &self.places,
-            people: &people,
+            people: &[neighbour(fight, blend)],
             things: &self.things,
+            animals: &animals,
             catapults: &catapults,
             planes: &planes,
             marks: &marks,
@@ -307,7 +305,7 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
         Doing::Using(Weapon::Rocks) => Action::Aim,
-        Doing::Using(Weapon::Catapult) => Action::Operate,
+        Doing::Using(Weapon::Catapult | Weapon::Cannon | Weapon::Laser) => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
@@ -335,7 +333,8 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
     let flying = sim.flying().iter().map(move |one| Thing {
         kind: match one.missile.kind {
-            MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
+            MissileKind::Rock => ThingKind::Rock,
+            MissileKind::Potato => ThingKind::Potato,
             MissileKind::Stone => ThingKind::Stone,
             MissileKind::Piano => ThingKind::Piano,
             MissileKind::Bathtub => ThingKind::Bathtub,

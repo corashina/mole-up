@@ -12,7 +12,8 @@ use glam::Vec3;
 use mole_core::Owner;
 
 use crate::{
-    Animal, Event, Item, Load, Moment, Order, Person, Refusal, Solid, Threat, Tuning, World,
+    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
+    Threat, Tuning, World,
     animals::Animals,
     calls::{Crane, Line, Pizza, WaterTruck},
 };
@@ -71,9 +72,12 @@ pub trait Gadget: Debug + Send + Sync {
 /// runs them itself.
 ///
 /// [`Tools`]: crate::Tools
-pub(crate) fn build(item: Item, owner: Owner, _tuning: Tuning) -> Option<Box<dyn Gadget>> {
+pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn Gadget>> {
     match item {
         Item::Catapult | Item::Plane => None,
+        Item::Cannon => Some(Box::new(Cannon::new(tuning))),
+        Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
+        Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
@@ -134,6 +138,10 @@ pub enum Effect {
     TakePlanks { owner: Owner },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
+    /// Takes one hit off every machine whose middle is within `reach` of a line.
+    Singe { from: Vec3, to: Vec3, reach: f32 },
+    /// Takes one hit off this thing of a person.
+    Wear { owner: Owner, item: Item },
     /// Takes the pile of planks, or a part of a machine, which breaks.
     Steal(Loot),
     /// Brings back what was stolen.
@@ -307,6 +315,22 @@ impl Part {
 pub enum Model {
     /// The pile that repairs start from.
     Planks,
+    /// The carriage. The barrel turns about its own origin.
+    Cannon,
+    CannonBarrel,
+    /// The stand. The head turns about its own origin.
+    Laser,
+    LaserHead,
+    /// Light that burns, and the thin line before it. One metre upwards from the origin.
+    Beam,
+    BeamLine,
+    /// Where the light burns.
+    Glare,
+    /// Shields stand on their origin.
+    Mattress,
+    MattressTorn,
+    Mirror,
+    MirrorBroken,
     /// Vehicles stand on their origin.
     WaterTruck,
     /// A splash in the jet of the water truck. The origin is the middle.

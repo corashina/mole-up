@@ -33,7 +33,7 @@ const LEAP: f32 = 1.6;
 /// They run home this much faster than they came.
 const FRIGHT: f32 = 1.6;
 /// They stand still for a moment when something scares them, in seconds.
-const STARTLED: f32 = 0.5;
+const STARTLED: f32 = 0.6;
 /// They appear this far in front of the person who lets them go, in metres.
 const AHEAD: f32 = 1.0;
 /// Animals within this many metres leave when a room creaks, seen from above.
@@ -54,6 +54,15 @@ pub struct Animal {
     pub carries: Option<Loot>,
 }
 
+impl Animal {
+    /// How much of a jump over the fence is behind it, from 0 to 1.
+    #[must_use]
+    pub fn jumped(&self) -> f32 {
+        let forwards = -libm::cosf(self.yaw).signum();
+        ((self.at.z * forwards / LEAP + 1.0) / 2.0).clamp(0.0, 1.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnimalKind {
     Mole,
@@ -64,6 +73,7 @@ pub enum AnimalKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnimalAction {
+    /// A mole that walks is below the lawn.
     Walk,
     Run,
     /// In the air above the fence.
@@ -396,6 +406,7 @@ impl Pack {
         let action = match (kind, self.doing) {
             (_, Doing::Startled) => AnimalAction::Startled,
             (AnimalKind::Mole, Doing::Working) => AnimalAction::Dig,
+            (AnimalKind::Mole, Doing::GoingHome | Doing::Fleeing) => AnimalAction::Walk,
             (AnimalKind::Mole, _) => AnimalAction::Peek,
             (AnimalKind::Bees, _) => AnimalAction::Walk,
             _ if self.at.y > 0.05 => AnimalAction::Jump,
@@ -404,11 +415,15 @@ impl Pack {
             (AnimalKind::Goat, Doing::Coming | Doing::GoingHome) => AnimalAction::Walk,
             _ => AnimalAction::Run,
         };
+        let seconds = match action {
+            AnimalAction::Peek => moles::since_hill(self),
+            _ => self.seconds,
+        };
         let (sin, cos) = libm::sincosf(self.yaw);
         out.extend(aside.iter().map(|metres| Animal {
             kind,
             action,
-            seconds: self.seconds,
+            seconds,
             at: self.at + Vec3::new(cos, 0.0, sin) * *metres,
             yaw: self.yaw,
             carries: self.carries,

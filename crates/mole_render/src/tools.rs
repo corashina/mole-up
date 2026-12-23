@@ -1,6 +1,7 @@
 //! The machines, their loads and the player's hands: which models they need, and where these go.
 
 use glam::{Mat4, Quat, Vec3};
+use mole_art::animals::{self, AnimalAction, AnimalKind};
 use mole_art::characters::Held;
 use mole_art::mesh::Mesh;
 use mole_art::shader::MAX_JOINTS;
@@ -9,6 +10,7 @@ use mole_art::tools::hands::{self, Hand, Hold};
 use mole_art::tools::{catapult, drops, phone, plane, repair};
 use mole_art::{ao, coarse};
 
+use crate::cast::Cast;
 use crate::gl::Model;
 
 /// Seconds from one stone to the next, as in the rules.
@@ -21,6 +23,14 @@ const SWAP: f32 = 0.22;
 const LET_GO: f32 = 0.05;
 /// Seconds before a landing at which its shadow appears.
 const FORESEEN: f32 = 5.0;
+/// From this many times the radius of its ball on, a thing shows its copy with fewer corners.
+const DISTANT: f32 = 5.0;
+/// Size of the smallest parts in the copy, as a share of the longest side.
+const CELL: f32 = 0.022;
+/// The same for animals, in metres.
+const DISTANT_ANIMAL: f32 = 13.0;
+/// While loading, a frame makes models until they have this many triangles.
+const AT_ONCE: usize = 1_500;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
 
@@ -60,6 +70,28 @@ pub struct Plane {
     pub load: ThingKind,
 }
 
+/// An animal that somebody sent over the fence. It turns like the [`Catapult`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Animal {
+    pub kind: AnimalKind,
+    pub action: AnimalAction,
+    /// Since the action began.
+    pub seconds: f32,
+    /// Its feet, the middle of a swarm, or the middle of a molehill on the lawn.
+    pub position: [f32; 3],
+    pub yaw: f32,
+    /// A dog or a goat has this in its mouth.
+    pub carries: Option<Loot>,
+}
+
+/// What a dog brings back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loot {
+    Plank,
+    /// A wheel on a broken board.
+    Part,
+}
+
 /// The player's own hands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Hands {
@@ -82,6 +114,7 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Thing(ThingKind),
+    Animal(AnimalKind),
     Catapult,
     Plane,
     Hands,
@@ -101,13 +134,15 @@ impl Shape {
     ];
 
     fn all() -> impl Iterator<Item = Self> {
-        let things = ThingKind::ALL.into_iter().map(Self::Thing);
-        Self::TOOLS.into_iter().chain(things)
+        let things = ThingKind::ALL.iter().copied().map(Self::Thing);
+        let animals = AnimalKind::ALL.into_iter().map(Self::Animal);
+        Self::TOOLS.into_iter().chain(things).chain(animals)
     }
 
     fn mesh(self) -> Mesh {
         let mut mesh = match self {
             Self::Thing(kind) => return things::mesh(kind),
+            Self::Animal(kind) => return animals::mesh(kind),
             Self::Hands => return hands::build(),
             Self::Catapult => catapult::build(),
             Self::Plane => plane::build(),
@@ -131,8 +166,8 @@ pub struct Drawn {
 struct Stock {
     shape: Shape,
     model: Model,
-    /// A cheaper copy that throws the shadow.
-    shadow: Model,
+    /// A copy with fewer corners. It throws the shadow, and one sees it from far away.
+    coarse: Model,
 }
 
 /// All models, and what they need to remember between two frames.
@@ -147,38 +182,64 @@ pub struct Shed {
     /// The hands when the hold last changed, and the seconds since then.
     before: Option<([Hand; 2], f32)>,
     last: Option<[Hand; 2]>,
+    animals: Cast<AnimalKind, AnimalAction>,
 }
 
 impl Shed {
-    /// Makes one more model. True once all are there.
+    /// Makes a few more models, or a single large one. True once all are there.
     pub fn make(&mut self, gl: &glow::Context) -> Result<bool, String> {
-        let next = Shape::all().find(|s| self.find(*s).is_none());
-        if let Some(shape) = next {
-            self.add(gl, shape)?;
+        let mut made = 0;
+        for shape in Shape::all() {
+            if self.find(shape).is_none() {
+                made += self.add(gl, shape)?;
+            }
+            if made > AT_ONCE {
+                return Ok(false);
+            }
         }
-        Ok(next.is_none())
+        Ok(true)
     }
 
-    fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<(), String> {
+    /// Returns how many triangles it has.
+    fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<usize, String> {
         let mesh = shape.mesh();
+        // Light is as thin as a wire, so its copy would be gone.
+        let light = matches!(shape, Shape::Thing(kind) if kind.is_light());
+        let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
+        let cell = if light {
+            1e-3
+        } else {
+            (long * CELL).clamp(0.02, 0.2)
+        };
         self.stock.push(Stock {
             shape,
             model: Model::new(gl, &mesh)?,
-            shadow: Model::new(gl, &coarse::coarse(&mesh, 0.06))?,
+            coarse: Model::new(gl, &coarse::coarse(&mesh, cell))?,
         });
-        Ok(())
+        Ok(mesh.triangle_count())
     }
 
     fn find(&self, shape: Shape) -> Option<&Stock> {
         self.stock.iter().find(|s| s.shape == shape)
     }
 
-    pub fn model(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.model)
+    /// The model for a look from `eye`.
+    pub fn model(&self, drawn: &Drawn, eye: Vec3) -> Option<&Model> {
+        let (middle, radius) = drawn.ball;
+        let from = match drawn.shape {
+            Shape::Animal(_) => DISTANT_ANIMAL,
+            _ => radius * DISTANT,
+        };
+        let far = eye.distance(middle) > from;
+        self.find(drawn.shape)
+            .map(|s| if far { &s.coarse } else { &s.model })
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        self.find(shape).map(|s| &s.shadow)
+        if matches!(shape, Shape::Thing(kind) if kind.is_light()) {
+            return None;
+        }
+        self.find(shape).map(|s| &s.coarse)
     }
 
     /// Call once a frame, before the others.
@@ -199,10 +260,12 @@ impl Shed {
     ) -> Vec<Drawn> {
         let stiff = |kind: ThingKind, place: Mat4| {
             let (middle, radius) = kind.ball();
+            // A crane's arm or a beam is much longer than its model.
+            let stretch = place.y_axis.truncate().length().max(1.0);
             Drawn {
                 shape: Shape::Thing(kind),
                 joints: [place; MAX_JOINTS],
-                ball: (place.transform_point3(middle), radius),
+                ball: (place.transform_point3(middle), radius * stretch),
             }
         };
         let mut out: Vec<Drawn> = things
@@ -264,6 +327,36 @@ impl Shed {
             if p.left > 0.0 {
                 out.push(stiff(p.load, level * Mat4::from_rotation_z(sway)));
             }
+        }
+        out
+    }
+
+    /// The animals and what they carry.
+    pub fn animals(&mut self, all: &[Animal], dt: f32) -> Vec<Drawn> {
+        self.animals.follow(all, dt);
+        let mut out = Vec::new();
+        for (i, a) in all.iter().enumerate() {
+            let body = animals::Animal::new(a.kind);
+            // The models face the other way.
+            let place =
+                front(a.position.into(), a.yaw) * Mat4::from_rotation_y(std::f32::consts::PI);
+            let joints = self.animals.pose(i, a, &body, place);
+            if let (Some(loot), Some(mouth)) = (a.carries, body.in_mouth(&joints)) {
+                let shape = match loot {
+                    Loot::Plank => Shape::Plank,
+                    Loot::Part => Shape::Thing(ThingKind::MachinePart),
+                };
+                out.push(Drawn {
+                    shape,
+                    joints: [mouth; MAX_JOINTS],
+                    ball: (mouth.w_axis.truncate(), 0.8),
+                });
+            }
+            out.push(Drawn {
+                shape: Shape::Animal(a.kind),
+                joints,
+                ball: (a.position.into(), animals::RADIUS),
+            });
         }
         out
     }
@@ -414,6 +507,23 @@ mod tests {
         let end = shed.hands(&hands(Hold::Plank), Mat4::IDENTITY);
         assert!(empty.distance(place(&end)) > 0.02);
         assert_eq!(end[1].shape, Shape::Plank);
+    }
+
+    #[test]
+    fn a_dog_holds_its_plank_in_front_of_its_nose() {
+        let dog = Animal {
+            kind: AnimalKind::Dog,
+            action: AnimalAction::Run,
+            seconds: 0.2,
+            position: [2.0, 0.0, -3.0],
+            yaw: std::f32::consts::FRAC_PI_2,
+            carries: Some(Loot::Plank),
+        };
+        let drawn = Shed::default().animals(&[dog], 0.01);
+        assert_eq!(drawn[0].shape, Shape::Plank);
+        // It runs to the right, along +X.
+        let at = drawn[0].joints[0].w_axis.truncate() - Vec3::from(dog.position);
+        assert!(at.x > 0.5 && at.y > 0.4 && at.z.abs() < 0.2, "{at}");
     }
 
     #[test]

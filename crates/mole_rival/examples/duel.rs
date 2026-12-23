@@ -214,6 +214,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, kit: Kit, seed:
                     owner,
                     coins: price,
                 } => coins[owner.index()] -= price as f32,
+                Order::Burn { from, to, .. } => sim.burn(from, to),
                 Order::Soak { at, radius } => sim.soak(at, radius),
                 Order::Strike {
                     at,

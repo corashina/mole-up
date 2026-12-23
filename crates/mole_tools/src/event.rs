@@ -18,6 +18,8 @@ pub enum Order {
     Prop { owner: Owner, job: u32 },
     /// Take coins for a phone call.
     Pay { owner: Owner, coins: u32 },
+    /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
+    Burn { owner: Owner, from: Vec3, to: Vec3 },
     /// Turn the ground within `radius` metres to mud.
     Soak { at: Vec3, radius: f32 },
     /// Hit whatever stands at this place. `energy` is in joules.

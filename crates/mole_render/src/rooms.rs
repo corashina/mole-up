@@ -25,14 +25,15 @@ const LEVELS: [Level; 2] = [
         cell: 0.11,
     },
     Level {
-        from: 13.0,
+        from: 9.0,
         small: 0.5,
         cell: 0.2,
     },
 ];
 
-/// How much more a metre up or down counts than a metre along the floor.
-const STOREY: f32 = 4.0;
+/// How much more a metre up or down counts than a metre along the floor, in a house with holes and
+/// in a whole one, where one sees another floor only from the stairs.
+const STOREY: [f32; 2] = [4.0, 8.0];
 
 /// The furniture of one room, as triangles in the mesh of the house.
 #[derive(Clone, Debug)]
@@ -74,9 +75,10 @@ impl Furnished {
         (middle, middle.distance(self.hi) + self.moved + turned)
     }
 
-    fn version(&self, eye: Vec3) -> usize {
+    fn version(&self, eye: Vec3, whole: bool) -> usize {
         // A floor hides most of the rooms above and below, so they count as farther away.
-        let away = (eye - eye.clamp(self.lo, self.hi)) * Vec3::new(1.0, STOREY, 1.0);
+        let away =
+            (eye - eye.clamp(self.lo, self.hi)) * Vec3::new(1.0, STOREY[usize::from(whole)], 1.0);
         let away = away.length();
         LEVELS.iter().filter(|level| away > level.from).count()
     }
@@ -115,11 +117,12 @@ pub fn add(mesh: &mut Mesh, rooms: &mut [Furnished]) {
 }
 
 /// The triangles to draw for a look into the rooms, as few ranges as possible. `seen` tells whether
-/// a ball is in the picture.
+/// a ball is in the picture, and `whole` that the house has no holes yet.
 pub fn visible(
     rooms: &[Furnished],
     outside: u32,
     eye: Vec3,
+    whole: bool,
     seen: impl Fn(Vec3, f32) -> bool,
 ) -> Vec<Range<u32>> {
     let mut wanted: Vec<Range<u32>> = rooms
@@ -128,7 +131,7 @@ pub fn visible(
             let (middle, radius) = r.ball();
             seen(middle, radius)
         })
-        .map(|r| r.versions[r.version(eye)].clone())
+        .map(|r| r.versions[r.version(eye, whole)].clone())
         .filter(|r| !r.is_empty())
         .collect();
     wanted.sort_by_key(|r| r.start);
@@ -224,7 +227,7 @@ mod tests {
         let paint = Surface::paint(palette::DOOR_RED);
         let mut mesh = Mesh::new();
         let mut rooms = Vec::new();
-        for x in [0.0, 10.0] {
+        for x in [0.0, 8.0] {
             let start = mesh.triangle_count() as u32;
             mesh.block(Vec3::X * x, Vec3::ONE, 0.03, paint);
             mesh.ball(
@@ -245,19 +248,19 @@ mod tests {
         let one = all / 2;
         let everything = |_: Vec3, _: f32| true;
         assert_eq!(
-            visible(&rooms, 0, Vec3::Y, everything),
+            visible(&rooms, 0, Vec3::Y, true, everything),
             [0..one, all + 12..all + 24]
         );
         // From far away both rooms are one range.
         assert_eq!(
-            visible(&rooms, 0, Vec3::Y * 50.0, everything),
+            visible(&rooms, 0, Vec3::Y * 50.0, true, everything),
             [0..0, all + 24..all + 48]
         );
         // A room out of the picture is left out, until something from it may lie in the picture.
         let left = |middle: Vec3, radius: f32| middle.x - radius < 5.0;
-        let near = visible(&rooms, 0, Vec3::Y, left);
+        let near = visible(&rooms, 0, Vec3::Y, true, left);
         assert_eq!((near.len(), near[0].end), (1, one));
         rooms[1].follow(|_| 6.0);
-        assert_eq!(visible(&rooms, 0, Vec3::Y, left).len(), 2);
+        assert_eq!(visible(&rooms, 0, Vec3::Y, true, left).len(), 2);
     }
 }

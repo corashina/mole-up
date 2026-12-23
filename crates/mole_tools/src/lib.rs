@@ -16,6 +16,7 @@ use mole_core::Owner;
 
 pub mod aim;
 mod animals;
+mod arms;
 mod calls;
 mod catapult;
 mod event;
@@ -30,6 +31,7 @@ mod tools;
 
 pub use aim::{Aim, Weapon};
 pub use animals::{Animal, AnimalAction, AnimalKind};
+pub use arms::{Cannon, Laser, Shield};
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};

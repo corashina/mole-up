@@ -1,14 +1,16 @@
 //! Two houses with a real collapse, and everything else that a fight shows.
 
 use crate::level;
-use crate::scenes::{self, Scene};
+use crate::scenes::{self, ARMS, Scene};
 use glam::{Quat, Vec3};
 use mole_art::palette;
+use mole_art::tools::arms;
 use mole_core::{GRAVITY, Owner};
 use mole_levels::{House, Plot};
 use mole_render::{
-    Action, Burst, Catapult, Frame, Hands, Hold, Kind, Level, Mark, Person, Piece, PieceMaterial,
-    Place, Plane, Renderer, Site, Soil, Stats, Thing, ThingKind,
+    Action, Animal, AnimalAction, AnimalKind, Burst, Catapult, Frame, Hands, Hold, JUMP_SECONDS,
+    Kind, Level, Loot, Mark, Person, Piece, PieceMaterial, Place, Plane, Renderer, Site, Soil,
+    Stats, Thing, ThingKind,
 };
 use mole_sim::{Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
 
@@ -36,6 +38,8 @@ pub struct Fight {
     calls: u32,
     /// What the neighbour does, and since when.
     action: (Action, f32),
+    /// The same for the animals, if somebody told them.
+    beasts: Option<(AnimalAction, f32)>,
 }
 
 impl Fight {
@@ -104,6 +108,7 @@ impl Fight {
             planes: Vec::new(),
             calls: 0,
             action: (Action::Idle, 0.0),
+            beasts: None,
         };
         fight.draw_soil(usize::MAX)?;
         Ok(fight)
@@ -140,11 +145,12 @@ impl Fight {
                 }
             }
             "corner" => self.undermine(Owner::Neighbour, true),
-            "fall" => Owner::BOTH.iter().for_each(|&o| self.undermine(o, false)),
+            "both" => Owner::BOTH.iter().for_each(|&o| self.undermine(o, false)),
             _ => {
                 if let Some(action) = action(name) {
                     self.action = (action, self.clock);
                 }
+                self.beasts = beast_action(name).map(|a| (a, self.clock));
             }
         }
     }
@@ -248,10 +254,11 @@ impl Fight {
             .iter()
             .map(|f| Thing {
                 kind: match f.missile.kind {
-                    MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
+                    MissileKind::Rock => ThingKind::Rock,
                     MissileKind::Stone => ThingKind::Stone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
+                    MissileKind::Potato => ThingKind::Potato,
                 },
                 position: f.at_between(blend).to_array(),
                 rotation: f.rotation().to_array(),
@@ -270,6 +277,18 @@ impl Fight {
                 thing(ThingKind::Rock, Vec3::new(-1.4, 0.09, 6.4), 0.0),
                 thing(ThingKind::Rock, Vec3::new(-1.1, 0.09, 6.6), 2.0),
             ]);
+        }
+        if scene.name == "arms" {
+            things.extend(armoury(self.clock));
+        }
+        if scene.name == "animals" {
+            for (x, z) in HILLS {
+                things.push(thing(
+                    ThingKind::Molehill,
+                    ARMS + Vec3::new(x, 0.0, z),
+                    x * 3.0,
+                ));
+            }
         }
         things
     }
@@ -349,6 +368,10 @@ impl Fight {
                 ..*p
             })
             .collect();
+        let herd = animals(
+            self.clock,
+            self.beasts.map(|(a, since)| (a, self.clock - since)),
+        );
         let hold = match scene.name {
             "hands" => scenes::hold(self.clock),
             "garden" => Hold::Rock { pull: 0.0 },
@@ -365,6 +388,7 @@ impl Fight {
             things: &self.things(scene, blend),
             catapults: &[own, theirs],
             planes: &planes,
+            animals: if scene.name == "animals" { &herd } else { &[] },
             marks: &self.marks(),
             hands: scene.inside.then_some(Hands {
                 hold,
@@ -374,9 +398,121 @@ impl Fight {
     }
 }
 
+/// Molehills, seen from [`ARMS`]. The mole looks out of the first.
+const HILLS: [(f32, f32); 4] = [(-0.9, -0.4), (0.1, 1.3), (0.9, 2.4), (1.6, 3.4)];
+/// What the animals do by themselves, each for some seconds.
+const DAY: [(AnimalAction, f32); 7] = [
+    (AnimalAction::Idle, 3.0),
+    (AnimalAction::Walk, 2.5),
+    (AnimalAction::Run, 2.5),
+    (AnimalAction::Jump, JUMP_SECONDS),
+    (AnimalAction::Eat, 5.0),
+    (AnimalAction::Dig, 2.5),
+    (AnimalAction::Startled, 1.2),
+];
+
+/// Every animal on one spot. A button chooses what they do, or they go through all of it.
+fn animals(clock: f32, asked: Option<(AnimalAction, f32)>) -> [Animal; 5] {
+    let (action, seconds) = asked.unwrap_or_else(|| {
+        let mut left = clock % DAY.iter().map(|d| d.1).sum::<f32>();
+        for (action, long) in DAY {
+            if left < long {
+                return (action, left);
+            }
+            left -= long;
+        }
+        DAY[0]
+    });
+    let animal = |kind, x: f32, y: f32, z: f32, yaw, carries| Animal {
+        kind,
+        action,
+        seconds,
+        position: (ARMS + Vec3::new(x, y, z)).to_array(),
+        yaw,
+        carries,
+    };
+    let up = if action == AnimalAction::Jump {
+        let k = (seconds / JUMP_SECONDS).min(1.0);
+        3.6 * k * (1.0 - k)
+    } else {
+        0.0
+    };
+    [
+        animal(AnimalKind::Mole, HILLS[0].0, 0.0, HILLS[0].1, 0.2, None),
+        animal(AnimalKind::Dog, 0.7, up, -0.2, 0.7, None),
+        animal(AnimalKind::Dog, 2.3, up, 0.6, 0.9, Some(Loot::Plank)),
+        animal(AnimalKind::Goat, -2.3, up, 0.0, 0.5, None),
+        animal(AnimalKind::Bees, -0.6, 1.7, 0.8, 0.0, None),
+    ]
+}
+
+/// The cannon, the laser and the shields in a row, with the machines turning.
+fn armoury(clock: f32) -> Vec<Thing> {
+    let thing = |kind, x: f32, y: f32, z: f32, turn: Quat| Thing {
+        kind,
+        position: (ARMS + Vec3::new(x, y, z)).to_array(),
+        rotation: turn.to_array(),
+        stretch: 1.0,
+    };
+    let still = Quat::IDENTITY;
+    let yaw = Quat::from_rotation_y(0.5 * (clock * 0.7).sin());
+    let turn = yaw * Quat::from_rotation_x(0.25 + 0.25 * (clock * 0.9).sin());
+    let mut all = vec![
+        thing(ThingKind::Cannon, 1.6, 0.0, 0.0, yaw),
+        thing(ThingKind::CannonBarrel, 1.6, arms::PIVOT, 0.0, turn),
+        thing(ThingKind::Laser, 0.2, 0.0, 0.0, still),
+        thing(ThingKind::LaserHead, 0.2, arms::EYE, 0.0, turn),
+        thing(ThingKind::Mattress, -1.4, 0.0, -0.2, still),
+        thing(ThingKind::Mirror, -3.1, 0.0, 0.0, still),
+        thing(ThingKind::MattressTorn, -1.4, 0.0, 1.3, still),
+        thing(ThingKind::MirrorBroken, -3.1, 0.0, 2.0, still),
+        thing(ThingKind::Potato, 1.0, 1.3, -1.0, turn),
+    ];
+    // It warms up, burns and cools.
+    let phase = clock % 6.0;
+    if phase < 4.0 {
+        let kind = if phase < 1.5 {
+            ThingKind::BeamLine
+        } else {
+            ThingKind::Beam
+        };
+        let from = Vec3::new(0.2, arms::EYE, 0.0) + turn * Vec3::NEG_Z * arms::LENS;
+        let to = from + turn * Vec3::NEG_Z * 3.0;
+        let along = turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        all.push(Thing {
+            stretch: 3.0,
+            ..thing(kind, from.x, from.y, from.z, along)
+        });
+        if kind == ThingKind::Beam {
+            all.push(thing(
+                ThingKind::Glare,
+                to.x,
+                to.y,
+                to.z,
+                Quat::from_rotation_z(clock * 9.0),
+            ));
+        }
+    }
+    all
+}
+
 fn stone_speed() -> Vec3 {
     let (up, speed) = SHOT;
     Vec3::new(0.0, up.sin(), -up.cos()) * speed
+}
+
+fn beast_action(name: &str) -> Option<AnimalAction> {
+    Some(match name {
+        "stand" => AnimalAction::Idle,
+        "trot" => AnimalAction::Walk,
+        "gallop" => AnimalAction::Run,
+        "jump" => AnimalAction::Jump,
+        "eat" => AnimalAction::Eat,
+        "dig" => AnimalAction::Dig,
+        "peek" => AnimalAction::Peek,
+        "startle" => AnimalAction::Startled,
+        _ => return None,
+    })
 }
 
 fn action(name: &str) -> Option<Action> {
