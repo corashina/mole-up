@@ -75,6 +75,18 @@ fn undermine(sim: &mut Sim, room: usize) {
 }
 
 #[test]
+fn every_house_offers_its_four_corners_to_the_moles() {
+    for house in HOUSES {
+        let sim = fight(house);
+        for (x, z) in [(-5.0, -8.0), (5.0, -8.0), (-5.0, -16.0), (5.0, -16.0)] {
+            let corner = Vector::new(x, 0.0, z);
+            let found = sim.corner(THEM, corner).expect("a house has corners");
+            assert!(found.distance(corner) < 0.3, "{house} at {corner}: {found}");
+        }
+    }
+}
+
+#[test]
 fn a_corner_without_support_falls_and_the_other_rooms_stay_up() {
     for id in CORNERS {
         let mut sim = fight(id);
