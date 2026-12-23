@@ -11,11 +11,13 @@ use mole_render::{
     PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use mole_rival::Doing;
-use mole_sim::{Furniture, Pose, SoilMesh, Vector};
-use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
+use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
+use mole_tools::{
+    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Weapon,
+};
 
-use crate::Fight;
 use crate::things::{flies, thing};
+use crate::{Fight, neighbours};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -70,6 +72,8 @@ pub struct View {
     houses: Option<[String; 2]>,
     /// Houses that the renderer does not have yet.
     houses_due: usize,
+    /// What the neighbour looks like.
+    neighbour: Kind,
 }
 
 impl View {
@@ -86,6 +90,7 @@ impl View {
             furniture: Vec::new(),
             houses: None,
             houses_due: 0,
+            neighbour: Kind::Homeowner,
         })
     }
 
@@ -93,6 +98,7 @@ impl View {
     /// the work.
     pub fn load(&mut self, houses: [&House; 2], rules: &Rules) {
         let ids = houses.map(|house| house.id.clone());
+        self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
         if self.houses.as_ref() == Some(&ids) && self.houses_due == 0 {
             self.renderer.restart();
             return;
@@ -244,6 +250,14 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
+        let eye = moment.eye(sim.person().eye_between(blend));
+        let look = [
+            moment.look[0] + moment.sway.yaw,
+            moment.look[1] + moment.sway.pitch,
+        ];
+        // Your own hands show your vacuum cleaner.
+        self.parts
+            .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
         self.things.extend(self.parts.iter().map(thing));
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
@@ -267,12 +281,12 @@ impl View {
             .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
-            eye: moment.eye(sim.person().eye_between(blend)).to_array(),
-            yaw: moment.look[0] + moment.sway.yaw,
-            pitch: moment.look[1] + moment.sway.pitch,
+            eye: eye.to_array(),
+            yaw: look[0],
+            pitch: look[1],
             dt: moment.seconds,
             places: &self.places,
-            people: &[neighbour(fight, blend)],
+            people: &[neighbour(self.neighbour, fight, blend)],
             things: &self.things,
             animals: &[],
             catapults: &catapults,
@@ -295,7 +309,7 @@ impl View {
     }
 }
 
-fn neighbour(fight: &Fight, blend: f32) -> Person {
+fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
     let seen = fight.neighbour(blend);
     let action = match seen.doing {
         Doing::Standing => Action::Idle,
@@ -316,16 +330,20 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
         Doing::Gloating => Action::Gloat,
+        Doing::Resting => Action::Fall,
+        Doing::Fetching => Action::Hide,
         Doing::Down => Action::Fall,
     };
     let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
     let (action, seconds) = if throws {
         (Action::Throw, fight.since_throw())
+    } else if seen.doing == Doing::Resting {
+        (action, nap(seen.seconds))
     } else {
         (action, seen.seconds)
     };
     Person {
-        kind: Kind::Homeowner,
+        kind,
         action,
         seconds,
         position: seen.at.to_array(),
@@ -334,10 +352,27 @@ fn neighbour(fight: &Fight, blend: f32) -> Person {
     }
 }
 
+/// Somebody who lies in the sun falls over like after a hit, but then stays there and wiggles their
+/// feet. Returns the moment of [`Action::Fall`] to show.
+fn nap(seconds: f32) -> f32 {
+    const LIES: f32 = 0.95;
+    const WIGGLE: f32 = 0.9;
+    if seconds < LIES {
+        seconds
+    } else {
+        LIES + (seconds - LIES) % WIGGLE
+    }
+}
+
 /// Everything stiff that flies or stands on the plot for the fight.
 fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     let sim = fight.sim();
-    let flying = sim.flying().iter().map(move |one| Thing {
+    // Its house draws flying furniture.
+    let flying = sim
+        .flying()
+        .iter()
+        .filter(|one| !matches!(one.missile.kind, MissileKind::Furniture(_)));
+    let flying = flying.map(move |one| Thing {
         kind: flies(one.missile.kind),
         position: one.at_between(blend).to_array(),
         rotation: one.rotation().to_array(),

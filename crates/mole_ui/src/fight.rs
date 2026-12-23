@@ -144,6 +144,8 @@ pub enum Refusal {
     NoPlanks,
     PlaneOnItsWay,
     LineBusy,
+    NothingToSuck,
+    NoMetal,
 }
 
 /// Everything the display needs to know about this frame.

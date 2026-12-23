@@ -23,7 +23,8 @@ const BODY: f32 = 0.6;
 fn breaks(load: Load) -> f32 {
     match load {
         Load::Rock | Load::Potato => 0.008,
-        Load::Stone => 0.035,
+        Load::TennisBall => 0.0,
+        Load::Stone | Load::Furniture(_) => 0.035,
         Load::Piano | Load::Bathtub => 0.15,
         _ => 0.01,
     }
@@ -195,8 +196,8 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             } => {
                 let log = &mut sides[owner.index()].log;
                 match load {
-                    Load::Rock | Load::Potato => log.rocks += 1,
-                    Load::Stone => log.stones += 1,
+                    Load::Rock | Load::Potato | Load::TennisBall => log.rocks += 1,
+                    Load::Stone | Load::Furniture(_) => log.stones += 1,
                     Load::Piano | Load::Bathtub => log.planes += 1,
                     _ => {}
                 }
@@ -219,7 +220,9 @@ fn carry_out(tools: &Tools, sides: &mut [Side; 2], jobs: &mut Vec<Job>, flying: 
             | Order::Give { .. }
             | Order::Strike { .. }
             | Order::Soak { .. }
-            | Order::Blow { .. } => {}
+            | Order::Blow { .. }
+            | Order::Carry { .. }
+            | Order::Drop { .. } => {}
             Order::Pay { owner, coins } => sides[owner.index()].coins -= coins as f32,
         }
     }
@@ -321,8 +324,7 @@ fn the_same_seed_gives_the_same_fight() {
 fn a_player_who_does_nothing_loses_but_not_at_once() {
     let asleep = Character {
         likes_rocks: 0.0,
-        likes_catapult: 0.0,
-        likes_phone: 0.0,
+        likes: &[],
         repair_pause: None,
         ..Character::beginner()
     };
@@ -340,12 +342,19 @@ fn a_player_who_understands_the_game_wins_and_a_beginner_has_a_chance() {
 }
 
 #[test]
-fn the_neighbour_never_stands_around_for_long() {
-    for seed in 0..50 {
-        let end = fight(Character::pensioner(), Character::average(), seed, 1200.0);
-        assert!(end.winner.is_some(), "fight {seed} never ended");
-        let idle = end.logs[Owner::Neighbour.index()].longest_idle;
-        // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds.
-        assert!(idle < 6.5, "stood for {idle} s in fight {seed}");
+fn no_neighbour_stands_around_for_long_and_every_fight_ends() {
+    let campaign = mole_levels::campaign().expect("the levels load");
+    for house in &campaign.houses {
+        for seed in 0..10 {
+            let who = Character::of(&house.id);
+            // A nap is part of the plan.
+            let nap = who.breaks.map_or(0.0, |(_, seconds)| seconds);
+            let end = fight(who, Character::average(), seed, 1200.0);
+            assert!(end.winner.is_some(), "{} {seed} never ended", house.id);
+            let idle = end.logs[Owner::Neighbour.index()].longest_idle;
+            // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds.
+            let most = 6.5 + nap;
+            assert!(idle < most, "{}: stood for {idle} s in {seed}", house.id);
+        }
     }
 }

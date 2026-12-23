@@ -12,7 +12,7 @@ use mole_tools::Kit;
 use mole_ui::fight::Refusal;
 use mole_ui::guide::GuideView;
 
-use crate::{Fight, Intent, display, hands::Follow};
+use crate::{Fight, Intent, display, hands::Follow, neighbours};
 
 pub struct Playing {
     pub fight: Fight,
@@ -36,11 +36,13 @@ impl Playing {
         seed: u64,
         lessons: Lessons,
     ) -> Self {
+        let mut sound = SoundLink::new(&sim, rules.win_share);
+        sound.person = neighbours::voice(&houses[Owner::Neighbour.index()].id);
         Self {
             feel: Feel::default(),
             hands: Follow::default(),
             guide: Guide::new(&sim, lessons),
-            sound: SoundLink::new(&sim, rules.win_share),
+            sound,
             refusal: None,
             fight: Fight::new(sim, houses, rules, kits, seed),
         }
@@ -67,8 +69,9 @@ impl Playing {
         };
         let neighbour = fight.neighbour(1.0).at.to_array();
         let events = fight.rival().events();
+        let tools = before.is_none().then(|| fight.tools());
         self.sound
-            .step(fight.sim(), fight.tools(), events, neighbour, director);
+            .step(fight.sim(), tools, events, neighbour, director);
         if let (None, Some((winner, _))) = (before, fight.winner()) {
             let voice = self.sound.person.voice();
             director.event(Heard::Fight(match winner {

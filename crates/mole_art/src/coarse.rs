@@ -123,14 +123,8 @@ mod tests {
 
     #[test]
     fn people_get_much_cheaper_but_keep_their_size() {
-        for kind in [
-            Kind::Homeowner,
-            Kind::Dog,
-            Kind::Gardener,
-            Kind::PestController,
-            Kind::ResidentTall,
-            Kind::ResidentSmall,
-        ] {
+        let others = [Kind::Dog, Kind::ResidentTall, Kind::ResidentSmall];
+        for kind in Kind::NEIGHBOURS.into_iter().chain(others) {
             let person = build(kind);
             let (full, less) = (&person.mesh, far(&person));
             println!(

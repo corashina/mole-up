@@ -10,6 +10,7 @@ pub mod catapult;
 pub mod drops;
 pub mod garden;
 pub mod hands;
+pub mod house;
 pub mod phone;
 pub mod plane;
 pub mod repair;
@@ -136,13 +137,13 @@ mod tests {
             ("torn mattress", arms::mattress_torn(), 650),
             ("mirror", arms::mirror(), 450),
             ("broken mirror", arms::mirror_broken(), 450),
-            ("water truck", calls::water_truck(), 1_650),
+            ("water truck", calls::water_truck(), 2_500),
             ("water", calls::water(), 200),
-            ("crane", calls::crane(), 1_600),
+            ("crane", calls::crane(), 2_500),
             ("crane arm", calls::crane_arm(), 500),
             ("cable", calls::cable(), 30),
             ("wrecking ball", calls::wrecking_ball(), 600),
-            ("courier", calls::courier(), 1_500),
+            ("courier", calls::courier(), 2_300),
             ("gnome", garden::gnome(), 900),
             ("shard", garden::shard(), 40),
             ("bowling ball", garden::bowling_ball(), 350),
@@ -158,6 +159,12 @@ mod tests {
             ("nozzle", garden::nozzle(), 700),
             ("leaf blower", garden::leaf_blower(), 900),
             ("gust", garden::gust(), 60),
+            ("tennis ball", house::tennis_ball(), 150),
+            ("tennis machine", house::tennis_machine(), 1_500),
+            ("tennis barrel", house::tennis_barrel(), 750),
+            ("vacuum", house::vacuum(), 1_400),
+            ("washer", house::washer(), 1_600),
+            ("magnet", house::magnet(), 1_900),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

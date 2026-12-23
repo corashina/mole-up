@@ -71,6 +71,8 @@ impl Captions {
                 let text = match kind {
                     MissileKind::Rock => "A rock hits your house",
                     MissileKind::Potato => "A potato hits your house",
+                    MissileKind::TennisBall => "A tennis ball bounces off your house",
+                    MissileKind::Furniture(_) => "Furniture flies into your house",
                     MissileKind::Stone | MissileKind::Piano | MissileKind::Bathtub => {
                         "A crash in your house"
                     }

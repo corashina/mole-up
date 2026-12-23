@@ -12,22 +12,22 @@ pub const GARDENER: Rig = Rig {
     ankle: 0.11,
     cuff: 0.36,
     sole: (0.24, 0.12),
-    tool: vec3(-0.30, 0.95, 0.34),
+    tool: vec3(-0.205, 0.63, 0.0),
     sway: ("hat", HEAD, vec3(0.0, 1.76, 0.03)),
-    extra: ("hose", 0, vec3(-0.09, 1.17, 0.195)),
+    extra: ("nozzle", BODY, vec3(0.255, 0.90, 0.06)),
     mouth: vec3(0.01, 1.458, 0.2),
+    ear: vec3(0.186, 1.56, 0.03),
+    crown: vec3(0.17, 1.80, 0.12),
+    clear: 0.49,
+    belly: 0.33,
+    back: 0.305,
 };
-
-/// Where the loose end of the hose leaves the coil, in body space.
-pub const HOSE_FROM: Vec3 = vec3(-0.09, 1.17, 0.195);
-/// Rest length of the loose hose, which hangs straight down when modelled.
-pub const HOSE_LONG: f32 = 0.45;
 
 pub fn gardener() -> Mesh {
     let rig = &GARDENER;
     let mut m = Mesh::new();
     let denim = pal::METAL_DARK.mix(pal::PIPE_WATER, 0.35);
-    let shirt = pal::WALL_CORAL;
+    let shirt = pal::WALL_LILAC;
     let skin = pal::SKIN_BROWN.mix(pal::SKIN_TAN, 0.6);
     // Stooped, narrow trunk with a small pot belly.
     let trunk = refine(
@@ -44,7 +44,7 @@ pub fn gardener() -> Mesh {
     );
     let mut body = Mesh::new();
     // Bib in front, open sides and back above the waist.
-    body.loft(&trunk, 16, cloth(denim).joint(BODY), |r, q| {
+    body.loft(&trunk, 16, cloth(denim).joint(BODY), &|r, q| {
         if r < 4 || (r < 6 && (2..6).contains(&q)) {
             denim
         } else {
@@ -82,7 +82,7 @@ pub fn gardener() -> Mesh {
         (1, 4),
         (0.012, 0.0),
         cloth(denim.shade(0.9)).joint(BODY),
-        |p| vec2(p.x + p.y, p.y - p.x) * vec2(0.065, 0.045),
+        &|p| vec2(p.x + p.y, p.y - p.x) * vec2(0.065, 0.045),
     );
     // Carrot in the pocket.
     m.limb(
@@ -112,7 +112,7 @@ pub fn gardener() -> Mesh {
     .into_iter()
     .enumerate()
     {
-        let n = 12;
+        let n = 10;
         let path: Vec<Vec3> = (0..n)
             .map(|j| {
                 let (sn, cs) = (TAU * j as f32 / n as f32 + turn).sin_cos();
@@ -128,7 +128,7 @@ pub fn gardener() -> Mesh {
         m.hoop(
             &path,
             0.027,
-            5,
+            4,
             paint(pal::GRASS_TIP.shade(0.92 + 0.07 * k as f32)).joint(BODY),
         );
     }
@@ -258,7 +258,7 @@ pub fn gardener() -> Mesh {
             )
         })
         .collect();
-    m.limb(&plait, 5, grey.joint(HEAD));
+    m.limb(&plait, 4, grey.joint(HEAD));
 
     // The hat.
     let from = m.vertices.len();
@@ -279,7 +279,7 @@ pub fn gardener() -> Mesh {
         rim(1.99, 0.05),
         rim(1.99, 0.0),
     ];
-    m.loft(&hat, 15, cloth(straw).joint(SWAY), |r, q| match r {
+    m.loft(&hat, 13, cloth(straw).joint(SWAY), &|r, q| match r {
         7 => pal::DOOR_RED,
         3 | 4 => straw.shade(0.86),
         _ if (r + q).is_multiple_of(2) => straw,
@@ -335,7 +335,7 @@ pub fn gardener() -> Mesh {
         wrist: 0.036,
     };
     for i in 0..2 {
-        arm(&mut m, rig, i, &sleeve, |_| shirt);
+        arm(&mut m, rig, i, &sleeve, &|_| shirt);
         hand(
             &mut m,
             rig.grip(i),
@@ -344,7 +344,7 @@ pub fn gardener() -> Mesh {
             if i == 0 { 0.55 } else { 1.0 },
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.092, 0.075), cloth(denim), |_| denim);
+        leg(&mut m, rig, i, (0.092, 0.075), cloth(denim), &|_| denim);
         let f = rig.foot(i).with_y(0.0);
         let boot = shiny(pal::HEDGE).joint(FOOT[i]);
         m.foot(
@@ -360,7 +360,7 @@ pub fn gardener() -> Mesh {
             ],
             9,
             boot,
-            |_, _| pal::HEDGE,
+            &|_, _| pal::HEDGE,
         );
         let ring = |y: f32, r: f32| -> Ring { [y, r, r, f.x, f.z - 0.02] };
         m.loft(
@@ -373,28 +373,32 @@ pub fn gardener() -> Mesh {
             ],
             9,
             boot,
-            |r, _| if r >= 1 { pal::BONE } else { pal::HEDGE },
+            &|r, _| if r >= 1 { pal::BONE } else { pal::HEDGE },
         );
     }
-    // Loose hose between coil and nozzle, modelled hanging straight down.
+    // The end of the hose hangs from the coil with the nozzle down.
     let a = rig.extra.2;
-    let n = 9;
-    let path: Vec<_> = (0..n)
-        .map(|j| {
-            let t = j as f32 / (n - 1) as f32;
-            (a + vec3(0.0, -HOSE_LONG * t, -(PI * t).sin() * 0.13), 0.026)
-        })
-        .collect();
-    m.limb(&path, 5, paint(pal::GRASS_TIP).joint(EXTRA));
-    m.append(&nozzle(rig.tool));
+    m.limb(
+        &[(a + Vec3::Y * 0.10, 0.026), (a - Vec3::Y * 0.10, 0.026)],
+        4,
+        paint(pal::GRASS_TIP).joint(EXTRA),
+    );
+    m.append_at(
+        &nozzle(),
+        glam::Affine3A::from_rotation_translation(
+            Quat::from_rotation_x(0.5 * PI),
+            a - vec3(0.0, 0.08, 0.10),
+        ),
+    );
     m
 }
 
-/// Spray gun pointing along +Z, held by its handle.
-fn nozzle(at: Vec3) -> Mesh {
+/// Spray gun pointing along +Z.
+fn nozzle() -> Mesh {
     let mut m = Mesh::new();
-    let red = shiny(pal::DOOR_RED).joint(TOOL);
-    let brass = shiny(pal::PIPE_GAS).joint(TOOL);
+    let at = Vec3::ZERO;
+    let red = shiny(pal::DOOR_RED).joint(EXTRA);
+    let brass = shiny(pal::PIPE_GAS).joint(EXTRA);
     m.limb(
         &[
             (at + vec3(0.0, -0.10, -0.03), 0.027),
@@ -429,9 +433,9 @@ fn nozzle(at: Vec3) -> Mesh {
             [0.06, 0.02, 0.02, 0.0, 0.0],
             [0.055, 0.0, 0.0, 0.0, 0.0],
         ],
-        10,
+        8,
         brass,
-        |r, _| if r >= 3 { pal::EYE_DARK } else { pal::PIPE_GAS },
+        &|r, _| if r >= 3 { pal::EYE_DARK } else { pal::PIPE_GAS },
     );
     m.append_at(
         &t,

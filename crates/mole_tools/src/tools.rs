@@ -1,5 +1,5 @@
 use glam::Vec3;
-use mole_core::Owner;
+use mole_core::{Owner, Parcel};
 
 use crate::{
     Body, Catapult, CatapultState, Context, Effect, Event, Gadget, HOLD_REACH, Input, Item, Job,
@@ -30,6 +30,12 @@ const CLOSE: f32 = 1.2;
 pub trait World {
     /// The first thing on the straight way between two points: a house, rubble or the lawn.
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3>;
+
+    /// The piece of furniture that is closest to a place, and where its middle is. Walls do not
+    /// matter.
+    fn furniture(&self, _near: Vec3, _reach: f32) -> Option<(Parcel, Vec3)> {
+        None
+    }
 
     /// Where visitors ring at the house of this person, on the lawn.
     fn door(&self, owner: Owner) -> Vec3 {
@@ -92,6 +98,8 @@ struct Slot {
     tuning: Tuning,
     gadget: Box<dyn Gadget>,
     body: Option<Body>,
+    /// Where the machine stands, while something pulls it away.
+    pulled: Option<Vec3>,
     used: bool,
 }
 
@@ -193,6 +201,7 @@ impl Tools {
                     tuning,
                     gadget,
                     body: at.map(|at| Body::new(item, owner, at, tuning)),
+                    pulled: None,
                     used: false,
                 })
             })
@@ -250,8 +259,9 @@ impl Tools {
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
+        let bodies: Vec<_> = self.bodies().copied().collect();
         for slot in 0..self.slots.len() {
-            self.run(slot, people, world, &solids);
+            self.run(slot, people, world, (&solids, &bodies));
         }
         self.apply_effects();
         for owner in Owner::BOTH {
@@ -276,7 +286,7 @@ impl Tools {
         index: usize,
         people: &[Person; 2],
         world: &impl World,
-        solids: &[(u32, Solid)],
+        (solids, bodies): (&[(u32, Solid)], &[Body]),
     ) {
         let slot = &mut self.slots[index];
         let owner = slot.owner;
@@ -302,6 +312,7 @@ impl Tools {
             owner,
             world,
             solids,
+            bodies,
             body: slot.body.as_mut(),
             tuning: slot.tuning,
             foe_plane: self.planes[owner.other().index()]
@@ -319,6 +330,13 @@ impl Tools {
     }
 
     fn apply_effects(&mut self) {
+        // What nothing pulls in this step is at home again.
+        for slot in &mut self.slots {
+            if let (Some(home), Some(body)) = (slot.pulled.take(), &mut slot.body) {
+                body.at = home;
+                body.away = false;
+            }
+        }
         for effect in std::mem::take(&mut self.effects) {
             self.apply(effect);
         }
@@ -327,6 +345,17 @@ impl Tools {
     pub(crate) fn apply(&mut self, effect: Effect) {
         match effect {
             Effect::Harm { at, reach, harm } => self.harm(at, reach, harm),
+            Effect::Pull { owner, item, at } => {
+                let mut slots = self.slots.iter_mut();
+                let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+                if let Some(slot) = slot
+                    && let Some(body) = &mut slot.body
+                {
+                    slot.pulled = slot.pulled.or(Some(body.at));
+                    body.at = at;
+                    body.away = true;
+                }
+            }
             Effect::TakePlanks { owner } => self.hands[owner.index()].planks = 0,
             Effect::Tie { owner, seconds } => {
                 self.let_go(owner);

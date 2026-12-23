@@ -66,6 +66,11 @@ impl Viewer {
         self.fight.act(name);
     }
 
+    /// Changes the neighbour. They count from 0 in the order of the houses.
+    pub fn invite(&mut self, number: usize) {
+        self.fight.invite(number);
+    }
+
     pub fn turn(&mut self, dx: f32, dy: f32) {
         let s = &mut self.scene;
         let (low, high) = if s.inside { (-1.2, 1.2) } else { (0.02, 1.4) };
