@@ -33,13 +33,13 @@ pub fn farmhouse(house: &House) -> Home {
         grounds,
         autumn,
     );
-    let thatch = Surface::new(p::HAY.shade(0.78), Material::Soft);
+    let thatch = Surface::new(p::HAY.shade(0.78), Material::Fur);
     s.coat(
         "house",
         Coat {
-            wall: (p::TRIM_CREAM.mix(p::PATH_STONE, 0.45), Material::Grit),
+            wall: (p::TRIM_CREAM.mix(p::PATH_STONE, 0.45), Material::Stone),
             roof: (thatch.color, thatch.material),
-            chimney: (p::PATH_STONE.shade(0.9), Material::Grit),
+            chimney: (p::PATH_STONE.shade(0.9), Material::Stone),
             trim: p::WOOD_DARK,
             door: p::HEDGE,
             shutters: Some(p::ROOF_BRICK),

@@ -6,7 +6,7 @@ use mole_art::house::kit::noise;
 use mole_art::mesh::Mesh;
 use mole_art::palette::{self as p, Rgb};
 
-use crate::shape::{Shape, cloth, glow, grit, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, pole, shiny, v, wood};
 
 /// Where in a room a piece of furniture goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -479,7 +479,7 @@ pub fn plant(h: f32) -> Item {
         8,
         grit(p::PIPE_COPPER),
     );
-    let leaf = cloth(p::HEDGE.mix(p::GRASS, 0.45));
+    let leaf = leaves(p::HEDGE.mix(p::GRASS, 0.45));
     for i in 0..7 {
         let a = i as f32 * 2.4;
         let out = v(a.cos(), 0.0, a.sin());

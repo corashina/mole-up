@@ -4,9 +4,9 @@
 use glam::{Mat4, Vec3, Vec4};
 use glow::HasContext;
 use mole_art::effects::{MAX_SPRITES, Sprite};
-use mole_art::mesh::{Mesh, Vertex};
+use mole_art::mesh::{Material, Mesh, Vertex};
 use mole_art::shader::{POSE_WIDTH, SHADOW_SIZE};
-use mole_art::texture;
+use mole_art::{detail, texture};
 
 pub struct Program {
     pub id: glow::Program,
@@ -267,6 +267,7 @@ impl ShadowMap {
 /// The surface pattern and the shadow maps, with everything else that never changes.
 pub struct Fixed {
     pub pattern: glow::Texture,
+    pub detail: Detail,
     /// What the picture reads.
     shadows: ShadowMap,
     /// Only what stands still. Copying it is far cheaper than drawing it again.
@@ -299,6 +300,8 @@ impl Fixed {
             gl.generate_mipmap(TEXTURE_2D);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
+            let detail = Detail::new(gl)?;
+
             gl.active_texture(TEXTURE1);
             let shadows = ShadowMap::new(gl)?;
             let still_shadows = ShadowMap::new(gl)?;
@@ -318,6 +321,7 @@ impl Fixed {
             gl.bind_vertex_array(None);
             Ok(Self {
                 pattern,
+                detail,
                 shadows,
                 still_shadows,
                 empty: gl.create_vertex_array()?,
@@ -382,6 +386,7 @@ impl Fixed {
             gl.depth_func(glow::LEQUAL);
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
+            self.detail.bind(gl);
             gl.active_texture(glow::TEXTURE1);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
             gl.active_texture(glow::TEXTURE0);
@@ -422,6 +427,104 @@ impl Fixed {
             gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes(sprites));
             gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, sprites.len() as i32);
             gl.depth_mask(true);
+        }
+    }
+}
+
+/// The layers of [`detail`]. They start plain and are made one by one, because all of them at once
+/// take a tenth of a second.
+pub struct Detail {
+    texture: glow::Texture,
+    made: usize,
+}
+
+impl Detail {
+    /// Texture slot that the shaders read it from.
+    pub const SLOT: u32 = 3;
+
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+        let n = detail::SIZE as i32;
+        let levels = detail::SIZE.ilog2() as i32 + 1;
+        // SAFETY: the context is alive and used only on this thread.
+        let texture = unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + Self::SLOT);
+            gl.bind_texture(TEXTURE_2D_ARRAY, Some(texture));
+            gl.tex_storage_3d(TEXTURE_2D_ARRAY, levels, RGBA8, n, n, detail::LAYERS as i32);
+            let set = |name, value| gl.tex_parameter_i32(TEXTURE_2D_ARRAY, name, value);
+            set(TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
+            // Floors and walls stay sharp when seen at a slant.
+            if gl
+                .supported_extensions()
+                .contains("EXT_texture_filter_anisotropic")
+            {
+                set(TEXTURE_MAX_ANISOTROPY_EXT, 4);
+            }
+            texture
+        };
+        let new = Self { texture, made: 0 };
+        let plain = detail::PLAIN.repeat(detail::SIZE * detail::SIZE);
+        for layer in 0..detail::LAYERS {
+            new.set(gl, layer, &plain);
+        }
+        new.shrink(gl);
+        Ok(new)
+    }
+
+    fn set(&self, gl: &glow::Context, layer: usize, texels: &[u8]) {
+        let n = detail::SIZE as i32;
+        // SAFETY: a layer has this size.
+        unsafe {
+            use glow::*;
+            gl.active_texture(TEXTURE0 + Self::SLOT);
+            gl.bind_texture(TEXTURE_2D_ARRAY, Some(self.texture));
+            gl.tex_sub_image_3d(
+                TEXTURE_2D_ARRAY,
+                0,
+                0,
+                0,
+                layer as i32,
+                n,
+                n,
+                1,
+                RGBA,
+                UNSIGNED_BYTE,
+                PixelUnpackData::Slice(Some(texels)),
+            );
+        }
+    }
+
+    /// Makes the smaller copies for surfaces far away.
+    fn shrink(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(self.texture));
+            gl.generate_mipmap(glow::TEXTURE_2D_ARRAY);
+        }
+    }
+
+    /// Makes the next `count` layers. True once all are there.
+    pub fn make(&mut self, gl: &glow::Context, count: usize) -> bool {
+        let end = (self.made + count).min(detail::LAYERS);
+        for layer in self.made..end {
+            self.set(gl, layer, &detail::layer(Material::ALL[layer]));
+        }
+        if self.made < end && end == detail::LAYERS {
+            self.shrink(gl);
+        }
+        self.made = end;
+        end == detail::LAYERS
+    }
+
+    pub fn bind(&self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+            gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(self.texture));
         }
     }
 }

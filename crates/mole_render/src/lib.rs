@@ -28,6 +28,7 @@ mod shadows;
 mod trim;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
+pub use gl::Detail;
 pub use mole_art::characters::{Action, Kind};
 pub use mole_art::effects::Burst;
 pub use mole_art::home::Home;

@@ -19,6 +19,23 @@ fn soft(c: Rgb) -> Surface {
     Surface::new(c, Material::Soft)
 }
 
+fn leaves(c: Rgb) -> Surface {
+    Surface::new(c, Material::Leaves)
+}
+
+/// Open ground in the colour `c`: grass if the whole of it is green, else sand.
+fn open_ground(c: Rgb, whole: Rgb) -> Surface {
+    let green = whole.1 > whole.0;
+    Surface::new(
+        c,
+        if green {
+            Material::Grass
+        } else {
+            Material::Soft
+        },
+    )
+}
+
 fn ease(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -275,9 +292,10 @@ impl Turf {
         let stripe = ((x + self.plot.hx) / self.stripe + 0.07 * (z * 1.3).sin()).rem_euclid(2.0);
         // Blend over half a metre, because the soil's vertices are far apart.
         let t = ((stripe - 1.0).abs() * 2.5 - 0.75).clamp(0.0, 1.0);
-        soft(
+        open_ground(
             self.plot
                 .wear(self.lawn.0.mix(self.lawn.1, t), self.path, x, z),
+            self.lawn.0,
         )
     }
 }
@@ -414,7 +432,7 @@ fn lawn(p: &Plot) -> Mesh {
                 m.vertex(
                     v(x, y(x, z), z),
                     n,
-                    soft(p.wear(tone, palette::PATH_STONE, x, z)),
+                    open_ground(p.wear(tone, palette::PATH_STONE, x, z), tone),
                 );
             }
         }
@@ -463,7 +481,7 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
                 .near
                 .mix(land.far, 0.18 + 0.4 * ease(0.3, 0.9, t))
                 .mix(land.near.mix(palette::PAPER, 0.35), 0.35 * field);
-            m.vertex(p, n, soft(c));
+            m.vertex(p, n, open_ground(c, land.near));
         }
     }
     let w = SEGS as u32 + 1;
@@ -486,7 +504,7 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
             v(r * 1.25, r, r * 1.1),
             Quat::IDENTITY,
             5,
-            soft(c),
+            leaves(c),
         );
     }
     // The neighbours, seen from behind their hedges.
@@ -916,7 +934,7 @@ fn rope_fence(a: Vec3, b: Vec3, seed: u32) -> Mesh {
             (a.lerp(b, t) + Vec3::Y * sag, 0.03)
         })
         .collect();
-    let hemp = Surface::new(palette::ROOT, Material::Soft);
+    let hemp = Surface::new(palette::ROOT, Material::Cloth);
     rope_tube(&mut m, &rope, hemp);
     m
 }
@@ -949,7 +967,7 @@ fn hedge_fence(a: Vec3, b: Vec3) -> Mesh {
         .map(|(&(z, y), k)| at + out * (z + 0.16 * bump(k)) + Vec3::Y * (y + 0.16 * bump(k + 6)))
         .collect::<Vec<_>>()
     };
-    let leaf = |y: f32| soft(palette::HEDGE.mix(palette::GRASS, 0.12 + 0.5 * y.clamp(0.0, 1.0)));
+    let leaf = |y: f32| leaves(palette::HEDGE.mix(palette::GRASS, 0.12 + 0.5 * y.clamp(0.0, 1.0)));
     let normals = [
         (1.0, 0.0),
         (1.0, 0.25),
@@ -1018,7 +1036,7 @@ pub fn pine(h: f32, seed: u32) -> Mesh {
         let t = k as f32 / 4.0;
         let (low, r) = (h * (0.16 + 0.2 * k as f32), h * 0.24 * (1.0 - 0.72 * t));
         let first = m.vertices.len();
-        let dark = soft(palette::HEDGE.mix(palette::SKY_TOP, 0.12));
+        let dark = leaves(palette::HEDGE.mix(palette::SKY_TOP, 0.12));
         let hang = h * 0.035;
         m.lathe(
             v(h * 0.02 * (n(k, 0) - 0.5), low, 0.0),
@@ -1071,7 +1089,7 @@ pub fn palm(h: f32, seed: u32) -> Mesh {
         for k in 0..3 {
             let (t, u) = (k as f32 / 3.0, (k + 1) as f32 / 3.0);
             let (w, x) = (wide(t), if k == 2 { 0.01 } else { wide(u) });
-            let tone = soft(
+            let tone = leaves(
                 palette::GRASS
                     .mix(palette::HEDGE, 0.5 - 0.2 * t)
                     .shade(0.95),
@@ -1102,7 +1120,7 @@ pub fn palm(h: f32, seed: u32) -> Mesh {
 fn autumn(mut m: Mesh) -> Mesh {
     let gold = palette::WALL_BUTTER.mix(palette::PIPE_COPPER, 0.45);
     for v in &mut m.vertices {
-        if v.info[0] == Material::Soft as u8 && v.color[1] > v.color[0] {
+        if v.info[0] == Material::Leaves as u8 && v.color[1] > v.color[0] {
             let c = Rgb(v.color[0], v.color[1], v.color[2]);
             let c = palette::ROOF_BRICK.mix(gold, (c.luma() - 0.3) * 2.6);
             v.color[..3].copy_from_slice(&[c.0, c.1, c.2]);
@@ -1127,7 +1145,7 @@ pub fn clipped(h: f32, balls: bool) -> Mesh {
         8,
         tub,
     );
-    let leaves = soft(palette::HEDGE);
+    let leaves = leaves(palette::HEDGE);
     let first = m.vertices.len();
     if balls {
         for (y, r) in [(0.42, 0.2), (0.72, 0.145), (0.93, 0.1)] {
@@ -1233,7 +1251,13 @@ fn picket(m: &mut Mesh, a: Vec3, b: Vec3, out: Vec3, w: f32, d: f32, s: Surface)
 /// Lumpy ball of leaves, lighter on top.
 fn foliage(m: &mut Mesh, c: Vec3, r: Vec3, detail: u32, seed: u32) {
     let start = m.vertices.len();
-    m.ball(Vec3::ZERO, r, Quat::IDENTITY, detail, soft(palette::HEDGE));
+    m.ball(
+        Vec3::ZERO,
+        r,
+        Quat::IDENTITY,
+        detail,
+        leaves(palette::HEDGE),
+    );
     let s = seed as f32;
     m.bend_from(start, |p| {
         let q = p / r;

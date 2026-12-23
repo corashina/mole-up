@@ -90,6 +90,14 @@ pub struct Character {
 pub const BLEND_SECONDS: f32 = 0.15;
 
 impl Character {
+    /// Whether a joint is the head or hangs from it: jaw, eyelids and ears.
+    pub fn in_head(&self, joint: u8) -> bool {
+        self.joints.iter().enumerate().any(|(i, j)| {
+            j.name == "head"
+                && (i == joint as usize || self.joints[joint as usize].parent == Some(i as u8))
+        })
+    }
+
     /// Joint matrices for the shader, placed in the world by `root`.
     pub fn pose(&self, action: Action, t: f32, root: Mat4) -> [Mat4; MAX_JOINTS] {
         self.assemble(&turns(self.kind, action, t), root)
