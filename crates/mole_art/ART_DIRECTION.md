@@ -50,7 +50,24 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each neighbour must be recognisable from their outline alone.
 
-The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one bunny slipper, curlers. The gardener, the pest controller and the residents are from the old game. They wait to become other neighbours.
+![The ten neighbours](../../docs/art/neighbours.jpg)
+
+`Kind::NEIGHBOURS` lists them in the order of the houses. Only one is in the picture at a time.
+
+| House | `Kind` | Look |
+|---|---|---|
+| Garden shed | `Homeowner` | wide and top-heavy, dressing gown, one bunny slipper, curlers |
+| Holiday cabin | `Camper` | rucksack taller than the neck with a rolled mat on top, wide hat, long socks in sandals |
+| Brick cottage | `Pensioner` | bent, cardigan, glasses as big as saucers, flat cap, slippers |
+| Bungalow | `DogOwner` | pink tracksuit, hair like a fountain, lead around the neck, ball thrower at the hip |
+| Beach house | `Surfer` | beanpole with a haystack of hair, open shirt, shorts, sun cream on the nose |
+| Garden villa | `Gardener` | long legs, very wide straw hat, hose for a sash |
+| Town house | `TvFan` | patchwork quilt for a cape, headphones with two aerials, square glasses |
+| Farmhouse | `Farmer` | barrel in dungarees and rubber boots, moustache like bull's horns, a hen on the straw hat |
+| Glass villa | `Millionaire` | huge shoulders on thin legs, whipped-up hair, fluffy collar, sunglasses, gold chain |
+| Grand mansion | `PestController` | round orange suit, snout, tank and a dish on a pole |
+
+The dog and the two residents are from the old game. They cannot fight.
 
 ### Moves
 
@@ -66,7 +83,9 @@ The first neighbour is the `Homeowner`: wide and top-heavy, dressing gown, one b
 
 - A change of action takes 0.15 s. The renderer does this by itself.
 - The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
-- A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies.
+- A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies. `clear`, `belly` and `back` keep hands out of hats and bellies, and people on top of the lawn when they lie.
+- How somebody walks and stands is a `Manner` in `characters/motion.rs`.
+- To see them, open the scenes "Neighbour" and "All ten" of the viewer.
 
 ## Animals
 

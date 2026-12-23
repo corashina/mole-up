@@ -15,6 +15,7 @@ mod math;
 mod mind;
 mod nav;
 mod rival;
+mod roster;
 mod scene;
 
 pub use character::Character;

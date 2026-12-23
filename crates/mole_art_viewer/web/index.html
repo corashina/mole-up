@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Fence Feud art viewer</title>
-<meta name="claude:search" content="Interactive 3D look at Fence Feud, a cartoon game about two neighbours who destroy each other's houses. Shoot the catapult, call the plane that drops a piano, walk around both gardens, and see the tools, the hands and the neighbour up close.">
+<meta name="claude:search" content="Interactive 3D look at Fence Feud, a cartoon game about two neighbours who destroy each other's houses. Shoot the catapult, call the plane that drops a piano, walk around both gardens, and see the tools, the hands and all ten neighbours up close.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
@@ -31,6 +31,7 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 <h1>Fence Feud</h1>
 <div id="info" hidden></div>
 <div id="bar">
+<nav id="people" aria-label="Neighbours" hidden></nav>
 <nav id="acts" aria-label="Actions"></nav>
 <nav id="scenes" aria-label="Scene"></nav>
 </div>
@@ -39,11 +40,12 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 import init, { Viewer } from "./mole_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
-  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", hands: "Your hands", garden: "Your garden", room: "Your room" };
+  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "All ten", hands: "Your hands", garden: "Your garden", room: "Your room" };
   const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", corner: "Dig under a corner", both: "Dig under both houses", rebuild: "Rebuild" };
   const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", alert: "Fists up", point: "Point" };
   const holds = { rock: "Rock", gnome: "Gnome", ball: "Bowling ball", pan: "Frying pan", hose: "Hose", blower: "Leaf blower", vacuum: "Vacuum cleaner", phone: "Phone", plank: "Plank", hammer: "Hammer" };
   const beasts = { stand: "Stand", trot: "Walk", gallop: "Run", jump: "Jump", eat: "Eat", dig: "Dig", peek: "Look about", startle: "Scare them" };
+  const people = ["Homeowner", "Camper", "Pensioner", "Dog owner", "Surfer", "Gardener", "TV fan", "Farmer", "Millionaire", "Pest controller"];
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
@@ -59,11 +61,18 @@ import init, { Viewer } from "./mole_art_viewer.js";
     const show = (key) => {
       v.show(key);
       for (const [k, b] of all) b.setAttribute("aria-pressed", k === key);
-      for (const [k, b] of acts) b.hidden = !(k in (key === "neighbour" ? moves : key === "animals" ? beasts : key === "hands" ? holds : tools));
+      for (const [k, b] of acts) b.hidden = !(k in (key === "neighbour" || key === "lineup" ? moves : key === "animals" ? beasts : key === "hands" ? holds : tools));
+      $("people").hidden = key !== "neighbour";
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, () => show(k))]);
     const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds }).map(([k, l]) => [k, button($("acts"), l, () => k === "rebuild" ? v.rebuild() : v.act(k))]);
+    const who = people.map((l, i) => button($("people"), l, () => invite(i)));
+    const invite = (i) => {
+      v.invite(i);
+      who.forEach((b, k) => b.setAttribute("aria-pressed", k === i));
+    };
+    invite(0);
     const pick = () => show(Object.keys(scenes).find((k) => "#" + k === location.hash) ?? "fight");
     addEventListener("hashchange", pick);
     pick();

@@ -61,24 +61,6 @@ pub struct SoundLink {
     pub person: Person,
 }
 
-/// Who lives in this house of the level files. A new house has the voice of the first person until
-/// it is named here.
-#[must_use]
-pub fn who_lives_in(house: &str) -> Person {
-    match house {
-        "holiday_cabin" => Person::Camper,
-        "brick_cottage" => Person::Pensioner,
-        "bungalow" => Person::DogOwner,
-        "beach_house" => Person::Surfer,
-        "garden_villa" => Person::Gardener,
-        "town_house" => Person::TvFan,
-        "farmhouse" => Person::Farmer,
-        "glass_villa" => Person::Millionaire,
-        "grand_mansion" => Person::PestController,
-        _ => Person::Homeowner,
-    }
-}
-
 impl SoundLink {
     /// `win_share` is the destroyed share at which a house is lost, as in the rules of the levels.
     #[must_use]
@@ -407,13 +389,6 @@ mod tests {
         for (i, a) in link.materials.iter().enumerate() {
             assert!(!link.materials[..i].contains(a), "two sound like {a:?}");
         }
-    }
-
-    #[test]
-    fn the_ten_neighbours_have_their_voices_in_the_order_of_the_fights() {
-        let campaign = mole_levels::campaign().unwrap();
-        let homes = campaign.neighbours.iter().map(|n| who_lives_in(&n.house));
-        assert!(homes.eq(Person::ALL));
     }
 
     #[test]

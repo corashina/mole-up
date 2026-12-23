@@ -5,7 +5,9 @@ mod common;
 use common::{Plot, tools, yard};
 use mole_core::Owner;
 use mole_rival::{Character, Doing, Event, Foe, Rival, Scene};
-use mole_tools::{Intent, Job, JobKind, Load, Order, Person, STEP, Tool, Tools, Vec3, World};
+use mole_tools::{
+    Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Tool, Tools, Vec3, World,
+};
 
 const ME: Owner = Owner::Neighbour;
 const TARGETS: [Vec3; 3] = [
@@ -149,7 +151,7 @@ impl World for Tree {
 /// How many rocks go in the direction of the player in a minute.
 fn rocks_at_player(foe: Foe, world: &impl World) -> usize {
     let only_rocks = Character {
-        likes_catapult: 0.0,
+        likes: &[],
         spite: 0.0,
         ..Character::pensioner()
     };
@@ -365,4 +367,248 @@ fn the_neighbour_walks_around_rubble() {
         assert!(!within, "walked through rubble at {at}");
         false
     });
+}
+
+/// Counts how often somebody dodges a stone in 40 tries.
+fn dodges(who: &Character) -> usize {
+    (0..40)
+        .filter(|&seed| {
+            let mut garden = Garden::with(who.clone(), seed);
+            garden.run(4.0);
+            let at = garden.at();
+            garden.bombard(at);
+            let left = garden.tools.threats(ME).next().expect("warned").left;
+            garden.run(left);
+            garden.at().distance(at) > Load::Stone.reach()
+        })
+        .count()
+}
+
+#[test]
+fn the_camper_steps_aside_too_late() {
+    let (camper, other) = (
+        dodges(&Character::camper()),
+        dodges(&Character::dog_owner()),
+    );
+    assert!(camper < 8, "the camper escaped {camper} of 40 stones");
+    assert!(other > 20, "the dog owner escaped only {other} of 40");
+}
+
+#[test]
+fn the_dog_owner_runs_after_what_lands_on_the_lawn() {
+    let toy = Vec3::new(9.0, 0.1, -3.0);
+    let fetched = |who: Character| {
+        let mut garden = Garden::with(who, 2);
+        garden.run(15.0);
+        while garden.at().distance(toy) < 6.0 {
+            garden.run(0.5);
+        }
+        garden.rival.landed(toy);
+        let near = garden.count(8.0, |g| g.at().distance(toy) < 1.5);
+        // The next one so soon after is no fun.
+        garden.rival.landed(Vec3::new(-9.0, 0.1, -3.0));
+        assert_eq!(garden.count(2.0, |g| g.doing() == Doing::Fetching), 0);
+        near > 0
+    };
+    assert!(fetched(Character::dog_owner()));
+    assert!(!fetched(Character::farmer()));
+}
+
+#[test]
+fn the_surfer_naps_after_some_attacks_and_hears_nothing() {
+    let mut garden = Garden::with(Character::surfer(), 4);
+    let mut naps = 0;
+    let mut attacks = 0;
+    let mut before = garden.doing();
+    let mut fired = false;
+    garden.count(180.0, |g| {
+        attacks += usize::from(g.intent.fire && !fired);
+        fired = g.intent.fire;
+        naps += usize::from(g.doing() == Doing::Resting && before != Doing::Resting);
+        before = g.doing();
+        false
+    });
+    assert!(attacks > 10, "only {attacks} attacks in three minutes");
+    let expected = attacks / 7;
+    assert!(
+        naps + 1 >= expected && naps <= expected + 1,
+        "{naps} naps after {attacks} attacks"
+    );
+
+    while garden.doing() != Doing::Resting {
+        garden.step(&Plot);
+    }
+    let at = garden.at();
+    garden.bombard(at);
+    assert_eq!(garden.count(2.0, |g| g.happened(Event::Startled)), 0);
+}
+
+#[test]
+fn the_gardener_leaves_most_repairs_half_done() {
+    let closed = |who: &Character| {
+        (0..40)
+            .filter(|&seed| {
+                let mut garden = Garden::with(who.clone(), seed);
+                garden.jobs.push(hole());
+                garden.run(20.0);
+                garden.jobs.is_empty()
+            })
+            .count()
+    };
+    let (forgets, finishes) = (
+        closed(&Character::gardener()),
+        closed(&Character::pensioner()),
+    );
+    assert!(
+        forgets * 3 < finishes * 2,
+        "closed {forgets}, others {finishes}"
+    );
+}
+
+#[test]
+fn the_farmer_hides_after_one_hit() {
+    let hides = |who: Character| {
+        (0..20)
+            .filter(|&seed| {
+                let mut garden = Garden::with(who.clone(), seed);
+                garden.run(2.0);
+                garden.rival.knock_over();
+                garden.count(12.0, |g| g.doing() == Doing::Hiding) > 0
+            })
+            .count()
+    };
+    assert!(hides(Character::farmer()) >= 15);
+    assert_eq!(hides(Character::pensioner()), 0);
+}
+
+#[test]
+fn the_tv_fan_stays_with_one_spot_for_long() {
+    // Distances between one shot and the next tell when the target changes.
+    let turns = |who: Character| {
+        let who = Character {
+            spite: 0.0,
+            spread: 0.0,
+            likes: &[],
+            player_pause: 1000.0,
+            likes_rocks: 1.0,
+            ..who
+        };
+        let mut garden = Garden::with(who, 6);
+        garden.run(240.0);
+        let throws: Vec<Vec3> = garden
+            .orders
+            .iter()
+            .filter_map(|order| match order {
+                Order::Launch { at, velocity, .. } => {
+                    let way = velocity.with_y(0.0).normalize();
+                    // Where it crosses the front wall of the other house.
+                    Some(*at + way * ((8.0 - at.z) / way.z))
+                }
+                _ => None,
+            })
+            .collect();
+        let changed = throws.windows(2);
+        let changed = changed.filter(|two| (two[0].x - two[1].x).abs() > 1.0);
+        changed.count() as f32 / throws.len() as f32
+    };
+    let (fan, farmer) = (turns(Character::tv_fan()), turns(Character::farmer()));
+    assert!(fan < 0.12, "changed after {fan} of the shots");
+    assert!(farmer > fan * 1.5, "others {farmer}, the fan {fan}");
+}
+
+#[test]
+fn the_millionaire_never_throws_a_rock() {
+    let mut garden = Garden::with(Character::millionaire(), 3);
+    garden.coins = 1000;
+    garden.run(120.0);
+    let rock = |o: &Order| {
+        matches!(
+            o,
+            Order::Launch {
+                load: Load::Rock,
+                ..
+            }
+        )
+    };
+    assert!(!garden.orders.iter().any(rock));
+    assert!(garden.orders.iter().any(|o| matches!(o, Order::Pay { .. })));
+}
+
+#[test]
+fn somebody_who_hears_the_pizza_goes_to_the_door() {
+    let mut opened = 0;
+    for seed in 0..20 {
+        let mut garden = Garden::with(Character::gardener(), seed);
+        garden.tools = Tools::with_kits(
+            Owner::BOTH.map(mole_tools::Yard::new),
+            [Kit::new([Item::Pizza]), Kit::default()],
+            1,
+        );
+        garden.coins = 80;
+        garden.player.coins = 40;
+        garden.player.intent.tool = Tool::Item(Item::Pizza);
+        garden.run(12.0);
+        garden.player.intent.fire = true;
+        garden.step(&Plot);
+        garden.player.intent.fire = false;
+        garden.run(24.0);
+        let billed = |o: &Order| matches!(o, Order::Give { .. });
+        opened += usize::from(!garden.orders.iter().any(billed));
+    }
+    assert!(opened >= 12, "opened only {opened} of 20 times");
+}
+
+#[test]
+fn every_tool_that_a_neighbour_brings_is_used_against_the_other_house() {
+    const LIKES: &[(&str, f32)] = &[
+        ("catapult", 1.0),
+        ("gnomes", 1.0),
+        ("bowling_ball", 1.0),
+        ("slingshot", 1.0),
+        ("fireworks", 1.0),
+        ("lawnmower", 1.0),
+        ("hose", 1.0),
+        ("cannon", 1.0),
+        ("laser", 1.0),
+        ("plane", 1.0),
+        ("crane", 1.0),
+        ("water_truck", 1.0),
+    ];
+    for (id, _) in LIKES {
+        let item = Item::from_id(id).expect("a tool");
+        let who = Character {
+            likes_rocks: 0.0,
+            likes: LIKES,
+            ..Character::farmer()
+        };
+        let mut garden = Garden::with(who, 5);
+        garden.coins = 1000;
+        garden.tools = common::tools_with(1, Kit::new([item]));
+        garden.run(60.0);
+        let there = garden.orders.iter().any(|order| match *order {
+            Order::Launch { at, velocity, .. } | Order::Strike { at, velocity, .. } => {
+                at.z > 0.0 || velocity.z > 0.0
+            }
+            Order::Soak { at, .. } | Order::Mud { at, .. } | Order::Hit { at, .. } => at.z > 0.0,
+            Order::Burn { to, .. } => to.z > 7.5,
+            _ => false,
+        });
+        assert!(there, "{id}: {:?}", garden.orders);
+    }
+}
+
+#[test]
+fn a_mattress_goes_in_front_of_the_wall_that_was_hit() {
+    let mut garden = Garden::with(Character::pensioner(), 2);
+    garden.tools = common::tools_with(1, Kit::new([Item::Mattress]));
+    garden.jobs = vec![Job {
+        // Too high for planks, so nobody spends the time on them.
+        at: Vec3::new(3.0, 5.0, -8.0),
+        ..hole()
+    }];
+    garden.run(40.0);
+    let at = garden.tools.body(ME, Item::Mattress).expect("it stands").at;
+    assert!(garden.tools.holds(ME).is_none(), "still in the hands");
+    assert!((at.x - 3.0).abs() < 1.0, "it stands at {at}");
+    assert!((-8.0..-4.0).contains(&at.z), "it stands at {at}");
 }

@@ -16,6 +16,11 @@ pub const TALL: Rig = Rig {
     sway: ("bun", HEAD, vec3(0.03, 1.68, -0.04)),
     extra: ("brows", HEAD, vec3(0.0, 1.61, 0.18)),
     mouth: vec3(0.0, 1.350, 0.2),
+    ear: vec3(0.215, 1.46, 0.02),
+    crown: vec3(0.10, 1.72, 0.10),
+    clear: 0.0,
+    belly: 0.32,
+    back: 0.29,
 };
 
 pub fn resident_tall() -> Mesh {
@@ -38,7 +43,7 @@ pub fn resident_tall() -> Mesh {
         9,
     );
     let mut body = Mesh::new();
-    body.loft(&trunk, 24, cloth(b).joint(BODY), |_, q| stripe(q));
+    body.loft(&trunk, 24, cloth(b).joint(BODY), &|_, q| stripe(q));
     m.append(&body);
     // Jacket hem, collar, buttons.
     m.loft(
@@ -50,7 +55,7 @@ pub fn resident_tall() -> Mesh {
         ],
         16,
         cloth(pal::PIPE_WATER).joint(BODY),
-        |_, _| pal::PIPE_WATER,
+        &|_, _| pal::PIPE_WATER,
     );
     m.loft(
         &[
@@ -61,7 +66,7 @@ pub fn resident_tall() -> Mesh {
         ],
         12,
         cloth(pal::PIPE_WATER).joint(BODY),
-        |_, _| pal::PIPE_WATER,
+        &|_, _| pal::PIPE_WATER,
     );
     for y in [0.72f32, 0.86, 1.00] {
         m.patch(
@@ -71,7 +76,7 @@ pub fn resident_tall() -> Mesh {
             (1, 8),
             (0.006, 0.01),
             paint(pal::PIPE_WATER).joint(BODY),
-            |p| p * 0.022,
+            &|p| p * 0.022,
         );
     }
     // Head on a long neck.
@@ -181,7 +186,7 @@ pub fn resident_tall() -> Mesh {
         ],
         14,
         cloth(mask).joint(HEAD),
-        |_, _| mask.shade(0.8),
+        &|_, _| mask.shade(0.8),
     );
     for i in 0..2 {
         let p = vec3(0.080 * side(i), 1.672, 0.165);
@@ -215,7 +220,7 @@ pub fn resident_tall() -> Mesh {
         ],
         9,
         cloth(pal::BLOSSOM).joint(SWAY),
-        |_, _| pal::BLOSSOM,
+        &|_, _| pal::BLOSSOM,
     );
     for (x, y, z, tx, ty) in [
         (0.09f32, 1.78, -0.04, 0.18, 1.83),
@@ -239,7 +244,7 @@ pub fn resident_tall() -> Mesh {
         wrist: 0.036,
     };
     for i in 0..2 {
-        arm(&mut m, rig, i, &sleeve, stripe);
+        arm(&mut m, rig, i, &sleeve, &stripe);
         hand(
             &mut m,
             rig.grip(i),
@@ -248,7 +253,7 @@ pub fn resident_tall() -> Mesh {
             0.35,
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.115, 0.092), cloth(b), stripe);
+        leg(&mut m, rig, i, (0.115, 0.092), cloth(b), &stripe);
         let f = rig.foot(i).with_y(0.0);
         let ring = |y: f32, r: f32| -> Ring { [y, r, r, f.x, f.z] };
         m.loft(
@@ -260,7 +265,7 @@ pub fn resident_tall() -> Mesh {
             ],
             10,
             cloth(pal::PIPE_WATER).joint(LEG[i]),
-            |_, _| pal::PIPE_WATER,
+            &|_, _| pal::PIPE_WATER,
         );
         let shoe = cloth(pal::WALL_TEAL).joint(FOOT[i]);
         m.foot(
@@ -276,7 +281,7 @@ pub fn resident_tall() -> Mesh {
             ],
             10,
             shoe,
-            |_, _| pal::WALL_TEAL,
+            &|_, _| pal::WALL_TEAL,
         );
         m.ball(
             f + vec3(0.0, 0.135, 0.13),
@@ -303,6 +308,11 @@ pub const SMALL: Rig = Rig {
     sway: ("nightcap", HEAD, vec3(0.0, 0.87, -0.02)),
     extra: ("bobble", SWAY, vec3(-0.13, 1.06, -0.03)),
     mouth: vec3(-0.005, 0.645, 0.18),
+    ear: vec3(0.21, 0.725, 0.0),
+    crown: vec3(0.08, 0.93, 0.05),
+    clear: 0.0,
+    belly: 0.20,
+    back: 0.19,
 };
 
 pub fn resident_small() -> Mesh {
@@ -322,7 +332,7 @@ pub fn resident_small() -> Mesh {
         10,
     );
     let mut body = Mesh::new();
-    body.loft(&gown, 18, cloth(shirt).joint(BODY), |r, _| {
+    body.loft(&gown, 18, cloth(shirt).joint(BODY), &|r, _| {
         if r <= 1 { pal::TRIM_CREAM } else { shirt }
     });
     m.append(&body);
@@ -351,7 +361,7 @@ pub fn resident_small() -> Mesh {
         ],
         12,
         cloth(pal::TRIM_CREAM).joint(BODY),
-        |_, _| pal::TRIM_CREAM,
+        &|_, _| pal::TRIM_CREAM,
     );
 
     let c = vec3(0.0, 0.745, 0.015);
@@ -466,7 +476,7 @@ pub fn resident_small() -> Mesh {
         ],
         14,
         cloth(pal::TRIM_CREAM).joint(SWAY),
-        |_, _| pal::TRIM_CREAM,
+        &|_, _| pal::TRIM_CREAM,
     );
     m.limb_painted(
         &[
@@ -478,7 +488,7 @@ pub fn resident_small() -> Mesh {
         ],
         11,
         cloth(teal).joint(SWAY),
-        |r| if r % 2 == 1 { pal::TRIM_CREAM } else { teal },
+        &|r| if r % 2 == 1 { pal::TRIM_CREAM } else { teal },
     );
     m.limb_painted(
         &[
@@ -488,7 +498,7 @@ pub fn resident_small() -> Mesh {
         ],
         9,
         cloth(teal).joint(EXTRA),
-        |r| if r % 2 == 0 { teal } else { pal::TRIM_CREAM },
+        &|r| if r % 2 == 0 { teal } else { pal::TRIM_CREAM },
     );
     m.ball(
         vec3(-0.25, 0.92, -0.03),
@@ -508,7 +518,7 @@ pub fn resident_small() -> Mesh {
         wrist: 0.030,
     };
     for i in 0..2 {
-        arm(&mut m, rig, i, &sleeve, |_| shirt);
+        arm(&mut m, rig, i, &sleeve, &|_| shirt);
         hand(
             &mut m,
             rig.grip(i),
@@ -517,7 +527,7 @@ pub fn resident_small() -> Mesh {
             if i == 0 { 0.7 } else { 0.35 },
             paint(skin).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.048, 0.040), paint(skin), |_| skin);
+        leg(&mut m, rig, i, (0.048, 0.040), paint(skin), &|_| skin);
         let f = rig.foot(i).with_y(0.0);
         m.foot(
             f,
@@ -531,7 +541,7 @@ pub fn resident_small() -> Mesh {
             ],
             8,
             paint(skin).joint(FOOT[i]),
-            |_, _| skin,
+            &|_, _| skin,
         );
         for (x, z, r) in [
             (-0.038f32, 0.122, 0.025),

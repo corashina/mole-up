@@ -538,7 +538,7 @@ pub fn courier() -> Mesh {
                     .collect()
             })
             .collect();
-        m.grid(&rows, true, s, |_, _| s.color);
+        m.grid(&rows, true, s, &|_, _| s.color);
     };
     // The rump over the back wheel, the seat, and the mudguard in front.
     hull(
@@ -671,12 +671,9 @@ pub fn courier() -> Mesh {
         [1.52, 0.0, 0.0, 0.0, 0.21],
     ];
     let (yellow, stripe) = (jacket.color, palette::DOOR_RED);
-    m.loft(
-        &belly,
-        10,
-        jacket,
-        |row, _| if row == 2 { stripe } else { yellow },
-    );
+    m.loft(&belly, 10, jacket, &|row, _| {
+        if row == 2 { stripe } else { yellow }
+    });
     // A scarf that has been fast once.
     let scarf = cloth(palette::DOOR_RED);
     let ring: Vec<Vec3> = (0..8)

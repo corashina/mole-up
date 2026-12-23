@@ -50,14 +50,9 @@ pub fn gnome() -> Mesh {
     ];
     let belt = palette::BOOT;
     let color = blue.color;
-    m.loft(
-        &coat,
-        10,
-        blue,
-        |r, _| {
-            if r == 1 || r == 2 { belt } else { color }
-        },
-    );
+    m.loft(&coat, 10, blue, &|r, _| {
+        if r == 1 || r == 2 { belt } else { color }
+    });
     m.ball(
         at(0.0, 0.075, -0.069),
         v(0.014, 0.012, 0.005),
@@ -142,7 +137,7 @@ pub fn gnome() -> Mesh {
         [low + 0.320, 0.017, 0.017, 0.004, 0.012],
         [low + 0.350, 0.0, 0.0, 0.014, 0.024],
     ];
-    m.loft(&hat, 10, red, |r, _| {
+    m.loft(&hat, 10, red, &|r, _| {
         if r == 0 {
             palette::ROOF_BRICK
         } else {
@@ -195,7 +190,7 @@ pub fn bowling_ball() -> Mesh {
         })
         .collect();
     // Swirls like marble.
-    m.loft(&rows, 16, shiny(dark), |r, q| {
+    m.loft(&rows, 16, shiny(dark), &|r, q| {
         let swirl = (r as f32 * 0.9 + (q as f32 * TAU / 16.0).sin() * 1.6).sin();
         dark.mix(light, (swirl - 0.35).max(0.0) * 1.1)
     });
@@ -620,7 +615,7 @@ pub fn lawnmower() -> Mesh {
         [0.32, 0.180, 0.235, 0.0, -0.08],
         [0.33, 0.0, 0.0, 0.0, -0.08],
     ];
-    m.loft(&deck, 16, red, |r, _| {
+    m.loft(&deck, 16, red, &|r, _| {
         if r == 0 {
             palette::ROOF_BRICK.shade(0.8)
         } else {
@@ -738,7 +733,7 @@ pub fn lawnmower() -> Mesh {
         [0.47, 0.0, 0.0, 0.0, 0.36],
     ];
     let canvas = palette::HEDGE.mix(palette::GRASS, 0.3);
-    m.loft(&bag, 10, cloth(canvas), |r, _| {
+    m.loft(&bag, 10, cloth(canvas), &|r, _| {
         if r == 2 { canvas.shade(1.2) } else { canvas }
     });
     for (i, a) in [0.5f32, 1.6, 2.4, 3.6, 5.0].into_iter().enumerate() {
@@ -793,7 +788,7 @@ pub(super) fn stream(r: f32) -> Mesh {
     })
     .into();
     // White streaks run around it.
-    m.loft(&rows, 7, shiny(blue), |row, q| match (q + row) % 7 {
+    m.loft(&rows, 7, shiny(blue), &|row, q| match (q + row) % 7 {
         0 => white,
         1 | 4 => blue.mix(white, 0.45),
         _ => blue,

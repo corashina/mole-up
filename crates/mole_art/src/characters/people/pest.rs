@@ -7,15 +7,20 @@ pub const PEST: Rig = Rig {
     neck: vec3(0.0, 1.03, 0.03),
     eyes: vec3(0.098, 1.245, 0.185),
     shoulder: vec3(0.375, 0.90, 0.02),
-    arm: (0.21, 0.24),
+    arm: (0.23, 0.26),
     hip: vec3(0.17, 0.30, 0.0),
     ankle: 0.09,
-    cuff: 0.10,
+    cuff: 0.145,
     sole: (0.20, 0.11),
-    tool: vec3(-0.50, 0.62, 0.34),
+    tool: vec3(-0.375, 0.41, 0.02),
     sway: ("tank", BODY, vec3(0.0, 0.80, -0.30)),
     extra: ("brows", HEAD, vec3(0.0, 1.355, 0.2)),
     mouth: vec3(0.0, 1.12, 0.22),
+    ear: vec3(0.27, 1.22, 0.02),
+    crown: vec3(0.16, 1.50, 0.06),
+    clear: 0.0,
+    belly: 0.50,
+    back: 0.57,
 };
 
 pub fn pest_controller() -> Mesh {
@@ -37,7 +42,7 @@ pub fn pest_controller() -> Mesh {
         [1.04, 0.17, 0.16, 0.0, 0.01],
     ];
     let mut body = Mesh::new();
-    body.loft(&trunk, 18, paint(suit).joint(BODY), |r, _| match r {
+    body.loft(&trunk, 18, paint(suit).joint(BODY), &|r, _| match r {
         3 => dark,
         6 => pal::TRIM_CREAM,
         _ => suit,
@@ -52,7 +57,7 @@ pub fn pest_controller() -> Mesh {
             (vec3(0.0, 0.62, 0.458), 0.012),
             (vec3(0.0, 0.52, 0.445), 0.012),
         ],
-        5,
+        4,
         shiny(dark).joint(BODY),
     );
     m.block(
@@ -68,7 +73,7 @@ pub fn pest_controller() -> Mesh {
         (1, 12),
         (0.012, 0.008),
         paint(pal::TRIM_CREAM).joint(BODY),
-        |p| p * 0.066,
+        &|p| p * 0.066,
     );
     m.patch(
         &body,
@@ -77,7 +82,7 @@ pub fn pest_controller() -> Mesh {
         (1, 10),
         (0.022, 0.006),
         paint(pal::MOLE_FUR).joint(BODY),
-        |p| vec2(p.x * 0.042, p.y * 0.040),
+        &|p| vec2(p.x * 0.042, p.y * 0.040),
     );
     m.patch(
         &body,
@@ -86,7 +91,7 @@ pub fn pest_controller() -> Mesh {
         (1, 6),
         (0.030, 0.006),
         paint(pal::MOLE_PINK).joint(BODY),
-        |p| p * 0.014,
+        &|p| p * 0.014,
     );
     // Two-bottle tank with a wheel valve.
     let teal = shiny(pal::WALL_TEAL).joint(SWAY);
@@ -106,7 +111,7 @@ pub fn pest_controller() -> Mesh {
             ],
             9,
             teal,
-            |r, _| {
+            &|r, _| {
                 if r == 3 {
                     pal::TRIM_CREAM
                 } else {
@@ -163,7 +168,7 @@ pub fn pest_controller() -> Mesh {
         0.04,
         10,
         paint(suit).joint(HEAD),
-        |_, _| suit,
+        &|_, _| suit,
     );
     m.loft(
         &[
@@ -174,7 +179,7 @@ pub fn pest_controller() -> Mesh {
         ],
         12,
         paint(suit.shade(0.92)).joint(HEAD),
-        |_, _| suit.shade(0.92),
+        &|_, _| suit.shade(0.92),
     );
     eyes(
         &mut m,
@@ -251,9 +256,9 @@ pub fn pest_controller() -> Mesh {
             ring(0.21, 0.075),
             ring(0.205, 0.0),
         ],
-        10,
+        8,
         paint(pal::METAL_DARK).joint(MOUTH),
-        |r, _| match r {
+        &|r, _| match r {
             7 | 8 => pal::DOOR_RED,
             9 => pal::TRIM_CREAM,
             _ if r % 2 == 1 => pal::METAL_DARK,
@@ -290,7 +295,7 @@ pub fn pest_controller() -> Mesh {
         ring(1.555, 0.0),
     ];
     let from = m.vertices.len();
-    m.loft(&hat, 13, shiny(pal::TRIM_CREAM).joint(HEAD), |r, q| {
+    m.loft(&hat, 12, shiny(pal::TRIM_CREAM).joint(HEAD), &|r, q| {
         if r >= 4 && (q == 3 || q == 9) {
             pal::ALERT
         } else {
@@ -325,7 +330,7 @@ pub fn pest_controller() -> Mesh {
         wrist: 0.055,
     };
     for i in 0..2 {
-        arm(&mut m, rig, i, &sleeve, |_| suit);
+        arm(&mut m, rig, i, &sleeve, &|_| suit);
         hand(
             &mut m,
             rig.grip(i),
@@ -334,7 +339,7 @@ pub fn pest_controller() -> Mesh {
             if i == 0 { 0.6 } else { 1.0 },
             paint(dark).joint(FORE[i]),
         );
-        leg(&mut m, rig, i, (0.155, 0.12), paint(suit), |r| {
+        leg(&mut m, rig, i, (0.155, 0.12), paint(suit), &|r| {
             if r == 2 { pal::TRIM_CREAM } else { suit }
         });
         let f = rig.foot(i).with_y(0.0);
@@ -351,89 +356,47 @@ pub fn pest_controller() -> Mesh {
             ],
             10,
             shiny(dark).joint(FOOT[i]),
-            |_, _| dark,
+            &|_, _| dark,
         );
     }
-    m.append(&scanner(rig.tool));
+    dish(&mut m);
     m
 }
 
-/// How far below the handle the scanner's dish hangs, and how far in front.
-pub const DISH: Vec3 = vec3(0.0, -0.44, 0.34);
-
-fn scanner(at: Vec3) -> Mesh {
-    let mut m = Mesh::new();
-    let dark = shiny(pal::METAL_DARK).joint(TOOL);
-    let d = at + DISH;
+/// The mole detector on its pole beside the tank.
+fn dish(m: &mut Mesh) {
+    let dark = shiny(pal::METAL_DARK).joint(SWAY);
+    let foot = vec3(-0.02, 1.05, -0.47);
+    let at = vec3(-0.10, 1.74, -0.44);
     m.limb(
-        &[
-            (at + vec3(0.0, -0.01, -0.11), 0.024),
-            (at + vec3(0.0, 0.01, 0.10), 0.024),
-        ],
-        6,
-        dark,
+        &[(foot, 0.024), (at, 0.018)],
+        5,
+        shiny(pal::TRIM_CREAM).joint(SWAY),
     );
-    m.limb(
-        &[
-            (at + vec3(0.0, 0.03, 0.10), 0.020),
-            (at + vec3(0.0, -0.09, 0.17), 0.020),
-            (d + vec3(0.0, 0.05, 0.0), 0.022),
-        ],
-        6,
-        shiny(pal::TRIM_CREAM).joint(TOOL),
-    );
-    // Little screen that faces the owner.
+    let ring = |y: f32, r: f32| disc(y, r, 0.0, 0.0);
     let mut t = Mesh::new();
-    t.block(Vec3::ZERO, vec3(0.17, 0.13, 0.06), 0.018, dark);
-    t.chip(
-        vec3(0.0, 0.0, 0.028),
-        vec3(0.125, 0.085, 0.012),
-        glow(pal::SONAR).joint(TOOL),
-    );
-    m.append_at(
-        &t,
-        glam::Affine3A::from_rotation_translation(
-            Quat::from_euler(glam::EulerRot::YXZ, PI, -0.7, 0.0),
-            at + vec3(0.0, 0.085, 0.13),
-        ),
-    );
-    let ring = |y: f32, r: f32| -> Ring { [d.y + y, r, r, d.x, d.z] };
-    let glowing = glow(pal::SONAR).joint(TOOL);
-    m.loft(
+    t.loft(
         &[
             ring(-0.03, 0.0),
-            ring(-0.03, 0.12),
-            ring(-0.02, 0.165),
-            ring(0.012, 0.175),
-            ring(0.035, 0.15),
-            ring(0.06, 0.05),
-            ring(0.07, 0.0),
+            ring(-0.01, 0.10),
+            ring(0.05, 0.175),
+            ring(0.06, 0.16),
+            ring(0.01, 0.07),
+            ring(0.005, 0.0),
         ],
         12,
         dark,
-        |r, _| {
-            if r == 4 {
-                pal::TRIM_CREAM
-            } else {
-                pal::METAL_DARK
-            }
+        &|r, _| {
+            if r == 2 { pal::SONAR } else { pal::METAL_DARK }
         },
     );
-    let hoop: Vec<Vec3> = (0..14)
-        .map(|j| {
-            let (s, c) = (TAU * j as f32 / 14.0).sin_cos();
-            d + vec3(0.182 * c, 0.0, 0.182 * s)
-        })
-        .collect();
-    m.hoop(&hoop, 0.022, 4, glowing);
-    // The underside is what a mole sees, so it glows too.
-    m.dome(
-        d - Vec3::Y * 0.028,
-        vec3(0.105, 0.012, 0.105),
-        toward(Vec3::NEG_Y),
-        HALF,
-        (1, 10),
-        glowing,
+    t.limb(
+        &[(Vec3::ZERO, 0.012), (vec3(0.0, 0.10, 0.0), 0.024)],
+        5,
+        glow(pal::SONAR).joint(SWAY),
     );
-    m
+    m.append_at(
+        &t,
+        glam::Affine3A::from_rotation_translation(toward(vec3(-0.35, 0.75, 0.7)), at),
+    );
 }

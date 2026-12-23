@@ -12,7 +12,7 @@ use mole_tools::Kit;
 use mole_ui::fight::Refusal;
 use mole_ui::guide::GuideView;
 
-use crate::{Fight, Intent, display, hands::Follow};
+use crate::{Fight, Intent, display, hands::Follow, neighbours};
 
 pub struct Playing {
     pub fight: Fight,
@@ -37,7 +37,7 @@ impl Playing {
         lessons: Lessons,
     ) -> Self {
         let mut sound = SoundLink::new(&sim, rules.win_share);
-        sound.person = mole_audio_events::who_lives_in(&houses[1].id);
+        sound.person = neighbours::voice(&houses[Owner::Neighbour.index()].id);
         Self {
             feel: Feel::default(),
             hands: Follow::default(),

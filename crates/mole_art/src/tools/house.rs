@@ -74,7 +74,7 @@ pub fn tennis_ball() -> Mesh {
             .collect()
     };
     let line = cloth(palette::EYE_WHITE);
-    m.grid(&[row(1.0), row(-1.0)], true, line, |_, _| line.color);
+    m.grid(&[row(1.0), row(-1.0)], true, line, &|_, _| line.color);
     m
 }
 
@@ -193,7 +193,7 @@ pub fn tennis_machine() -> Mesh {
         ],
         10,
         felt,
-        |row, q| {
+        &|row, q| {
             felt.color
                 .shade(if (row + q) % 2 == 0 { 0.80 } else { 1.0 })
         },
@@ -361,7 +361,7 @@ pub fn vacuum() -> Mesh {
         dark,
     );
     let light = palette::WALL_TEAL.mix(palette::PAPER, 0.35);
-    m.grid(&slices, true, bag, |row, q| {
+    m.grid(&slices, true, bag, &|row, q| {
         if (row + q / 2) % 2 == 0 {
             light
         } else {
@@ -536,7 +536,7 @@ pub fn washer() -> Mesh {
         ],
         8,
         sock,
-        |row| {
+        &|row| {
             if row == 2 || row == 3 {
                 palette::EYE_WHITE
             } else {
@@ -660,7 +660,7 @@ pub fn magnet() -> Mesh {
         row.reverse();
         row
     });
-    m.grid(&rows, true, linen, |row, q| {
+    m.grid(&rows, true, linen, &|row, q| {
         if row < 2 && (row + q) % 2 == 0 {
             check
         } else {

@@ -66,7 +66,7 @@ pub trait Sculpt {
         rows: &[Vec<Vec3>],
         wrap: bool,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     );
     /// Stack of oval slices.
     fn loft(
@@ -74,7 +74,7 @@ pub trait Sculpt {
         rings: &[Ring],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     );
     /// Cloth with thickness around part of a body, from angle `arc.0` to
     /// `arc.1` (0 is +X, a quarter turn is +Z). Columns past `segs` are lining.
@@ -85,7 +85,7 @@ pub trait Sculpt {
         thick: f32,
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     );
     /// Round limb, cheaper than [`Mesh::tube`]. The start is a blunt point meant
     /// to be buried in another shape; the end is round, or sharp if it is thin.
@@ -95,7 +95,7 @@ pub trait Sculpt {
         path: &[(Vec3, f32)],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize) -> Rgb,
+        paint: &dyn Fn(usize) -> Rgb,
     );
     /// Closed ring of tube through `path`.
     fn hoop(&mut self, path: &[Vec3], r: f32, segs: usize, s: Surface);
@@ -121,7 +121,7 @@ pub trait Sculpt {
         detail: (usize, usize),
         lift: (f32, f32),
         s: Surface,
-        shape: impl Fn(Vec2) -> Vec2,
+        shape: &dyn Fn(Vec2) -> Vec2,
     );
     /// Sharp-cornered box without a back, for teeth and buckles (10 triangles).
     fn chip(&mut self, c: Vec3, size: Vec3, s: Surface);
@@ -132,7 +132,7 @@ pub trait Sculpt {
         slices: &[(f32, f32, f32)],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     );
 }
 
@@ -143,7 +143,7 @@ impl Sculpt for Mesh {
         rows: &[Vec<Vec3>],
         wrap: bool,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     ) {
         let w = rows[0].len();
         let pole: Vec<bool> = rows
@@ -204,7 +204,7 @@ impl Sculpt for Mesh {
         rings: &[Ring],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     ) {
         let rows: Vec<Vec<Vec3>> = rings
             .iter()
@@ -228,7 +228,7 @@ impl Sculpt for Mesh {
         thick: f32,
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     ) {
         let row = |[y, rx, rz, cx, cz]: Ring, inset: [f32; 2]| -> Vec<Vec3> {
             let p = |q: usize, inset: f32| {
@@ -247,7 +247,7 @@ impl Sculpt for Mesh {
             .chain(rings.iter().map(|r| row(*r, [0.0, thick])))
             .chain(std::iter::once(row(soft(last, thick * 0.3), mid)))
             .collect();
-        self.grid(&rows, true, s, &paint);
+        self.grid(&rows, true, s, paint);
         // Close the thin slot along both hems.
         let w = segs * 2 + 2;
         for (row, up) in [(&rows[0], false), (&rows[rows.len() - 1], true)] {
@@ -275,7 +275,7 @@ impl Sculpt for Mesh {
 
     #[inline(never)]
     fn limb(&mut self, path: &[(Vec3, f32)], segs: usize, s: Surface) {
-        self.limb_painted(path, segs, s, |_| s.color);
+        self.limb_painted(path, segs, s, &|_| s.color);
     }
 
     #[inline(never)]
@@ -284,7 +284,7 @@ impl Sculpt for Mesh {
         path: &[(Vec3, f32)],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize) -> Rgb,
+        paint: &dyn Fn(usize) -> Rgb,
     ) {
         let last = path.len() - 1;
         let dir = |i: usize| {
@@ -318,7 +318,7 @@ impl Sculpt for Mesh {
             }
         }
         // `x` then `z` runs from +X towards +Z when the limb points up.
-        self.grid(&rows, true, s, |r, _| {
+        self.grid(&rows, true, s, &|r, _| {
             paint(r.saturating_sub(1).min(last.saturating_sub(1)))
         });
     }
@@ -341,7 +341,7 @@ impl Sculpt for Mesh {
         };
         let mut rows: Vec<_> = (0..n).map(ring).collect();
         rows.push(rows[0].clone());
-        self.grid(&rows, true, s, |_, _| s.color);
+        self.grid(&rows, true, s, &|_, _| s.color);
     }
 
     #[inline(never)]
@@ -366,7 +366,7 @@ impl Sculpt for Mesh {
                     .collect()
             })
             .collect();
-        self.grid(&rows, true, s, |_, _| s.color);
+        self.grid(&rows, true, s, &|_, _| s.color);
     }
 
     #[inline(never)]
@@ -378,7 +378,7 @@ impl Sculpt for Mesh {
         detail: (usize, usize),
         lift: (f32, f32),
         s: Surface,
-        shape: impl Fn(Vec2) -> Vec2,
+        shape: &dyn Fn(Vec2) -> Vec2,
     ) {
         let d = dir.normalize_or(Vec3::NEG_Z);
         let hint = if d.y.abs() < 0.9 {
@@ -406,7 +406,7 @@ impl Sculpt for Mesh {
                     .collect()
             })
             .collect();
-        self.grid(&rows, true, s, |_, _| s.color);
+        self.grid(&rows, true, s, &|_, _| s.color);
     }
 
     #[inline(never)]
@@ -429,7 +429,7 @@ impl Sculpt for Mesh {
         slices: &[(f32, f32, f32)],
         segs: usize,
         s: Surface,
-        paint: impl Fn(usize, usize) -> Rgb,
+        paint: &dyn Fn(usize, usize) -> Rgb,
     ) {
         const SOLE: f32 = 0.018;
         let rows: Vec<Vec<Vec3>> = slices

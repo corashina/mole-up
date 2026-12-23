@@ -51,7 +51,7 @@ pub fn mesh() -> Mesh {
     ];
     let mut barrel = Mesh::new();
     // A brown saddle, a little off centre.
-    barrel.loft(&slices, 13, coat(BODY), |r, q| match (r, q) {
+    barrel.loft(&slices, 13, coat(BODY), &|r, q| match (r, q) {
         (2, 8..12) | (3, 7..12) => brown,
         (_, 2..5) => wool.shade(0.88),
         _ => wool,
@@ -109,7 +109,7 @@ pub fn mesh() -> Mesh {
         [0.33, 0.01, 0.01, 0.0, -1.03],
     ];
     let mut head = Mesh::new();
-    head.loft(&face, 11, coat(HEAD), |r, q| match (r, q) {
+    head.loft(&face, 11, coat(HEAD), &|r, q| match (r, q) {
         (0..=1, _) => pal::BLUSH.mix(wool, 0.62),
         (3..=4, 6 | 10) => brown,
         _ => wool,
@@ -177,7 +177,7 @@ pub fn mesh() -> Mesh {
             &path,
             7,
             Surface::new(pal::ROOT, Material::Shiny).joint(HEAD),
-            |k| {
+            &|k| {
                 if k % 2 == 0 {
                     pal::ROOT
                 } else {
@@ -198,7 +198,7 @@ pub fn mesh() -> Mesh {
             ring(-0.1, 0.0, 0.0),
         ];
         let mut flap = Mesh::new();
-        flap.loft(&ear, 6, coat(EAR[i]), |_, q| {
+        flap.loft(&ear, 6, coat(EAR[i]), &|_, q| {
             if q == 1 || q == 4 {
                 pal::BLUSH.mix(wool, 0.5)
             } else {
@@ -263,7 +263,7 @@ pub fn mesh() -> Mesh {
             (p, 0.040),
         ];
         let sock = |k: usize| if k >= 3 { brown } else { wool };
-        m.limb_painted(&path, 7, coat(LEG[i]), sock);
+        m.limb_painted(&path, 7, coat(LEG[i]), &sock);
         let at = p.with_y(0.0);
         let hoof = [
             (0.058, 0.0),
