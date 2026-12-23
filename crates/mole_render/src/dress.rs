@@ -214,7 +214,11 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                     (_, PieceKind::Floor) if n.y < -0.5 => {
                         Surface::new(palette::PLASTER.shade(0.92), Material::Plaster)
                     }
-                    (_, PieceKind::Wall) if !outside => paper(home, p + n * 0.25),
+                    (_, PieceKind::Wall) if !outside => {
+                        // Away from the edge, where the next room begins.
+                        let edge = Vec3::splat(0.05);
+                        paper(home, p + n * 0.25 + (at - p).clamp(-edge, edge))
+                    }
                     (material, kind) => look(coat, material, kind, along),
                 },
             };
