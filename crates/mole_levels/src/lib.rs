@@ -7,12 +7,14 @@ mod check;
 mod model;
 mod parts;
 mod plan;
+mod rooms;
 mod support;
 
 pub use check::{house_problems, problems};
 pub use model::*;
 pub use parts::{Opening, Part, PartKind};
 pub use plan::{Plan, plan};
+pub use rooms::Room;
 pub use support::{Support, WeakPoint};
 
 const HOUSES: [&str; 10] = [

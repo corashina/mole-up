@@ -1,0 +1,163 @@
+//! A thing that flies into the house makes a hole where it lands.
+
+use mole_levels::PartKind;
+use rapier3d::prelude::*;
+
+use super::{Before, Collapse, KICK, index, loosen};
+use crate::{Event, soil::Soil};
+
+/// The hit looks this far around for the house, in metres.
+const NEAR: f32 = 1.5;
+/// Joules that break one newton of joints.
+const TOUGHNESS: f32 = 0.014;
+/// Joules that a piece takes on its way out, for each kilogram.
+const WEIGHT: f32 = 1.5;
+/// The piece in the middle goes out for this share of what it costs, so that every rock makes a
+/// hole. Only a chimney takes more than one.
+const FIRST: f32 = 0.18;
+/// Share of the energy that a hit piece flies away with, and its fastest speed in metres per
+/// second.
+const CARRIED: f32 = 0.35;
+const FASTEST: f32 = 9.0;
+/// Broken pieces with joints tougher than this stay together as chunks.
+const CHUNKS: f32 = 2.0;
+/// Pieces around the hole get cracks of up to this much damage.
+const CRACKED: f32 = 0.6;
+/// Rubble keeps this share of the speed that the energy could give it.
+const ON_RUBBLE: f32 = 0.5;
+
+impl Collapse {
+    /// Knocks out the piece at `at`, and more around it as long as `energy` in joules lasts. They fly
+    /// along `direction`. Returns the material that was hit, or none if there is no house here.
+    pub fn hit(
+        &mut self,
+        soil: &Soil,
+        at: Vector,
+        direction: Vector,
+        energy: f32,
+        events: &mut Vec<Event>,
+    ) -> Option<usize> {
+        let start = self.piece_at(at)?;
+        let direction = direction.normalize_or(-Vector::Y);
+        let material = self.structure.pieces[start].material;
+        if !self.standing(start) {
+            self.push_rubble(self.pieces[start].body, direction, energy * ON_RUBBLE);
+            return Some(material);
+        }
+
+        let cost = self.cost(start);
+        if energy < cost * FIRST {
+            for l in self.first_link[start]..self.first_link[start + 1] {
+                let damage = &mut self.bonds[self.links[l].bond].damage;
+                *damage = (*damage + energy / cost).min(0.95);
+            }
+            return Some(material);
+        }
+        let (out, spare) = self.knocked_out(start, at, energy);
+        let mut is_out = vec![false; self.pieces.len()];
+        for &i in &out {
+            is_out[i] = true;
+        }
+        let mut broken = Vec::new();
+        for i in 0..self.bonds.len() {
+            let bond = &self.structure.bonds[i];
+            let state = &mut self.bonds[i];
+            match (is_out[bond.a], is_out[bond.b]) {
+                _ if state.broken => {}
+                (true, true) if bond.tough > CHUNKS => {}
+                (false, false) => {}
+                _ => broken.push(i),
+            }
+        }
+        for &bond in &broken {
+            self.break_bond(bond);
+        }
+        // What is left of the blow cracks the edge of the hole.
+        for &bond in &broken {
+            let bond = self.structure.bonds[bond];
+            let edge = if is_out[bond.a] { bond.b } else { bond.a };
+            for l in self.first_link[edge]..self.first_link[edge + 1] {
+                let state = &mut self.bonds[self.links[l].bond];
+                let force = (0.3 + spare / (state.strength * TOUGHNESS)).min(CRACKED);
+                state.damage = state.damage.max(force);
+            }
+        }
+        self.report_cracks(&broken, events);
+        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
+        for group in self.groups(|i| is_out[i]) {
+            self.let_go(&group, events);
+            let body = self.pieces[group[0]].body;
+            let share = self.world.bodies[body].mass() / mass;
+            self.push_rubble(body, direction, energy * share * CARRIED);
+        }
+        self.review_rooms(soil, true, events);
+        Some(material)
+    }
+
+    /// The piece at a point, standing or fallen.
+    fn piece_at(&self, at: Vector) -> Option<usize> {
+        // Footings are in the ground, so a hit on the edge of the lawn goes for the wall.
+        let above = |_: ColliderHandle, c: &Collider| {
+            let piece = self.structure.pieces.get(c.user_data as usize);
+            piece.is_some_and(|p| p.kind != PartKind::Footing)
+        };
+        let w = &self.world;
+        let pipeline = w.broad_phase.as_query_pipeline(
+            w.narrow_phase.query_dispatcher(),
+            &w.bodies,
+            &w.colliders,
+            QueryFilter::default().predicate(&above),
+        );
+        let (collider, _) = pipeline.project_point(at, NEAR, true)?;
+        Some(w.colliders[collider].user_data as usize)
+    }
+
+    /// Joules that knock out one piece.
+    fn cost(&self, i: usize) -> f32 {
+        let whole = self.links(i).iter().filter(|l| l.stiffness > 0.0);
+        let left = |b: &super::BondState| b.strength * (1.0 - b.damage);
+        let joints: f32 = whole.map(|l| left(&self.bonds[l.bond])).sum();
+        joints * TOUGHNESS + self.structure.pieces[i].mass * WEIGHT
+    }
+
+    /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
+    fn knocked_out(&self, start: usize, at: Vector, mut energy: f32) -> (Vec<usize>, f32) {
+        let mut out = vec![start];
+        let mut taken = vec![false; self.pieces.len()];
+        taken[start] = true;
+        energy = (energy - self.cost(start)).max(0.0);
+        loop {
+            let edge = out.iter().flat_map(|&i| self.links(i));
+            let next = edge
+                .filter(|l| l.stiffness > 0.0 && !taken[l.other] && self.standing(l.other))
+                .map(|l| l.other)
+                .filter(|&i| self.structure.pieces[i].kind != PartKind::Footing)
+                .min_by(|&a, &b| {
+                    let away = |i: usize| self.structure.pieces[i].centre().distance(at);
+                    away(a).total_cmp(&away(b)).then(a.cmp(&b))
+                });
+            let Some(next) = next.filter(|&i| self.cost(i) <= energy) else {
+                return (out, energy);
+            };
+            energy -= self.cost(next);
+            taken[next] = true;
+            out.push(next);
+        }
+    }
+
+    fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
+        if body == self.base {
+            return;
+        }
+        let before = &mut self.before[index(body)];
+        let body = &mut self.world.bodies[body];
+        loosen(body);
+        let speed = (2.0 * energy / body.mass().max(1.0)).sqrt().min(FASTEST);
+        body.set_linvel(body.linvel() + direction * speed, true);
+        *before = Before {
+            kick: before.kick.max(KICK + speed),
+            still: 0,
+            ..*before
+        };
+    }
+}

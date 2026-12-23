@@ -3,7 +3,7 @@ use rapier3d::math::{Pose, Vector};
 use rapier3d::parry::shape::Voxels;
 
 use crate::{
-    Claws, Event, Flood, Intent, Mole, Piece, STEP, SimBuilder, Soil, Strain, Utility,
+    Claws, Event, Flood, Intent, Mole, Piece, RoomState, STEP, SimBuilder, Soil, Strain, Utility,
     collapse::Collapse, hazards::Hazards, sand::Sand, structure::Structure,
 };
 
@@ -22,6 +22,8 @@ pub struct Sim {
     sand: Sand,
     /// Charges that go off in the next step: where, size of the hole and power.
     charges: Vec<(Vector, f32, f32)>,
+    /// What lands in the next step: where, which way it flies and its energy.
+    hits: Vec<(Vector, Vector, f32)>,
     events: Vec<Event>,
 }
 
@@ -56,6 +58,7 @@ impl Sim {
             hazards: Hazards::new(house, rules),
             sand: Sand::default(),
             charges: Vec::new(),
+            hits: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -70,6 +73,10 @@ impl Sim {
         self.events.clear();
         for (at, radius, power) in std::mem::take(&mut self.charges) {
             self.go_off(at, radius, power);
+        }
+        for (at, direction, energy) in std::mem::take(&mut self.hits) {
+            self.house
+                .hit(&self.soil, at, direction, energy, &mut self.events);
         }
         self.mole.dig(
             intent,
@@ -145,6 +152,13 @@ impl Sim {
         self.charges.push((at, radius, power));
     }
 
+    /// Something with this energy in joules lands on the house at the start of the next step, which
+    /// also reports what it did. It makes a hole and pushes what it breaks along `direction`. A thrown
+    /// rock has about 500 J.
+    pub fn hit(&mut self, at: Vector, direction: Vector, energy: f32) {
+        self.hits.push((at, direction, energy));
+    }
+
     /// Lets water into the ground, as a burst pipe does. The gardener's hose can use this.
     pub fn flood(&mut self, at: Vector, radius: f32, seconds: f32) {
         self.hazards.flood(at, radius, seconds, None);
@@ -206,6 +220,24 @@ impl Sim {
     #[must_use]
     pub fn damage_share(&self) -> f32 {
         self.house.damage_share
+    }
+
+    /// Every room, in the order that pieces and events use.
+    #[must_use]
+    pub fn rooms(&self) -> &[RoomState] {
+        &self.house.rooms
+    }
+
+    /// The room that a point is in, as an index in [`Sim::rooms`]. Fallen rooms count too.
+    #[must_use]
+    pub fn room_at(&self, at: Vector) -> Option<usize> {
+        self.house.room_at(at)
+    }
+
+    /// Puts a post under a room, which holds it up as long as something solid is below the post.
+    /// Returns false if the room has fallen or nothing is there.
+    pub fn prop(&mut self, room: usize, at: Vector) -> bool {
+        self.house.prop(&self.soil, room, at)
     }
 
     /// The place that is closest to breaking.

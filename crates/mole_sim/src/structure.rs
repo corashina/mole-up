@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mole_levels::{House, Part, PartKind, Rules};
+use mole_levels::{House, Part, PartKind, Room, Rules};
 use rapier3d::math::Vector;
 
 use crate::{
@@ -18,6 +18,8 @@ const PIECE_SIZE: [f32; 2] = [0.55, 1.6];
 const REACH: f32 = 0.07;
 /// Distance between the points that look for neighbours.
 const PROBE: f32 = 0.17;
+/// A piece this close to the border of a second room is part of the wall between them.
+const SHARED: f32 = 0.2;
 
 /// A fragment of the house. It keeps its shape for the whole level.
 #[derive(Clone, Debug)]
@@ -28,6 +30,10 @@ pub struct Piece {
     pub kind: PartKind,
     /// The wall, floor or other part it was cut from, as an index in `House::parts`.
     pub part: usize,
+    /// The room it belongs to, as an index in [`Structure::rooms`].
+    pub room: usize,
+    /// Rooms on the other side, if it is part of a wall between rooms.
+    pub shared: Vec<usize>,
     /// Kilograms.
     pub mass: f32,
     /// Half sizes of the box that stands in for it in the physics.
@@ -50,6 +56,8 @@ impl Piece {
 pub struct Bond {
     pub a: usize,
     pub b: usize,
+    /// The middle of the area where they touch.
+    pub at: Vector,
     pub area: f32,
     /// How much `a` lies above `b`: 1 on top, -1 below, 0 side by side.
     pub stacked: f32,
@@ -68,6 +76,7 @@ pub struct Structure {
     pub pieces: Vec<Piece>,
     pub bonds: Vec<Bond>,
     pub materials: Vec<Material>,
+    pub rooms: Vec<Room>,
     /// Boxes in the ground that hold no soil.
     pub hollows: Vec<(Vector, Vector)>,
     /// Lowest and highest corner of the house.
@@ -87,16 +96,21 @@ impl Structure {
             })
             .collect();
         let size = piece_size(&parts);
+        let rooms = house.rooms();
         let mut pieces = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             let soft = house.soft_spots.iter().find(|s| s.part == part.id);
             let soundness = soft.map_or(1.0, |s| s.strength);
+            let near: Vec<usize> = rooms_of(&part.id, &rooms);
             for slab in cut(i, &parts, size) {
                 let material = materials
                     .iter()
                     .position(|m| m.name == slab.material)
                     .expect("known material");
+                let (room, shared) = find_room(slab.pose.translation, &near, &rooms);
                 let mut piece = Piece {
+                    room,
+                    shared,
                     mass: slab.volume() * materials[material].density,
                     half: slab.half_size(),
                     material,
@@ -125,10 +139,40 @@ impl Structure {
             bonds,
             pieces,
             materials,
+            rooms,
             hollows: hollows(house, &parts),
             bounds,
         }
     }
+}
+
+/// Rooms in the same block or chimney as a part.
+fn rooms_of(part: &str, rooms: &[Room]) -> Vec<usize> {
+    let block = |id: &str| id.split('.').next().map(str::to_owned);
+    (0..rooms.len())
+        .filter(|&r| block(&rooms[r].id) == block(part))
+        .collect()
+}
+
+/// The room closest to a point, and the others that are about as close. A roof lies on the room
+/// below it, and a footing below the room it carries.
+fn find_room(at: Vector, among: &[usize], rooms: &[Room]) -> (usize, Vec<usize>) {
+    let distance = |r: usize| {
+        let (low, high) = (Vector::from(rooms[r].min), Vector::from(rooms[r].max));
+        at.distance(at.clamp(low, high))
+    };
+    let nearest = among
+        .iter()
+        .copied()
+        .min_by(|a, b| distance(*a).total_cmp(&distance(*b)))
+        .expect("every part is in a block or chimney with rooms");
+    let shared = among.iter().copied().filter(|&r| {
+        // Only sideways: the floor above belongs to one room alone.
+        r != nearest
+            && rooms[r].min[1] == rooms[nearest].min[1]
+            && distance(r) < distance(nearest) + SHARED
+    });
+    (nearest, shared.collect())
 }
 
 /// Footings, slabs in the ground and cellar rooms.
@@ -246,8 +290,9 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
         })
         .collect();
 
-    // For each pair: the area each side feels, and the sum of the directions from low to high index.
-    let mut contacts: BTreeMap<(usize, usize), ([f32; 2], Vector)> = BTreeMap::new();
+    // For each pair: the area each side feels, and the sums of the directions from low to high
+    // index and of the places, both by area.
+    let mut contacts: BTreeMap<(usize, usize), ([f32; 2], Vector, Vector)> = BTreeMap::new();
     let faces: Vec<Faces> = pieces.iter().map(|p| p.slab.faces()).collect();
     for (i, piece) in pieces.iter().enumerate() {
         // Points come in rows, so the next one is usually in the same box.
@@ -269,11 +314,13 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
             let contact = contacts.entry((i.min(j), i.max(j))).or_default();
             contact.0[usize::from(i > j)] += area;
             contact.1 += if i < j { normal } else { -normal } * area;
+            contact.2 += point * area;
         });
     }
     contacts
         .into_iter()
-        .filter_map(|((a, b), (area, normal))| {
+        .filter_map(|((a, b), (area, normal, places))| {
+            let at = places / (area[0] + area[1]);
             let area = area[0].max(area[1]);
             if area < 0.002 {
                 return None;
@@ -284,6 +331,7 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
             Some(Bond {
                 a,
                 b,
+                at,
                 area,
                 stacked: -normal.normalize_or_zero().y,
                 tough: if same { 2.2 } else { 1.0 } * uneven,
