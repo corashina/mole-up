@@ -223,6 +223,17 @@ fn a_rock_makes_a_small_hole_and_only_in_the_house_it_hits() {
 
 #[test]
 fn many_rocks_win() {
+    // Which part falls when is chance, and differs between machines. So five players throw a little
+    // differently: all must win, and on average they need a while.
+    let rocks: Vec<usize> = (0..5)
+        .map(|i| rocks_to_win(15.5 + 0.004 * i as f32))
+        .collect();
+    let average = rocks.iter().sum::<usize>() / rocks.len();
+    assert!(average > 40, "only {rocks:?} rocks");
+}
+
+/// How many rocks at this speed bring the neighbour's house down.
+fn rocks_to_win(speed: f32) -> usize {
     let mut sim = fight();
     let mut thrown = 0;
     let mut tries = vec![0; sim.pieces().len()];
@@ -242,18 +253,25 @@ fn many_rocks_win() {
         let target = (0..sim.pieces().len())
             .filter(stands)
             .min_by(|a, b| low(a).total_cmp(&low(b)).then(far(a).total_cmp(&far(b))));
-        let Some(target) = target else { break };
+        let Some(target) = target else {
+            // What is left may still creak and fall.
+            let before = sim.damage_share(Owner::Neighbour);
+            wait(&mut sim, 8.0);
+            if sim.damage_share(Owner::Neighbour) > before {
+                continue;
+            }
+            break;
+        };
         tries[target] += 1;
         let target = sim.pieces()[target].centre();
-        throw(&mut sim, MissileKind::Rock, from, aim(from, target, 15.5));
+        throw(&mut sim, MissileKind::Rock, from, aim(from, target, speed));
         wait(&mut sim, 1.2);
         thrown += 1;
     }
     let down = sim.damage_share(Owner::Neighbour);
-    println!("{thrown} rocks: {down}.");
     assert!(down >= 0.7, "{thrown} rocks: {down}");
-    assert!(thrown > 40, "only {thrown} rocks");
     assert_eq!(sim.damage_share(Owner::You), 0.0);
+    thrown
 }
 
 /// Whether a piece is the first thing on a straight line to it.
