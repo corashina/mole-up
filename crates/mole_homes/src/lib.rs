@@ -9,6 +9,7 @@ mod rooms;
 mod shape;
 mod shell;
 pub mod things;
+pub mod trimmings;
 
 use std::f32::consts::PI;
 

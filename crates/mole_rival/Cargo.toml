@@ -11,5 +11,9 @@ libm = "0.2.16"
 mole_core = { path = "../mole_core" }
 mole_tools = { path = "../mole_tools" }
 
+[dev-dependencies]
+mole_levels = { path = "../mole_levels" }
+mole_sim = { path = "../mole_sim" }
+
 [lints]
 workspace = true

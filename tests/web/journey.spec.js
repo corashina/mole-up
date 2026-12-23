@@ -1,29 +1,24 @@
 // What every player goes through, in every browser.
-import { digUnderShed, expect, saveOf, startHouse, state, test } from "./fixtures.js";
+import { FIRST, PROGRESS, attack, expect, saveOf, startFight, state, test } from "./fixtures.js";
 
-const PROGRESS = "mole-up.progress";
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
-const progress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key).slice(9)).data, PROGRESS);
 
-test("a player wins the shed, buys claws and finds both again after a reload", async ({ page }) => {
+test("a player walks, breaks the neighbour's house and leaves", async ({ page }) => {
   test.setTimeout(180_000);
-  await startHouse(page);
+  await startFight(page);
   await page.waitForFunction(() => window.gameState().drawn);
-  await digUnderShed(page);
-  await expect.poll(async () => (await state(page)).won, { timeout: 90_000 }).toBe(true);
-
+  const { you } = await state(page);
+  await page.keyboard.down("KeyA");
+  await expect.poll(async () => (await state(page)).you[0]).toBeLessThan(you[0] - 0.5);
+  await page.keyboard.up("KeyA");
+  await attack(page, 0.02, 120);
+  const { theirs, coins } = await state(page);
+  expect(theirs).toBeGreaterThan(0);
+  expect(coins, "damage pays at once").toBeGreaterThan(0);
   await page.keyboard.press("Escape");
-  await button(page, "Take the coins and go").click();
-  await button(page, "Spend coins").click();
-  const { money } = await progress(page);
-  expect(money).toBeGreaterThanOrEqual(120);
-  await button(page, "Upgrade for 120").click();
-  await expect.poll(() => progress(page)).toMatchObject({ money: money - 120, loadout: { claws: 2 } });
-
-  await page.reload();
-  await button(page, "Pick a house").click();
-  await expect(page.locator(".coins")).toContainText(String(money - 120));
-  await expect(page.locator(".lot:not([aria-disabled])")).toHaveText([/Garden shed/, /Holiday cabin/]);
+  await button(page, "Leave this fight").click();
+  await button(page, "Leave this fight").click();
+  await expect.poll(() => state(page)).toMatchObject({ house: false });
 });
 
 test("a damaged save falls back to the one before it", async ({ page }) => {
@@ -32,10 +27,10 @@ test("a damaged save falls back to the one before it", async ({ page }) => {
       localStorage.setItem(`${key}.backup`, older);
       localStorage.setItem(key, damaged);
     },
-    [PROGRESS, saveOf(["garden_shed"], { money: 333 }), saveOf(["garden_shed"], { money: 500 }).slice(0, -9)],
+    [PROGRESS, saveOf(["brick_cottage"], { money: 333 }), saveOf(["brick_cottage"], { money: 500 }).slice(0, -9)],
   );
   await page.goto("./");
-  await expect(page.getByText("We dug up your older save")).toBeVisible();
+  await expect(page.getByText("older save")).toBeVisible();
   await button(page, "Got it").click();
   await button(page, "Pick a house").click();
   await expect(page.locator(".coins")).toContainText("333");
@@ -47,23 +42,5 @@ test("a save that is beyond repair starts a new game", async ({ page }) => {
   await expect(page.getByText("Your save is beyond repair")).toBeVisible();
   await button(page, "Got it").click();
   await button(page, "Pick a house").click();
-  await expect(page.locator(".lot:not([aria-disabled])")).toHaveText(/Garden shed/);
-});
-
-test("bought claws dig through gravel", async ({ page }) => {
-  test.setTimeout(60_000);
-  const before = [
-    "garden_shed", "holiday_cabin", "brick_cottage", "bungalow", "beach_house",
-    "garden_villa", "town_house", "farmhouse", "glass_villa",
-  ];
-  await startHouse(page, { house: "Grand mansion", won: before, loadout: { claws: 4 } });
-  await page.waitForFunction(() => window.gameState().drawn);
-  await page.mouse.move(320, 180);
-  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementY: 2000 })));
-  await page.mouse.down();
-  await page.keyboard.down("KeyW");
-  const { steps } = await state(page);
-  await expect.poll(async () => (await state(page)).steps, { timeout: 40_000 }).toBeGreaterThan(steps + 480);
-  // Gravel starts 2.4 m down in this garden.
-  expect((await state(page)).mole[1]).toBeLessThan(-3);
+  await expect(page.locator(".lot:not([aria-disabled])")).toContainText(FIRST);
 });

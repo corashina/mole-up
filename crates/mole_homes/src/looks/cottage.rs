@@ -168,6 +168,25 @@ pub fn brick_cottage(house: &House) -> Home {
             ),
         ],
     );
+    s.finish(|room| {
+        let (panels, windows) = match room {
+            "cottage.s0.living" => (None, Hanging::Curtains(p::WALL_CORAL)),
+            "cottage.s0.dining" => (Some(p::WOOD_LIGHT), Hanging::Curtains(p::MONEY)),
+            "cottage.s0.hall" => (Some(p::TRIM_CREAM), Hanging::Nothing),
+            "cottage.s0.kitchen" => (None, Hanging::Blind(p::WALL_CORAL)),
+            "cottage.s0.pantry" => (None, Hanging::Blind(p::CLOUD)),
+            "cottage.s1.bedroom" => (None, Hanging::Curtains(p::WALL_LILAC)),
+            "cottage.s1.bathroom" => (None, Hanging::Blind(p::WALL_TEAL)),
+            "cottage.s1.landing" => (None, Hanging::Blind(p::WALL_CORAL)),
+            "cottage.s1.children" => (None, Hanging::Blind(p::MONEY)),
+            _ => (None, Hanging::Curtains(p::WALL_NAVY)),
+        };
+        Finish {
+            panels,
+            windows,
+            ..Finish::default()
+        }
+    });
     s.put(well(), 9.4, -4.6, 0.4);
     s.put(beehives(), -9.6, -5.6, 0.5);
     s.put(vegetables(3.4, 2.6), -9.0, 1.4, 1.57);

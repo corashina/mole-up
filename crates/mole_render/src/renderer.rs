@@ -11,13 +11,13 @@ use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
 
 use crate::cast::Cast;
-use crate::coarse::{self, Furnished};
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
 use crate::props::Props;
+use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
-use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, marks};
+use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
@@ -457,7 +457,7 @@ impl Renderer {
         }
         self.tooled = self.tooled || self.shed.make(&self.gl)?;
         self.shed.pass(frame.dt);
-        let tools = self
+        let mut tools = self
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         self.cast.follow(frame.people, frame.dt);
@@ -470,8 +470,15 @@ impl Renderer {
                     .models
                     .iter()
                     .position(|a| a.character.kind == p.kind)?;
+                let character = &self.models[model].character;
+                let joints = self.cast.pose(i, p, character);
+                if let Some(thing) = p.action.holds(p.seconds)
+                    && let Some(hand) = character.in_hand(&joints)
+                {
+                    tools.push(held(thing, hand));
+                }
                 Some(Posed {
-                    joints: self.cast.pose(i, p, &self.models[model].character),
+                    joints,
                     model,
                     middle: Vec3::from(p.position) + Vec3::Y,
                 })
@@ -679,7 +686,11 @@ impl Renderer {
                 let inside = house.open || site.home.holds(eye);
                 let rooms = if inside { &house.rooms[..] } else { &[] };
                 house.poses.bind(gl);
-                for range in coarse::visible(rooms, house.outside, eye) {
+                let seen = |middle: Vec3, radius: f32| {
+                    let on_plot = site.turn() * middle + Vec3::Z * site.middle;
+                    ball_seen(&camera, on_plot, radius)
+                };
+                for range in rooms::visible(rooms, house.outside, eye, seen) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
@@ -839,14 +850,20 @@ impl House {
             mut mesh,
             shadow,
             outside,
+            inner,
             mut rooms,
         } = dress::pieces(&own, home);
         ao::bake(&mut mesh, 0.25, 1.2, 0.55);
+        // Walls have few corners, so full shading would lie on them in large blots.
+        for i in inner {
+            let shade = &mut mesh.vertices[i as usize].color[3];
+            *shade = 255 - (255 - *shade) / 3;
+        }
         if let Some(crook) = &home.crook {
             crook.bend(&mut mesh);
         }
         let (middle, radius) = ball(&mesh);
-        coarse::add(&mut mesh, &mut rooms);
+        rooms::add(&mut mesh, &mut rooms);
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
         let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
         let furniture = home.bodies().map(|body| {
@@ -927,6 +944,11 @@ impl House {
             out.copy_from_slice(&new);
         }
         if changed {
+            let place = |i: usize| pieces.get(i).or(furniture.get(i.wrapping_sub(self.pieces)));
+            let moved = |i: usize| {
+                place(i).map_or(0.0, |p| Vec3::from(p.position).distance(self.rest[i].at))
+            };
+            self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.poses.write(gl, &self.texels);
         }
         if moved {

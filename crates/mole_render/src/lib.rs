@@ -17,12 +17,12 @@
 //! and a positive pitch looks up.
 
 mod cast;
-mod coarse;
 mod dress;
 mod gl;
 mod ground;
 mod props;
 mod renderer;
+mod rooms;
 mod shadows;
 mod tools;
 mod trim;

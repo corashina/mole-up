@@ -12,7 +12,7 @@ use mole_render::{
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
-use mole_tools::{Catapult as Machine, CatapultState, Load, Plane as Called};
+use mole_tools::{Catapult as Machine, CatapultState, Load, Plane as Called, Weapon};
 
 use crate::Fight;
 
@@ -24,6 +24,8 @@ const CHUNKS_PER_LOAD: usize = 32;
 const SUPPORT: f32 = 2.4;
 /// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
 const LONG_AGO: f32 = 100.0;
+/// Seconds for which the neighbour's arm follows a rock.
+const THROW: f32 = 0.6;
 
 /// What a picture needs to know besides the fight.
 #[derive(Clone, Copy, Debug)]
@@ -280,19 +282,28 @@ impl View {
 
 fn neighbour(fight: &Fight, blend: f32) -> Person {
     let seen = fight.neighbour(blend);
+    let action = match seen.doing {
+        Doing::Standing => Action::Idle,
+        Doing::Walking => Action::Walk,
+        Doing::Running => Action::Run,
+        Doing::Using(Weapon::Rocks) => Action::Aim,
+        Doing::Using(Weapon::Catapult) => Action::Operate,
+        Doing::Using(Weapon::Phone) => Action::Phone,
+        Doing::Repairing => Action::Repair,
+        Doing::Hiding => Action::Hide,
+        Doing::Gloating => Action::Gloat,
+        Doing::Down => Action::Fall,
+    };
+    let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
+    let (action, seconds) = if throws {
+        (Action::Throw, fight.since_throw())
+    } else {
+        (action, seen.seconds)
+    };
     Person {
         kind: Kind::Homeowner,
-        action: match seen.doing {
-            Doing::Standing => Action::Idle,
-            Doing::Walking => Action::Walk,
-            Doing::Running => Action::Panic,
-            Doing::Using(_) => Action::WindUp,
-            Doing::Repairing => Action::Work,
-            Doing::Hiding => Action::Alert,
-            Doing::Gloating => Action::Point,
-            Doing::Down => Action::Dazed,
-        },
-        seconds: seen.seconds,
+        action,
+        seconds,
         position: seen.at.to_array(),
         // The models face the other way.
         yaw: PI - seen.yaw,

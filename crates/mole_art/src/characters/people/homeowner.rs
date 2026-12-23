@@ -1,4 +1,4 @@
-//! The homeowner: gown, curlers, one bunny slipper and a very big shovel.
+//! The homeowner: gown, curlers, and one bunny slipper.
 
 use super::*;
 
@@ -12,7 +12,7 @@ pub const HOMEOWNER: Rig = Rig {
     ankle: 0.10,
     cuff: 0.12,
     sole: (0.25, 0.10),
-    tool: vec3(-0.62, 0.86, 0.24),
+    tool: vec3(-0.405, 0.50, 0.0),
     sway: ("gown", BODY, vec3(0.0, 0.84, -0.05)),
     extra: ("brows", HEAD, vec3(0.0, 1.52, 0.2)),
     mouth: vec3(0.015, 1.265, 0.25),
@@ -405,66 +405,5 @@ pub fn homeowner() -> Mesh {
             paint(skin.mix(pal::BLUSH, 0.22)).joint(FOOT[1]),
         );
     }
-    m.append(&shovel(rig.tool));
-    m
-}
-
-/// A shovel standing on its point, held at `at`.
-fn shovel(at: Vec3) -> Mesh {
-    let mut m = Mesh::new();
-    let wood = Surface::wood(pal::WOOD_LIGHT, Grain::Y).joint(TOOL);
-    let (x, z) = (at.x, at.z);
-    m.limb(
-        &[(vec3(x, 0.38, z), 0.021), (vec3(x, 1.12, z), 0.023)],
-        7,
-        wood,
-    );
-    let red = shiny(pal::DOOR_RED).joint(TOOL);
-    let h = |a: f32, y: f32| (vec3(x + a, y, z), 0.019);
-    m.limb(
-        &[
-            h(0.0, 1.10),
-            h(-0.062, 1.15),
-            h(-0.062, 1.215),
-            h(0.0, 1.225),
-            h(0.062, 1.215),
-            h(0.062, 1.15),
-            h(0.0, 1.10),
-        ],
-        5,
-        red,
-    );
-    let steel = shiny(pal::METAL).joint(TOOL);
-    m.limb(
-        &[(vec3(x, 0.36, z), 0.034), (vec3(x, 0.46, z), 0.030)],
-        5,
-        shiny(pal::METAL_DARK).joint(TOOL),
-    );
-    let from = m.vertices.len();
-    let r = |y: f32, w: f32, d: f32| -> Ring { [y, w, d, x, z] };
-    m.loft(
-        &[
-            r(0.0, 0.0, 0.0),
-            r(0.02, 0.035, 0.008),
-            r(0.09, 0.105, 0.013),
-            r(0.20, 0.142, 0.015),
-            r(0.32, 0.145, 0.017),
-            r(0.365, 0.135, 0.017),
-            r(0.385, 0.04, 0.02),
-            r(0.40, 0.0, 0.0),
-        ],
-        10,
-        steel,
-        |r, _| {
-            if r < 2 {
-                pal::METAL.shade(1.1)
-            } else {
-                pal::METAL
-            }
-        },
-    );
-    m.bend_from(from, |p| {
-        p + Vec3::Z * ((p.x - x).powi(2) * 2.6 + (p.y - 0.2).powi(2) * 0.35)
-    });
     m
 }

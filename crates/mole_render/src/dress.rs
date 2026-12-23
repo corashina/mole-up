@@ -2,13 +2,13 @@
 
 use glam::{Quat, Vec2, Vec3};
 use mole_art::garden::Turf;
-use mole_art::home::{Coat, Fitting, Home};
+use mole_art::home::{Coat, Fitting, Home, Room};
 use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self, Rgb};
 use mole_art::soil::{self, Soil};
 
-use crate::coarse::{self, Furnished};
-use crate::trim::{self, Filling, Openings};
+use crate::rooms::{self, Furnished};
+use crate::trim::{self, Filling, Openings, Standing};
 
 /// One corner of the soil surface. Normals point out of the soil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,6 +157,8 @@ pub struct Dressed {
     pub shadow: u32,
     /// Triangles that show while the house is whole. The rest is inside.
     pub outside: u32,
+    /// Corners of walls, floors and ceilings that look into the house, and of what hangs on walls.
+    pub inner: Vec<u32>,
     /// The furniture, room by room.
     pub rooms: Vec<Furnished>,
 }
@@ -174,6 +176,8 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         &home.coats
     };
     let middle = middle(pieces);
+    let standing = Standing::all(pieces);
+    let mut inner = Vec::new();
     // Triangles that add nothing to the shadow.
     let mut dark = Vec::new();
     for (number, piece) in pieces.iter().enumerate() {
@@ -188,9 +192,18 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             kind => kind,
         };
         let opening = openings.of(number);
-        for v in piece.vertices {
+        // One paper for each side of a wall, also where another room starts at its edge.
+        let room = |p: Vec3| paper(home, p);
+        let paper = |n: Vec3| room(at + n * 0.35);
+        let ends = if kind == PieceKind::Wall && opening.is_none() && !home.rooms.is_empty() {
+            ends(piece, turn, &standing)
+        } else {
+            vec![None; piece.vertices.len()]
+        };
+        for ((v, by), end) in piece.vertices.iter().zip(close_gaps(piece)).zip(ends) {
             let n = turn * Vec3::from(v.normal);
-            let p = at + turn * Vec3::from(v.position);
+            let by = if end.is_some() { Vec3::ZERO } else { by };
+            let p = at + turn * (Vec3::from(v.position) + by);
             let outside = if home.coats.is_empty() {
                 n.dot((at - middle) * Vec3::new(1.0, 0.0, 1.0)) > 0.0
             } else {
@@ -211,15 +224,19 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                     (_, PieceKind::Wall) if v.edge && outside && !home.coats.is_empty() => {
                         Surface::new(coat.wall.0, coat.wall.1)
                     }
+                    (_, PieceKind::Wall) if end.is_some() => end.map_or_else(|| paper(n), room),
                     (material, _) if v.edge => broken(material, along),
                     (_, PieceKind::Floor) if n.y < -0.5 => {
                         Surface::new(palette::PLASTER.shade(0.92), Material::Plaster)
                     }
-                    (_, PieceKind::Wall) if !outside => paper(home, p + n * 0.25),
+                    (_, PieceKind::Wall) if !outside => paper(n),
                     (material, kind) => look(coat, material, kind, along),
                 },
             };
-            m.vertex(p, n, surface);
+            let id = m.vertex(p, n, surface);
+            if (!v.edge || end.is_some()) && !outside && opening.is_none() {
+                inner.push(id);
+            }
         }
         let sheet = sheet(piece);
         for t in piece.indices.chunks_exact(3) {
@@ -235,16 +252,15 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         }
         set_number(&mut m, base, number);
     }
-    let standing = trim::Standing::all(pieces);
     let add = |m: &mut Mesh, number: usize, bit: &Mesh| {
         let base = m.vertices.len();
         m.append(bit);
         set_number(m, base, number);
     };
     let fit = |m: &mut Mesh, fitting: &Fitting| {
-        if let Some(number) = trim::nearest(&standing, fitting.hold) {
-            add(m, number, &fitting.mesh);
-        }
+        let number = trim::nearest(&standing, fitting.hold)?;
+        add(m, number, &fitting.mesh);
+        Some(number)
     };
     let mut bodies = pieces.len()..;
     let mut inside = Vec::new();
@@ -257,7 +273,9 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             outer.push(f);
         }
     }
-    outer.into_iter().for_each(|f| fit(&mut m, f));
+    for f in outer {
+        fit(&mut m, f);
+    }
     let shadow = m.triangle_count() as u32;
     m.indices.append(&mut dark);
     openings.trim(
@@ -269,23 +287,39 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
     for (f, body) in inside {
         // The hold is in the floor, below the room.
-        by_room[coarse::room(home, f.hold + Vec3::Y * 0.3)].push((f, body));
+        by_room[rooms::room(home, f.hold + Vec3::Y * 0.3)].push((f, body));
     }
     let mut rooms = Vec::new();
     for furniture in by_room.iter().filter(|all| !all.is_empty()) {
         let start = m.triangle_count() as u32;
+        let mut holders = Vec::new();
         for (f, body) in furniture {
-            match body {
-                Some(number) => add(&mut m, *number, &f.mesh),
+            let from = m.vertices.len() as u32;
+            let holder = match *body {
+                Some(number) => {
+                    add(&mut m, number, &f.mesh);
+                    Some(number)
+                }
                 None => fit(&mut m, f),
+            };
+            if let Some(number) = holder {
+                holders.push(number);
+                if pieces
+                    .get(number)
+                    .is_some_and(|p| p.kind == PieceKind::Wall)
+                {
+                    // As light as the wall around it.
+                    inner.extend(from..m.vertices.len() as u32);
+                }
             }
         }
-        rooms.push(Furnished::new(start..m.triangle_count() as u32));
+        rooms.push(Furnished::new(start..m.triangle_count() as u32, holders));
     }
     Dressed {
         mesh: m,
         shadow,
         outside,
+        inner,
         rooms,
     }
 }
@@ -326,12 +360,10 @@ fn outside(coat: &Coat, p: Vec3, n: Vec3) -> bool {
     }
 }
 
-/// Wallpaper of the room around a point.
+/// Wallpaper of the room around a point, or of the nearest one. A gable belongs to the room below.
 fn paper(home: &Home, at: Vec3) -> Surface {
-    let room = home
-        .rooms
-        .iter()
-        .find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all());
+    let away = |r: &Room| at.distance_squared(at.clamp(r.min, r.max));
+    let room = home.rooms.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
     room.map_or(
         Surface::new(palette::INTERIOR_PAPER, Material::Paper),
         |r| {
@@ -339,6 +371,52 @@ fn paper(home: &Home, at: Vec3) -> Surface {
             Surface::new(r.paper.0, if plain { Material::Paper } else { r.paper.1 })
         },
     )
+}
+
+/// Finds the ends of a wall that show in the whole house, like the side of a doorway or the end of
+/// a wall that meets another one. Gives a point in the room in front of the end for each corner.
+fn ends(piece: &Piece, turn: Quat, all: &[Standing]) -> Vec<Option<Vec3>> {
+    let mut open = vec![None; piece.vertices.len()];
+    for t in piece.indices.chunks_exact(3) {
+        let v = [t[0], t[1], t[2]].map(|i| &piece.vertices[i as usize]);
+        let n = turn * Vec3::from(v[0].normal);
+        // Cracks run at an angle.
+        if !v[0].edge || n.abs().max_element() < 0.999 {
+            continue;
+        }
+        let middle = v.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / 3.0;
+        let end = Vec3::from(piece.position) + turn * middle;
+        if !all.iter().any(|s| s.fills(end + n * 0.03)) {
+            t.iter()
+                .for_each(|&i| open[i as usize] = Some(end + n * 0.3));
+        }
+    }
+    open
+}
+
+/// How far each corner moves so that no line shows between pieces that only touch: the faces reach
+/// a little over their neighbours, and the narrow sides start a little below them.
+fn close_gaps(piece: &Piece) -> Vec<Vec3> {
+    /// Enough for the gaps where a bent house has a corner beside a straight edge.
+    const OVER: f32 = 0.01;
+    const BELOW: f32 = 0.004;
+    let all = piece.vertices;
+    let shift = |v: &PieceVertex| {
+        // The other faces that meet in this corner: two sides for a face, one face for a side.
+        let mut met = [Vec3::ZERO; 2];
+        let mut found = 0;
+        for other in all.iter().filter(|other| other.edge != v.edge) {
+            let near = Vec3::from(other.position).distance_squared(v.position.into()) < 1e-8;
+            let n = Vec3::from(other.normal);
+            if near && found < 2 && !met[..found].contains(&n) {
+                met[found] = n;
+                found += 1;
+            }
+        }
+        let [a, b] = met;
+        (a + b) / (1.0 + a.dot(b)).max(0.3) * if v.edge { -BELOW } else { OVER }
+    };
+    all.iter().map(shift).collect()
 }
 
 /// Glass, brighter at the top. Some windows have a lamp behind them.
@@ -360,7 +438,7 @@ fn broken(material: PieceMaterial, along: Grain) -> Surface {
     let raw = |c: Rgb| Surface::new(c, Material::Grit);
     match material {
         PieceMaterial::Wood => Surface::wood(palette::WOOD_LIGHT.shade(1.12), along),
-        PieceMaterial::Brick => raw(palette::BRICK.shade(1.15)),
+        PieceMaterial::Brick => Surface::new(palette::BRICK.shade(1.15), Material::Bricks),
         PieceMaterial::RoofTile => raw(palette::ROOF_BRICK.shade(1.1)),
         PieceMaterial::Stone => raw(palette::PATH_STONE.shade(0.9)),
         PieceMaterial::Concrete => raw(palette::CONCRETE),

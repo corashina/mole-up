@@ -14,7 +14,7 @@ pub use residents::{SMALL, TALL, resident_small, resident_tall};
 use super::rig::*;
 use super::shape::{HALF, Ring, Sculpt, refine, toward};
 use crate::ao;
-use crate::mesh::{Grain, Material, Mesh, Surface};
+use crate::mesh::{Material, Mesh, Surface};
 use crate::palette::{self as pal, Rgb};
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};

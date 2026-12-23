@@ -1,9 +1,9 @@
-import { budgets, expect, report, startHouse, state, test } from "./fixtures.js";
+import { FIRST, budgets, expect, report, startFight, state, test } from "./fixtures.js";
 
 const BEFORE_THE_MANSION = [
+  "brick_cottage",
   "garden_shed",
   "holiday_cabin",
-  "brick_cottage",
   "bungalow",
   "beach_house",
   "garden_villa",
@@ -25,7 +25,7 @@ const watchClicks = (page) =>
     );
   });
 
-/** Waits for the house and returns how long it took since the click. */
+/** Waits for the houses and returns how long it took since the click. */
 async function loadTime(page) {
   const time = await page.waitForFunction(() => {
     const ready = performance.getEntriesByName("mole:house-ready")[0];
@@ -34,45 +34,44 @@ async function loadTime(page) {
   return time.jsonValue();
 }
 
-test("the largest house loads quickly, and faster the second time", async ({ page }) => {
+test("the largest houses load quickly, and faster the second time", async ({ page }) => {
   await watchClicks(page);
-  await startHouse(page, { house: "Grand mansion", won: BEFORE_THE_MANSION });
+  await startFight(page, { house: "Grand mansion", won: BEFORE_THE_MANSION });
   const first = await loadTime(page);
   report("the mansion loads in", first, budgets.largestHouseMs, "ms");
   expect(first).toBeLessThan(budgets.largestHouseMs);
   const start = await state(page);
-  expect(start.mole[0], "it is the mansion, where the mole starts far from the middle").toBeLessThan(-20);
 
   await page.keyboard.down("KeyW");
-  await expect.poll(async () => (await state(page)).mole).not.toEqual(start.mole);
+  await expect.poll(async () => (await state(page)).you).not.toEqual(start.you);
   await page.keyboard.up("KeyW");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Restart this house" }).click();
-  await page.getByRole("button", { name: "Restart this house" }).last().click();
+  await page.getByRole("button", { name: "Start again" }).click();
+  await page.getByRole("button", { name: "Start again" }).last().click();
   const second = await loadTime(page);
   report("the mansion starts again in", second, budgets.largestHouseMs, "ms");
   expect(second).toBeLessThan(first);
-  expect(await state(page)).toMatchObject({ house: true, drawn: true, collapsed: 0, mole: start.mole });
+  expect(await state(page)).toMatchObject({ house: true, drawn: true, yours: 0, theirs: 0, you: start.you });
 });
 
-test("the player can leave a house while it loads", async ({ page }) => {
+test("the player can leave a fight while it loads", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).click();
-  // All in one go, because the shed loads in less time than a test needs for a click.
-  await page.evaluate(() => {
+  // All in one go, because a house loads in less time than a test needs for a click.
+  await page.evaluate((first) => {
     const click = (name) =>
       [...document.querySelectorAll("button")].findLast((button) => button.textContent.includes(name)).click();
-    click("Garden shed");
+    click(first);
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
-    click("Leave this house");
+    click("Leave this fight");
     // The game asks whether the player is sure.
-    click("Leave this house");
-  });
-  await expect(page.getByText("Digging to the")).toBeHidden();
+    click("Leave this fight");
+  }, FIRST);
+  await expect(page.getByText("Building the")).toBeHidden();
   expect(await state(page)).toMatchObject({ house: false });
 
-  await page.getByRole("button", { name: "Garden shed" }).click();
-  await expect(page.getByText("Digging to the")).toBeVisible();
+  await page.getByRole("button", { name: FIRST }).click();
+  await expect(page.getByText("Building the")).toBeVisible();
   await expect.poll(() => state(page)).toMatchObject({ house: true, drawn: true });
-  await expect(page.getByText("Digging to the")).toBeHidden();
+  await expect(page.getByText("Building the")).toBeHidden();
 });

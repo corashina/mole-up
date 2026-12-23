@@ -1,6 +1,7 @@
 //! The machines, their loads and the player's hands: which models they need, and where these go.
 
 use glam::{Mat4, Quat, Vec3};
+use mole_art::characters::Held;
 use mole_art::mesh::Mesh;
 use mole_art::shader::MAX_JOINTS;
 use mole_art::things::{self, ThingKind};
@@ -303,6 +304,22 @@ impl Shed {
         };
         out.extend(held.map(|(shape, at)| near(shape, [at; MAX_JOINTS])));
         out
+    }
+}
+
+/// What a neighbour holds. `hand` is where the grip is, with the handle along Y.
+pub fn held(held: Held, hand: Mat4) -> Drawn {
+    // Their fists are huge and would hide things that fit into yours.
+    let (shape, size, up) = match held {
+        Held::Rock => (Shape::Thing(ThingKind::Rock), 1.35, 0.12),
+        Held::Phone => (Shape::Phone, 1.8, 0.03),
+        Held::Hammer => (Shape::Hammer, 1.8, 0.0),
+    };
+    let place = Mat4::from_translation(Vec3::Y * up) * Mat4::from_scale(Vec3::splat(size));
+    Drawn {
+        shape,
+        joints: [hand * place; MAX_JOINTS],
+        ball: (hand.w_axis.truncate(), 0.4),
     }
 }
 
