@@ -157,7 +157,7 @@ fn with_opening(part: &Part) -> Vec<Block> {
     }
     let middle = f32::midpoint(min[along], max[along]);
     let (half, low, high, thickness, material) = match opening {
-        Opening::Door => (
+        Opening::Door | Opening::Passage => (
             0.5,
             min.y,
             (min.y + 2.0).min(max.y - 0.2),
@@ -191,6 +191,9 @@ fn with_opening(part: &Part) -> Vec<Block> {
     push([middle + half, max[along]], [min.y, max.y]);
     push([middle - half, middle + half], [min.y, low]);
     push([middle - half, middle + half], [high, max.y]);
+    if opening == Opening::Passage {
+        return blocks;
+    }
     let (mut lo, mut hi) = (min, max);
     let centre = f32::midpoint(min[across], max[across]);
     (lo[along], hi[along], lo.y, hi.y) = (middle - half, middle + half, low, high);

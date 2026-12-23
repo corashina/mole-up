@@ -4,6 +4,8 @@
 
 mod auto_resolution;
 mod fixed_step;
+mod world;
 
 pub use auto_resolution::AutoResolution;
 pub use fixed_step::FixedStep;
+pub use world::{GRAVITY, Owner};

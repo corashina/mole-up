@@ -490,6 +490,7 @@ dependencies = [
 name = "mole_levels"
 version = "0.1.0"
 dependencies = [
+ "mole_core",
  "serde",
  "serde_json",
 ]
