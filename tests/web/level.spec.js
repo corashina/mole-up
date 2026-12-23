@@ -1,4 +1,4 @@
-import { FIRST, PROGRESS, attack, checkFrameWork, expect, startFight, startTiming, state, steadyFrames, test } from "./fixtures.js";
+import { FIRST, PROGRESS, attack, checkFrameWork, expect, hurry, startFight, startTiming, state, steadyFrames, test } from "./fixtures.js";
 
 test("a player who throws rocks and calls planes wins, and the win is saved", async ({ page }) => {
   test.setTimeout(900_000);
@@ -38,4 +38,29 @@ test("a player who does nothing loses parts of their house", async ({ page }) =>
   expect(await state(page)).toMatchObject({ yours: 0 });
   await expect.poll(async () => (await state(page)).yours, { timeout: 100_000 }).toBeGreaterThan(0);
   expect(await state(page)).toMatchObject({ theirs: 0, winner: null });
+});
+
+test("a player who pauses right after the end still gets the result", async ({ page }) => {
+  test.setTimeout(300_000);
+  await hurry(page);
+  await startFight(page);
+  await attack(page);
+  // The last pieces are still falling, and the result has not come up by itself.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Pick another house" })).toBeVisible({ timeout: 2_000 });
+  await expect(page.getByRole("button", { name: "Leave this fight" })).toBeHidden();
+  const { winner, theirs } = await state(page);
+  expect(winner).not.toBeNull();
+  const [result, money] = await page.evaluate((key) => {
+    const { houses, money } = JSON.parse(localStorage.getItem(key).slice(9)).data;
+    return [houses.garden_shed, money];
+  }, PROGRESS);
+  expect(result.completed).toBe(winner === "you");
+  expect(result.best_collapse_percent).toBeGreaterThan(theirs * 100 - 5);
+  expect(money).toBeGreaterThan(0);
+
+  // The shop lies over the result, and must not end the fight a second time.
+  await page.getByRole("button", { name: "Shop" }).click();
+  await expect(page.locator(".shop")).toBeVisible();
+  await expect(page.locator(".coins")).toContainText(String(money));
 });
