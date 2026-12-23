@@ -4,7 +4,7 @@ use mole_audio::{BigTool, Director, Event as Heard, Fight, Ui};
 use mole_core::Owner;
 use mole_tools::{Body, Catapult, Event, Item, Threat, Tools};
 
-use crate::{Neighbour, side};
+use crate::{Neighbour, side, used};
 
 /// What is in the air, or was a step ago.
 #[derive(Debug, Default)]
@@ -17,12 +17,15 @@ pub struct Sky {
 }
 
 impl Sky {
-    pub fn step(&mut self, tools: &Tools, there: Neighbour, director: &mut Director) {
-        for event in tools.events() {
-            self.hear(event, tools, there, director);
+    pub fn step(&mut self, tools: Option<&Tools>, there: Neighbour, director: &mut Director) {
+        if let Some(tools) = tools {
+            for event in tools.events() {
+                self.hear(event, tools, there, director);
+            }
         }
         for owner in Owner::BOTH {
-            let place = tools.plane(owner).and_then(|plane| plane.position());
+            let plane = tools.and_then(|tools| tools.plane(owner));
+            let place = plane.and_then(|plane| plane.position());
             let before = std::mem::replace(&mut self.planes[owner.index()], place.is_some());
             let side = side(owner);
             if let Some(at) = place {
@@ -39,6 +42,10 @@ impl Sky {
         match *event {
             // The simulation reports each rock too, and nobody wants to hear it twice.
             Event::Threw { .. } | Event::LetGo { .. } => {}
+            // A shield has sounds of its own.
+            Event::TookHold { item, .. } if used::moved(item).is_some() => {}
+            Event::MachineHit { owner, at } | Event::MachineBroke { owner, at }
+                if used::shield_at(tools, owner, at).is_some() => {}
             // The plane itself is heard as soon as it is in sight.
             Event::PlaneHeard { .. } => {}
             Event::TookHold { owner, item } => {
@@ -88,14 +95,15 @@ impl Sky {
             }),
             Event::MachineHit { at, .. } => tell(Fight::MachineHit { at: at.into() }),
             Event::MachineBroke { owner, at } => {
-                // It can break in the middle of a wind-up.
-                let (side, at) = (side(owner), at.into());
-                tell(Fight::Wound {
-                    side,
-                    at,
-                    ready: false,
-                });
-                tell(Fight::MachineBreaks { at });
+                // A catapult can break in the middle of a wind-up.
+                if tools.catapult(owner).middle() == at {
+                    tell(Fight::Wound {
+                        side: side(owner),
+                        at: at.into(),
+                        ready: false,
+                    });
+                }
+                tell(Fight::MachineBreaks { at: at.into() });
             }
             Event::PlaneCalled { owner, .. } => {
                 if owner == Owner::Neighbour {
@@ -125,7 +133,7 @@ impl Sky {
             Event::MachineFixed { at, .. }
             | Event::Nailed { at, .. }
             | Event::Propped { at, .. } => tell(Fight::Mended { at: at.into() }),
-            // Each new tool adds its sounds here.
+            // See `used`.
             Event::Used { .. } => {}
             Event::Refused { owner, .. } => {
                 if owner == Owner::You {
@@ -145,7 +153,7 @@ fn stones(tools: &Tools) -> impl Iterator<Item = Threat> {
 }
 
 impl Neighbour {
-    fn warns(self, tool: BigTool, seconds: f32) -> Fight {
+    pub fn warns(self, tool: BigTool, seconds: f32) -> Fight {
         Fight::Warning {
             tool,
             at: self.at,

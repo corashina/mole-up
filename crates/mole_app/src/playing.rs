@@ -67,8 +67,9 @@ impl Playing {
         };
         let neighbour = fight.neighbour(1.0).at.to_array();
         let events = fight.rival().events();
+        let tools = before.is_none().then(|| fight.tools());
         self.sound
-            .step(fight.sim(), fight.tools(), events, neighbour, director);
+            .step(fight.sim(), tools, events, neighbour, director);
         if let (None, Some((winner, _))) = (before, fight.winner()) {
             let voice = self.sound.person.voice();
             director.event(Heard::Fight(match winner {
