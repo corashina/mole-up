@@ -2,6 +2,7 @@
 
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
+use mole_art::ao;
 use mole_art::characters::{self, Action, Character, Kind};
 use mole_art::effects::{Burst, Effects};
 use mole_art::garden::{self, Lot, Turf};
@@ -9,7 +10,6 @@ use mole_art::home::Home;
 use mole_art::mesh::Mesh;
 use mole_art::shader::{self, MAX_JOINTS, Mood, Placing};
 use mole_art::things::{self, ThingKind};
-use mole_art::ao;
 
 use crate::cast::Cast;
 use crate::coarse::{self, Furnished};

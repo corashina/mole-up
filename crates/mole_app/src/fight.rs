@@ -3,7 +3,7 @@
 
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
-use mole_sim::{Event, Missile, MissileKind, Owner, STEP, Sim, Vector};
+use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
 use mole_tools::{Job, JobKind, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
@@ -195,8 +195,12 @@ impl Fight {
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
-                // Nothing cracks room by room yet, so nobody can ask for a support.
-                Order::Prop { .. } => {}
+                Order::Prop { job, .. } => {
+                    let room = job as usize;
+                    self.sim.prop(room, support(&self.sim.rooms()[room]));
+                    self.jobs
+                        .retain(|one| one.kind != JobKind::Cracking || one.id != job);
+                }
             }
         }
     }
@@ -210,6 +214,17 @@ impl Fight {
             at: hole.at,
             out: hole.out,
         }));
+        let rooms = self.sim.rooms().iter().enumerate();
+        let cracking = rooms
+            .filter(|(_, room)| cracks(room))
+            .map(|(id, room)| Job {
+                id: id as u32,
+                owner: room.owner,
+                kind: JobKind::Cracking,
+                at: support(room),
+                out: Vector::Y,
+            });
+        self.jobs.extend(cracking);
         let pieces = self.sim.pieces();
         let yours: Vec<usize> = (0..pieces.len())
             .filter(|&i| pieces[i].owner == Owner::You && pieces[i].centre().y > 0.3)
@@ -305,6 +320,15 @@ impl Fight {
         self.sim.damage_share(owner)
     }
 
+    /// How many rooms of a house have lost their support and fall soon.
+    #[must_use]
+    pub fn cracking(&self, owner: Owner) -> usize {
+        let rooms = self.sim.rooms().iter();
+        rooms
+            .filter(|room| room.owner == owner && cracks(room))
+            .count()
+    }
+
     /// Share of a house that has to come down.
     #[must_use]
     pub fn win_share(&self) -> f32 {
@@ -321,6 +345,15 @@ impl Fight {
     pub fn winner(&self) -> Option<(Owner, f32)> {
         self.winner.map(|owner| (owner, self.over))
     }
+}
+
+fn cracks(room: &RoomState) -> bool {
+    matches!(room.status, RoomStatus::Cracking { .. })
+}
+
+/// Where a support goes under a room. Hands reach it from inside and from the room below.
+fn support(room: &RoomState) -> Vector {
+    ((room.min + room.max) / 2.0).with_y(room.min.y + 0.3)
 }
 
 /// Where the neighbour walks.

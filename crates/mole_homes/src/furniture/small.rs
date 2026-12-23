@@ -5,7 +5,7 @@ use glam::Vec3;
 use mole_art::house::kit::noise;
 use mole_art::palette::{self as p, Rgb};
 
-use crate::shape::{Shape, glow, grit, leaves, cloth, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, pole, shiny, v, wood};
 
 pub const BOOKS: [Rgb; 7] = [
     p::DOOR_RED,

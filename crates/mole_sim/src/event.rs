@@ -37,6 +37,15 @@ pub enum Event {
         material: usize,
         energy: f32,
     },
+    /// A room has lost its support. It falls after `seconds`, unless something holds it up. `room`
+    /// is its index in [`crate::Sim::rooms`].
+    Cracking {
+        room: usize,
+        at: Vector,
+        seconds: f32,
+    },
+    /// A room came down. Each part of it that lets go also reports [`Event::Fell`].
+    RoomFell { room: usize, at: Vector },
     /// A section let go. `share` is its part of the weight of that house.
     Fell {
         at: Vector,

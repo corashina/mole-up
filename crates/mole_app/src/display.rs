@@ -30,7 +30,7 @@ impl Display {
         let you = Owner::You;
         let house = |owner| HouseView {
             destroyed: fight.damage(owner),
-            cracking: 0,
+            cracking: fight.cracking(owner) as u8,
         };
         let work = tools.work(you).unwrap_or(0.0);
         let aim = match tools.power(you) {
