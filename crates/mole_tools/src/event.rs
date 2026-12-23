@@ -195,3 +195,11 @@ pub struct Threat {
     /// Seconds until it lands.
     pub left: f32,
 }
+
+impl Threat {
+    /// Whether something hits the ground there. Bees only come, and without a radius it is news.
+    #[must_use]
+    pub fn lands(&self) -> bool {
+        self.radius > 0.0 && self.item != Item::Bees
+    }
+}

@@ -168,9 +168,9 @@ impl Facts {
     fn look_around(&mut self, sim: &Sim, tools: &Tools) {
         let feet = sim.person().feet;
         let belt = feet + Vector::Y * BELT;
-        self.in_danger = tools.threats(Owner::You).any(|threat| {
-            threat.radius > 0.0 && threat.at.distance(belt) < threat.radius + TOO_CLOSE
-        });
+        self.in_danger = tools
+            .threats(Owner::You)
+            .any(|threat| threat.lands() && threat.at.distance(belt) < threat.radius + TOO_CLOSE);
         let nearest = |kind: JobKind| {
             tools
                 .jobs(Owner::You)

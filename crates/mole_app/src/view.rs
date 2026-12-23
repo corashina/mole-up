@@ -12,7 +12,9 @@ use mole_render::{
 };
 use mole_rival::Doing;
 use mole_sim::{Furniture, Pose, SoilMesh, Vector};
-use mole_tools::{Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Weapon};
+use mole_tools::{
+    Catapult as Machine, CatapultState, Item, Load, Part, Plane as Called, Threat, Weapon,
+};
 
 use crate::Fight;
 use crate::animals;
@@ -247,12 +249,17 @@ impl View {
         fight.tools().show(&mut self.parts);
         self.things.extend(self.parts.iter().map(thing));
         let animals = fight.tools().animals();
-        let animals: Vec<Animal> = animals.iter().map(animals::animal).collect();
+        let animals: Vec<Animal> = {
+            let eye = sim.person().eye_between(blend);
+            animals
+                .iter()
+                .map(|one| animals::animal(one, eye))
+                .collect()
+        };
         let marks: Vec<Mark> = Owner::BOTH
             .iter()
             .flat_map(|side| fight.tools().threats(*side))
-            // Without a radius it is only news.
-            .filter(|threat| threat.radius > 0.0)
+            .filter(Threat::lands)
             .map(|threat| Mark {
                 position: threat.at.to_array(),
                 radius: threat.radius,

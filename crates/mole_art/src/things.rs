@@ -4,7 +4,7 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, repair, rock};
+use crate::tools::{arms, calls, drops, garden, repair, rock};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -82,14 +82,37 @@ things! {
     MachinePart: ([0.0, 0.0, 0.0], 0.6), repair::machine_part();
 
     // ---- Garden tools.
+    /// Up to 0.35 m high. What flies has its origin in its middle.
+    Gnome: ([0.0, 0.0, 0.0], 0.2), garden::gnome();
+    Shard: ([0.0, 0.0, 0.0], 0.1), garden::shard();
+    BowlingBall: ([0.0, 0.0, 0.0], 0.12), garden::bowling_ball();
+    FlowerPot: ([0.0, 0.0, 0.0], 0.32), garden::flower_pot();
+    /// Lies flat, with the handle to +Z.
+    FryingPan: ([0.0, 0.0, 0.0], 0.32), garden::frying_pan();
+    /// The fork without its rubber. The origin is on the ground.
+    Slingshot: ([0.0, 0.8, 0.0], 1.15), garden::slingshot();
+    /// A strap of rubber, one metre along +Y, to be stretched. It starts at [`garden::PRONGS`].
+    Band: ([0.0, 0.5, 0.0], 0.55), garden::band();
+    FireworkBox: ([0.0, 0.4, 0.0], 0.75), garden::firework_box();
+    Rocket: ([0.0, 0.0, 0.05], 0.3), garden::rocket();
+    Lawnmower: ([0.0, 0.4, 0.05], 0.8), garden::lawnmower();
+    /// The thin jet of the garden hose, one metre along +Y, to be stretched.
+    Jet: ([0.0, 0.5, 0.0], 0.65), garden::jet();
+    /// Where a jet of water lands. The origin is on the ground.
+    Splash: ([0.0, 0.1, 0.0], 0.5), garden::splash();
+    /// These two are held in the hand, by a grip along Y at the origin.
+    Nozzle: ([0.0, -0.1, 0.1], 0.6), garden::nozzle();
+    LeafBlower: ([0.0, 0.05, -0.23], 0.45), garden::leaf_blower();
+    /// One metre of wind with leaves along +Y, to be stretched.
+    Gust: ([0.0, 0.5, 0.0], 0.62), garden::gust();
 
     // ---- Tools from the house.
 
     // ---- What comes by phone.
     /// Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
-    /// A splash.
-    Water: ([0.0, 0.5, 0.0], 1.0), calls::water();
+    /// The thick jet of the truck, one metre along +Y, to be stretched.
+    Water: ([0.0, 0.5, 0.0], 0.75), calls::water();
     /// Without its arm, which is [`calls::ARM`] metres long.
     Crane: ([0.0, 1.4, 0.0], 3.6), calls::crane();
     CraneArm: ([0.0, 0.5 * calls::ARM, 0.0], 0.52 * calls::ARM), calls::crane_arm();
@@ -100,9 +123,21 @@ things! {
 }
 
 impl ThingKind {
-    /// Made of light: it throws no shadow and looks the same from far away.
-    pub fn is_light(self) -> bool {
-        matches!(self, Self::Beam | Self::BeamLine | Self::Glare)
+    /// Light, water, wind and crumbs throw no shadow. They come in rows, so this saves many draw
+    /// calls.
+    pub fn throws_shadow(self) -> bool {
+        !matches!(
+            self,
+            Self::Beam
+                | Self::BeamLine
+                | Self::Glare
+                | Self::Gust
+                | Self::Water
+                | Self::Jet
+                | Self::Splash
+                | Self::Shard
+                | Self::Band
+        )
     }
 }
 
