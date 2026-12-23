@@ -50,12 +50,9 @@ fn bee(m: &mut Mesh, joint: u8, size: f32) {
         [0.055, 0.030, 0.030, 0.0, 0.0],
         [0.070, 0.0, 0.0, 0.0, 0.0],
     ];
-    body.loft(
-        &slices,
-        6,
-        fur,
-        |r, _| if r % 2 == 0 { dark } else { yellow },
-    );
+    body.loft(&slices, 6, fur, &|r, _| {
+        if r % 2 == 0 { dark } else { yellow }
+    });
     body.transform_from(0, Affine3A::from_rotation_x(std::f32::consts::FRAC_PI_2));
     m.append(&body);
     for side in [-1.0f32, 1.0] {

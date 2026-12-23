@@ -30,6 +30,9 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
     let mut s = stand(rig);
     let mut root = Turn::default();
     let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
+    // Places are measured from the shoulders. The ones on the head take this off again.
+    let z = rig.shoulder.z;
+    let ahead = |k: f32| (k * l).max(rig.belly);
     match action {
         Action::Run => run(&mut s, rig, t),
         Action::Aim => {
@@ -37,7 +40,7 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             let tense = (t * 0.6).clamp(0.0, 1.0);
             let shake = tense * wave(t, 0.09, 0.0);
             let rest = vec3(-x - 0.05, y - 0.55 * l, 0.45 * l);
-            let back = vec3(-x - 0.18 * l, y + 0.75 * l, -0.50 * l);
+            let back = behind(rig);
             // Wide around the shoulder, or the elbow turns over.
             let round = vec3(-0.45 * l, 0.0, 0.0) * (4.0 * up * (1.0 - up)).max(0.0);
             carry(
@@ -72,8 +75,8 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
                     (1.0, 0.0),
                 ],
             );
-            let hit = vec3(-0.75 * x, y + 0.05 * l, 0.85 * l);
-            let back = vec3(-1.05 * x, y + 0.55 * l, 0.12 * l);
+            let hit = vec3(-(0.75 * x).max(0.95 * rig.clear), y + 0.05 * l, ahead(0.85));
+            let back = vec3(-(1.05 * x).max(rig.clear), y + 0.55 * l, 0.12 * l);
             carry(
                 &mut s,
                 hit.lerp(back, up),
@@ -81,7 +84,7 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
                 Vec3::Y,
             );
             s.elbows[1] = vec3(1.0, -0.4, -0.3);
-            s.hands[0] = free(0, [0.55 * x, y - 0.12 * l, 0.90 * l], Vec3::Y);
+            s.hands[0] = free(0, [0.55 * x, y - 0.12 * l, ahead(0.90)], Vec3::Y);
             s.elbows[0] = vec3(1.0, -0.5, 0.0);
             s.lean = vec3(0.14 - 0.12 * up, 0.12 - 0.22 * up, 0.0);
             s.stretch = 0.99 + 0.03 * up;
@@ -96,11 +99,11 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             let round = vec3(0.0, 0.16 * l * a, 0.16 * l * b);
             carry(
                 &mut s,
-                vec3(-0.55 * x, y - 0.45 * l, 0.80 * l) + round,
+                vec3(-0.55 * x, y - 0.45 * l, ahead(0.80)) + round,
                 Vec3::ZERO,
                 Vec3::X,
             );
-            s.hands[0] = free(0, [0.55 * x, y - 0.25 * l, 0.85 * l], Vec3::NEG_X);
+            s.hands[0] = free(0, [0.55 * x, y - 0.25 * l, ahead(0.85)], Vec3::NEG_X);
             s.elbows = [vec3(1.0, -0.3, -0.4); 2];
             s.lean = vec3(0.26 + 0.05 * b, 0.05 * a, 0.0);
             s.head = vec3(-0.30, 0.18 * wave(t, 3.7, 0.0), 0.06 * a);
@@ -116,8 +119,8 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             s.stretch = 1.0 - 0.13 * down;
             s.lean = vec3(0.42 * down, 0.0, 0.0);
             s.head = vec3(0.12 * down, 0.35 * wave(t, 2.9, 0.0), 0.0);
-            let top = rig.eyes.y + 0.15;
-            let at = |side: f32| vec3(side * 0.40 * x, top, 0.12);
+            let top = rig.crown - Vec3::Z * z;
+            let at = |side: f32| vec3(side * top.x, top.y, top.z);
             carry(&mut s, at(-1.0), Vec3::ZERO, vec3(-1.0, 0.0, 0.3));
             s.hands[0] = free(0, at(1.0).to_array(), vec3(1.0, 0.0, 0.3));
             s.elbows = [vec3(1.0, 0.0, 0.2); 2];
@@ -140,10 +143,11 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             s.head = vec3(-0.12 + 0.06 * b, 0.0, 0.16 * a);
             let fist = |up: f32| y + (0.10 + 0.62 * up) * l;
             let (left, right) = (0.5 + 0.5 * a, 0.5 - 0.5 * a);
-            s.hands[0] = free(0, [x + 0.12, fist(left), 0.25 * l], Vec3::NEG_X);
+            let out = (x + 0.12).max(rig.clear);
+            s.hands[0] = free(0, [out, fist(left), 0.25 * l], Vec3::NEG_X);
             carry(
                 &mut s,
-                vec3(-x - 0.12, fist(right), 0.25 * l),
+                vec3(-out, fist(right), 0.25 * l),
                 Vec3::ZERO,
                 Vec3::X,
             );
@@ -156,14 +160,27 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
         Action::Fall => root = fall(&mut s, rig, t.clamp(0.0, FALL_SECONDS)),
         _ => return None,
     }
+    s.tool.0.z += z;
+    if let Hand::Free { at, .. } = &mut s.hands[0] {
+        at.z += z;
+    }
     Some((s, root))
+}
+
+/// Where the hand holds a rock before a throw.
+fn behind(rig: &Rig) -> Vec3 {
+    let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
+    vec3(-(x + 0.18 * l).max(rig.clear), y + 0.75 * l, -0.50 * l)
 }
 
 /// Long steps with bent, pumping arms.
 fn run(s: &mut Stance, rig: &Rig, t: f32) {
     let p = phase(t, 0.5);
     let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
-    stroll(s, p, 0.27, 0.20, 0.045, 0.10);
+    // Long legs take long steps.
+    let long = rig.hip.y / 0.46;
+    let (stride, lift) = (0.27 * long.clamp(0.7, 1.5), 0.20 * long.min(1.0));
+    stroll(s, p, stride, lift, 0.045, 0.10);
     s.lean.x += 0.26;
     s.head.x -= 0.18;
     let swing = wave(t, 0.5, 0.08);
@@ -194,19 +211,33 @@ fn run(s: &mut Stance, rig: &Rig, t: f32) {
 fn throw(s: &mut Stance, rig: &Rig, t: f32) {
     let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
     // Hand, lean forward, turn, and how much of the throw is left in the body.
+    let from = behind(rig);
+    // Below the belly there is more room.
+    let low = rig.belly - 0.08;
+    let across = (0.25 * x).min(0.91 * l - x);
     let k = keys(
         t,
         &[
-            (
-                0.0,
-                [-x - 0.18 * l, y + 0.75 * l, -0.50 * l, -0.16, -0.55, 1.0],
-            ),
+            (0.0, [from.x, from.y, from.z, -0.16, -0.55, 1.0]),
             (
                 RELEASE_SECONDS,
                 [-0.7 * x, y + 0.45 * l, 0.85 * l, 0.22, 0.20, 1.0],
             ),
-            (0.17, [0.25 * x, y - 0.55 * l, 0.72 * l, 0.42, 0.55, 1.0]),
-            (0.36, [0.20 * x, y - 0.60 * l, 0.65 * l, 0.38, 0.50, 1.0]),
+            (
+                0.17,
+                [across, y - 0.55 * l, low.max(0.72 * l), 0.42, 0.55, 1.0],
+            ),
+            (
+                0.36,
+                [
+                    0.80 * across,
+                    y - 0.60 * l,
+                    low.max(0.65 * l),
+                    0.38,
+                    0.50,
+                    1.0,
+                ],
+            ),
             (0.80, [-x * 1.12, y - 0.90 * l, 0.12, 0.0, 0.0, 0.0]),
             (1e6, [-x * 1.12, y - 0.90 * l, 0.12, 0.0, 0.0, 0.0]),
         ],
@@ -238,15 +269,19 @@ fn phone(s: &mut Stance, rig: &Rig, t: f32) {
     let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
     let ear = key(t, &[(0.0, 0.0), (DIAL, 0.0), (DIAL + 0.3, 1.0), (1e6, 1.0)]);
     let tap = wave(t, 0.24, 0.0).max(0.0);
-    let front = vec3(-0.30 * x, y - 0.22 * l, 0.82 * l);
-    let side = vec3(-0.31, rig.eyes.y - 0.10, 0.10);
+    let front = vec3(-0.30 * x, y - 0.22 * l, (0.82 * l).max(rig.belly));
+    let side = vec3(
+        -0.05 - rig.ear.x,
+        rig.ear.y - 0.05,
+        rig.ear.z - rig.shoulder.z + 0.08,
+    );
     // The screen looks at the face first, and at the ear afterwards.
     let turn = vec3(0.35, PI, 0.0).lerp(vec3(0.0, 0.5 * PI, -0.15), ear);
     carry(s, front.lerp(side, ear), turn, Vec3::X);
     s.elbows[1] = vec3(1.0, -0.7, 0.3);
-    let poke = vec3(0.10, y - 0.24 * l, 0.70 * l + 0.03 * tap);
+    let poke = vec3(0.10, y - 0.24 * l, front.z - 0.12 * l + 0.03 * tap);
     let call = vec3(
-        x + 0.25 * l,
+        (x + 0.25 * l).max(rig.clear),
         y + (0.55 + 0.12 * wave(t, 0.7, 0.0)) * l,
         0.45 * l + 0.15 * l * wave(t, 0.7, 0.17),
     );
@@ -277,6 +312,8 @@ fn fall(s: &mut Stance, rig: &Rig, t: f32) -> Turn {
         ],
     );
     let [turn, height, legs, dizzy] = k;
+    // The heights above are for the homeowner.
+    let height = height * rig.back / 0.44;
     let (a, b) = (wave(t, 0.9, 0.0), wave(t, 0.9, 0.225));
     for i in 0..2 {
         let kick = if i == 0 { a } else { -a };
@@ -294,7 +331,9 @@ fn fall(s: &mut Stance, rig: &Rig, t: f32) -> Turn {
         ],
     );
     let rest = vec3(1.12 * x, y - 0.90 * l, 0.12);
-    let wide = vec3(x + 0.72 * l, y + (0.25 + 0.10 * a) * l, 0.05);
+    // Tall people fling their arms less high, or the hands go too fast.
+    let high = 0.25 - 1.5 * (y - 1.07).max(0.0);
+    let wide = vec3(x + 0.72 * l, y + (high + 0.10 * a) * l, 0.05);
     let at = rest.lerp(wide, spread);
     s.hands[0] = free(0, at.to_array(), Vec3::Z);
     carry(s, vec3(-at.x, at.y, at.z), Vec3::ZERO, Vec3::Z);

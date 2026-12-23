@@ -61,7 +61,7 @@ pub fn mesh() -> Mesh {
         [0.51, 0.120, 0.115, 0.0, 0.0],
         [0.54, 0.01, 0.01, 0.0, 0.0],
     ];
-    m.loft(&body, 11, coat(BODY), |r, q| {
+    m.loft(&body, 11, coat(BODY), &|r, q| {
         if r < 4 && (2..5).contains(&q) {
             pale
         } else {
@@ -83,7 +83,7 @@ pub fn mesh() -> Mesh {
         0.012,
         11,
         Surface::new(orange, Material::Cloth).joint(BODY),
-        |r, _| if r == 1 { band } else { orange },
+        &|r, _| if r == 1 { band } else { orange },
     );
 
     // The head: a pear on its side with a long nose.
@@ -403,7 +403,7 @@ pub fn hill() -> Mesh {
         [HILL, 0.23, 0.22, 0.0, 0.01],
         [0.18, 0.0, 0.0, 0.0, 0.01],
     ];
-    m.loft(&slices, 14, soil, |r, q| {
+    m.loft(&slices, 14, soil, &|r, q| {
         let k = 0.86 + 0.22 * noise(19, r as i32, q as i32);
         if r == 4 {
             pal::SOIL_MUD

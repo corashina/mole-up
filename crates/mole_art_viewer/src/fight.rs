@@ -38,6 +38,8 @@ pub struct Fight {
     calls: u32,
     /// What the neighbour does, and since when.
     action: (Action, f32),
+    /// Which of the ten neighbours it is.
+    who: Kind,
     /// The same for the animals, if somebody told them.
     beasts: Option<(AnimalAction, f32)>,
     /// What your hands show, and since when.
@@ -110,6 +112,7 @@ impl Fight {
             planes: Vec::new(),
             calls: 0,
             action: (Action::Idle, 0.0),
+            who: Kind::Homeowner,
             beasts: None,
             hold: None,
         };
@@ -158,6 +161,11 @@ impl Fight {
                 self.hold = known.map(|one| (*one, self.clock));
             }
         }
+    }
+
+    /// Another neighbour comes out. They count from 0 in the order of the houses.
+    pub fn invite(&mut self, number: usize) {
+        self.who = Kind::NEIGHBOURS[number % Kind::NEIGHBOURS.len()];
     }
 
     /// Digs away the ground below a house, or only below the outer walls of its right front room.
@@ -348,13 +356,24 @@ impl Fight {
         let furniture = (0..self.sim.furniture().len())
             .map(|i| level::place(self.sim.furniture_pose_between(i, blend), 0.0));
         let places: Vec<Place> = pieces.chain(furniture).collect();
-        let people = [Person {
-            kind: Kind::Homeowner,
+        let person = |kind, x: f32, z: f32| Person {
+            kind,
             action: self.action.0,
             seconds: self.clock - self.action.1,
-            position: [0.8, 0.0, -3.6],
+            position: [x, 0.0, z],
             yaw: 0.0,
-        }];
+        };
+        // All ten stand in a bow, so that the outer ones are not too far away for a fine model.
+        let people: Vec<Person> = if scene.name == "lineup" {
+            let place = |i: usize| (i as f32 - 4.5) * 0.92;
+            Kind::NEIGHBOURS
+                .iter()
+                .enumerate()
+                .map(|(i, &kind)| person(kind, 3.0 + place(i), 1.0 + 0.05 * place(i).powi(2)))
+                .collect()
+        } else {
+            vec![person(self.who, 0.8, -3.6)]
+        };
         let own = Catapult {
             position: CATAPULTS[0].to_array(),
             yaw: 0.0,

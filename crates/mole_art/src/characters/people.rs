@@ -1,15 +1,29 @@
 //! The two-legged cast. Each character is measured by a [`Rig`] and modelled
 //! around it with arms and legs hanging straight down.
 
+mod camper;
+mod dog_owner;
+mod farmer;
 mod gardener;
 mod homeowner;
+mod millionaire;
+mod pensioner;
 mod pest;
 mod residents;
+mod surfer;
+mod tv_fan;
 
-pub use gardener::{GARDENER, HOSE_FROM, HOSE_LONG, gardener};
+pub use camper::{CAMPER, camper};
+pub use dog_owner::{DOG_OWNER, dog_owner};
+pub use farmer::{FARMER, farmer};
+pub use gardener::{GARDENER, gardener};
 pub use homeowner::{HOMEOWNER, homeowner};
-pub use pest::{DISH, PEST, pest_controller};
+pub use millionaire::{MILLIONAIRE, millionaire};
+pub use pensioner::{PENSIONER, pensioner};
+pub use pest::{PEST, pest_controller};
 pub use residents::{SMALL, TALL, resident_small, resident_tall};
+pub use surfer::{SURFER, surfer};
+pub use tv_fan::{TV_FAN, tv_fan};
 
 use super::rig::*;
 use super::shape::{HALF, Ring, Sculpt, refine, toward};
@@ -197,7 +211,7 @@ struct Sleeve {
 }
 
 #[inline(never)]
-fn arm(m: &mut Mesh, rig: &Rig, i: usize, v: &Sleeve, stripes: impl Fn(usize) -> Rgb) {
+fn arm(m: &mut Mesh, rig: &Rig, i: usize, v: &Sleeve, stripes: &dyn Fn(usize) -> Rgb) {
     let (a, e, g) = (sided(rig.shoulder, i), rig.elbow(i), rig.grip(i));
     let up = v.cloth.joint(ARM[i]);
     // Plain sleeves need fewer slices than striped ones.
@@ -209,7 +223,7 @@ fn arm(m: &mut Mesh, rig: &Rig, i: usize, v: &Sleeve, stripes: impl Fn(usize) ->
             (a.lerp(e, t), v.r.0 + (v.r.1 - v.r.0) * t)
         }))
         .collect();
-    m.limb_painted(&path, 8, up, |r| stripes(r.max(1)));
+    m.limb_painted(&path, 8, up, &|r| stripes(r.max(1)));
     let fore = |t: f32| e.lerp(g, t);
     let low = v.cloth.joint(FORE[i]);
     let end = v.long;
@@ -232,7 +246,7 @@ fn arm(m: &mut Mesh, rig: &Rig, i: usize, v: &Sleeve, stripes: impl Fn(usize) ->
         ],
         9,
         low,
-        |_, _| v.cuff,
+        &|_, _| v.cuff,
     );
     m.limb(
         &[(fore(end * 0.9), v.wrist), (fore(0.72), v.wrist * 1.02)],
@@ -249,7 +263,7 @@ fn leg(
     i: usize,
     r: (f32, f32),
     s: Surface,
-    stripes: impl Fn(usize) -> Rgb,
+    stripes: &dyn Fn(usize) -> Rgb,
 ) {
     let (a, b) = (sided(rig.hip, i), rig.foot(i).with_y(rig.cuff));
     let n = if stripes(0) == stripes(1) && stripes(1) == stripes(2) {
@@ -310,7 +324,7 @@ fn mouth(m: &mut Mesh, face: &Mesh, rig: &Rig, v: Mouth) {
         (2, 14),
         (0.006, 0.004),
         paint(pal::EYE_DARK).joint(MOUTH),
-        bow,
+        &bow,
     );
     let probe = |x: f32, y: f32| {
         // Reuse the patch to find where the face is.
@@ -322,7 +336,7 @@ fn mouth(m: &mut Mesh, face: &Mesh, rig: &Rig, v: Mouth) {
             (1, 3),
             (0.0, 0.0),
             paint(v.lip),
-            |p| p * 1e-3,
+            &|p| p * 1e-3,
         );
         t.vertices[0].position()
     };
@@ -354,8 +368,188 @@ fn mouth(m: &mut Mesh, face: &Mesh, rig: &Rig, v: Mouth) {
 fn spots(m: &mut Mesh, body: &Mesh, at: &[(f32, f32, f32)], s: Surface) {
     for &(angle, y, r) in at {
         let d = -vec3(angle.sin(), 0.0, angle.cos());
-        m.patch(body, vec3(0.0, y, 0.0), d, (1, 9), (0.005, 0.003), s, |p| {
-            p * r
+        m.patch(
+            body,
+            vec3(0.0, y, 0.0),
+            d,
+            (1, 9),
+            (0.005, 0.003),
+            s,
+            &|p| p * r,
+        );
+    }
+}
+
+const fn disc(y: f32, r: f32, x: f32, z: f32) -> Ring {
+    [y, r, r, x, z]
+}
+
+/// A head with nose, ears and mouth. Eyes, brows and hair come on top.
+struct Face<'a> {
+    middle: Vec3,
+    r: Vec3,
+    /// See [`skull`].
+    jowl: f32,
+    skew: f32,
+    skin: Rgb,
+    /// How red cheeks, nose and ears are.
+    blush: f32,
+    nose: &'a [(Vec3, f32)],
+    mouth: Mouth,
+}
+
+#[inline(never)]
+fn face(m: &mut Mesh, rig: &Rig, v: Face) {
+    let skin = paint(v.skin).joint(HEAD);
+    let red = |k: f32| paint(v.skin.mix(pal::BLUSH, k * v.blush)).joint(HEAD);
+    let mut head = skull(v.middle, v.r, v.jowl, v.skew, 8, skin);
+    for i in 0..2 {
+        flush(
+            &mut head,
+            v.middle + v.r * vec3(0.75 * side(i), -0.36, 0.72),
+            Vec3::splat(0.095),
+            red(1.0).color,
+            0.8,
+        );
+        m.ball(
+            sided(rig.ear - Vec3::X * 0.025, i),
+            vec3(0.030, 0.058, 0.042),
+            Quat::from_rotation_y(-0.5 * side(i)),
+            3,
+            red(0.4),
+        );
+    }
+    m.append(&head);
+    m.limb(v.nose, 7, red(0.8));
+    mouth(m, &head, rig, v.mouth);
+}
+
+/// Both brows, the left one first.
+#[inline(never)]
+fn brows(m: &mut Mesh, at: Vec3, half: f32, thick: f32, tilt: [f32; 2], s: Surface) {
+    for (i, tilt) in tilt.into_iter().enumerate() {
+        brow(m, sided(at, i), half, thick, tilt, thick * 0.6, s);
+    }
+}
+
+/// Frames of glasses with `n` corners around both eyes, and the arms back to the ears.
+#[inline(never)]
+fn frames(m: &mut Mesh, rig: &Rig, r: [f32; 2], n: usize, thick: f32, s: Surface) {
+    let s = s.joint(HEAD);
+    let z = rig.eyes.z + 0.035;
+    for (i, r) in r.into_iter().enumerate() {
+        let e = sided(rig.eyes, i).with_z(z);
+        let ring: Vec<Vec3> = (0..n)
+            .map(|j| {
+                let (sn, cs) = (TAU * (j as f32 + 0.5) / n as f32).sin_cos();
+                e + vec3(cs * r, sn * r, -0.25 * cs * side(i) * r)
+            })
+            .collect();
+        m.hoop(&ring, thick, 4, s);
+        m.limb(
+            &[
+                (e + vec3(r * 0.95 * side(i), 0.02, -0.03), thick),
+                (
+                    sided(rig.ear.with_x(rig.ear.x.min(0.20)), i) + Vec3::Y * 0.03,
+                    thick,
+                ),
+            ],
+            4,
+            s,
+        );
+    }
+    m.limb(
+        &[
+            (vec3(rig.eyes.x - r[0] * 0.9, rig.eyes.y, z), thick),
+            (vec3(r[1] * 0.9 - rig.eyes.x, rig.eyes.y, z), thick),
+        ],
+        4,
+        s,
+    );
+}
+
+/// Arms, legs and feet of everybody who has two equal sides.
+struct Limbs<'a> {
+    sleeve: Sleeve,
+    /// The other colour of the sleeves.
+    stripe: Rgb,
+    hand: f32,
+    /// Radius at the hip and at the ankle.
+    leg: (f32, f32),
+    trousers: Surface,
+    /// Colours of the leg from the hip down.
+    bands: [Rgb; 4],
+    shoe: Surface,
+    sole: &'a [(f32, f32, f32)],
+}
+
+#[inline(never)]
+fn limbs(m: &mut Mesh, rig: &Rig, v: &Limbs) {
+    for i in 0..2 {
+        arm(m, rig, i, &v.sleeve, &|q| {
+            if q.is_multiple_of(2) {
+                v.sleeve.cloth.color
+            } else {
+                v.stripe
+            }
         });
+        let curl = if i == 0 { 0.65 } else { 1.0 };
+        let skin = v.sleeve.skin.joint(FORE[i]);
+        hand(m, rig.grip(i), i, v.hand, curl, skin);
+        leg(m, rig, i, v.leg, v.trousers, &|r| v.bands[r.min(3)]);
+        let at = rig.foot(i).with_y(0.0);
+        m.foot(at, v.sole, 9, v.shoe.joint(FOOT[i]), &|_, _| v.shoe.color);
+    }
+}
+
+/// Two tubes that hang from the hips: legs of shorts, or the shafts of boots.
+#[inline(never)]
+fn tubes(m: &mut Mesh, rig: &Rig, joints: [u8; 2], rows: &[(f32, f32)], s: Surface, edge: Rgb) {
+    for (i, joint) in joints.into_iter().enumerate() {
+        let x = rig.hip.x * side(i);
+        let rings: Vec<Ring> = rows
+            .iter()
+            .map(|&(y, r)| disc(y, r, x, rig.hip.z))
+            .collect();
+        m.loft(&rings, 10, s.joint(joint), &|r, _| {
+            if r == 1 { edge } else { s.color }
+        });
+    }
+}
+
+/// A roll of cloth around a body: hems, collars, belts and hat bands.
+#[inline(never)]
+fn band(m: &mut Mesh, [y, rx, rz, x, z]: Ring, tall: f32, s: Surface) {
+    let ring = |dy: f32, k: f32| [y + dy * tall, rx + k, rz + k, x, z];
+    m.loft(
+        &[
+            ring(-0.45, -0.05),
+            ring(-0.5, 0.0),
+            ring(0.5, 0.0),
+            ring(0.45, -0.05),
+        ],
+        14,
+        s,
+        &|_, _| s.color,
+    );
+}
+
+/// Three toes at the front of a bare foot.
+#[inline(never)]
+fn toes(m: &mut Mesh, rig: &Rig, i: usize, z: f32, skin: Rgb) {
+    let f = rig.foot(i).with_y(0.0);
+    for (x, dz, r) in [
+        (-0.045f32, 0.0, 0.034),
+        (0.008, 0.012, 0.026),
+        (0.050, -0.012, 0.024),
+    ] {
+        m.dome(
+            f + vec3(x * side(i), r * 0.9, z + dz),
+            vec3(r, r * 1.4, r),
+            toward(vec3(x * 1.5 * side(i), 0.12, 1.0)),
+            1.9,
+            (2, 6),
+            paint(skin.mix(pal::BLUSH, 0.22)).joint(FOOT[i]),
+        );
     }
 }
