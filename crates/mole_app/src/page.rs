@@ -178,10 +178,10 @@ impl Page {
         if self.loading.is_some() {
             self.load();
         } else if !self.menus.is_paused() {
-            if let Some(playing) = &mut self.playing {
-                if self.menus.wants_home() {
-                    playing.go_home();
-                }
+            if let Some(playing) = &mut self.playing
+                && self.menus.wants_home()
+            {
+                playing.go_home();
             }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }

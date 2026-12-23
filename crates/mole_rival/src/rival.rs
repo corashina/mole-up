@@ -15,6 +15,8 @@ use crate::{Character, Doing, Event, NavGrid, Scene, Yard};
 
 const EYES: Vec3 = Vec3::new(0.0, 1.6, 0.0);
 const CHEST: Vec3 = Vec3::new(0.0, 0.9, 0.0);
+/// Height at which they aim at a wall to bring down what is above.
+const WAIST: f32 = 1.2;
 /// Both sides get this long to look around before the neighbour attacks.
 const PEACE: f32 = 10.0;
 /// Seconds on the ground after a hit, and then without being hit again.
@@ -35,6 +37,8 @@ const MOMENT: f32 = 1.5;
 const ARM: f32 = 1.0;
 /// Seconds before they try a repair again that did not work.
 const FORGET: f32 = 20.0;
+/// They run to a cracking room from this far away, in metres.
+const RESCUE: f32 = 7.0;
 /// Two hits within this many seconds send them into hiding.
 const SHAKEN: f32 = 20.0;
 /// Destroying this share of the player's house within `PRIDE_TIME` seconds makes them dance.
@@ -267,6 +271,11 @@ impl Rival {
             t.shot
                 .is_some_and(|s| s.pressed.is_some() && s.released.is_none())
         });
+        // A room falls soon after it cracks, so this can't wait for the end of a task.
+        if !holds_button && self.steps.is_multiple_of(LOOK_EVERY) && self.room_is_urgent(scene) {
+            self.task = None;
+            self.think_at = now;
+        }
         // Lets go of the catapult before anything else.
         if scene.tools.on_catapult(self.owner) && self.task.is_none_or(|t| t.wish != Wish::Catapult)
         {
@@ -357,19 +366,11 @@ impl Rival {
     fn think(&mut self, scene: &Scene, world: &impl World) -> Option<Task> {
         let now = self.time();
         self.given_up.retain(|&(_, until)| now < until);
-        let job = |kind| {
-            scene
-                .tools
-                .jobs(self.owner)
-                .filter(|j| j.kind == kind && !self.given_up.iter().any(|g| same(&g.0, j)))
-                .filter_map(|j| Some((*j, self.work_spot(j)?)))
-                .min_by(|a, b| {
-                    let far = |spot: Vec3| spot.ground_distance(self.at);
-                    far(a.1).total_cmp(&far(b.1))
-                })
-        };
-        let (room, machine) = (job(JobKind::Cracking), job(JobKind::Machine));
-        let hole = job(JobKind::Hole).filter(|_| now >= self.next_hole);
+        let room = self.close_room(scene);
+        let machine = self.nearest_job(scene, JobKind::Machine);
+        let hole = self
+            .nearest_job(scene, JobKind::Hole)
+            .filter(|_| now >= self.next_hole);
         let shaken = now - self.last_hits[0] < SHAKEN && self.last_hits[1] + DOWN + 0.5 > now;
         let cover = if shaken { self.cover(world) } else { None };
         let foe = self
@@ -477,12 +478,27 @@ impl Rival {
             machine
         } else if old.shots > 0 && self.rng.unit() < 0.6 {
             nearest(0.5).or(nearest(0.0))?
+        } else if self.rng.unit() < self.who.cunning {
+            self.weak_corner(scene.targets)?
         } else {
             let i = (self.rng.unit() * scene.targets.len() as f32) as usize;
             scene.targets[i.min(scene.targets.len() - 1)]
         };
         self.house_practice = Practice { spot, shots: 0 };
         Some(spot)
+    }
+
+    /// The lowest wall at one of the two front corners. The rooms above come down with it.
+    fn weak_corner(&mut self, targets: &[Vec3]) -> Option<Vec3> {
+        let low = targets.iter().copied().reduce(Vec3::min)?;
+        let high = targets.iter().copied().reduce(Vec3::max)?;
+        let x = if self.rng.unit() < 0.5 { low.x } else { high.x };
+        // The front is the side near the fence, which is at z = 0.
+        let z = if low.z > 0.0 { low.z } else { high.z };
+        let corner = Vec3::new(x, WAIST, z);
+        let far = |t: &Vec3| t.distance(corner);
+        let nearest = targets.iter().copied();
+        nearest.min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// Somewhere close by with a free view of the target.
@@ -512,6 +528,29 @@ impl Rival {
         let spot = self.nav.nearest_open_point(job.at + job.out * ARM)?;
         // A little closer than needed, so a small step aside does not matter.
         ((spot + EYES).distance(job.at) < job.reach() - 0.2).then_some(spot)
+    }
+
+    /// Whether they should drop everything for a room that cracks close by.
+    fn room_is_urgent(&self, scene: &Scene) -> bool {
+        self.who.repair_pause.is_some()
+            && self.task.is_none_or(|t| t.wish != Wish::SaveRoom)
+            && self.close_room(scene).is_some()
+    }
+
+    /// The nearest cracking room that they may still reach in time, and where to stand.
+    fn close_room(&self, scene: &Scene) -> Option<(Job, Vec3)> {
+        self.nearest_job(scene, JobKind::Cracking)
+            .filter(|(_, spot)| spot.ground_distance(self.at) < RESCUE)
+    }
+
+    fn nearest_job(&self, scene: &Scene, kind: JobKind) -> Option<(Job, Vec3)> {
+        let far = |spot: Vec3| spot.ground_distance(self.at);
+        scene
+            .tools
+            .jobs(self.owner)
+            .filter(|j| j.kind == kind && !self.given_up.iter().any(|g| same(&g.0, j)))
+            .filter_map(|j| Some((*j, self.work_spot(j)?)))
+            .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
     }
 
     /// The nearest place beside a wall where the player can't see them.

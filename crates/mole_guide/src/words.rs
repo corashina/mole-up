@@ -89,7 +89,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
             &[
                 Say("Go there and hold"),
                 Key(USE),
-                Say("for 3 seconds to put a support under it."),
+                Say("for 1.5 seconds to put a support under it."),
             ],
         ),
         Lesson::Fix => (
