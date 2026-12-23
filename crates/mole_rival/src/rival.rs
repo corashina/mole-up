@@ -4,8 +4,8 @@ use std::f32::consts::{PI, TAU};
 
 use mole_core::Owner;
 use mole_tools::{
-    Aim, CALL_PRICE, CatapultState, Intent, Job, JobKind, Person, STEP, Tool, Use, Vec3, Weapon,
-    World, aim::aim,
+    Aim, CatapultState, Intent, Item, Job, JobKind, Person, STEP, Tool, Use, Vec3, Weapon, World,
+    aim::aim,
 };
 
 use crate::math::{Ground, Rng};
@@ -348,7 +348,8 @@ impl Rival {
 
     /// Decides once for each new threat whether the neighbour notices it.
     fn notice(&mut self, scene: &Scene) {
-        let threats = || scene.tools.threats(self.owner);
+        // Without a radius it is only news.
+        let threats = || scene.tools.threats(self.owner).filter(|t| t.radius > 0.0);
         self.noticed.retain(|n| threats().any(|t| t.id == n.id));
         for threat in threats() {
             if self.noticed.iter().all(|n| n.id != threat.id) {
@@ -380,13 +381,16 @@ impl Rival {
         let proud = scene.foe_damage - self.pride_mark.0 >= PRIDE && now >= self.next_pride;
 
         let planks = scene.tools.planks(self.owner);
+        let kit = scene.tools.kit(self.owner);
         let facts = Facts {
             may_attack: now >= PEACE,
             has_targets: !scene.targets.is_empty(),
             sees_foe: foe.is_some(),
             foe_is_fair: !scene.foe.safe && now >= self.next_foe_rock,
-            catapult_ready: scene.tools.catapult(self.owner).state == CatapultState::Ready,
-            can_call: scene.coins >= CALL_PRICE
+            catapult_ready: kit.has(Item::Catapult)
+                && scene.tools.catapult(self.owner).state == CatapultState::Ready,
+            can_call: kit.has(Item::Plane)
+                && scene.coins >= scene.tools.price(self.owner, Item::Plane)
                 && scene.tools.plane(self.owner).is_none()
                 && now >= self.next_call,
             plane_coming: scene.tools.plane(self.owner).is_some_and(|p| p.left > 0.0),
@@ -463,8 +467,10 @@ impl Rival {
     /// the player's catapult instead of the house.
     fn pick_target(&mut self, scene: &Scene) -> Option<Vec3> {
         let old = self.house_practice;
-        let machine = scene.tools.catapult(self.owner.other());
-        let machine = (machine.state != CatapultState::Broken).then(|| machine.middle());
+        let foe = self.owner.other();
+        let machine = scene.tools.catapult(foe);
+        let there = scene.tools.kit(foe).has(Item::Catapult);
+        let machine = (there && machine.state != CatapultState::Broken).then(|| machine.middle());
         let nearest = |away: f32| {
             let far = |t: &Vec3| t.distance(old.spot);
             let others = scene.targets.iter().copied().filter(|t| far(t) >= away);
@@ -699,11 +705,11 @@ impl Rival {
     ) -> bool {
         let now = self.time();
         if weapon == Weapon::Phone {
-            intent.tool = Tool::Phone;
+            intent.tool = Tool::PLANE;
         }
         if weapon == Weapon::Catapult && !scene.tools.on_catapult(self.owner) {
             // It broke, or it does not answer to the key here.
-            let offered = scene.tools.offer(self.owner) == Some(Use::TakeHold);
+            let offered = scene.tools.offer(self.owner) == Some(Use::TakeHold(Item::Catapult));
             intent.act = offered && !self.acted;
             return task.shot.is_none() && now - arrived < MOMENT;
         }
@@ -713,7 +719,8 @@ impl Rival {
                 let target = self.with_miss(task);
                 let from = match weapon {
                     Weapon::Catapult => scene.tools.catapult(self.owner).muzzle(),
-                    Weapon::Rocks | Weapon::Phone => self.at + EYES,
+                    // The neighbour does not use the other tools yet.
+                    _ => self.at + EYES,
                 };
                 let Some(aim) = aim(weapon, from, target) else {
                     // Out of reach, so aim somewhere else next time.
@@ -734,7 +741,7 @@ impl Rival {
         // The phone stays at the ear for a moment, so the player can see it.
         let hold = match weapon {
             Weapon::Phone => 1.0,
-            Weapon::Rocks | Weapon::Catapult => shot.aim.hold,
+            _ => shot.aim.hold,
         };
         let hold = ((hold / STEP).round() as u32).max(1);
         let ready = weapon != Weapon::Phone || scene.tools.can_mark(self.owner);

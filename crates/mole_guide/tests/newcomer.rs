@@ -32,11 +32,18 @@ impl World for Houses<'_> {
     }
 }
 
-const KINDS: [(Load, MissileKind); 4] = [
+const KINDS: [(Load, MissileKind); 11] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
+    (Load::Gnome, MissileKind::Gnome),
+    (Load::Shard, MissileKind::Shard),
+    (Load::BowlingBall, MissileKind::BowlingBall),
+    (Load::FlowerPot, MissileKind::FlowerPot),
+    (Load::FryingPan, MissileKind::FryingPan),
+    (Load::Rocket, MissileKind::Rocket),
+    (Load::Mower, MissileKind::Mower),
 ];
 
 /// What the player's hands do in one step.
@@ -67,12 +74,7 @@ impl Fight {
         let houses = [cottage.expect("it is there"); 2];
         let sim = Sim::new(houses, &campaign.rules);
         let plot = Plot::new(houses, &campaign.rules);
-        let turned = |x: f32, z: f32| [1.0, -1.0].map(|side| Vector::new(x * side, 0.0, z * side));
-        let (catapults, piles) = (turned(-4.0, 4.5), turned(5.0, 6.0));
-        let yards = [0, 1].map(|i| Yard {
-            catapult: catapults[i],
-            planks: piles[i],
-        });
+        let yards = Owner::BOTH.map(Yard::new);
         let theirs = sim.pieces().iter().filter(|p| p.owner == Owner::Neighbour);
         let centres: Vec<Vector> = theirs.map(|p| p.centre()).collect();
         let low = centres
@@ -180,7 +182,12 @@ impl Fight {
                     owner: Owner::You,
                     coins,
                 } => self.coins -= coins,
-                Order::Prop { .. } | Order::Pay { .. } => {}
+                Order::Prop { .. }
+                | Order::Pay { .. }
+                | Order::Strike { .. }
+                | Order::Knock { .. }
+                | Order::Soak { .. }
+                | Order::Blow { .. } => {}
             }
         }
         self.sim.step(&mole_sim::Intent {
@@ -276,7 +283,7 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
                 tools: Intent {
                     yaw: turn(view.yaw, wanted.yaw),
                     pitch: turn(view.pitch, wanted.pitch),
-                    tool: Tool::Phone,
+                    tool: Tool::PLANE,
                     fire: seconds > 2.0 && seconds % 1.0 < 0.1,
                     ..still
                 },

@@ -1,15 +1,14 @@
 //! Garden gnomes and the bowling ball, which leave the hand like a rock. What they do on the way is
 //! up to the simulation: a gnome breaks into shards, and a ball rolls.
 
-use mole_core::Owner;
-
-use super::{Button, Turn};
-use crate::{Item, Load, Moment, Order, STEP, World, over};
+use super::{Pull, Wait};
+use crate::{Context, Gadget, Input, Item, Load, Moment, Order, Readiness};
 
 /// It leaves the hand this far in front of the eye, in metres.
 const HAND: f32 = 0.4;
 
 /// How one kind of thing is thrown.
+#[derive(Debug)]
 pub(crate) struct Throw {
     load: Load,
     item: Item,
@@ -18,7 +17,7 @@ pub(crate) struct Throw {
     /// Seconds to full power.
     pub fill: f32,
     /// Seconds until the next one is in the hand.
-    pub pause: f32,
+    pause: f32,
 }
 
 /// Heavy and clumsy: it does not fly as far as a rock.
@@ -39,41 +38,52 @@ pub(crate) const BALL: Throw = Throw {
     pause: 6.0,
 };
 
-/// The wait for the next one.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Rest {
-    pub left: f32,
+#[derive(Debug)]
+pub(super) struct Thrower {
+    what: &'static Throw,
+    pull: Pull,
+    wait: Wait,
 }
 
-impl Rest {
-    pub fn wait(&mut self) {
-        self.left = (self.left - STEP).max(0.0);
+impl Thrower {
+    pub fn new(what: &'static Throw) -> Self {
+        Self {
+            what,
+            pull: Pull::default(),
+            wait: Wait::default(),
+        }
     }
 }
 
-impl Throw {
-    pub fn step<W: World>(
-        &self,
-        rest: &mut Rest,
-        button: &mut Button,
-        owner: Owner,
-        turn: &mut Turn<'_, W>,
-    ) {
-        let intent = turn.person(owner).intent;
-        let Some(filled) = button.release(intent.fire, over(rest.left)) else {
+impl Gadget for Thrower {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        self.wait.pass();
+        let Some(filled) = self.pull.release(input, self.wait.over()) else {
             return;
         };
-        rest.left = self.pause;
-        let [slow, fast] = self.speed;
-        let speed = slow + (fast - slow) * (filled / self.fill).min(1.0);
-        let look = intent.look();
-        let at = turn.person(owner).eye + look * HAND;
-        turn.orders.push(Order::Launch {
-            load: self.load,
-            owner,
+        self.wait.begin(self.what.pause * cx.tuning.wait);
+        let [slow, fast] = self.what.speed;
+        let speed = slow + (fast - slow) * (filled / self.what.fill).min(1.0);
+        let look = input.person.intent.look();
+        let at = input.person.eye + look * HAND;
+        cx.orders.push(Order::Launch {
+            load: self.what.load,
+            owner: cx.owner,
             at,
             velocity: look * speed,
         });
-        turn.report(owner, self.item, Moment::Shot, at);
+        cx.happens(self.what.item, Moment::Fires, at);
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.wait.over() {
+            Readiness::Ready
+        } else {
+            Readiness::Waiting(self.wait.share())
+        }
+    }
+
+    fn power(&self) -> Option<f32> {
+        self.pull.power(self.what.fill)
     }
 }

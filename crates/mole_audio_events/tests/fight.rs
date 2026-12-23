@@ -51,10 +51,11 @@ impl Fight {
         let campaign = mole_levels::campaign().unwrap();
         let sim = Sim::new([&campaign.houses[house]; 2], &campaign.rules);
         let turned = |p: Vector| Vector::new(-p.x, p.y, -p.z);
-        let yard = |catapult| Yard {
-            catapult,
-            planks: catapult + Vector::X * 9.0,
-        };
+        let yards = Owner::BOTH.map(|owner| Yard {
+            catapult: CATAPULT * owner.sign(),
+            planks: (CATAPULT + Vector::X * 9.0) * owner.sign(),
+            ..Yard::new(owner)
+        });
         let person = |eye| Person {
             eye,
             coins: 1000,
@@ -64,7 +65,7 @@ impl Fight {
         Self {
             link: SoundLink::new(&sim, campaign.rules.win_share),
             sim,
-            tools: Tools::new([yard(CATAPULT), yard(turned(CATAPULT))], 3),
+            tools: Tools::new(yards, 3),
             people: [person(eye), person(turned(eye))],
             director: Director::new(1),
             walk: mole_sim::Intent::default(),
@@ -103,6 +104,7 @@ impl Fight {
                     Load::Stone => MissileKind::Stone,
                     Load::Piano => MissileKind::Piano,
                     Load::Bathtub => MissileKind::Bathtub,
+                    _ => unreachable!("these kits have only the first tools"),
                 };
                 self.sim.launch(Missile {
                     kind,
@@ -187,7 +189,7 @@ impl Fight {
         caller.intent = Intent {
             yaw,
             pitch,
-            tool: Tool::Phone,
+            tool: Tool::PLANE,
             fire: true,
             ..Intent::default()
         };

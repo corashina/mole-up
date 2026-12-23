@@ -1,58 +1,45 @@
 //! The leaf blower. Its wind sends light things back over the fence: rocks, gnomes, frying pans and
 //! rockets. Pots, stones and pianos are too heavy.
 
-use glam::Vec3;
-use mole_core::Owner;
-
-use super::{Rocket, Tank, Turn};
-use crate::{Event, Item, Moment, Order, Refusal, Tool, World};
+use super::Tank;
+use crate::{Context, Effect, Gadget, Input, Item, Moment, Readiness, Refusal};
 
 /// How far the wind reaches, in metres.
-pub const REACH: f32 = 7.0;
-/// Half its width as a cosine, and the distance within which it catches everything.
-const WIDE: f32 = 0.85;
-const CLOSE: f32 = 1.2;
+const REACH: f32 = 7.0;
 /// The battery lasts for this long, and is full again after this time, in seconds.
 const LASTS: f32 = 5.0;
 const FILLS: f32 = 9.0;
 
-/// Whether something at `at` is in the wind that blows from `from` along `look`.
-pub(crate) fn catches(from: Vec3, look: Vec3, at: Vec3) -> bool {
-    let way = at - from;
-    let far = way.length();
-    far < REACH && (far < CLOSE || way.dot(look) > far * WIDE)
+#[derive(Debug, Default)]
+pub(super) struct Blower {
+    battery: Tank,
 }
 
-pub(crate) fn step<W: World>(
-    tank: &mut Tank,
-    owner: Owner,
-    turn: &mut Turn<'_, W>,
-    rockets: &mut [Rocket],
-) {
-    let person = *turn.person(owner);
-    let wants = turn.holds(owner, Tool::LeafBlower) && person.intent.fire;
-    if let Some(on) = tank.run(wants, LASTS, FILLS) {
-        let moment = if on { Moment::On } else { Moment::Off };
-        turn.report(owner, Item::LeafBlower, moment, person.eye);
-        if !on && wants {
-            let why = Refusal::Empty;
-            turn.events.push(Event::Refused { owner, why });
+impl Gadget for Blower {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        let eye = input.person.eye;
+        let fills = FILLS * cx.tuning.wait;
+        if let Some(on) = self.battery.run(input.fire, LASTS, fills) {
+            let moment = if on { Moment::Fires } else { Moment::Ends };
+            cx.happens(Item::LeafBlower, moment, eye);
+        } else if input.pressed && !self.battery.on {
+            cx.refuse(Refusal::Loading);
+        }
+        if self.battery.on {
+            cx.effects.push(Effect::Wind {
+                owner: cx.owner,
+                from: eye,
+                look: input.person.intent.look(),
+                reach: REACH,
+            });
         }
     }
-    if !tank.on {
-        return;
-    }
-    let look = person.intent.look();
-    turn.orders.push(Order::Blow {
-        owner,
-        at: person.eye,
-        direction: look,
-        reach: REACH,
-    });
-    for rocket in rockets.iter_mut().filter(|r| r.owner != owner) {
-        if catches(person.eye, look, rocket.at) {
-            rocket.owner = owner;
-            rocket.velocity = look * rocket.velocity.length();
+
+    fn readiness(&self) -> Readiness {
+        if self.battery.left < 1.0 {
+            Readiness::Waiting(1.0 - self.battery.left)
+        } else {
+            Readiness::Ready
         }
     }
 }

@@ -38,7 +38,7 @@ impl Plane {
         id: u32,
         eye: Vec3,
         mark: Vec3,
-        world: &impl World,
+        world: &(impl World + ?Sized),
     ) -> Self {
         let mut plane = Self {
             owner,
@@ -58,7 +58,7 @@ impl Plane {
     }
 
     /// Finds what is below now: a roof can be gone since the call.
-    pub(crate) fn look_down(&mut self, world: &impl World) {
+    pub(crate) fn look_down(&mut self, world: &(impl World + ?Sized)) {
         let (hatch, lawn) = (self.hatch(), self.at.with_y(0.0));
         let share = first_touch(world, hatch, lawn - hatch, HALF_WIDTH);
         self.at = hatch.lerp(lawn, share.unwrap_or(1.0));
@@ -87,6 +87,15 @@ impl Plane {
         let before = self.left;
         self.left -= STEP;
         !over(before) && over(self.left)
+    }
+
+    /// A rocket scared the pilot: the load falls where the plane is now.
+    pub(crate) fn drop_now(&mut self) {
+        if let Some(here) = self.position().filter(|_| self.left > 0.0) {
+            self.at = here.with_y(0.0);
+            // The next step drops it and looks what is below.
+            self.left = STEP;
+        }
     }
 
     pub(crate) fn gone(&self) -> bool {

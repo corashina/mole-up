@@ -6,6 +6,15 @@ pub enum Load {
     Stone,
     Piano,
     Bathtub,
+    Gnome,
+    /// A part of a broken gnome.
+    Shard,
+    BowlingBall,
+    /// From the slingshot.
+    FlowerPot,
+    FryingPan,
+    Rocket,
+    Mower,
 }
 
 impl Load {
@@ -14,7 +23,11 @@ impl Load {
     #[must_use]
     pub fn reach(self) -> f32 {
         match self {
-            Self::Rock => 1.2,
+            Self::Rock | Self::Gnome | Self::BowlingBall | Self::Rocket => 1.2,
+            Self::Shard => 0.5,
+            Self::FryingPan => 1.0,
+            Self::Mower => 1.3,
+            Self::FlowerPot => 1.5,
             Self::Stone => 1.8,
             Self::Piano | Self::Bathtub => 3.0,
         }
@@ -24,8 +37,10 @@ impl Load {
     #[must_use]
     pub fn harm(self) -> u32 {
         match self {
-            Self::Rock => 1,
-            Self::Stone => 3,
+            Self::Shard => 0,
+            Self::Rock | Self::Gnome | Self::FryingPan | Self::Rocket => 1,
+            Self::BowlingBall | Self::FlowerPot => 2,
+            Self::Stone | Self::Mower => 3,
             Self::Piano | Self::Bathtub => 4,
         }
     }

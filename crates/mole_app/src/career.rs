@@ -3,6 +3,7 @@
 use mole_gear::Progress;
 use mole_gear::progress::HouseResult;
 use mole_levels::{Campaign, House};
+use mole_tools::Kit;
 use mole_ui::screens::HouseCard;
 
 /// The houses as cards to pick from. Each one opens once the one before it is down.
@@ -32,6 +33,12 @@ fn remark(house: &House, progress: &Progress, open: bool) -> String {
         Some(past) => format!("Not won yet, {}% down", past.best_collapse_percent),
         None => "A new neighbour".to_owned(),
     }
+}
+
+/// What you and the neighbour of this house bring into the fight.
+#[must_use]
+pub fn kits(_progress: &Progress, _house: &House) -> [Kit; 2] {
+    [Kit::default(); 2]
 }
 
 /// Ends a fight and returns the coins it paid. Only a win pays. `collapsed` is the share of the

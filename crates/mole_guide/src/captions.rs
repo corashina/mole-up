@@ -73,6 +73,13 @@ impl Captions {
                     MissileKind::Stone | MissileKind::Piano | MissileKind::Bathtub => {
                         "A crash in your house"
                     }
+                    MissileKind::Gnome => "A garden gnome shatters on your house",
+                    MissileKind::Shard => "Bits of gnome hit your house",
+                    MissileKind::BowlingBall => "A bowling ball rolls through your house",
+                    MissileKind::FlowerPot => "A flower pot smashes into your house",
+                    MissileKind::FryingPan => "A frying pan clangs against your house",
+                    MissileKind::Rocket => "A firework bangs on your house",
+                    MissileKind::Mower => "A lawnmower rams your house",
                 };
                 self.say(text, at, 1);
             }

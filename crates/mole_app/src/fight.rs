@@ -3,16 +3,15 @@
 
 use mole_levels::{House, Plot, Rules};
 use mole_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
-use mole_sim::{Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Vector};
-use mole_tools::{Event as Used, Job, JobKind, Load, Order, Person, Tools, World, Yard};
+use mole_sim::{
+    Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
+};
+use mole_tools::{Event as Used, Job, JobKind, Kit, Load, Order, Person, Tools, World, Yard};
 
 use crate::{Dust, Intent};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
-/// Where the machines stand on your side, as x and z. The other side is turned by half a turn.
-const CATAPULT: [f32; 2] = [-4.0, 4.5];
-const PLANKS: [f32; 2] = [5.0, 6.0];
 /// Steps between two looks at the whole houses, for holes and for places to aim at.
 const LOOK_STEPS: u32 = 15;
 /// Places on your house that the neighbour chooses from.
@@ -26,11 +25,18 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 4] = [
+const LOADS: [(Load, MissileKind); 11] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
     (Load::Bathtub, MissileKind::Bathtub),
+    (Load::Gnome, MissileKind::Gnome),
+    (Load::Shard, MissileKind::Shard),
+    (Load::BowlingBall, MissileKind::BowlingBall),
+    (Load::FlowerPot, MissileKind::FlowerPot),
+    (Load::FryingPan, MissileKind::FryingPan),
+    (Load::Rocket, MissileKind::Rocket),
+    (Load::Mower, MissileKind::Mower),
 ];
 
 fn kind(load: Load) -> MissileKind {
@@ -98,18 +104,11 @@ pub struct Fight {
 }
 
 impl Fight {
-    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `seed` decides what
-    /// happens by chance.
+    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
+    /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, seed: u64) -> Self {
+    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
         let plot = Plot::new(houses, rules);
-        let yard = |owner: Owner| {
-            let place = |[x, z]: [f32; 2]| Vector::new(x, 0.0, z) * owner.sign();
-            Yard {
-                catapult: place(CATAPULT),
-                planks: place(PLANKS),
-            }
-        };
         let rival = Rival::new(
             Owner::Neighbour,
             Character::pensioner(),
@@ -117,7 +116,7 @@ impl Fight {
             seed,
         );
         Self {
-            tools: Tools::new(Owner::BOTH.map(yard), seed as u32),
+            tools: Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32),
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
@@ -169,15 +168,18 @@ impl Fight {
         self.count();
     }
 
-    /// The way you walk. With the catapult in your hands you go to the place behind it by yourself,
+    /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> mole_sim::Intent {
         let walk = intent.walk();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
-        if free || self.winner.is_some() || !self.tools.on_catapult(Owner::You) {
+        let Some(stand) = self.tools.stand(Owner::You) else {
+            return walk;
+        };
+        if free || self.winner.is_some() {
             return walk;
         }
-        let way = self.tools.catapult(Owner::You).stand() - self.sim.person().feet;
+        let way = stand - self.sim.person().feet;
         let ahead = mole_sim::Intent { pitch: 0.0, ..walk }.look();
         let aside = Vector::new(-ahead.z, 0.0, ahead.x);
         // Full speed from half a metre away, and slower on the last bit.
@@ -234,6 +236,29 @@ impl Fight {
                         .retain(|one| one.kind != JobKind::Hole || one.id != job);
                 }
                 Order::Pay { owner, coins } => self.purses[owner.index()].spent += coins,
+                Order::Strike {
+                    load,
+                    owner,
+                    at,
+                    velocity,
+                } => self.sim.strike(Strike {
+                    kind: kind(load),
+                    owner,
+                    at,
+                    velocity,
+                }),
+                Order::Knock { owner } => self.sim.knock_over(owner),
+                Order::Soak {
+                    at,
+                    radius,
+                    seconds,
+                } => self.sim.soak(at, radius, seconds),
+                Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                } => self.sim.blow(owner, from, look, reach),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
                     if let Some(place) = self.jobs.iter().position(this) {
@@ -439,7 +464,7 @@ mod tests {
         let campaign = campaign().expect("the levels load");
         let houses = campaign.pair(0);
         let sim = Sim::new(houses, &campaign.rules);
-        Fight::new(sim, houses, &campaign.rules, 1)
+        Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], 1)
     }
 
     /// Digs all footings of one house away.
@@ -485,7 +510,7 @@ mod tests {
         let call = |fire| Intent {
             yaw: aim.yaw,
             pitch: aim.pitch,
-            tool: Tool::Phone,
+            tool: Tool::PLANE,
             fire,
             ..Intent::default()
         };

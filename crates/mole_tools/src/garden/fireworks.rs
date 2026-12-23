@@ -2,211 +2,223 @@
 //! bangs, and they are the only thing that reaches a plane.
 
 use glam::Vec3;
-use mole_core::Owner;
 
-use super::{Turn, threat};
+use super::{Wait, pass, touches};
 use crate::{
-    Event, Item, Load, Moment, Order, Refusal, STEP, Shot, Threat, World, aim::landing_of,
-    machine::Build, over, tools::scramble,
+    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
+    Refusal, STEP, Threat, intent::direction, over,
 };
 
-pub(crate) const BUILD: Build = Build {
-    health: 3,
-    muzzle: 0.9,
-    turn: 1.2,
-    pitch: [0.0, 1.4],
-};
+pub(crate) const MUZZLE: f32 = 0.9;
+/// How far it turns to each side, and its lowest and highest aim, in radians.
+const TURN: f32 = 1.2;
+const PITCH: [f32; 2] = [0.0, 1.4];
 /// Seconds of burning fuse, which warn the other side, and until the box is full again.
 const FUSE: f32 = 1.5;
 const LOAD: f32 = 14.0;
-pub const ROCKETS: u32 = 6;
+const ROCKETS: u32 = 6;
 /// Seconds between two rockets.
 const PAUSE: f32 = 0.3;
 /// Metres per second, and seconds until a rocket goes off by itself.
 pub(crate) const SPEED: f32 = 20.0;
-const LASTS: f32 = 1.9;
+pub(crate) const LASTS: f32 = 1.9;
 /// How far the rockets fly apart, in radians.
 const APART: f32 = 0.09;
+/// How close a rocket must come to a person to go off, in metres.
+const TOUCH: f32 = 0.4;
+/// Radius of the place where they come down, for the warning, in metres.
+const WIDE: f32 = 2.2;
 /// A rocket turns towards a plane that is this close and not farther to the side than this cosine.
 const SEES: f32 = 45.0;
-const AHEAD: f32 = 0.75;
-const STEER: f32 = 3.5;
-/// Close enough to scare a pilot, in metres.
-const SCARES: f32 = 3.5;
+const AHEAD: f32 = 0.5;
+const STEER: f32 = 0.15;
+/// Close enough to scare a pilot, in metres. Rockets that are lit when the plane comes into sight
+/// must be in time.
+const SCARES: f32 = 6.0;
 
-/// One rocket in the air.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rocket {
-    pub owner: Owner,
-    pub at: Vec3,
-    pub velocity: Vec3,
+#[derive(Clone, Copy, Debug)]
+struct Rocket {
+    at: Vec3,
+    velocity: Vec3,
     /// Seconds until it goes off by itself.
-    pub left: f32,
+    left: f32,
+    /// The other side has blown it back, so it fights against its owner.
+    turned: bool,
 }
 
 impl Rocket {
     /// Flies for one step. Returns false when it has gone off.
-    pub(crate) fn fly<W: World>(&mut self, turn: &mut Turn<'_, W>) -> bool {
+    fn fly(&mut self, input: &Input, cx: &mut Context) -> bool {
         self.left -= STEP;
-        self.chase(turn);
-        let way = self.velocity * STEP;
-        let wall = turn.world.ray(self.at, self.at + way);
-        let person = self.owner.other();
-        let near = turn.touches(person, self.at, 0.4);
+        let plane = cx.foe_plane.filter(|_| !self.turned);
+        if let Some(plane) = plane {
+            let way = plane - self.at;
+            let ahead = self.velocity.normalize_or(Vec3::Y);
+            let wanted = way.normalize_or(ahead);
+            if way.length() < SCARES {
+                cx.effects.push(Effect::ScarePlane {
+                    owner: cx.owner.other(),
+                });
+                cx.happens(Item::Fireworks, Moment::Stopped, self.at);
+                return false;
+            }
+            if way.length() < SEES && ahead.dot(wanted) > AHEAD {
+                self.velocity = ahead.lerp(wanted, STEER).normalize_or(ahead) * SPEED;
+            }
+        }
+        let (owner, target, person) = if self.turned {
+            (cx.owner.other(), cx.owner, input.person)
+        } else {
+            (cx.owner, cx.owner.other(), input.foe)
+        };
+        let end = self.at + self.velocity * STEP;
+        let wall = cx.world.ray(self.at, end);
+        let near = touches(person, self.at, TOUCH);
         if let Some(at) = wall {
-            turn.orders.push(Order::Strike {
+            cx.orders.push(Order::Strike {
                 load: Load::Rocket,
-                owner: self.owner,
+                owner,
                 at,
                 velocity: self.velocity,
             });
         }
         if near {
-            turn.orders.push(Order::Knock { owner: person });
+            cx.orders.push(Order::Knock { owner: target });
         }
-        self.at = wall.unwrap_or(self.at + way);
-        let goes_off = wall.is_some() || near || over(self.left) || self.scares(turn);
+        self.at = wall.unwrap_or(end);
+        let goes_off = wall.is_some() || near || over(self.left);
         if goes_off {
-            turn.report(self.owner, Item::Fireworks, Moment::Hit, self.at);
+            cx.happens(Item::Fireworks, Moment::Works, self.at);
         }
         !goes_off
     }
-
-    fn chase<W: World>(&mut self, turn: &Turn<'_, W>) {
-        let plane = turn.planes[self.owner.other().index()].as_ref();
-        let Some(at) = plane.filter(|p| p.left > 0.0).and_then(|p| p.position()) else {
-            return;
-        };
-        let way = at - self.at;
-        let ahead = self.velocity.normalize_or(Vec3::Y);
-        let wanted = way.normalize_or(ahead);
-        if way.length() < SEES && ahead.dot(wanted) > AHEAD {
-            let steered = ahead.lerp(wanted, (STEER * STEP).min(1.0));
-            self.velocity = steered.normalize_or(ahead) * SPEED;
-        }
-    }
-
-    /// A plane that is close by loses its load where it is now. Returns whether there was one.
-    fn scares<W: World>(&self, turn: &mut Turn<'_, W>) -> bool {
-        let owner = self.owner.other();
-        let Some(plane) = &mut turn.planes[owner.index()] else {
-            return false;
-        };
-        let Some(at) = plane.position().filter(|_| plane.left > 0.0) else {
-            return false;
-        };
-        if at.distance(self.at) > SCARES {
-            return false;
-        }
-        plane.drop_now(turn.world);
-        let owner = self.owner;
-        turn.events.push(Event::PlaneScared { owner, at });
-        true
-    }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Box {
-    shot: Shot,
-    /// Rockets that still wait for their turn, and seconds until the next one.
+#[derive(Debug, Default)]
+pub(super) struct Fireworks {
+    pitch: f32,
+    /// Seconds until the first rocket leaves.
+    fuse: Option<f32>,
+    /// Rockets that still wait for their turn.
     waiting: u32,
-    pause: f32,
-    coming: Option<(u32, Vec3, f32)>,
-    pressed: bool,
+    pause: Wait,
+    wait: Wait,
+    rockets: Vec<Rocket>,
+    danger: Option<Threat>,
 }
 
-impl Box {
-    pub fn wait(&self) -> f32 {
-        match self.shot {
-            Shot::Ready => 0.0,
-            Shot::WindingUp { .. } => 1.0,
-            Shot::Loading { share, .. } => share,
+impl Fireworks {
+    fn shoot(&mut self, from: Vec3, yaw: f32, cx: &mut Context) {
+        self.waiting -= 1;
+        self.pause.begin(PAUSE);
+        let n = cx.new_id();
+        let aside = [0, 8].map(|bits| ((cx.chance(n) >> bits) & 255) as f32 / 127.5 - 1.0);
+        let look = direction(yaw + aside[0] * APART, self.pitch + aside[1] * APART);
+        self.rockets.push(Rocket {
+            at: from,
+            velocity: look * SPEED,
+            left: LASTS,
+            turned: false,
+        });
+        cx.happens(Item::Fireworks, Moment::Fires, from);
+        if self.waiting == 0 {
+            self.wait.begin(LOAD * cx.tuning.wait);
         }
     }
 
-    pub fn threat(&self) -> Option<Threat> {
-        let (id, at, left) = self.coming?;
-        Some(threat(id, Item::Fireworks, at, 2.2, left))
-    }
-
-    pub fn step<W: World>(
-        &mut self,
-        owner: Owner,
-        turn: &mut Turn<'_, W>,
-        rockets: &mut Vec<Rocket>,
-    ) {
-        if let Some((_, _, left)) = &mut self.coming {
-            *left -= STEP;
-            if over(*left) {
-                self.coming = None;
-            }
-        }
-        let person = *turn.person(owner);
-        let pressed = person.intent.fire && !std::mem::replace(&mut self.pressed, person.intent.fire);
-        let free = turn.free[owner.index()];
-        let Some(machine) = turn.machines.get_mut(owner, Item::Fireworks) else {
+    fn light(&mut self, from: Vec3, yaw: f32, rockets: u32, cx: &mut Context) {
+        self.fuse = Some(FUSE);
+        cx.happens(Item::Fireworks, Moment::Warns, from);
+        let far = from + direction(yaw, self.pitch) * SPEED * LASTS;
+        let Some(at) = cx.world.ray(from, far) else {
             return;
         };
-        if machine.is_broken() {
-            self.shot = Shot::load(LOAD);
-            self.waiting = 0;
-            return;
-        }
-        let (muzzle, look) = (machine.muzzle(), machine.look());
-        if self.shot.wait_on(LOAD) {
-            self.waiting = ROCKETS;
-            self.pause = 0.0;
-        }
-        if self.waiting > 0 {
-            self.pause -= STEP;
-            if over(self.pause) {
-                self.pause = PAUSE;
-                self.waiting -= 1;
-                let id = turn.new_id();
-                let aside = [0, 8].map(|bits| (scramble(id, 5) >> bits & 255) as f32 / 127.5 - 1.0);
-                let right = look.cross(Vec3::Y).normalize_or(Vec3::X);
-                let up = right.cross(look);
-                let way = look + (right * aside[0] + up * aside[1]) * APART;
-                rockets.push(Rocket {
-                    owner,
-                    at: muzzle,
-                    velocity: way.normalize_or(look) * SPEED,
-                    left: LASTS,
-                });
-                turn.report(owner, Item::Fireworks, Moment::Shot, muzzle);
-            }
-            return;
-        }
-        if !machine.held || !free {
-            return;
-        }
-        if self.shot != Shot::Ready {
-            if pressed {
-                let why = Refusal::Loading;
-                turn.events.push(Event::Refused { owner, why });
-            }
-            return;
-        }
-        machine.aim(&person);
-        if !pressed {
-            return;
-        }
-        let look = machine.look();
-        self.shot = Shot::WindingUp { left: FUSE };
-        turn.report(owner, Item::Fireworks, Moment::WindUp, muzzle);
-        // Rockets fly almost straight, and the last one comes much later than the first.
-        let far = muzzle + look * SPEED * LASTS;
-        let at = turn.world.ray(muzzle, far);
-        self.coming = at.map(|at| {
-            let last = PAUSE * (ROCKETS - 1) as f32;
-            let seconds = FUSE + at.distance(muzzle) / SPEED + last;
-            (turn.new_id(), at, seconds)
+        // The last rocket comes much later than the first.
+        let last = PAUSE * (rockets - 1) as f32;
+        self.danger = Some(Threat {
+            id: cx.new_id(),
+            item: Item::Fireworks,
+            at,
+            radius: WIDE,
+            left: FUSE + at.distance(from) / SPEED + last,
         });
     }
 }
 
-/// Where the first rocket would go off on something, for tests and the neighbour.
-#[allow(dead_code, reason = "for the neighbour")]
-pub(crate) fn reaches(world: &impl World, from: Vec3, look: Vec3) -> bool {
-    landing_of(world, from, look * SPEED, 0.0).seconds < LASTS
+impl Gadget for Fireworks {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        pass(&mut self.danger);
+        self.wait.pass();
+        self.pause.pass();
+        self.rockets.retain_mut(|rocket| rocket.fly(input, cx));
+        let Some(body) = cx.body.as_mut().filter(|body| !body.broken()) else {
+            return;
+        };
+        let rockets = ROCKETS + cx.tuning.amount;
+        let busy = self.fuse.is_some() || self.waiting > 0;
+        if input.used && !busy {
+            body.turn(input.person.intent.yaw, TURN);
+            let [low, high] = PITCH;
+            self.pitch = input.person.intent.pitch.clamp(low, high);
+        }
+        let (from, yaw) = (body.at + Vec3::Y * MUZZLE, body.yaw);
+        if let Some(left) = &mut self.fuse {
+            *left -= STEP;
+            if over(*left) {
+                self.fuse = None;
+                self.waiting = rockets;
+            }
+        }
+        if self.waiting > 0 && self.pause.over() {
+            self.shoot(from, yaw, cx);
+        } else if input.pressed && !busy {
+            if self.wait.over() {
+                self.light(from, yaw, rockets, cx);
+            } else {
+                cx.refuse(Refusal::Loading);
+            }
+        }
+    }
+
+    fn broke(&mut self) {
+        if self.fuse.take().is_some() {
+            self.danger = None;
+        }
+        self.waiting = 0;
+    }
+
+    fn blown(&mut self, in_wind: &dyn Fn(Vec3) -> bool, look: Vec3) {
+        for rocket in self.rockets.iter_mut().filter(|rocket| in_wind(rocket.at)) {
+            rocket.turned = true;
+            rocket.velocity = look * SPEED;
+        }
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.fuse.is_some() || self.waiting > 0 {
+            Readiness::Waiting(1.0)
+        } else if self.wait.over() {
+            Readiness::Ready
+        } else {
+            Readiness::Waiting(self.wait.share())
+        }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        out.extend(self.danger);
+    }
+
+    fn show(&self, body: Option<&Body>, out: &mut Vec<Part>) {
+        if let Some(body) = body {
+            let mut tubes = Part::new(Model::FireworkBox, body.at, body.yaw);
+            tubes.roll = if body.broken() { 1.2 } else { 0.0 };
+            out.push(tubes);
+        }
+        for rocket in &self.rockets {
+            let way = rocket.velocity;
+            let mut part = Part::new(Model::Rocket, rocket.at, libm::atan2f(way.x, -way.z));
+            part.pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
+            out.push(part);
+        }
+    }
 }

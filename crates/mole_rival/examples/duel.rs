@@ -6,7 +6,7 @@
 use mole_core::Owner;
 use mole_levels::{Campaign, House, PartKind, Plot};
 use mole_rival::{Character, Foe, Rival, Scene, Yard};
-use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
+use mole_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
 use mole_tools::{Job, JobKind, Load, Order, STEP, Tools, Vec3, World};
 
 const WIN: f32 = 0.7;
@@ -33,6 +33,13 @@ fn kind(load: Load) -> MissileKind {
         Load::Stone => MissileKind::Stone,
         Load::Piano => MissileKind::Piano,
         Load::Bathtub => MissileKind::Bathtub,
+        Load::Gnome => MissileKind::Gnome,
+        Load::Shard => MissileKind::Shard,
+        Load::BowlingBall => MissileKind::BowlingBall,
+        Load::FlowerPot => MissileKind::FlowerPot,
+        Load::FryingPan => MissileKind::FryingPan,
+        Load::Rocket => MissileKind::Rocket,
+        Load::Mower => MissileKind::Mower,
     }
 }
 
@@ -42,6 +49,13 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Stone => Load::Stone,
         MissileKind::Piano => Load::Piano,
         MissileKind::Bathtub => Load::Bathtub,
+        MissileKind::Gnome => Load::Gnome,
+        MissileKind::Shard => Load::Shard,
+        MissileKind::BowlingBall => Load::BowlingBall,
+        MissileKind::FlowerPot => Load::FlowerPot,
+        MissileKind::FryingPan => Load::FryingPan,
+        MissileKind::Rocket => Load::Rocket,
+        MissileKind::Mower => Load::Mower,
     }
 }
 
@@ -94,6 +108,8 @@ fn which(kind: MissileKind) -> usize {
         MissileKind::Rock => 0,
         MissileKind::Stone => 1,
         MissileKind::Piano | MissileKind::Bathtub => 2,
+        // The neighbour does not use the other tools yet.
+        _ => 0,
     }
 }
 
@@ -111,6 +127,7 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
     let yard = |owner: Owner| mole_tools::Yard {
         catapult: on_side(owner, -3.0, 4.0),
         planks: on_side(owner, 6.5, 6.0),
+        ..mole_tools::Yard::new(owner)
     };
     let mut tools = Tools::new(Owner::BOTH.map(yard), seed as u32);
     let mut rivals = Owner::BOTH.map(|owner| {
@@ -185,6 +202,29 @@ fn fight(campaign: &Campaign, house: &House, player: &Character, seed: u64) -> O
                     counts[owner.index()].patched += u32::from(sim.patch(job as usize));
                     work.retain(|j| j.kind != JobKind::Hole || j.id != job);
                 }
+                Order::Strike {
+                    load,
+                    owner,
+                    at,
+                    velocity,
+                } => sim.strike(Strike {
+                    kind: kind(load),
+                    owner,
+                    at,
+                    velocity,
+                }),
+                Order::Knock { owner } => sim.knock_over(owner),
+                Order::Soak {
+                    at,
+                    radius,
+                    seconds,
+                } => sim.soak(at, radius, seconds),
+                Order::Blow {
+                    owner,
+                    from,
+                    look,
+                    reach,
+                } => sim.blow(owner, from, look, reach),
                 Order::Prop { owner, job } => {
                     let this = |j: &Job| j.kind == JobKind::Cracking && j.id == job;
                     if let Some(place) = work.iter().position(this) {

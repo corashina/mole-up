@@ -1,22 +1,20 @@
 //! The runaway lawnmower. Its owner points it, pulls the cord, and lets it go. It drives over the
 //! lawn and through the fence, rams what it meets three times, and gives up. A hit turns it around,
-//! and then it drives home and does the same there.
+//! and then it drives back and does the same there.
+
+use std::f32::consts::PI;
 
 use glam::Vec3;
 use mole_core::Owner;
 
-use super::{Turn, threat};
+use super::{Wait, touches};
 use crate::{
-    Event, Item, Load, Moment, Order, Refusal, STEP, Threat, World, intent::direction,
-    machine::Build, over,
+    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
+    Threat, intent::direction, over,
 };
 
-pub(crate) const BUILD: Build = Build {
-    health: 4,
-    muzzle: 0.3,
-    turn: 1.0,
-    pitch: [0.0, 0.0],
-};
+/// How far it can be turned to each side, in radians.
+const TURN: f32 = 1.0;
 /// Seconds of pulling the cord, and until the next mower is ready after the last one gave up.
 const CORD: f32 = 0.8;
 const LOAD: f32 = 16.0;
@@ -24,235 +22,232 @@ const LOAD: f32 = 16.0;
 const GAINS: f32 = 2.2;
 const FASTEST: f32 = 6.0;
 const BACKWARDS: f32 = 1.6;
-/// Height of its front above the lawn, and half its length, in metres.
+/// Height of its front above the lawn, half its length, and how near it touches things to its
+/// side, in metres.
 const FRONT: f32 = 0.35;
 const HALF: f32 = 0.45;
+const SIDE: f32 = 0.7;
 /// It backs up for this long after each blow, in seconds, and gives up after this many.
 const BACKS: f32 = 0.8;
 const BLOWS: u32 = 3;
 /// It weaves this far to each side, in radians.
 const WEAVES: f32 = 0.05;
-/// Longest drive in seconds, and how far from the middle of the plot it gets, in metres.
+/// Longest drive in seconds, and how far from the middle of the plot it gets, as x and z in metres.
 const LONGEST: f32 = 18.0;
-const EDGE: [f32; 2] = [11.0, 21.0];
-/// How far its driver could look ahead, for the warning, in metres.
+const EDGE: [f32; 2] = [10.5, 20.5];
+/// It does not run into its owner in this time, in seconds.
+const LEAVES: f32 = 1.5;
+/// How far the warning looks ahead, in metres, and in every how many steps.
 const AHEAD: f32 = 40.0;
+const LOOKS: u32 = 10;
+/// People who are farther away from its goal than this are safe, in metres.
+const WIDE: f32 = 1.3;
+/// A person who hits it with a rock comes this close, in metres.
+const HIT: f32 = 0.9;
 
 /// A mower on its own way.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drive {
-    /// Who it fights for now. A hit turns it against the one who sent it.
-    pub owner: Owner,
-    pub at: Vec3,
-    pub yaw: f32,
-    /// Below 0 while it backs up.
-    pub speed: f32,
-    pub blows_left: u32,
-    pub age: f32,
+#[derive(Clone, Copy, Debug)]
+struct Drive {
+    /// Who it fights for now. A hit turns it against whoever sent it.
+    side: Owner,
+    at: Vec3,
+    yaw: f32,
+    speed: f32,
+    blows_left: u32,
+    age: f32,
+    steps: u32,
+    /// Seconds for which it still backs up.
     backs: f32,
     id: u32,
     /// Where it will hit next.
     goal: Option<Vec3>,
-    /// The person it has already knocked over.
+    /// It has already knocked this person over.
     bumped: Option<Owner>,
 }
 
-#[derive(Clone, Copy, Debug)]
-enum State {
-    Ready,
-    Cord(f32),
-    Drives(Drive),
-    /// Seconds until a new one is there.
-    Gone(f32),
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Mower {
-    state: State,
-    pressed: bool,
-}
-
-impl Default for Mower {
-    fn default() -> Self {
-        Self {
-            state: State::Ready,
-            pressed: false,
-        }
-    }
-}
-
-impl Mower {
-    pub fn drive(&self) -> Option<&Drive> {
-        match &self.state {
-            State::Drives(drive) => Some(drive),
-            _ => None,
-        }
-    }
-
-    pub fn wait(&self) -> f32 {
-        match self.state {
-            State::Ready => 0.0,
-            State::Cord(_) | State::Drives(_) => 1.0,
-            State::Gone(left) => left / LOAD,
-        }
-    }
-
-    pub fn threat(&self) -> Option<Threat> {
-        let drive = self.drive()?;
-        let goal = drive.goal?;
-        let way = goal.distance(drive.at);
-        // It still gains speed at first.
-        let gains = (FASTEST - drive.speed).max(0.0) / GAINS;
-        let left = way / FASTEST + gains * (FASTEST - drive.speed) / FASTEST / 2.0;
-        Some(threat(drive.id, Item::Mower, goal, 1.3, left.max(0.1)))
-    }
-
-    /// Something landed. A mower that is hit turns around.
-    pub fn hit(&mut self, sender: Owner, load: Load, at: Vec3, events: &mut Vec<Event>) {
-        let State::Drives(drive) = &mut self.state else {
-            return;
-        };
-        let turns = !matches!(load, Load::Mower | Load::Shard);
-        // The things of its own side do it too, which serves them right.
-        if turns && drive.at.distance(at) < load.reach().max(0.9) && drive.age > 0.5 {
-            drive.owner = drive.owner.other();
-            drive.yaw += std::f32::consts::PI;
-            drive.speed = 0.0;
-            drive.backs = 0.0;
-            drive.age = 0.0;
-            drive.bumped = None;
-            drive.blows_left = BLOWS;
-            drive.goal = None;
-            events.push(Event::Used {
-                owner: sender,
-                item: Item::Mower,
-                moment: Moment::TurnedBack,
-                at: drive.at,
-            });
-        }
-    }
-
-    pub fn step<W: World>(&mut self, owner: Owner, turn: &mut Turn<'_, W>) {
-        let person = *turn.person(owner);
-        let pressed = person.intent.fire && !std::mem::replace(&mut self.pressed, person.intent.fire);
-        let free = turn.free[owner.index()];
-        match &mut self.state {
-            State::Drives(drive) => {
-                if !drive.go_on(turn) {
-                    turn.report(owner, Item::Mower, Moment::Lost, drive.at);
-                    self.state = State::Gone(LOAD);
-                }
-                return;
-            }
-            State::Gone(left) => {
-                *left -= STEP;
-                if over(*left) {
-                    self.state = State::Ready;
-                }
-            }
-            State::Ready | State::Cord(_) => {}
-        }
-        let Some(machine) = turn.machines.get_mut(owner, Item::Mower) else {
-            return;
-        };
-        if machine.is_broken() {
-            self.state = State::Gone(LOAD);
-            return;
-        }
-        let held = machine.held && free;
-        match &mut self.state {
-            State::Cord(left) => {
-                *left -= STEP;
-                if over(*left) {
-                    let (at, yaw) = (machine.at, machine.yaw);
-                    let id = turn.new_id();
-                    self.state = State::Drives(Drive {
-                        owner,
-                        at: at.with_y(FRONT),
-                        yaw,
-                        speed: 0.5,
-                        blows_left: BLOWS,
-                        age: 0.0,
-                        backs: 0.0,
-                        id,
-                        goal: None,
-                        bumped: None,
-                    });
-                    turn.machines.let_go(owner, turn.events);
-                    turn.report(owner, Item::Mower, Moment::Shot, at);
-                }
-            }
-            State::Ready if held => {
-                machine.aim(&person);
-                if pressed {
-                    let at = machine.at;
-                    self.state = State::Cord(CORD);
-                    turn.report(owner, Item::Mower, Moment::WindUp, at);
-                }
-            }
-            State::Gone(_) if held && pressed => turn.events.push(Event::Refused {
-                owner,
-                why: Refusal::Loading,
-            }),
-            _ => {}
-        }
-    }
+#[derive(Debug, Default)]
+pub(super) struct Mower {
+    cord: Option<f32>,
+    drive: Option<Drive>,
+    wait: Wait,
 }
 
 impl Drive {
+    fn new(side: Owner, at: Vec3, yaw: f32, id: u32) -> Self {
+        Self {
+            side,
+            at: at.with_y(FRONT),
+            yaw,
+            speed: 0.5,
+            blows_left: BLOWS,
+            age: 0.0,
+            steps: 0,
+            backs: 0.0,
+            id,
+            goal: None,
+            bumped: None,
+        }
+    }
+
     /// Returns false when it has given up.
-    fn go_on<W: World>(&mut self, turn: &mut Turn<'_, W>) -> bool {
+    fn go_on(&mut self, input: &Input, cx: &mut Context) -> bool {
         self.age += STEP;
+        self.steps += 1;
         if self.backs > 0.0 {
             self.backs -= STEP;
             let back = self.at - direction(self.yaw, 0.0) * BACKWARDS * STEP;
-            if turn.world.ray(self.at, back).is_none() {
+            if cx.world.ray(self.at, back).is_none() {
                 self.at = back;
             }
-            self.speed = if over(self.backs) { 0.0 } else { -BACKWARDS };
+            self.speed = 0.0;
             return true;
         }
         if self.blows_left == 0 || self.age > LONGEST {
             return false;
         }
         self.speed = (self.speed + GAINS * STEP).min(FASTEST);
-        let weave = libm::sinf(self.age * 5.0) * WEAVES;
-        let ahead = direction(self.yaw + weave, 0.0);
-        let nose = ahead * (HALF + self.speed * STEP);
-        // The warning looks far ahead, but not in every step.
-        if (self.age / STEP) as u32 % 10 == 1 {
+        let ahead = direction(self.yaw + libm::sinf(self.age * 5.0) * WEAVES, 0.0);
+        if self.steps % LOOKS == 1 {
             let straight = direction(self.yaw, 0.0);
-            self.goal = turn.world.ray(self.at, self.at + straight * AHEAD);
+            self.goal = cx.world.ray(self.at, self.at + straight * AHEAD);
         }
 
-        for who in Owner::BOTH {
-            let own = who == self.owner && self.age < 1.5;
-            if !own && self.bumped != Some(who) && turn.touches(who, self.at, HALF + 0.35) {
+        for (who, person) in [(cx.owner, input.person), (cx.owner.other(), input.foe)] {
+            let own = who == self.side && self.age < LEAVES;
+            if !own && self.bumped != Some(who) && touches(person, self.at, SIDE) {
                 self.bumped = Some(who);
-                turn.orders.push(Order::Knock { owner: who });
+                cx.orders.push(Order::Knock { owner: who });
             }
         }
-        // Its own machine is where it came from.
-        let machine = turn.machines.iter().find(|m| {
-            m.owner != self.owner && !m.is_broken() && {
-                let way = m.at.with_y(self.at.y) - self.at;
-                way.length() < HALF + 0.7 && way.dot(ahead) > 0.0
-            }
-        });
-        let machine = machine.map(|m| m.at.with_y(self.at.y));
-        if let Some(at) = turn.world.ray(self.at, self.at + nose).or(machine) {
-            turn.orders.push(Order::Strike {
+        let nose = ahead * (HALF + self.speed * STEP);
+        let wall = cx.world.ray(self.at, self.at + nose);
+        if let Some(at) = wall.or_else(|| self.machine(ahead, cx)) {
+            cx.orders.push(Order::Strike {
                 load: Load::Mower,
-                owner: self.owner,
+                owner: self.side,
                 at,
                 velocity: ahead * self.speed,
             });
-            turn.report(self.owner, Item::Mower, Moment::Hit, at);
+            cx.happens(Item::Lawnmower, Moment::Works, at);
             self.blows_left -= 1;
             self.backs = BACKS;
             return true;
         }
         self.at += ahead * self.speed * STEP;
         self.at.x.abs() < EDGE[0] && self.at.z.abs() < EDGE[1]
+    }
+
+    /// A machine of the side that it drives against, if it runs into one now.
+    fn machine(&self, ahead: Vec3, cx: &Context) -> Option<Vec3> {
+        if self.side != cx.owner {
+            return None;
+        }
+        let places = cx.foe_machines.iter().map(|at| at.with_y(self.at.y));
+        let mut met = places.filter(|at| {
+            let way = *at - self.at;
+            way.length() < HALF + SIDE && way.dot(ahead) > 0.0
+        });
+        met.next()
+    }
+
+    /// Seconds until it reaches a place.
+    fn seconds_to(&self, goal: Vec3) -> f32 {
+        let missing = (FASTEST - self.speed).max(0.0);
+        // It still gains speed at first, and so loses some time.
+        goal.distance(self.at) / FASTEST + missing * missing / (2.0 * GAINS * FASTEST)
+    }
+}
+
+impl Gadget for Mower {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        self.wait.pass();
+        if let Some(drive) = &mut self.drive {
+            if !drive.go_on(input, cx) {
+                let at = drive.at;
+                self.drive = None;
+                self.wait.begin(LOAD * cx.tuning.wait);
+                cx.happens(Item::Lawnmower, Moment::Stopped, at);
+            }
+        }
+        let away = self.drive.is_some() || !self.wait.over();
+        let owner = cx.owner;
+        let Some(body) = cx.body.as_mut() else { return };
+        body.away = away;
+        if away || body.broken() {
+            if input.pressed && !body.broken() {
+                cx.refuse(Refusal::Loading);
+            }
+            return;
+        }
+        let (at, yaw) = (body.at, body.yaw);
+        if let Some(left) = &mut self.cord {
+            *left -= STEP;
+            if over(*left) {
+                self.cord = None;
+                body.away = true;
+                self.drive = Some(Drive::new(owner, at, yaw, cx.new_id()));
+                cx.happens(Item::Lawnmower, Moment::Fires, at);
+            }
+            return;
+        }
+        if input.used {
+            body.turn(input.person.intent.yaw, TURN);
+        }
+        if input.pressed {
+            self.cord = Some(CORD);
+            cx.happens(Item::Lawnmower, Moment::Warns, at);
+        }
+    }
+
+    fn landed(&mut self, load: Load, at: Vec3) {
+        let Some(drive) = &mut self.drive else { return };
+        let turns = !matches!(load, Load::Mower | Load::Shard);
+        if turns && drive.age > 0.5 && drive.at.distance(at) < load.reach().max(HIT) {
+            // It starts its way anew, against the other side.
+            let (side, id) = (drive.side.other(), drive.id);
+            *drive = Drive::new(side, drive.at, drive.yaw + PI, id);
+        }
+    }
+
+    fn broke(&mut self) {
+        self.cord = None;
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.drive.is_some() || self.cord.is_some() {
+            Readiness::Waiting(1.0)
+        } else if self.wait.over() {
+            Readiness::Ready
+        } else {
+            Readiness::Waiting(self.wait.share())
+        }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        let Some(drive) = &self.drive else { return };
+        if let Some(goal) = drive.goal {
+            out.push(Threat {
+                id: drive.id,
+                item: Item::Lawnmower,
+                at: goal,
+                radius: WIDE,
+                left: drive.seconds_to(goal).max(0.1),
+            });
+        }
+    }
+
+    fn show(&self, body: Option<&Body>, out: &mut Vec<Part>) {
+        if let Some(drive) = &self.drive {
+            let at = drive.at.with_y(0.0);
+            let mut part = Part::new(Model::Lawnmower, at, drive.yaw);
+            // It shakes, and more so after a blow.
+            let shakes = if drive.backs > 0.0 { 0.12 } else { 0.03 };
+            part.roll = libm::sinf(drive.age * 40.0) * shakes;
+            out.push(part);
+        } else if let Some(body) = body.filter(|body| !body.away) {
+            let mut part = Part::new(Model::Lawnmower, body.at, body.yaw);
+            part.roll = if body.broken() { 1.2 } else { 0.0 };
+            out.push(part);
+        }
     }
 }

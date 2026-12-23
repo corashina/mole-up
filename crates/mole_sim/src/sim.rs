@@ -50,6 +50,7 @@ pub struct Sim {
     launched: Vec<Missile>,
     flying: Vec<Flying>,
     strikes: Vec<Strike>,
+    knocked: [bool; 2],
     /// Leaf blowers of the next step: whose, from where, which way and how far.
     winds: Vec<(Owner, Vector, Vector, f32)>,
     next_id: u32,
@@ -87,6 +88,7 @@ impl Sim {
             launched: Vec::new(),
             flying: Vec::new(),
             strikes: Vec::new(),
+            knocked: [false; 2],
             winds: Vec::new(),
             next_id: 0,
             floods: Floods::default(),
@@ -116,7 +118,12 @@ impl Sim {
         }
         let down = self.down(Owner::You) > 0.0;
         if self.person.walk(intent, down, &self.soil, &mut self.house) {
-            self.knock_over(Owner::You);
+            self.sit_down(Owner::You);
+        }
+        for owner in Owner::BOTH {
+            if std::mem::take(&mut self.knocked[owner.index()]) {
+                self.sit_down(owner);
+            }
         }
         for blow in std::mem::take(&mut self.strikes) {
             let piece = self.house.touching(blow.at, TOUCH);
@@ -147,7 +154,7 @@ impl Sim {
         for one in &mut flying {
             let hit = one.step(people, &self.soil, &mut self.house, &mut self.events);
             if let Some(owner) = hit {
-                self.knock_over(owner);
+                self.sit_down(owner);
             }
         }
         let shards: Vec<Missile> = flying.iter().flat_map(Flying::shards).collect();
@@ -180,7 +187,7 @@ impl Sim {
         for owner in Owner::BOTH {
             let feet = self.feet(owner);
             if feet.is_some_and(|feet| feet.distance(at) < radius * SHOCK_REACH) {
-                self.knock_over(owner);
+                self.sit_down(owner);
             }
         }
     }
@@ -192,8 +199,13 @@ impl Sim {
         }
     }
 
-    /// Makes somebody sit down, unless they do already or are still safe.
+    /// Knocks somebody over at the start of the next step, unless they sit already or are still
+    /// safe. This is for things that find their own way.
     pub fn knock_over(&mut self, owner: Owner) {
+        self.knocked[owner.index()] = true;
+    }
+
+    fn sit_down(&mut self, owner: Owner) {
         let knock = &mut self.knocks[owner.index()];
         if knock.down > 0.0 || knock.safe > 0.0 {
             return;

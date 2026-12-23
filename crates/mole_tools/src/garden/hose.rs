@@ -1,10 +1,13 @@
 //! The garden hose. Its water makes a wall soft for a time, so the next hit breaks more of it.
 
 use glam::Vec3;
-use mole_core::Owner;
+use mole_core::GRAVITY;
 
-use super::{Tank, Turn};
-use crate::{Item, Moment, Order, Refusal, STEP, Tool, World, aim::landing_of};
+use super::Tank;
+use crate::{
+    Body, Context, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal, STEP,
+    aim::landing_of,
+};
 
 /// Metres per second. Aimed a little up, the water reaches a wall 14 m away.
 pub(crate) const SPEED: f32 = 13.0;
@@ -16,73 +19,87 @@ const EVERY: f32 = 0.2;
 /// A wall gets wet this far around the water, in metres, and dries after this many seconds.
 const RADIUS: f32 = 1.1;
 const DRIES: f32 = 12.0;
+/// Drops that show the water, and seconds in the air between two of them.
+const DROPS: u32 = 14;
+const APART: f32 = 0.08;
 
 /// The water in the air.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Jet {
-    pub from: Vec3,
-    pub velocity: Vec3,
+#[derive(Clone, Copy, Debug, Default)]
+struct Jet {
+    from: Vec3,
+    velocity: Vec3,
     /// Where it lands, and after how many seconds in the air.
-    pub at: Vec3,
-    pub seconds: f32,
+    end: Vec3,
+    seconds: f32,
+    age: f32,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Hose {
+#[derive(Debug, Default)]
+pub(super) struct Hose {
     tank: Tank,
     jet: Option<Jet>,
     /// Seconds until the next look.
     next: f32,
-    pressed: bool,
 }
 
-impl Hose {
-    pub fn jet(&self) -> Option<&Jet> {
-        self.jet.as_ref()
-    }
-
-    pub fn empty(&self) -> f32 {
-        1.0 - self.tank.left
-    }
-
-    pub fn step<W: World>(&mut self, owner: Owner, turn: &mut Turn<'_, W>) {
-        let person = *turn.person(owner);
-        let wants = turn.holds(owner, Tool::Hose) && person.intent.fire;
-        let pressed = wants && !std::mem::replace(&mut self.pressed, wants);
-        let changed = self.tank.run(wants, LASTS, FILLS);
-        if let Some(on) = changed {
-            let moment = if on { Moment::On } else { Moment::Off };
-            turn.report(owner, Item::Hose, moment, person.eye);
-        } else if pressed && !self.tank.on {
-            let why = Refusal::Empty;
-            turn.events.push(crate::Event::Refused { owner, why });
+impl Gadget for Hose {
+    fn step(&mut self, input: &Input, cx: &mut Context) {
+        let eye = input.person.eye;
+        if let Some(on) = self.tank.run(input.fire, LASTS, FILLS * cx.tuning.wait) {
+            let moment = if on { Moment::Fires } else { Moment::Ends };
+            cx.happens(Item::Hose, moment, eye);
+        } else if input.pressed && !self.tank.on {
+            cx.refuse(Refusal::Loading);
         }
         if !self.tank.on {
             self.jet = None;
             self.next = 0.0;
             return;
         }
-        let look = person.intent.look();
-        let from = person.eye - Vec3::Y * 0.35 + look * 0.5;
+        let look = input.person.intent.look();
+        let from = eye - Vec3::Y * 0.35 + look * 0.5;
         let velocity = look * SPEED;
+        let mut jet = Jet {
+            from,
+            velocity,
+            age: self.jet.map_or(0.0, |jet| jet.age) + STEP,
+            ..self.jet.unwrap_or_default()
+        };
         self.next -= STEP;
         if self.next <= 0.0 {
             self.next = EVERY;
-            let landing = landing_of(turn.world, from, velocity, 0.0);
-            self.jet = Some(Jet {
-                from,
-                velocity,
-                at: landing.at,
-                seconds: landing.seconds,
-            });
-            turn.orders.push(Order::Soak {
-                owner,
+            let landing = landing_of(cx.world, from, velocity, 0.0);
+            (jet.end, jet.seconds) = (landing.at, landing.seconds);
+            cx.orders.push(Order::Soak {
                 at: landing.at,
                 radius: RADIUS,
                 seconds: DRIES,
             });
-        } else if let Some(jet) = &mut self.jet {
-            (jet.from, jet.velocity) = (from, velocity);
+        }
+        self.jet = Some(jet);
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.tank.left < 1.0 {
+            Readiness::Waiting(1.0 - self.tank.left)
+        } else {
+            Readiness::Ready
+        }
+    }
+
+    fn show(&self, _body: Option<&Body>, out: &mut Vec<Part>) {
+        let Some(jet) = &self.jet else { return };
+        out.push(Part::new(Model::Splash, jet.end, 0.0));
+        for i in 0..DROPS {
+            let t = i as f32 * APART + jet.age % APART;
+            if t > jet.seconds {
+                return;
+            }
+            let at = jet.from + jet.velocity * t - Vec3::Y * GRAVITY * t * t / 2.0;
+            let way = jet.velocity - Vec3::Y * GRAVITY * t;
+            let mut drop = Part::new(Model::Water, at, libm::atan2f(way.x, -way.z));
+            drop.pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
+            out.push(drop);
         }
     }
 }
