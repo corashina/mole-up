@@ -1,6 +1,6 @@
-# Mole Up
+# Fence Feud
 
-A first-person browser game in Rust. The player is a mole who digs under a house until it collapses. Read `README.md` for commands, limits and folder layout.
+A first-person browser game in Rust. Two neighbours fight with household tools and destroy each other's house. The computer plays the other neighbour. Read `README.md` for commands, limits and folder layout.
 
 ## Rules for every change
 
@@ -9,8 +9,8 @@ A first-person browser game in Rust. The player is a mole who digs under a house
 - **Keep rules apart from the browser.** Game rules go in crates without browser or engine code, so `cargo test` covers them.
 - **The simulation is repeatable.** Use a fixed step (`mole_core::FixedStep`) and a seeded random generator. Never read the clock inside game rules.
 - **Units:** metres, seconds, radians. Y points up and the lawn is at `y = 0`.
-- **The tone is a harmless cartoon.** Residents and guards never get hurt.
-- The shed prototype on branch `claude/project-thread-74ltxd` is throwaway. Learn from it, but do not copy it in.
+- **The tone is a harmless cartoon.** A hit knocks a person over for three seconds. Nobody gets hurt.
+- **Crate names still start with `mole_`**, from the first version with a mole as the player. They change in one step later, so do not rename one alone.
 - **No game engine.** The approved plan uses `rapier3d` for physics and `glow` on WebGL2 for drawing. Read `docs/plan.md` before you start a new part.
 
 ## Who owns what

@@ -119,7 +119,7 @@ colours! {
     MOLE_PINK = 0xF29A9B;
     CLAW = 0xFFF0CF;
 
-    /// Danger: only guards' tools and alerts may use this as a main colour.
+    /// Danger: only warnings and alerts may use this as a main colour.
     HAZARD = 0xFF9F1C;
     ALERT = 0xFF4B3A;
     /// The pest controller's smoke.

@@ -21,6 +21,7 @@ pub enum Deed {
     HitHouse,
     TookHold,
     Shot,
+    LetGo,
     Called,
     Nailed,
     TookPlanks,
@@ -124,6 +125,7 @@ impl Facts {
             let deed = match *event {
                 Event::TookHold { owner: YOU } => Deed::TookHold,
                 Event::WindUp { owner: YOU, .. } => Deed::Shot,
+                Event::LetGo { owner: YOU, .. } => Deed::LetGo,
                 Event::PlaneCalled { owner: YOU, .. } => Deed::Called,
                 Event::Nailed { owner: YOU, .. } => Deed::Nailed,
                 Event::TookPlanks { owner: YOU } => Deed::TookPlanks,

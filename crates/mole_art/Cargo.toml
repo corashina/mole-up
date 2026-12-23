@@ -1,6 +1,6 @@
 [package]
 name = "mole_art"
-description = "Engine-free look of the mole game: palette, models, poses, effects and shaders."
+description = "Engine-free look of the game: palette, models, poses, effects and shaders."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
