@@ -10,44 +10,66 @@ use std::collections::BTreeMap;
 /// Browsers sometimes report one huge movement that no hand made. A real flick stays below this.
 const LARGEST_JUMP_PIXELS: f32 = 500.0;
 
-/// Something the player can do in a house.
+/// Something the player can do in a fight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameAction {
-    /// Move the way the mole looks.
+    /// Walk forward.
     Forward,
-    /// Move backwards.
+    /// Walk backwards.
     Back,
-    /// Move left.
+    /// Step left.
     Left,
-    /// Move right.
+    /// Step right.
     Right,
-    /// Jump on the lawn, climb in a tunnel.
-    Up,
-    /// Run to the nearest open hole, to watch the house fall.
-    Surface,
-    /// Dig, for as long as it is held.
-    Dig,
-    /// Send out a sonar ping.
-    Sonar,
-    /// Open or close the map. The interface handles this one itself.
-    Map,
-    /// Plant a charge.
-    Charge,
+    /// Jump.
+    Jump,
+    /// Throw, shoot or call with what is in the hand. Holding it gives a throw more power.
+    Use,
+    /// Use, repair or take what is within reach.
+    Interact,
+    /// Take the first carried tool in the hand.
+    Tool1,
+    /// Take the second carried tool in the hand.
+    Tool2,
+    /// Take the third carried tool in the hand.
+    Tool3,
+    /// Take the fourth carried tool in the hand.
+    Tool4,
+    /// Take the fifth carried tool in the hand.
+    Tool5,
+    /// Take the sixth carried tool in the hand.
+    Tool6,
+    /// Go back to the own garden, for a player who is stuck.
+    Garden,
 }
 
 impl GameAction {
     /// Every action, in the order of the settings screen.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 14] = [
         Self::Forward,
         Self::Back,
         Self::Left,
         Self::Right,
-        Self::Up,
-        Self::Surface,
-        Self::Dig,
-        Self::Sonar,
-        Self::Map,
-        Self::Charge,
+        Self::Jump,
+        Self::Use,
+        Self::Interact,
+        Self::Tool1,
+        Self::Tool2,
+        Self::Tool3,
+        Self::Tool4,
+        Self::Tool5,
+        Self::Tool6,
+        Self::Garden,
+    ];
+
+    /// The actions that pick a carried tool, in the order of the tool bar.
+    pub const TOOLS: [Self; 6] = [
+        Self::Tool1,
+        Self::Tool2,
+        Self::Tool3,
+        Self::Tool4,
+        Self::Tool5,
+        Self::Tool6,
     ];
 
     /// Name in the save. Never change one, or players lose that binding.
@@ -57,12 +79,16 @@ impl GameAction {
             Self::Back => "back",
             Self::Left => "left",
             Self::Right => "right",
-            Self::Up => "up",
-            Self::Surface => "surface",
-            Self::Dig => "dig",
-            Self::Sonar => "sonar",
-            Self::Map => "map",
-            Self::Charge => "charge",
+            Self::Jump => "jump",
+            Self::Use => "use",
+            Self::Interact => "interact",
+            Self::Tool1 => "tool1",
+            Self::Tool2 => "tool2",
+            Self::Tool3 => "tool3",
+            Self::Tool4 => "tool4",
+            Self::Tool5 => "tool5",
+            Self::Tool6 => "tool6",
+            Self::Garden => "garden",
         }
     }
 }
@@ -117,11 +143,15 @@ impl Default for Controls {
             Binding::Key("KeyA"),
             Binding::Key("KeyD"),
             Binding::Key("Space"),
-            Binding::Key("KeyR"),
             Binding::Mouse(0),
-            Binding::Key("KeyQ"),
-            Binding::Key("KeyM"),
             Binding::Key("KeyE"),
+            Binding::Key("Digit1"),
+            Binding::Key("Digit2"),
+            Binding::Key("Digit3"),
+            Binding::Key("Digit4"),
+            Binding::Key("Digit5"),
+            Binding::Key("Digit6"),
+            Binding::Key("KeyR"),
         ])
     }
 }
@@ -223,7 +253,7 @@ impl PlayInput {
         self.look_pixels[1] += limit(down);
     }
 
-    /// Forgets everything, for a pause or a new house.
+    /// Forgets everything, for a pause or a new fight.
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -258,20 +288,20 @@ mod tests {
     fn free_key_is_bound() {
         let mut controls = Controls::default();
         assert_eq!(
-            controls.rebind(GameAction::Sonar, Binding::Key("KeyF")),
+            controls.rebind(GameAction::Interact, Binding::Key("KeyF")),
             Ok(())
         );
         assert_eq!(
             controls.action(Binding::Key("KeyF")),
-            Some(GameAction::Sonar)
+            Some(GameAction::Interact)
         );
     }
 
     #[test]
     fn taken_key_names_its_owner_and_changes_nothing() {
         let mut controls = Controls::default();
-        let result = controls.rebind(GameAction::Sonar, Binding::Key("KeyM"));
-        assert_eq!(result, Err(GameAction::Map));
+        let result = controls.rebind(GameAction::Interact, Binding::Key("KeyR"));
+        assert_eq!(result, Err(GameAction::Garden));
         assert_eq!(controls, Controls::default());
     }
 
@@ -279,7 +309,7 @@ mod tests {
     fn pressing_the_same_key_again_is_no_conflict() {
         let mut controls = Controls::default();
         assert_eq!(
-            controls.rebind(GameAction::Sonar, Binding::Key("KeyQ")),
+            controls.rebind(GameAction::Interact, Binding::Key("KeyE")),
             Ok(())
         );
     }
@@ -287,9 +317,9 @@ mod tests {
     #[test]
     fn swap_leaves_both_actions_bound() {
         let mut controls = Controls::default();
-        controls.swap(GameAction::Sonar, GameAction::Dig);
-        assert_eq!(controls.binding(GameAction::Sonar), Binding::Mouse(0));
-        assert_eq!(controls.binding(GameAction::Dig), Binding::Key("KeyQ"));
+        controls.swap(GameAction::Interact, GameAction::Use);
+        assert_eq!(controls.binding(GameAction::Interact), Binding::Mouse(0));
+        assert_eq!(controls.binding(GameAction::Use), Binding::Key("KeyE"));
     }
 
     #[test]
@@ -306,32 +336,32 @@ mod tests {
     #[test]
     fn bindings_survive_saving() {
         let mut controls = Controls::default();
-        controls.swap(GameAction::Charge, GameAction::Dig);
+        controls.swap(GameAction::Jump, GameAction::Use);
         let text = serde_json::to_string(&controls).unwrap();
         assert_eq!(serde_json::from_str::<Controls>(&text).unwrap(), controls);
     }
 
     #[test]
     fn unknown_saved_key_falls_back_to_the_default() {
-        let saved = r#"{"sonar":"KeyZZZ","map":"Tab"}"#;
+        let saved = r#"{"interact":"KeyZZZ","garden":"Tab"}"#;
         let controls: Controls = serde_json::from_str(saved).unwrap();
-        assert_eq!(controls.binding(GameAction::Sonar), Binding::Key("KeyQ"));
-        assert_eq!(controls.binding(GameAction::Map), Binding::Key("Tab"));
+        assert_eq!(controls.binding(GameAction::Interact), Binding::Key("KeyE"));
+        assert_eq!(controls.binding(GameAction::Garden), Binding::Key("Tab"));
     }
 
     #[test]
     fn saved_clash_resets_the_controls() {
-        let controls: Controls = serde_json::from_str(r#"{"sonar":"KeyW"}"#).unwrap();
+        let controls: Controls = serde_json::from_str(r#"{"interact":"KeyW"}"#).unwrap();
         assert_eq!(controls, Controls::default());
     }
 
     #[test]
     fn quick_tap_is_still_seen_once() {
         let mut input = PlayInput::default();
-        input.press(GameAction::Sonar);
-        input.release(GameAction::Sonar);
-        assert!(input.take_pressed(GameAction::Sonar));
-        assert!(!input.take_pressed(GameAction::Sonar));
+        input.press(GameAction::Interact);
+        input.release(GameAction::Interact);
+        assert!(input.take_pressed(GameAction::Interact));
+        assert!(!input.take_pressed(GameAction::Interact));
     }
 
     #[test]

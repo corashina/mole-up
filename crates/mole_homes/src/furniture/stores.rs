@@ -6,7 +6,7 @@ use mole_art::palette::{self as p, Rgb};
 
 use super::small::{BOOKS, bottle, jar};
 use super::{Item, middle, wall};
-use crate::shape::{Shape, cloth, grit, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, cloth, grit, leaves, paint, pole, shiny, v, wood};
 
 pub fn barrel() -> Item {
     let band = shiny(p::METAL_DARK);
@@ -428,7 +428,7 @@ pub fn mower() -> Item {
             v(0.0, 0.16, -0.5),
             v(0.42, 0.3, 0.32),
             0.07,
-            cloth(p::HEDGE),
+            leaves(p::HEDGE),
         )
         .rod(
             v(0.05, 0.42, 0.08),

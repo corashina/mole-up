@@ -3,163 +3,62 @@
 //! Shapes carry classes instead of colours; the stylesheet fills them in.
 
 use super::build::{add_shape, add_svg};
-use crate::hud::AlertStage;
-use mole_gear::Equipment;
-use mole_gear::vibration::GuardKind;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
 /// Shapes in a 48 by 48 square: a class and a path each.
 ///
-/// Classes: `p` paper, `a` accent, `s` soil, `g` green, `k` ink, `n` only a line.
+/// Classes: `p` paper, `a` accent, `y` yellow, `k` ink, `n` only a line.
 pub(super) type Icon = &'static [(&'static str, &'static str)];
 
-pub(super) const PAW: Icon = &[
-    (
-        "p",
-        "M4 22 1 8l10 11zM13 15 12 1l9 13zM24 14l5-13 4 14zM35 18 45 7l-2 15z",
-    ),
-    (
-        "pink",
-        "M24 46c-9 0-15-5-15-12L3 24c-1-4 4-6 7-3l2 3-1-9c0-4 7-5 8-1l2 8 2-9c1-4 8-3 8 1l-1 9 5-7c3-3 8 0 7 4l-4 12c0 8-6 14-14 14z",
-    ),
-];
 pub(super) const COIN: Icon = &[
     (
         "y",
         "M24 4c12 0 19 8 20 19 0 12-8 21-20 21S4 36 4 24 12 4 24 4z",
     ),
-    ("k", "M17 34V15l7 8 7-8v19h-4V25l-3 4-3-4v9z"),
-];
-const CLAWS: Icon = &[
-    (
-        "p",
-        "M4 22 1 8l10 11zM13 15 12 1l9 13zM24 14l5-13 4 14zM35 18 45 7l-2 15z",
-    ),
-    (
-        "pink",
-        "M24 46c-9 0-15-5-15-12L3 24c-1-4 4-6 7-3l2 3-1-9c0-4 7-5 8-1l2 8 2-9c1-4 8-3 8 1l-1 9 5-7c3-3 8 0 7 4l-4 12c0 8-6 14-14 14z",
-    ),
-];
-pub(super) const SONAR: Icon = &[
-    (
-        "n",
-        "M6 21C9 11 16 5 25 5s15 6 18 15M14 24c2-6 6-9 11-9s8 3 10 8",
-    ),
-    ("s", "M14 45 21 30h8l7 14z"),
-    ("a", "M25 34c-4 0-7-3-7-7s3-6 7-6 6 3 6 6-2 7-6 7z"),
-];
-pub(super) const MAP: Icon = &[
-    ("p", "M4 10 17 5l14 6 13-5v31l-13 6-14-6-13 5z"),
-    ("n", "M17 6v30M31 12v30"),
-    ("x", "M21 19l7 8M28 18l-7 10"),
-];
-const SENSOR: Icon = &[
-    ("s", "M21 27h7l-1 14-3 5-3-5z"),
-    ("g", "M10 8 38 6l1 21-28 1z"),
-    ("p", "M15 12l18-1 1 10-18 1z"),
-    ("n", "M24 21l5-8M4 34c-2 4-2 7 0 10M44 33c2 4 2 7 0 10"),
-];
-const SLIPPER: Icon = &[
-    (
-        "a",
-        "M5 38c-1-10 2-22 11-22 7 0 6 7 13 10 7 2 15 3 15 11 0 4-3 6-7 6H11c-4 0-6-2-6-5z",
-    ),
-    ("p", "M6 21C5 12 11 6 18 8c5 1 7 6 5 11-5-4-12-3-17 2z"),
-    ("p", "M29 33c-4 0-6-3-6-6s3-5 6-5 6 2 6 5-2 6-6 6z"),
-];
-pub(super) const BOMB: Icon = &[
-    ("n", "M31 13c1-8 9-9 12-3"),
-    ("a", "M43 3l1 5 4 2-5 2-1 5-3-4-5 0 4-4-2-5z"),
-    ("s", "M26 11l9 5-4 7-9-5z"),
-    (
-        "k",
-        "M20 46C10 46 4 39 4 30s7-15 16-15 16 6 16 15-6 16-16 16z",
-    ),
-    ("shine", "M11 28c1-4 4-7 8-7"),
-];
-const DOG: Icon = &[
-    (
-        "y",
-        "M11 13c4-4 22-5 26 0 4 6 3 15 0 22-3 9-23 10-26 0-3-7-4-16 0-22z",
-    ),
-    (
-        "s",
-        "M12 11C3 9 1 20 4 31c6 1 9-6 8-20zM36 11c9-3 12 9 8 20-6 1-9-6-8-20z",
-    ),
-    (
-        "k",
-        "M18 28c2-3 10-3 12 0 0 4-3 6-6 6s-6-2-6-6zM16 17h4v5h-4zM28 17h4v5h-4z",
-    ),
-];
-const BOOT: Icon = &[
-    ("g", "M12 4l17 1 0 20c5 4 15 3 15 12v3H10z"),
-    ("k", "M9 38h36v6H9z"),
-    ("n", "M13 12h16M13 19h16"),
+    ("k", "M12 25 24 13l12 12h-3v10h-6v-6h-6v6h-6V25z"),
 ];
 pub(super) const LOCK: Icon = &[
     ("n", "M15 23v-8c0-12 19-12 19 0v8"),
     ("y", "M8 22l32-1 1 22-33 2z"),
     ("k", "M22 29h5v9h-5z"),
 ];
-const FACE_HEAD: Icon = &[
-    ("f", "M24 45C12 45 8 36 8 24l33-1c0 13-5 22-17 22z"),
-    ("a", "M7 23C5 3 41 1 42 21z"),
-    ("p", "M3 21c10-4 34-5 43-1l-1 5C34 22 14 23 4 26z"),
+pub(super) const ROCK: Icon = &[
+    ("stone", "M5 31 11 14 26 7l14 8 5 16-10 11-20 1z"),
+    ("n", "M12 28l6-9 8-3"),
 ];
-const FACE_CALM: Icon = &[("n", "M14 31c2 2 5 2 7 0M28 31c2 2 5 2 7 0M21 39h6")];
-const FACE_CURIOUS: Icon = &[
-    ("n", "M14 32h6M20 40l8-2M28 26l7 1"),
-    ("k", "M29 30h5v5h-5z"),
+pub(super) const CATAPULT: Icon = &[
+    ("light", "M3 34l40-3 1 7-41 2z"),
+    ("p", "M12 47c-4 0-7-2-7-6s3-6 7-6 6 3 6 6-2 6-6 6z"),
+    ("p", "M36 46c-4 0-6-2-6-6s2-6 6-6 7 2 7 6-3 6-7 6z"),
+    ("light", "M20 33 31 9l5 2-10 23z"),
+    ("stone", "M27 9c-2-5 3-9 8-7s7 6 4 10-10 2-12-3z"),
 ];
-const FACE_ALERT: Icon = &[
-    ("p", "M13 28h8v8h-8zM27 28h8v8h-8z"),
-    ("k", "M16 31h3v3h-3zM30 31h3v3h-3zM21 39h7v3h-7z"),
+pub(super) const PHONE: Icon = &[
+    ("a", "M13 4l22-1 2 41-23 1z"),
+    ("glass", "M17 9l15-1 1 23-15 1z"),
+    ("k", "M22 36h6v5h-6z"),
 ];
-const FACE_HUNTING: Icon = &[
-    ("n", "M12 27l9 4M36 26l-9 5"),
-    ("k", "M15 31h5v4h-5zM28 31h5v4h-5zM17 37h15l-2 6H20z"),
+pub(super) const PLANKS: Icon = &[
+    ("light", "M3 13l41-4 1 10-41 4z"),
+    ("light", "M4 28l40-2 1 10-41 3z"),
+    ("k", "M8 16h3v3H8zM38 12h3v3h-3zM9 31h3v3H9zM38 29h3v3h-3z"),
 ];
-
-/// The icon of a piece of equipment.
-pub(super) fn equipment(equipment: Equipment) -> Icon {
-    match equipment {
-        Equipment::Claws => CLAWS,
-        Equipment::Sonar => SONAR,
-        Equipment::Map => MAP,
-        Equipment::VibrationSensor => SENSOR,
-        Equipment::QuietPaws => SLIPPER,
-        Equipment::Explosives => BOMB,
-    }
-}
-
-/// The icon for whoever is walking above.
-pub(super) fn guard(guard: GuardKind) -> Icon {
-    match guard {
-        GuardKind::Dog => DOG,
-        GuardKind::Homeowner | GuardKind::Gardener | GuardKind::PestController => BOOT,
-    }
-}
+pub(super) const HAMMER: Icon = &[
+    ("light", "M21 18l6-1 3 28-7 1z"),
+    ("stone", "M8 6l29-3 4 7-3 9-28 1z"),
+];
+pub(super) const PIANO: Icon = &[
+    ("k", "M5 41V12C5 3 24 2 26 12c1 8 6 9 13 10 5 1 6 5 6 10v9z"),
+    ("p", "M5 28l39 1v7H5z"),
+    ("n", "M12 29v6M19 29v6M26 29v6M33 29v6M39 29v6"),
+];
+pub(super) const STAR: Icon = &[("y", "M24 3l6 14 15 1-12 10 4 16-13-9-14 9 5-16L3 18l15-1z")];
 
 /// Adds an icon.
 pub(super) fn icon(parent: &Element, class: &str, icon: Icon) -> Result<Element, JsValue> {
     let svg = add_svg(parent, class, "-2 -2 52 52")?;
     shapes(&svg, icon)?;
-    Ok(svg)
-}
-
-/// Adds the guards' mood: a face whose look, not colour, tells the stage.
-pub(super) fn face(parent: &Element, stage: AlertStage) -> Result<Element, JsValue> {
-    let svg = icon(parent, "icon face", FACE_HEAD)?;
-    shapes(
-        &svg,
-        match stage {
-            AlertStage::Calm => FACE_CALM,
-            AlertStage::Curious => FACE_CURIOUS,
-            AlertStage::Alert => FACE_ALERT,
-            AlertStage::Hunting => FACE_HUNTING,
-        },
-    )?;
     Ok(svg)
 }
 
@@ -172,39 +71,24 @@ fn shapes(parent: &Element, icon: Icon) -> Result<(), JsValue> {
 
 /// The title, cut out of card.
 pub(super) fn logo(parent: &Element) -> Result<(), JsValue> {
-    const LETTERS: [(&str, &str, &str); 6] = [
-        (
-            "p",
-            "translate(12 52) rotate(-3)",
-            "M0 118 8 6 37 0 57 48 78 2 108 8 112 116 82 120 78 58 63 90 47 90 33 56 30 120Z",
-        ),
-        (
-            "p",
-            "translate(134 48) rotate(2)",
-            "M50 0 94 12 112 60 92 110 48 122 8 102 0 52 14 10ZM54 34 36 44 32 72 48 90 68 86 78 62 72 40Z",
-        ),
-        (
-            "p",
-            "translate(260 54) rotate(-2)",
-            "M4 2 38 0 40 84 86 80 88 114 4 120Z",
-        ),
-        (
-            "p",
-            "translate(358 48) rotate(1)",
-            "M4 4 86 0 88 30 40 34 40 46 76 44 78 74 40 76 41 88 90 86 92 118 6 121Z",
-        ),
-        (
-            "a",
-            "translate(492 14) rotate(-5)",
-            "M2 2 38 0 40 76 50 90 64 86 72 72 70 2 106 0 108 82 82 118 42 124 10 106Z",
-        ),
-        (
-            "a",
-            "translate(616 8) rotate(6)",
-            "M4 4 66 0 98 20 102 58 76 82 42 82 44 122 8 124ZM40 30 40 54 60 54 68 43 62 31Z",
-        ),
+    const F: &str = "M4 4 86 0 88 30 40 34 40 48 74 46 76 76 40 78 42 120 8 122Z";
+    const E: &str = "M4 4 86 0 88 30 40 34 40 46 76 44 78 74 40 76 41 88 90 86 92 118 6 121Z";
+    const N: &str = "M4 4 36 0 68 58 66 4 100 0 104 116 74 120 37 60 40 118 8 122Z";
+    const C: &str = "M50 0 88 10 96 38 66 48 54 34 38 42 32 70 48 90 66 80 96 88 86 114 46 124 8 102 0 52 14 10Z";
+    const U: &str = "M2 2 38 0 40 76 50 90 64 86 72 72 70 2 106 0 108 82 82 118 42 124 10 106Z";
+    const D: &str = "M4 2 60 0 96 26 104 64 90 102 56 120 6 122ZM40 34 42 88 56 86 68 64 58 36Z";
+    const LETTERS: [(&str, &str, &str); 9] = [
+        ("p", "translate(14 24) rotate(-3)", F),
+        ("p", "translate(114 18) rotate(2)", E),
+        ("p", "translate(216 20) rotate(-2)", N),
+        ("p", "translate(334 16) rotate(3)", C),
+        ("p", "translate(440 22) rotate(-3)", E),
+        ("a", "translate(76 164) rotate(3)", F),
+        ("a", "translate(176 166) rotate(-3)", E),
+        ("a", "translate(282 160) rotate(2)", U),
+        ("a", "translate(404 164) rotate(-4)", D),
     ];
-    let svg = add_svg(parent, "logo", "0 0 740 190")?;
+    let svg = add_svg(parent, "logo", "0 0 550 304")?;
     for layer in ["drop", "face"] {
         let group = add_shape(&svg, "g", &[("class", layer)])?;
         for (class, place, path) in LETTERS {
@@ -301,93 +185,73 @@ pub(super) fn rubble(parent: &Element, class: &str) -> Result<(), JsValue> {
     shapes(&svg, PIECES)
 }
 
-/// The mole, helmet and all, in a 200 by 200 square.
-const MOLE: &[(&str, &str)] = &[
-    ("fur", "M30 200C14 120 40 52 104 50c62 0 88 66 76 150z"),
-    ("belly", "M66 200c-6-44 14-66 40-66s46 22 40 66z"),
-    (
-        "snout",
-        "M78 112c2-20 54-20 56 0 0 18-14 26-28 26s-28-8-28-26z",
-    ),
-    ("a", "M96 100c2-9 20-9 22 0 0 7-5 10-11 10s-11-3-11-10z"),
-    (
-        "k",
-        "M74 88c0-7 10-7 10 0s-10 7-10 0zM128 88c0-7 10-7 10 0s-10 7-10 0z",
-    ),
-    ("y", "M52 74C52 10 160 8 162 72z"),
-    ("y", "M40 74c30-12 104-14 134-2l-3 12C140 74 74 76 43 86z"),
-    ("p", "M92 50c0-16 30-16 30 0s-30 16-30 0z"),
-    (
-        "snout",
-        "M22 176 6 148l16 6 2-18 14 14 12-12 6 18c8 10 4 26-10 30-10 2-20-2-24-10z",
-    ),
-    (
-        "snout",
-        "M184 176l18-28-17 6-1-18-15 14-12-12-5 18c-8 10-4 26 10 30 10 2 18-2 22-10z",
-    ),
-];
-
-pub(super) fn mole(parent: &Element, class: &str) -> Result<(), JsValue> {
-    let svg = add_svg(parent, class, "0 0 208 206")?;
-    shapes(&svg, MOLE)
-}
-
-/// The garden behind the menus, with trouble underneath.
+/// Two gardens behind the menus, with a piano on its way.
 pub(super) fn backdrop(parent: &Element) -> Result<Element, JsValue> {
-    const TUNNEL: &str = "M700 1120C860 900 1080 1010 1230 900s300 40 420-50 160-40 330-60";
     const GARDEN: &[(&str, &str)] = &[
         (
             "sun",
-            "M1700 60c70-4 120 50 118 116-2 70-54 112-120 110-70-2-114-50-112-116 2-62 50-106 114-110z",
+            "M1240 70c60-4 104 42 102 100-2 60-46 96-104 94-60-2-98-42-96-100 2-54 42-90 98-94z",
         ),
         (
             "cloud",
-            "M820 190c-46 0-52-62-6-68 8-50 82-54 100-14 50-22 90 20 70 56 20 30-6 30-30 28z",
+            "M900 250c-46 0-52-62-6-68 8-50 82-54 100-14 50-22 90 20 70 56 20 30-6 30-30 28z",
         ),
         (
             "cloud",
-            "M1080 330c-30 0-38-42-4-48 10-34 60-36 72-8 40-12 62 18 50 42 10 14-10 16-24 14z",
+            "M1760 400c-30 0-38-42-4-48 10-34 60-36 72-8 40-12 62 18 50 42 10 14-10 16-24 14z",
         ),
         (
             "hedge",
-            "M0 600c40-70 120-70 170-20 50-60 150-50 190 0 60-60 140-40 180 10 60-70 160-50 200 0 50-60 150-60 200 0 60-50 140-50 190 0 60-70 150-50 200 0 50-60 150-50 190 0 60-60 150-50 200 0 50-50 130-60 200 0 60-40 140-40 200 10V720H0z",
+            "M0 720c40-70 120-70 170-20 50-60 150-50 190 0 60-60 140-40 180 10 60-70 160-50 200 0 50-60 150-60 200 0 60-50 140-50 190 0 60-70 150-50 200 0 50-60 150-50 190 0 60-60 150-50 200 0 50-50 130-60 200 0 60-40 140-40 200 10V860H0z",
         ),
-    ];
-    const GROUND: &[(&str, &str)] = &[
         (
             "grass",
-            "M-20 652c260-34 560 20 960-8s640-20 1000 4v500H-20z",
-        ),
-        (
-            "soil",
-            "M-20 716c200 26 420-20 700 6s420-26 700-4 360 14 560-2v400H-20z",
-        ),
-        (
-            "pebble",
-            "M180 850c40-20 90-6 88 24s-60 36-88 18-30-30 0-42zM470 990c30-24 100-10 96 22s-80 34-100 14-20-22 4-36zM1010 800c30-12 60 0 56 20s-44 24-60 10-14-22 4-30zM1560 1010c40-16 90-6 90 18s-60 30-86 16-34-24-4-34zM1800 960c26-12 56-2 54 16s-40 20-54 8-14-18 0-24zM330 800c18-8 38 0 36 12s-26 14-36 6-10-12 0-18z",
+            "M-20 782c260-34 560 20 960-8s640-20 1000 4v400H-20z",
         ),
     ];
+    // Where the rocks come from and how they fly.
+    const FLIGHT: &str = "M1010 700C1090 430 1320 380 1490 520";
     let svg = add_svg(parent, "backdrop", "0 0 1920 1080")?;
     // Narrow windows cut off the left, where the menu covers it anyway.
     svg.set_attribute("preserveAspectRatio", "xMaxYMax slice")?;
     shapes(&svg, GARDEN)?;
-    shapes(&svg, GROUND)?;
-    for class in ["tunnel-edge", "tunnel"] {
-        add_shape(&svg, "path", &[("class", class), ("d", TUNNEL)])?;
-    }
-    let house = [(
-        "transform",
-        "translate(1170 164) rotate(-5 260 480) scale(4)",
-    )];
-    house_shapes(&add_shape(&svg, "g", &house)?, 5)?;
-    shapes(
-        &svg,
-        &[(
-            "n",
-            "M1380 700l-26 40 34 26-20 44M1640 690l20 34-26 24 14 30",
-        )],
+    let group =
+        |class: &str, place: &str| add_shape(&svg, "g", &[("class", class), ("transform", place)]);
+    house_shapes(&group("home", "translate(660 334) scale(4)")?, 6)?;
+    house_shapes(
+        &group("home", "translate(1310 340) rotate(3 320 480) scale(4)")?,
+        5,
     )?;
-    let mole = [("transform", "translate(1330 770) rotate(8) scale(.92)")];
-    shapes(&add_shape(&svg, "g", &mole)?, MOLE)?;
+    let holes = group("home", "translate(1310 340) rotate(3 320 480) scale(4)")?;
+    shapes(
+        &holes,
+        &[
+            ("k", "M98 40l9-5 5 5 9 0-3 8 4 7-10 1-7 5-3-7-8-3z"),
+            ("n", "M52 92l6 7-5 6 6 9M108 70l-5 7 7 5-4 8"),
+        ],
+    )?;
+    for post in 0..9 {
+        let x = 1190 + post * 27;
+        let y = 838 + post * 22;
+        let lean = [-3, 2, -1, 4, -2, 1, 3, -4, 2][post];
+        let post = group(
+            "fence",
+            &format!(
+                "translate({x} {y}) rotate({lean}) scale({})",
+                1.0 + post as f32 * 0.06
+            ),
+        )?;
+        shapes(&post, &[("light", "M-15 0v-112l15-20 16 18 1 116z")])?;
+    }
+    shapes(&svg, &[("flight", FLIGHT)])?;
+    for (icon, place) in [
+        (ROCK, "translate(1454 500) rotate(20) scale(1.7)"),
+        (ROCK, "translate(1226 404) rotate(-30) scale(1.4)"),
+        (CATAPULT, "translate(880 740) scale(4)"),
+        (PIANO, "translate(1610 130) rotate(-16) scale(4)"),
+    ] {
+        shapes(&group("toy", place)?, icon)?;
+    }
+    shapes(&svg, &[("n", "M1640 110V50M1710 90V20M1780 80V36")])?;
     Ok(svg)
 }

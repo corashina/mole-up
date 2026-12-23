@@ -78,7 +78,7 @@ impl Sample {
                     title: "Throw a rock",
                     words: &[
                         Word::Say("Hold"),
-                        Word::Key(GameAction::Dig),
+                        Word::Key(GameAction::Use),
                         Word::Say("for more power, then let go."),
                     ],
                     way: None,

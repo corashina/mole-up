@@ -5,7 +5,7 @@ use glam::Vec3;
 use mole_art::house::kit::noise;
 use mole_art::palette::{self as p, Rgb};
 
-use crate::shape::{Shape, cloth, glow, grit, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, glow, grit, leaves, paint, pole, shiny, v, wood};
 
 pub const BOOKS: [Rgb; 7] = [
     p::DOOR_RED,
@@ -176,7 +176,7 @@ pub fn flowers(s: Shape, at: Vec3, vase: Rgb, petals: Rgb) -> Shape {
                 head,
                 (0.007, 0.006),
                 3,
-                cloth(p::HEDGE),
+                leaves(p::HEDGE),
             )
             .blob(head, v(0.05, 0.035, 0.05), cloth(petals))
             .ball(head + Vec3::Y * 0.03, 0.018, paint(p::MONEY));
