@@ -1,6 +1,10 @@
-# Mole Up
+# Fence Feud
 
-A browser game written in Rust. You are a mole, and you dig under a house until it falls down.
+A browser game written in Rust. Two neighbours live in two equal houses, and each destroys the other's house with things found at home. The first house with 70% of it down loses.
+
+![A fight](docs/art/first-fight.jpg)
+
+The rules are in [docs/plan.md](docs/plan.md). The crates still carry the name of the first version, in which the player was a mole.
 
 ## Run it
 
@@ -43,9 +47,17 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 
 | Folder | What it holds |
 |---|---|
-| `crates/mole_app` | The page: start-up, frame loop and wiring |
-| `crates/mole_core` | Engine-free basics, such as the fixed time step |
-| `crates/*` | One crate per part of the game |
+| `crates/mole_app` | The page: start-up, frame loop, one fight and all wiring |
+| `crates/mole_sim` | Houses that break, soil, people and things that fly |
+| `crates/mole_tools` | Rules of the catapult, the plane, rocks and repairs |
+| `crates/mole_rival` | The neighbour played by the computer |
+| `crates/mole_levels` | The ten houses, the plot and all numbers, as data |
+| `crates/mole_gear` | Coins, results and saves |
+| `crates/mole_ui`, `crates/mole_guide` | Menus and display, and hints for new players |
+| `crates/mole_art`, `crates/mole_homes`, `crates/mole_render` | Models, the look of each house, and drawing |
+| `crates/mole_audio*` | Sounds and music made from code |
+| `crates/mole_feel`, `crates/mole_core` | Camera movements, and the fixed time step |
+| `crates/*_viewer` | Pages to look at or listen to one part. Not in the game |
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
 | `.claude` | Nine Claude subagents, one per role, and the ready-made skills they load |

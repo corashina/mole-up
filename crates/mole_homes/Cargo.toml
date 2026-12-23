@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 glam = "0.34.4"
 mole_art = { path = "../mole_art" }
+mole_core = { path = "../mole_core" }
 mole_levels = { path = "../mole_levels" }
 
 [lints]

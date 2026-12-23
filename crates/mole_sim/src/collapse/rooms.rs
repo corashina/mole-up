@@ -8,7 +8,7 @@ use super::{Collapse, PULL, SINK, SQUEEZE};
 use crate::{Event, STEP, random::random, soil::Soil};
 
 /// A room creaks at least this long before it falls, in seconds.
-const CREAK: f32 = 1.5;
+const CREAK: f32 = 4.0;
 /// Rooms that give way together fall one after the other: each storey this much later than the
 /// one below it, and each room up to this much later by chance, in seconds.
 const STOREY_LATER: f32 = 0.35;

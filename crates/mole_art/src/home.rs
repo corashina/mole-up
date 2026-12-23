@@ -23,6 +23,11 @@ pub struct Home {
 }
 
 impl Home {
+    /// Everything that falls by itself. The order is the same for the simulation and the renderer.
+    pub fn bodies(&self) -> impl Iterator<Item = &Body> {
+        self.fittings.iter().filter_map(|f| f.body.as_ref())
+    }
+
     /// Whether a point is in one of the rooms.
     pub fn holds(&self, p: Vec3) -> bool {
         self.rooms
@@ -85,6 +90,19 @@ pub struct Fitting {
     pub hold: Vec3,
     /// Inside the house, so nobody sees it or its shadow while the house stands.
     pub inside: bool,
+    /// Large furniture falls by itself. Then it moves with this body and not with a piece.
+    pub body: Option<Body>,
+}
+
+/// A box that stands in for an object in the simulation, in house space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub middle: Vec3,
+    pub half: Vec3,
+    /// Turn to the left, in radians.
+    pub yaw: f32,
+    /// Kilograms.
+    pub mass: f32,
 }
 
 /// Something that stands on the lawn, with its foot at the origin of its mesh.

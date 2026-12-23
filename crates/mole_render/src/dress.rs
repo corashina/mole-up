@@ -7,6 +7,7 @@ use mole_art::mesh::{Grain, Material, Mesh, Surface};
 use mole_art::palette::{self, Rgb};
 use mole_art::soil::{self, Soil};
 
+use crate::lamps::{self, Lamp};
 use crate::rooms::{self, Furnished};
 use crate::trim::{self, Filling, Openings, Standing};
 
@@ -157,6 +158,9 @@ pub struct Dressed {
     pub shadow: u32,
     /// Triangles that show while the house is whole. The rest is inside.
     pub outside: u32,
+    /// The last of those are glass, from here on.
+    pub glass: u32,
+    pub lamps: Vec<Lamp>,
     /// Corners of walls, floors and ceilings that look into the house, and of what hangs on walls.
     pub inner: Vec<u32>,
     /// The furniture, room by room.
@@ -164,7 +168,8 @@ pub struct Dressed {
 }
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
-/// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte).
+/// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte). The bodies
+/// of [`Home::bodies`] have the numbers after the pieces.
 pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut m = Mesh::new();
     let openings = Openings::find(pieces);
@@ -179,6 +184,8 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     let mut inner = Vec::new();
     // Triangles that add nothing to the shadow.
     let mut dark = Vec::new();
+    // Light falls through these.
+    let mut glass = Vec::new();
     for (number, piece) in pieces.iter().enumerate() {
         let turn = Quat::from_array(piece.rotation);
         let at = Vec3::from(piece.position);
@@ -211,7 +218,10 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             let surface = match opening {
                 Some(o) if o.what == Filling::Door && !v.edge => Surface::wood(coat.door, Grain::Y),
                 Some(o) if o.what == Filling::Pane => {
-                    pane(coat, o.number, (p.y - o.lo.y) / (o.hi.y - o.lo.y))
+                    // From inside nobody sees the lamp in a lit window.
+                    let front = n.dot(at - middle) > 0.0;
+                    let number = if front { o.number } else { usize::MAX };
+                    pane(coat, number, (p.y - o.lo.y) / (o.hi.y - o.lo.y))
                 }
                 _ => match (piece.material, kind) {
                     (PieceMaterial::Glass, _) => pane(coat, usize::MAX, 0.6),
@@ -246,7 +256,13 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
                 };
                 t.iter().all(on)
             });
-            let list = if casts { &mut m.indices } else { &mut dark };
+            let list = if piece.material == PieceMaterial::Glass {
+                &mut glass
+            } else if casts {
+                &mut m.indices
+            } else {
+                &mut dark
+            };
             list.extend(t.iter().map(|i| i + base as u32));
         }
         set_number(&mut m, base, number);
@@ -261,7 +277,17 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         add(m, number, &fitting.mesh);
         Some(number)
     };
-    let (inside, outer): (Vec<_>, Vec<_>) = home.fittings.iter().partition(|f| f.inside);
+    let mut bodies = pieces.len()..;
+    let mut inside = Vec::new();
+    let mut outer = Vec::new();
+    for f in &home.fittings {
+        let body = f.body.and_then(|_| bodies.next());
+        if f.inside || body.is_some() {
+            inside.push((f, body));
+        } else {
+            outer.push(f);
+        }
+    }
     for f in outer {
         fit(&mut m, f);
     }
@@ -272,22 +298,34 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         |at| *coat(coats, at),
         |number, bit| add(&mut m, number, bit),
     );
+    let first = m.triangle_count() as u32;
+    m.indices.append(&mut glass);
     let outside = m.triangle_count() as u32;
     let mut by_room = vec![Vec::new(); home.rooms.len() + 1];
-    for f in inside {
+    for (f, body) in inside {
         // Its hold can be in the floor below the room or in the one above.
         let (lo, hi) = f.mesh.bounds().unwrap_or((f.hold, f.hold));
-        by_room[rooms::room(home, lo.midpoint(hi))].push(f);
+        by_room[rooms::room(home, lo.midpoint(hi))].push((f, body));
     }
     let mut rooms = Vec::new();
     for furniture in by_room.iter().filter(|all| !all.is_empty()) {
         let start = m.triangle_count() as u32;
         let mut holders = Vec::new();
-        for f in furniture {
+        for (f, body) in furniture {
             let from = m.vertices.len() as u32;
-            if let Some(number) = fit(&mut m, f) {
+            let holder = match *body {
+                Some(number) => {
+                    add(&mut m, number, &f.mesh);
+                    Some(number)
+                }
+                None => fit(&mut m, f),
+            };
+            if let Some(number) = holder {
                 holders.push(number);
-                if pieces[number].kind == PieceKind::Wall {
+                if pieces
+                    .get(number)
+                    .is_some_and(|p| p.kind == PieceKind::Wall)
+                {
                     // As light as the wall around it.
                     inner.extend(from..m.vertices.len() as u32);
                 }
@@ -299,6 +337,8 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         mesh: m,
         shadow,
         outside,
+        glass: first,
+        lamps: lamps::find(home, &standing),
         inner,
         rooms,
     }

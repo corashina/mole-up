@@ -14,11 +14,13 @@ use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, SoilVertex};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
 use crate::ground::Ground;
-use crate::patches::{self, Patch};
+use crate::lamps::{self, Lamp};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::Shadows;
 use crate::tools::{Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
+
+use crate::zones::Zones;
 
 /// Metres from which people are drawn with fewer triangles.
 const DISTANT: f32 = 22.0;
@@ -27,6 +29,8 @@ const CROWD: usize = 2;
 const CROWD_DISTANT: f32 = 7.0;
 /// Height of the picture as an angle.
 const FIELD_OF_VIEW: f32 = 1.2;
+/// How much of a window one sees from inside, against what is behind it.
+const GLASS: f32 = 0.22;
 const NEAR: f32 = 0.06;
 const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
@@ -72,6 +76,11 @@ impl Site {
     fn inside(&self, p: Vec3) -> Vec3 {
         self.turn().conjugate() * (p - Vec3::Z * self.middle)
     }
+
+    /// The other way.
+    fn outside(&self, p: Vec3) -> Vec3 {
+        self.turn() * p + Vec3::Z * self.middle
+    }
 }
 
 /// Where a house piece is now.
@@ -109,8 +118,10 @@ pub struct Frame<'a> {
     pub pitch: f32,
     /// Seconds since the last frame. Moves dust.
     pub dt: f32,
-    /// Yours first, in the order of [`Renderer::set_pieces`]. Pieces that did not move cost very little. Empty
-    /// keeps the last places.
+    /// The pieces of your house and of the neighbour's, in the order of [`Renderer::set_pieces`].
+    /// Then the furniture of your house and of the neighbour's, in the order of
+    /// [`mole_art::home::Home::bodies`]. What did not move costs very little. What the list leaves
+    /// out keeps its last place.
     pub places: &'a [Place],
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
@@ -176,7 +187,7 @@ struct Actor {
 
 struct Garden {
     model: Model,
-    patches: Vec<Patch>,
+    zones: Zones,
     shadow: Model,
     /// Things that stand in the garden drop when the soil under them goes.
     poses: Poses,
@@ -197,14 +208,20 @@ struct House {
     shadow: u32,
     /// The triangles that show while the house is whole.
     outside: u32,
+    /// Where the glass begins, the last part of them.
+    glass: u32,
+    lamps: Vec<Lamp>,
     rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
     /// Middle and radius of a ball around the whole house on the plot.
     ball: (Vec3, f32),
     poses: Poses,
-    /// Resting places, which the model's vertices already contain.
+    /// Resting places of the pieces and then of the furniture, which the model's vertices already
+    /// contain.
     rest: Vec<Rest>,
+    /// How many of them are pieces.
+    pieces: usize,
     texels: Vec<f32>,
     /// Nailed planks took the place of these pieces.
     patched: Vec<bool>,
@@ -212,7 +229,7 @@ struct House {
     cast: Vec<f32>,
 }
 
-/// Where a piece stands in the whole house.
+/// Where a piece or a piece of furniture stands in the whole house.
 struct Rest {
     /// On the plot.
     at: Vec3,
@@ -425,11 +442,16 @@ impl Renderer {
         self.stats = Stats::default();
         self.effects.update(frame.dt);
         if !frame.places.is_empty() {
-            let (mut moved, mut rest) = (false, frame.places);
-            for house in &mut self.houses {
-                let (own, others) = rest.split_at(house.rest.len());
-                moved |= house.move_to(&self.gl, own);
-                rest = others;
+            let (mut moved, mut left) = (false, frame.places);
+            let mut next = |count: usize| {
+                let (own, others) = left.split_at(count.min(left.len()));
+                left = others;
+                own
+            };
+            let pieces: Vec<_> = self.houses.iter().map(|h| next(h.pieces)).collect();
+            for (house, pieces) in self.houses.iter_mut().zip(pieces) {
+                let furniture = next(house.rest.len() - house.pieces);
+                moved |= house.move_to(&self.gl, pieces, furniture);
             }
             self.shadows.house(moved, frame.dt);
         }
@@ -527,8 +549,9 @@ impl Renderer {
                 if let Some(mut mesh) = self.garden_due.take() {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
+                    let zones = Zones::sort(&mut mesh);
                     self.garden = Some(Garden {
-                        patches: patches::sort(&mut mesh),
+                        zones,
                         model: Model::new(gl, &mesh)?,
                         shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
                         texels: vec![0.0; poses.len()],
@@ -628,6 +651,7 @@ impl Renderer {
         let camera = opengl::perspective(FIELD_OF_VIEW, aspect, NEAR, FAR)
             * view::look_to_mat4(eye, forward, turn * Vec3::Y);
         let marks = marks(frame.marks, eye).to_cols_array();
+        let lamps = lamps::nearest(self.houses.iter().flat_map(|h| &h.lamps), eye);
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0);
@@ -660,6 +684,7 @@ impl Renderer {
             p.set(gl, "u_lamp", &mood.lamp);
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
             p.set(gl, "u_marks", &marks);
+            p.set(gl, "u_rooms", lamps.as_flattened());
         };
 
         self.fixed
@@ -671,21 +696,27 @@ impl Renderer {
                     continue;
                 }
                 let eye = site.inside(eye);
-                let inside = house.open || site.home.holds(eye);
-                let rooms = if inside { &house.rooms[..] } else { &[] };
+                let inside = site.home.holds(eye);
+                let rooms = if inside || house.open {
+                    &house.rooms[..]
+                } else {
+                    &[]
+                };
+                // From inside one sees through the windows.
+                let solid = if inside { house.glass } else { house.outside };
                 house.poses.bind(gl);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
                     ball_seen(&camera, on_plot, radius)
                 };
-                for range in rooms::visible(rooms, house.outside, eye, seen) {
+                for range in rooms::visible(rooms, solid, eye, seen) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                for range in patches::seen(&garden.patches, &camera) {
+                for range in garden.zones.seen(&camera) {
                     self.stats.add((1, range.len() as u32));
                     garden.model.draw_range(gl, range);
                 }
@@ -730,6 +761,19 @@ impl Renderer {
         self.sky.set(gl, "u_sun", &mood.sun);
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
+
+        if let Some(later) = &self.later {
+            for (house, site) in self.houses.iter().zip(&self.sites) {
+                if site.home.holds(site.inside(eye)) {
+                    self.fixed.begin_glass(gl, GLASS);
+                    later.piece.bind(gl, &[]);
+                    house.poses.bind(gl);
+                    house.model.draw_range(gl, house.glass..house.outside);
+                    self.fixed.end_glass(gl);
+                    self.stats.add((1, house.outside - house.glass));
+                }
+            }
+        }
 
         let sprites = self.effects.sprites(eye);
         if let (Some(later), false) = (&self.later, sprites.is_empty()) {
@@ -841,6 +885,8 @@ impl House {
             mut mesh,
             shadow,
             outside,
+            glass,
+            lamps,
             inner,
             mut rooms,
         } = dress::pieces(&own, home);
@@ -855,11 +901,26 @@ impl House {
         }
         let (middle, radius) = ball(&mesh);
         rooms::add(&mut mesh, &mut rooms);
-        let poses = Poses::new(gl, pieces.len())?;
+        let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
+        let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
+        let furniture = home.bodies().map(|body| {
+            let drawn = bend(body.middle);
+            Rest {
+                at: site.outside(body.middle),
+                bent: turn * (drawn - body.middle),
+                drawn,
+                turn: Quat::from_rotation_y(body.yaw),
+            }
+        });
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             shadow,
             outside,
+            glass,
+            lamps: lamps
+                .into_iter()
+                .map(|l| l.on_plot(turn, site.middle))
+                .collect(),
             rooms,
             open: false,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
@@ -867,12 +928,13 @@ impl House {
             cast: vec![0.0; poses.len()],
             patched: vec![false; pieces.len()],
             poses,
+            pieces: pieces.len(),
             rest: pieces
                 .iter()
                 .zip(&own)
                 .map(|(plot, own)| {
                     let at = Vec3::from(own.position);
-                    let drawn = home.crook.map_or(at, |c| c.apply(at));
+                    let drawn = bend(at);
                     Rest {
                         at: plot.position.into(),
                         bent: turn * (drawn - at),
@@ -880,30 +942,32 @@ impl House {
                         turn: Quat::from_array(own.rotation),
                     }
                 })
+                .chain(furniture)
                 .collect(),
         };
-        let standing: Vec<Place> = pieces
+        let standing: Vec<Place> = house
+            .rest
             .iter()
-            .map(|p| Place {
-                position: p.position,
-                rotation: p.rotation,
+            .map(|rest| Place {
+                position: rest.at.to_array(),
+                rotation: (turn * rest.turn).to_array(),
                 crack: 0.0,
             })
             .collect();
-        house.move_to(gl, &standing);
+        let (own, furniture) = standing.split_at(pieces.len());
+        house.move_to(gl, own, furniture);
         Ok(house)
     }
 
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
-    fn move_to(&mut self, gl: &glow::Context, places: &[Place]) -> bool {
+    fn move_to(&mut self, gl: &glow::Context, pieces: &[Place], furniture: &[Place]) -> bool {
         let (mut moved, mut changed) = (false, false);
-        for ((((place, rest), patched), out), cast) in places
-            .iter()
-            .zip(&self.rest)
-            .zip(&self.patched)
-            .zip(self.texels.chunks_exact_mut(8))
-            .zip(self.cast.chunks_exact(8))
-        {
+        let places = (0..).zip(pieces).chain((self.pieces..).zip(furniture));
+        for (number, place) in places {
+            let rest = &self.rest[number];
+            let texels = 8 * number..8 * (number + 1);
+            let cast = &self.cast[texels.clone()];
+            let out = &mut self.texels[texels];
             // The vertices are in the resting place already, so take that back out.
             let rotation = Quat::from_array(place.rotation) * rest.turn.conjugate();
             let place_at = Vec3::from(place.position);
@@ -913,7 +977,8 @@ impl House {
             let shift = place_at + bent - rotation * rest.drawn;
             let [x, y, z] = shift.to_array();
             let [i, j, k, w] = rotation.to_array();
-            let crack = if *patched { PATCHED } else { place.crack };
+            let patched = self.patched.get(number) == Some(&true);
+            let crack = if patched { PATCHED } else { place.crack };
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
@@ -921,8 +986,12 @@ impl House {
             out.copy_from_slice(&new);
         }
         if changed {
-            let moved = |i: usize| Vec3::from(places[i].position).distance(self.rest[i].at);
+            let place = |i: usize| pieces.get(i).or(furniture.get(i.wrapping_sub(self.pieces)));
+            let moved = |i: usize| {
+                place(i).map_or(0.0, |p| Vec3::from(p.position).distance(self.rest[i].at))
+            };
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
+            self.lamps.iter_mut().for_each(|l| l.follow(moved));
             self.poses.write(gl, &self.texels);
         }
         if moved {

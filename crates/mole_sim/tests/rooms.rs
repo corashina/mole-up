@@ -1,6 +1,6 @@
 //! A house breaks room by room: only a room without support falls, and it warns first.
 
-use mole_sim::{Event, Intent, Owner, RoomStatus, STEP, Sim, Vector};
+use mole_sim::{Event, Furniture, Intent, Owner, Pose, RoomStatus, STEP, Sim, Vector};
 
 const THEM: Owner = Owner::Neighbour;
 /// The houses with real rooms.
@@ -191,4 +191,76 @@ fn a_shared_wall_stays_with_the_room_that_still_stands() {
         .collect();
     let up = wall.iter().filter(|up| **up).count();
     assert!(up * 2 > wall.len(), "{up} of {} pieces", wall.len());
+}
+
+/// A cupboard on the ground floor and one on the upper floor, in the same corner.
+fn furnish(sim: &mut Sim) -> [usize; 2] {
+    let (low, above) = corner(sim);
+    let cupboards = [low, above].map(|r| {
+        let room = &sim.rooms()[r];
+        let half = Vector::new(0.6, 0.9, 0.3);
+        let middle = (room.min + room.max) / 2.0;
+        Furniture {
+            // Floors are 20 cm thick, and a small gap keeps the boxes apart.
+            pose: Pose::from_translation(middle.with_y(room.min.y + 0.21 + half.y)),
+            half,
+            mass: 70.0,
+        }
+    });
+    sim.furnish(&cupboards);
+    [low, above]
+}
+
+fn moved(sim: &Sim, object: usize) -> f32 {
+    let start = sim.furniture().nth(object).expect("it is there").pose;
+    sim.furniture_pose(object)
+        .translation
+        .distance(start.translation)
+}
+
+#[test]
+fn furniture_falls_by_itself_when_its_floor_goes() {
+    let mut sim = fight("brick_cottage");
+    let [low, _] = furnish(&mut sim);
+    wait(&mut sim, 3.0);
+    assert_eq!([moved(&sim, 0), moved(&sim, 1)], [0.0, 0.0]);
+    assert_eq!(sim.moving_bodies(), 0);
+
+    undermine(&mut sim, low);
+    wait(&mut sim, 10.0);
+    let at = sim.furniture_pose(1).translation;
+    assert!(moved(&sim, 1) > 1.0, "it still hangs at {at}");
+    assert!(at.y > -1.5 && at.y < 3.0, "it lies on the rubble: {at}");
+    // It is no part of the floor any more.
+    let floor = sim.pieces().iter().enumerate().find(|(_, p)| {
+        let way = p.centre()
+            - sim
+                .furniture()
+                .nth(1)
+                .expect("it is there")
+                .pose
+                .translation;
+        way.with_y(0.0).length() < 0.9 && (-1.2..-0.9).contains(&way.y)
+    });
+    let (number, piece) = floor.expect("a floor below it");
+    let floor = sim.piece_pose(number).translation - piece.centre();
+    let cupboard = at
+        - sim
+            .furniture()
+            .nth(1)
+            .expect("it is there")
+            .pose
+            .translation;
+    assert!(floor.distance(cupboard) > 0.1, "{floor} and {cupboard}");
+}
+
+#[test]
+fn a_hit_shoves_the_furniture_behind_the_wall() {
+    let mut sim = fight("garden_shed");
+    furnish(&mut sim);
+    let at = sim.furniture_pose(1).translation;
+    sim.hit(at + Vector::X * -1.0, Vector::X, 6000.0);
+    wait(&mut sim, 3.0);
+    assert!(moved(&sim, 1) > 0.2, "{}", moved(&sim, 1));
+    assert!(moved(&sim, 0) < 0.05, "{}", moved(&sim, 0));
 }

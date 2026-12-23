@@ -165,6 +165,8 @@ fn a_flat_house_becomes_quiet() {
 fn drawing_between_steps_follows_falling_pieces() {
     let mut sim = level(0);
     undermine(&mut sim, |_| true);
+    // First the rooms only creak.
+    wait(&mut sim, 4.0);
     let mut checked = 0;
     for _ in 0..120 {
         let before: Vec<Vector> = (0..sim.pieces().len())

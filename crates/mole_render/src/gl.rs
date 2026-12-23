@@ -410,6 +410,25 @@ impl Fixed {
         }
     }
 
+    /// From here on, one sees through the models.
+    pub fn begin_glass(&self, gl: &glow::Context, strength: f32) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.enable(glow::BLEND);
+            gl.blend_color(0.0, 0.0, 0.0, strength);
+            gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
+            gl.depth_mask(false);
+        }
+    }
+
+    pub fn end_glass(&self, gl: &glow::Context) {
+        // SAFETY: plain state changes on a live context.
+        unsafe {
+            gl.disable(glow::BLEND);
+            gl.depth_mask(true);
+        }
+    }
+
     /// From here on, models cover everything that was drawn before.
     pub fn begin_hands(&self, gl: &glow::Context) {
         // SAFETY: plain state changes on a live context.
