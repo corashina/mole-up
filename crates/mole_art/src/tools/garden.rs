@@ -488,8 +488,8 @@ pub fn firework_box() -> Mesh {
                 0.010,
                 wood(pine.shade(0.78), Grain::Y),
             );
-            nail(&mut m, v(x, 0.13, side * 0.318), Vec3::Z * side);
-            nail(&mut m, v(x, 0.49, side * 0.318), Vec3::Z * side);
+            nail(&mut m, v(x, 0.13, side * 0.317), Vec3::Z * side);
+            nail(&mut m, v(x, 0.49, side * 0.317), Vec3::Z * side);
         }
     }
     // A star that warns nobody.
