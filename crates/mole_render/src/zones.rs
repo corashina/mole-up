@@ -9,9 +9,9 @@ use mole_art::mesh::Mesh;
 use crate::gl::ball_seen;
 
 /// Side of a zone in metres.
-const SIZE: f32 = 9.0;
+const SIZE: f32 = 5.0;
 /// Everything beyond this many zones from the middle belongs to the last one on that side.
-const LAST: f32 = 3.0;
+const LAST: f32 = 5.0;
 /// Room for things that fall into holes or lean, in metres.
 const SLACK: f32 = 1.5;
 
