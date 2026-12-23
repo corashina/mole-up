@@ -1,17 +1,22 @@
-//! Every word of the hints and of the lines for sounds.
+//! Every word of the hints.
 //!
 //! Short, plain, and true: a test compares them with the numbers of the game where it can.
 
-use mole_ui::GameAction::{Back, Dig, Forward, Left, Right, Surface, Up};
+use mole_ui::GameAction::{self, Back, Forward, Left, Right};
 use mole_ui::guide::Word::{self, Key, Say};
 
 use crate::Lesson;
+
+// These are still the actions of the old game. The keys of the fight get their own names.
+const FIRE: GameAction = GameAction::Dig;
+const USE: GameAction = GameAction::Charge;
+const PHONE: GameAction = GameAction::Sonar;
 
 /// Title and text of a card.
 pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
     match lesson {
         Lesson::Walk => (
-            "Good morning, mole",
+            "Good morning, neighbour",
             &[
                 Say("Move the mouse to look around. Walk with"),
                 Key(Forward),
@@ -20,157 +25,89 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
                 Key(Right),
             ],
         ),
-        Lesson::Dive => (
-            "Into the ground",
+        Lesson::Throw => (
+            "Throw a rock at their house",
             &[
-                Say("Look down at the lawn. Then hold"),
-                Key(Dig),
-                Say("and"),
-                Key(Forward),
-                Say("to dig."),
+                Say("Look a little above it. Hold"),
+                Key(FIRE),
+                Say("and let go. A longer hold flies farther."),
             ],
         ),
-        Lesson::Climb => (
-            "Too deep",
-            &[
-                Say("The house stands on the soil above you. Go to a wall and hold"),
-                Key(Up),
-                Say("to climb."),
-            ],
-        ),
-        Lesson::Approach => (
-            "Get under the house",
-            &[Say("Dig towards the house. The arrow points at its edge.")],
-        ),
-        Lesson::Undermine => (
-            "Take the ground away",
+        Lesson::Damage => (
+            "That is a start",
             &[Say(
-                "Dig out the soil right under the walls. The arrow points at the next spot.",
+                "The two houses at the top show the damage. The one that loses 70% first has lost.",
             )],
         ),
-        Lesson::Creaks => (
-            "Hear that creak?",
-            &[Say(
-                "The house is losing its hold. Keep digging along the same side.",
-            )],
-        ),
-        Lesson::Watch => (
-            "Here it comes",
-            &[
-                Say("Press"),
-                Key(Surface),
-                Say("to run out of the ground. Then watch it fall."),
-            ],
-        ),
-        Lesson::Rest => (
-            "Some of it still stands",
-            &[Say(
-                "More has to come down. The arrow points at soil that still carries the rest.",
-            )],
-        ),
-        Lesson::Lost => (
-            "Lost your way?",
-            &[Say(
-                "The arrow points at the nearest soil that still holds the house up.",
-            )],
-        ),
-        Lesson::Homeowner => (
-            "New here: the homeowner",
-            &[Say(
-                "They hear you dig and come with a broom. It does not reach 2 m down.",
-            )],
-        ),
-        Lesson::Dog => (
-            "New here: the dog",
-            &[Say(
-                "It smells you and digs after you. Go deeper than 2 m, or keep moving.",
-            )],
-        ),
-        Lesson::Gardener => (
-            "New here: the gardener",
-            &[Say(
-                "They pour water into the ground and bury traps. Leave wet tunnels at once.",
-            )],
-        ),
-        Lesson::PestController => (
-            "New here: the pest controller",
-            &[Say(
-                "Their scanner only finds moles that move. Get away from the smoke.",
-            )],
-        ),
-        Lesson::Seen => (
-            "They see you",
-            &[Say("The lawn is no place for a mole. Dig in, quickly.")],
-        ),
-        Lesson::Heard => (
-            "Somebody heard you",
-            &[Say(
-                "Stop digging for a moment. When it is quiet, they calm down.",
-            )],
-        ),
-        Lesson::Strike => (
-            "Move!",
-            &[Say(
-                "A raised broom comes down one second later. Get away or go deeper.",
-            )],
-        ),
+        Lesson::Dodge => ("Look out!", &[Say("Something heavy lands here. Run!")]),
         Lesson::Hit => (
             "Ouch",
             &[Say(
-                "Three hits and you are thrown out. For three seconds nobody can hit you: use them.",
+                "You sit for 3 seconds. After that, nothing knocks you over for 3 seconds.",
             )],
         ),
-        Lesson::Clay => (
-            "This is clay",
-            &[Say("It is slower to dig than topsoil, and louder.")],
+        Lesson::Catapult => (
+            "The catapult",
+            &[
+                Say("It breaks more than a rock. Stand next to it and press"),
+                Key(USE),
+            ],
         ),
-        Lesson::Sand => (
-            "This is sand",
-            &[Say(
-                "It is quick and quiet to dig, but it slides back into your tunnel.",
-            )],
+        Lesson::Shoot => (
+            "Aim and shoot",
+            &[
+                Say("Turn to aim. Hold"),
+                Key(FIRE),
+                Say("to pull, and let go. A longer pull flies farther."),
+            ],
         ),
-        Lesson::Mud => (
-            "This is mud",
-            &[Say("Water made it soft. Nothing is quicker to dig.")],
+        Lesson::Phone => (
+            "Call a plane",
+            &[
+                Say("Take the phone with"),
+                Key(PHONE),
+                Say("and look at their roof. Call with"),
+                Key(FIRE),
+                Say("for 100 coins."),
+            ],
         ),
-        Lesson::Gravel => (
-            "This is gravel",
-            &[Say("It is loud, and too hard for a mole's first claws.")],
+        Lesson::Planks => (
+            "A hole in your house",
+            &[
+                Say("Stand in front of it and hold"),
+                Key(USE),
+                Say("for 2 seconds to nail planks over it."),
+            ],
         ),
-        Lesson::Rock => (
-            "This is rock",
-            &[Say("Only the best claws get through. It is very loud.")],
+        Lesson::Pile => (
+            "No planks left",
+            &[
+                Say("New ones lie on the pile in your garden. Take them with"),
+                Key(USE),
+            ],
         ),
-        Lesson::Pipe => (
-            "A water pipe",
-            &[Say(
-                "Dig straight at it to burst it. Wet soil turns to mud, and mud holds up less.",
-            )],
+        Lesson::Prop => (
+            "A room is about to fall",
+            &[
+                Say("Go there and hold"),
+                Key(USE),
+                Say("for 3 seconds to put a support under it."),
+            ],
         ),
-        Lesson::Cable => (
-            "A power cable",
-            &[Say(
-                "Dig straight at it to cut it. In the dark, guards see less and scanners stop.",
-            )],
+        Lesson::Fix => (
+            "Your catapult is broken",
+            &[
+                Say("Stand next to it and hold"),
+                Key(USE),
+                Say("for 4 seconds to repair it."),
+            ],
         ),
     }
 }
 
 /// Whether a card only tells something. The others ask for something and stay until it is done.
 pub fn is_news(lesson: Lesson) -> bool {
-    !matches!(
-        lesson,
-        Lesson::Walk
-            | Lesson::Dive
-            | Lesson::Climb
-            | Lesson::Approach
-            | Lesson::Undermine
-            | Lesson::Rest
-            | Lesson::Lost
-            | Lesson::Watch
-            | Lesson::Seen
-    )
+    matches!(lesson, Lesson::Damage | Lesson::Hit)
 }
 
 /// Enough to read a card twice while doing something else.
@@ -189,12 +126,17 @@ pub fn reading_seconds(lesson: Lesson) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use mole_guards::{
-        GuardKind, GuardPlan, GuardSpawn, Happening, Mole, Noise, NoiseKind, OpenGround, Squad,
-        Vec3,
-    };
+    use mole_sim::{Intent, Owner, STEP, Sim, Vector};
+    use mole_tools::{CALL_PRICE, Job, JobKind};
 
     use super::*;
+
+    fn says(lesson: Lesson, text: &str) -> bool {
+        let (_, words) = of(lesson);
+        words
+            .iter()
+            .any(|word| matches!(word, Say(said) if said.contains(text)))
+    }
 
     #[test]
     fn cards_are_short() {
@@ -202,57 +144,48 @@ mod tests {
             let seconds = reading_seconds(lesson);
             assert!(seconds < 9.5, "{lesson:?} takes {seconds} s to read");
         }
+        assert!(reading_seconds(Lesson::Dodge) < 5.0);
     }
 
     #[test]
-    fn what_the_cards_say_about_soils_is_true() {
+    fn prices_and_shares_are_true() {
         let rules = mole_levels::campaign().expect("the levels load").rules;
-        let soil = |name: &str| rules.soils[name].clone();
-        let (top, clay, sand) = (soil("topsoil"), soil("clay"), soil("sand"));
-        assert!(clay.seconds_per_m3 > top.seconds_per_m3 && clay.noise > top.noise);
-        assert!(sand.seconds_per_m3 < top.seconds_per_m3 && sand.noise < top.noise);
-        let quickest = rules.soils.values().map(|s| s.seconds_per_m3);
-        assert_eq!(soil("mud").seconds_per_m3, quickest.fold(1.0, f32::min));
-        assert!(soil("gravel").hardness > 1 && soil("gravel").noise > 1.0);
-        let hardest = rules.soils.values().map(|s| s.hardness).max();
-        assert_eq!(Some(soil("rock").hardness), hardest);
-        assert!(sand.caves_in_after.is_some());
-        assert_eq!(top.flooded.as_deref(), Some("mud"));
-        let dark = &rules.utilities[&mole_levels::UtilityKind::PowerCable];
-        assert!(dark.guard_sight < 1.0 && dark.scanner_off);
-    }
-
-    /// Hits on a mole that stays where it is for a minute and keeps digging.
-    fn hits(guard: GuardKind, depth: f32) -> usize {
-        let mut squad = Squad::new(GuardPlan {
-            garden: (Vec3::new(-12.0, 0.0, -12.0), Vec3::new(12.0, 0.0, 12.0)),
-            walls: Vec::new(),
-            guards: vec![GuardSpawn::new(guard, Vec3::new(5.0, 0.0, 0.0))],
-            hearing: 1.0,
-            seed: 1,
-        });
-        let mole = Mole {
-            at: Vec3::new(0.0, -depth, 0.0),
-            surfaced: false,
-        };
-        (0..60 * 60)
-            .map(|step| {
-                if step % 10 == 0 {
-                    squad.report_noise(Noise::new(NoiseKind::Dig, mole.at));
-                }
-                let events = squad.update(1.0 / 60.0, mole, &OpenGround);
-                let hit =
-                    |e: &&mole_guards::GuardEvent| matches!(e.what, Happening::MoleHit { .. });
-                events.iter().filter(hit).count()
-            })
-            .sum()
+        let share = format!("{:.0}%", rules.win_share * 100.0);
+        assert!(says(Lesson::Damage, &share));
+        assert!(says(Lesson::Phone, &format!("{CALL_PRICE} coins")));
     }
 
     #[test]
-    fn the_depths_on_the_cards_are_out_of_reach() {
-        for (guard, safe) in [(GuardKind::Homeowner, 2.0), (GuardKind::Dog, 2.1)] {
-            assert!(hits(guard, 0.6) > 0, "{guard:?} never hits a shallow mole");
-            assert_eq!(hits(guard, safe), 0, "{guard:?} hits a deep mole");
+    fn repairs_take_as_long_as_the_cards_say() {
+        for (lesson, kind) in [
+            (Lesson::Planks, JobKind::Hole),
+            (Lesson::Prop, JobKind::Cracking),
+            (Lesson::Fix, JobKind::Machine),
+        ] {
+            let job = Job {
+                id: 0,
+                owner: Owner::You,
+                kind,
+                at: Vector::ZERO,
+                out: Vector::Y,
+            };
+            let seconds = format!("{} seconds", job.seconds());
+            assert!(says(lesson, &seconds), "{lesson:?} is not {seconds}");
         }
+    }
+
+    #[test]
+    fn a_knock_lasts_as_long_as_the_card_says() {
+        let campaign = mole_levels::campaign().expect("the levels load");
+        let mut sim = Sim::new([&campaign.houses[0]; 2], &campaign.rules);
+        sim.explode(sim.person().feet, 0.5, 0.1);
+        sim.step(&Intent::default());
+        let (down, safe) = (sim.down(Owner::You), sim.safe(Owner::You));
+        assert!(down > 0.0, "the bang knocks you over");
+        for seconds in [down, safe] {
+            assert!((seconds - 3.0).abs() < 2.0 * STEP, "{seconds}");
+        }
+        assert!(says(Lesson::Hit, "sit for 3 seconds"));
+        assert!(says(Lesson::Hit, "over for 3 seconds"));
     }
 }
