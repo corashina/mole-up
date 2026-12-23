@@ -402,7 +402,9 @@ impl Shed {
         let held = match now.hold {
             Hold::Rock { .. } | Hold::Thing { .. } => palm(self.threw),
             Hold::Thrown { since } if since < LET_GO => palm(self.threw),
-            Hold::Tool { kind, .. } => Some((Shape::Thing(kind), hands::held_tool(&pair, eye))),
+            Hold::Tool { kind, .. } => {
+                Some((Shape::Thing(kind), hands::held_tool(kind, &pair, eye)))
+            }
             Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
             Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
             Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
