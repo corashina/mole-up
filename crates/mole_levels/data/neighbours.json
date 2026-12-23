@@ -8,5 +8,5 @@
   {"house": "town_house", "who": "TV fan", "favourite": "laser", "brings": ["laser", "catapult", "plane", "pizza"], "hint": "Stares at one spot and always aims there"},
   {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "brings": ["moles", "goats", "lawnmower", "catapult", "plane"], "hint": "Hides for long after a single hit"},
   {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "brings": ["crane", "plane", "catapult", "slingshot", "magnet"], "hint": "Lives behind glass and never throws a rock"},
-  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "brings": ["bees", "catapult", "plane", "laser", "moles"], "hint": "Never keeps the same weak point for long"}
+  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "brings": ["bees", "catapult", "plane", "laser", "cannon"], "hint": "Never keeps the same weak point for long"}
 ]

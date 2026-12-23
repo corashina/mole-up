@@ -134,6 +134,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
 - What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
+- The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
 - The test `models_stay_small` has a triangle limit for each tool.
 
@@ -166,15 +167,15 @@ Measured in the viewer with the brick cottage and the garden shed on 2026-12-23,
 
 | | Most | Draw calls | Most with machines | Draw calls |
 |---|---|---|---|---|
-| Both houses whole | 112 | 47 | 118 | 69 |
-| After two planes and two stones | 121 | 51 | 127 | 70 |
-| Both houses fallen, all soil below them gone | 148 | 59 | 154 | 82 |
+| Both houses whole | 106 | 54 | 112 | 76 |
+| After two planes and two stones | 122 | 54 | 129 | 76 |
+| Both houses fallen, all soil below them gone | 143 | 71 | 149 | 91 |
 
-The last row is worse than a real fight: the button in the viewer digs away the ground below both houses. In that case a frame that draws the kept shadow map again has up to 190. In the other rows such a frame has up to 139.
+The last row is worse than a real fight: the button in the viewer digs away the ground below both houses. In that case a frame that draws a part of the kept shadow map has up to 153. In the other rows such a frame adds nothing.
 
 - Sides of walls that touch another piece or look into a room are drawn only once a piece has moved 1 cm or the eye is inside (`Skin` in `mole_render/src/dress.rs`).
-- A frame draws only one of the two shadow maps. The lawn throws a shadow only near a hole, and things fixed to a house only if they are broad, like a roof over a door.
-- Rooms have three copies (from 4.5, 9 and 15 m), garden zones two (9 and 16 m) and tools two (5 and 12.5 times their radius). Judge each copy from the distance where it starts.
+- A frame draws only one of the two shadow maps, and the kept one in three parts: two for the soil, one for the garden and the houses (`mole_render/src/shadows.rs`). The lawn throws a shadow only near a hole, and things fixed to a house only if they are broad, like a roof over a door.
+- Rooms have three copies (from 4.5, 9 and 15 m), garden zones two (7 and 14 m) and tools two (5 and 12.5 times their radius). Judge each copy from the distance where it starts.
 - The garden is cut into zones, and the ones behind the eye are left out (`mole_render/src/zones.rs`).
 - People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
 - Dust closer than about 1.5 m fades out, so that it never hides the whole picture.

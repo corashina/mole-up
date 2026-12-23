@@ -22,7 +22,7 @@ const HIGH: f32 = 13.0;
 const HEIGHTS: [f32; 2] = [0.9, 8.0];
 const RADIUS: f32 = 0.6;
 /// Kilograms.
-const MASS: f32 = 400.0;
+const MASS: f32 = 200.0;
 /// The ball starts this far back, in radians, and the crane pulls it back there in so many seconds.
 const BACK: f32 = 0.95;
 const PULLS: f32 = 2.2;

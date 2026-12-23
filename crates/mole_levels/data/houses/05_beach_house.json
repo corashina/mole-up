@@ -4,9 +4,9 @@
   "payout": 640,
   "blocks": [
     { "id": "house", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
-      "walls": "wood", "floors": "wood", "span": "z", "bays": 5,
+      "walls": "wood", "floors": "concrete", "span": "z", "bays": 5,
       "foundation": { "kind": "strip", "depth": 0.6 },
-      "roof": { "shape": "gable", "height": 1.8, "material": "wood" },
+      "roof": { "shape": "gable", "height": 2.6, "material": "wood" },
       "plan": [
         { "rooms": [
             { "id": "games", "area": [-5, -0.6, 0.7, 4], "windows": ["south", "south"] },

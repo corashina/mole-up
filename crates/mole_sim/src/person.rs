@@ -26,11 +26,13 @@ const FENCE: f32 = 0.4;
 /// The same for the fences at the sides and behind the house, which stand 0.35 m from the edge of the
 /// plot.
 const EDGE: f32 = 0.35 + FENCE;
-/// Somebody who wants to walk for this many seconds, in this many of four directions, and stays within
+/// Somebody who is held back for this many seconds, in this many of four directions, and stays within
 /// this many metres is stuck.
 const STUCK_SECONDS: f32 = 3.0;
 const STUCK_WAYS: usize = 3;
 const STUCK_REACH: f32 = 0.7;
+/// Whoever gets less far than this share of the way they want to go is held back.
+const HELD_BACK: f32 = 0.5;
 /// The body is three balls. The lowest one starts above the highest step.
 const BODY: [f32; 3] = [STEP_UP + RADIUS, 1.1, HEIGHT - RADIUS];
 
@@ -75,6 +77,8 @@ pub(crate) fn on_line(feet: Vector, from: Vector, to: Vector) -> bool {
 struct Tries {
     /// Where the feet were when they began.
     from: Vector,
+    /// Where they were in the step before.
+    last: Vector,
     seconds: f32,
     /// Left, right, to the fence and away from it.
     ways: [bool; 4],
@@ -84,16 +88,21 @@ impl Tries {
     fn new(from: Vector) -> Self {
         Self {
             from,
+            last: from,
             seconds: 0.0,
             ways: [false; 4],
         }
     }
 
     fn step(&mut self, feet: Vector, wanted: Vector) {
-        if feet.distance(self.from) > STUCK_REACH {
+        // Only the way across the ground counts, because a trapped person also jumps.
+        if (feet - self.from).with_y(0.0).length() > STUCK_REACH {
             *self = Self::new(feet);
         }
-        if wanted != Vector::ZERO {
+        let got = feet - self.last;
+        self.last = feet;
+        // Small steps on a free lawn also stay near one place, but they get as far as they should.
+        if got.dot(wanted) < wanted.length_squared() * STEP * HELD_BACK {
             self.seconds += STEP;
             let aside = wanted.x.abs() > wanted.z.abs();
             let way = if aside {
@@ -269,6 +278,23 @@ mod tests {
         assert!(!tries(&round, 0.3, 0.1).stuck(), "they only just began");
         let wall = [Vector::X];
         assert!(!tries(&wall, 9.0, 0.0).stuck(), "they only push a wall");
+    }
+
+    #[test]
+    fn small_steps_on_a_free_lawn_are_no_reason_for_help() {
+        let round = [Vector::X, Vector::Z, -Vector::X, -Vector::Z].repeat(6);
+        assert!(!tries(&round, 0.3, 1.0).stuck());
+    }
+
+    #[test]
+    fn jumping_on_the_spot_is_not_getting_away() {
+        let mut person = Person::new(Vector::ZERO);
+        for step in 0..(6.0 / STEP) as usize {
+            let way = [Vector::X, Vector::Z, -Vector::X][step / 20 % 3];
+            let height = (step % 40) as f32 / 40.0;
+            person.tries.step(Vector::Y * height, way);
+        }
+        assert!(person.stuck());
     }
 
     #[test]

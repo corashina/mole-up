@@ -629,3 +629,27 @@ fn the_magnet_pulls_a_machine_over_the_fence() {
     });
     assert!(gone > 0);
 }
+
+#[test]
+fn the_tennis_machine_rests_for_a_while_after_each_use() {
+    let who = Character {
+        likes: &[("tennis_machine", 1.0)],
+        ..Character::dog_owner()
+    };
+    let mut garden = Garden::with(who, 4);
+    garden.tools = common::tools_with(1, Kit::new([Item::TennisMachine]));
+    let starts = garden.count(180.0, |g| {
+        g.tools.events().iter().any(|event| {
+            matches!(
+                event,
+                mole_tools::Event::Used {
+                    owner: ME,
+                    item: Item::TennisMachine,
+                    moment: mole_tools::Moment::Warns,
+                    ..
+                }
+            )
+        })
+    });
+    assert!((1..=2).contains(&starts), "{starts} times in three minutes");
+}
