@@ -22,9 +22,11 @@ const SPREADS: f32 = 0.5;
 const JET: f32 = 1.2;
 /// The nozzle is on the roof, at this height in metres.
 const NOZZLE: f32 = 3.0;
-/// The jet rises this far above a straight line, in metres, and shows so many drops.
+/// The jet rises this far above a straight line, in metres. It has so many straight parts, and a
+/// wave of this height runs along it.
 const ARC: f32 = 1.5;
-const DROPS: u32 = 16;
+const PARTS: u32 = 14;
+const WAVE: f32 = 0.07;
 /// Places to stop beside the marked one, in metres towards the fence.
 const TRIES: [f32; 4] = [0.0, 3.0, 6.0, 9.0];
 
@@ -140,14 +142,12 @@ impl Visit for WaterTruck {
         let base = self.vehicle.position();
         out.push(Part::new(Model::WaterTruck, base, self.vehicle.yaw()));
         let Some(share) = self.pouring() else { return };
-        // The drops run along the jet, so that it looks like it flows.
-        let moved = (share * POURS * 2.0).fract();
-        let drops = (0..DROPS).map(|i| (i as f32 + moved) / DROPS as f32);
-        out.extend(
-            drops.map(|t| {
-                Part::between(Model::Water, self.jet(t), self.jet(t + 0.5 / DROPS as f32))
-            }),
-        );
+        // Each part begins where the last one ends. A small wave runs along, so that it flows.
+        let joint = |i: u32| {
+            let wave = libm::sinf(i as f32 * 1.7 - share * POURS * 14.0);
+            self.jet(i as f32 / PARTS as f32) + Vec3::Y * WAVE * wave
+        };
+        out.extend((0..PARTS).map(|i| Part::between(Model::Water, joint(i), joint(i + 1))));
     }
 
     fn vehicle(&mut self) -> Option<&mut Vehicle> {
