@@ -1,9 +1,9 @@
-//! How soil, buried props and breakable services look.
+//! How soil and the things in it look.
 //!
-//! The digging code owns the terrain shape. It should call [`surface`] for each
-//! vertex it makes; everything else here is ready-made props.
+//! The simulation owns the shape of the ground. Call [`surface`] for each vertex of it;
+//! everything else here is ready-made props.
 
-use crate::mesh::{Grain, Material, Mesh, Rng, Surface, frame};
+use crate::mesh::{Grain, Material, Mesh, Rng, Surface};
 use crate::palette::{self, Rgb};
 use glam::{Affine3A, Quat, Vec3};
 use std::f32::consts::TAU;
@@ -11,31 +11,17 @@ use std::f32::consts::TAU;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Soil {
     Topsoil,
-    Clay,
-    Sand,
+    /// Soil that water ran into.
     Mud,
-    Gravel,
-    Rock,
 }
 
 impl Soil {
-    pub const ALL: [Soil; 6] = [
-        Soil::Topsoil,
-        Soil::Clay,
-        Soil::Sand,
-        Soil::Mud,
-        Soil::Gravel,
-        Soil::Rock,
-    ];
+    pub const ALL: [Soil; 2] = [Soil::Topsoil, Soil::Mud];
 
     pub const fn color(self) -> Rgb {
         match self {
             Soil::Topsoil => palette::SOIL_TOPSOIL,
-            Soil::Clay => palette::SOIL_CLAY,
-            Soil::Sand => palette::SOIL_SAND,
             Soil::Mud => palette::SOIL_MUD,
-            Soil::Gravel => palette::SOIL_GRAVEL,
-            Soil::Rock => palette::SOIL_ROCK,
         }
     }
 }
@@ -149,154 +135,7 @@ pub fn bone(length: f32) -> Mesh {
     m
 }
 
-/// Spiral shell for sandy soil.
-pub fn shell(size: f32) -> Mesh {
-    let mut m = Mesh::new();
-    for i in 0..14 {
-        let t = i as f32 / 13.0;
-        let (s, c) = (t * TAU * 2.2).sin_cos();
-        let r = size * 0.55 * (1.0 - t * 0.85);
-        let tint = palette::BONE.mix(palette::BLOSSOM, if i % 2 == 0 { 0.15 } else { 0.55 });
-        let p = Vec3::new(c * r * 0.6, t * size * 0.9, s * r * 0.6);
-        m.ball(
-            p,
-            Vec3::splat(r * 0.75),
-            Quat::IDENTITY,
-            5,
-            Surface::paint(tint),
-        );
-    }
-    m
-}
-
-/// Cluster of glowing crystals for deep rock.
-pub fn crystals(size: f32, seed: u32) -> Mesh {
-    let mut r = Rng::new(seed);
-    let mut m = Mesh::new();
-    for i in 0..5 {
-        let a = i as f32 * TAU / 5.0 + r.range(-0.3, 0.3);
-        let lean = if i == 0 { 0.1 } else { r.range(0.35, 0.7) };
-        let d = Vec3::new(a.cos() * lean, 1.0, a.sin() * lean).normalize();
-        let h = size * if i == 0 { 1.0 } else { r.range(0.45, 0.75) };
-        let s = Surface::new(
-            palette::WALL_LILAC.mix(palette::SONAR, r.range(0.0, 0.45)),
-            Material::Shiny,
-        );
-        m.beam(
-            Vec3::ZERO,
-            d * h * 0.75,
-            (h * 0.24, h * 0.24),
-            1.1,
-            h * 0.03,
-            s,
-        );
-        m.beam(
-            d * h * 0.75,
-            d * h,
-            (h * 0.264, h * 0.264),
-            0.1,
-            h * 0.02,
-            s,
-        );
-    }
-    m
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Service {
-    Water,
-    Gas,
-    Copper,
-    PowerCable,
-}
-
-impl Service {
-    /// In metres, without the collars.
-    pub fn radius(self) -> f32 {
-        match self {
-            Self::Water => 0.11,
-            Self::Gas => 0.08,
-            Self::Copper => 0.05,
-            Self::PowerCable => 0.04,
-        }
-    }
-}
-
-/// Pipe or cable through `points`, with collars at the joints. When `cut` is
-/// set the far end is open, bent and jagged.
-pub fn service(kind: Service, points: &[Vec3], cut: bool) -> Mesh {
-    let mut m = Mesh::new();
-    let r = kind.radius();
-    let color = match kind {
-        Service::Water => palette::PIPE_WATER,
-        Service::Gas => palette::PIPE_GAS,
-        Service::Copper => palette::PIPE_COPPER,
-        Service::PowerCable => palette::CABLE_BLACK,
-    };
-    let s = Surface::new(
-        color,
-        if kind == Service::PowerCable {
-            Material::Paint
-        } else {
-            Material::Shiny
-        },
-    );
-    let path: Vec<_> = points.iter().map(|p| (*p, r)).collect();
-    m.tube(&path, 10, s);
-    // A raised ring from one height to another along the pipe.
-    let mut ring = |at: Vec3, d: Vec3, ends: [f32; 2], wide: f32, color: Rgb| {
-        let start = m.vertices.len();
-        let profile = [
-            (r * 0.9, ends[0]),
-            (r * wide, ends[0]),
-            (r * wide, ends[1]),
-            (r * 0.9, ends[1]),
-        ];
-        m.lathe(Vec3::ZERO, &profile, 10, s.color(color));
-        let turn = Quat::from_rotation_arc(Vec3::Y, d);
-        m.transform_from(start, Affine3A::from_rotation_translation(turn, at));
-    };
-    for w in points.windows(2) {
-        let d = (w[1] - w[0]).normalize_or(Vec3::X);
-        let len = (w[1] - w[0]).length();
-        if kind == Service::PowerCable {
-            // Red stripes warn that this one bites.
-            for i in 1..(len / 0.45) as u32 {
-                let at = w[0] + d * (i as f32 * 0.45);
-                ring(at, d, [0.0, 0.08], 1.25, palette::CABLE_RED);
-            }
-        } else {
-            for at in [w[0] + d * r, w[1] - d * r] {
-                ring(at, d, [-0.07, 0.07], 1.35, color.shade(0.78));
-            }
-        }
-    }
-    if let (true, Some(&(end, _))) = (cut, path.last()) {
-        let d = (end - points[points.len() - 2]).normalize_or(Vec3::X);
-        let (x, _, z) = frame(d);
-        for i in 0..7 {
-            let (sn, cs) = (i as f32 * TAU / 7.0).sin_cos();
-            let o = x * cs + z * sn;
-            let tip = end + d * (0.10 + 0.05 * (i % 3) as f32) + o * r * 1.7;
-            let strand = if kind == Service::PowerCable {
-                palette::PIPE_COPPER
-            } else {
-                color.shade(1.1)
-            };
-            m.beam(
-                end + o * r * 0.8,
-                tip,
-                (r * 0.6, r * 0.18),
-                0.35,
-                r * 0.05,
-                s.color(strand),
-            );
-        }
-    }
-    m
-}
-
-/// Mound of fresh dirt where the mole comes up, about `radius` wide each way.
+/// Mound of fresh dirt where a mole comes up, about `radius` wide each way.
 pub fn molehill(radius: f32, seed: u32) -> Mesh {
     let mut r = Rng::new(seed);
     let mut m = Mesh::new();

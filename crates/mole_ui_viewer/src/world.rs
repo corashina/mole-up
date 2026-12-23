@@ -1,403 +1,445 @@
-//! The stand-in world: a flat plot, a house on a few posts and one guard.
-//!
-//! None of these rules are the game's. They only feed the interface something
-//! believable to show.
+//! A toy fight, just enough to make every part of the display react. The real rules live in the
+//! game. You stand at positive z and look along negative z at the neighbour's house.
 
-use mole_gear::geometry::{Position, distance};
-use mole_gear::kit::Surroundings;
-use mole_gear::map::{Plot, WeakPoint};
-use mole_gear::sonar::{EchoKind, SonarTarget};
-use mole_gear::vibration::{Footstep, GuardKind};
-use mole_gear::{DigRate, GearBalance, GearEvent, Kit, NoiseKind, equipment::Loadout};
-use mole_ui::Hint;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use mole_ui::fight::{
+    Aim, Attack, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+};
+use mole_ui::guide::Way;
 
-/// Share of the house that has to come down.
+pub type Point = [f32; 3];
+
+/// Part of a house that has to fall.
 pub const TARGET: f32 = 0.7;
-/// Half the width and depth of the plot.
-pub const HALF_PLOT: [f32; 2] = [13.0, 11.0];
-/// Side of one square of soil.
-pub const CELL_M: f32 = 0.25;
-pub const COLUMNS: usize = (HALF_PLOT[0] * 2.0 / CELL_M) as usize;
-pub const ROWS: usize = (HALF_PLOT[1] * 2.0 / CELL_M) as usize;
+/// Half the width of a house.
+pub const HOUSE_HALF: f32 = 5.0;
+/// Height of its walls.
+pub const WALLS: f32 = 5.0;
+/// From the fence to the front of either house.
+pub const FRONT: f32 = 8.0;
+/// Where your catapult stands.
+pub const CATAPULT: Point = [3.5, 0.0, 3.0];
+/// Your pile of planks.
+pub const PILE: Point = [-4.5, 0.0, 6.0];
+const EYE_M: f32 = 1.65;
+const GRAVITY: f32 = 11.0;
+const REACH_M: f32 = 2.2;
+const FILL_S: f32 = 1.2;
+const LOAD_S: f32 = 8.0;
+const FALL_S: f32 = 12.0;
+const PLANE_PRICE: u32 = 60;
+const MOST_PLANKS: u8 = 3;
 
-const DIG_SPEED_M_S: f32 = 1.15;
-const CRAWL_SPEED_M_S: f32 = 2.9;
-const DIG_RADIUS_M: f32 = 0.6;
-/// A post gives way when this much of the soil around it is gone.
-const POST_RADIUS_M: f32 = 1.1;
-const POST_LIMIT: f32 = 0.6;
-const DEPTHS_M: std::ops::RangeInclusive<f32> = -4.0..=-0.6;
-/// How deep the guard can reach.
-const REACH_M: f32 = 2.6;
-
-pub struct House {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub remark: &'static str,
-    pub size: u8,
-    pub reward: u32,
-    pub half: [f32; 2],
-    posts: [usize; 2],
-    guard: GuardKind,
-}
-
-pub static HOUSES: [House; 2] = [
-    House {
-        id: "preview_shed",
-        name: "Garden shed",
-        remark: "The owner is a heavy walker",
-        size: 1,
-        reward: 400,
-        half: [2.6, 2.1],
-        posts: [2, 2],
-        guard: GuardKind::Homeowner,
-    },
-    House {
-        id: "preview_cottage",
-        name: "Crooked cottage",
-        remark: "There is a dog",
-        size: 3,
-        reward: 900,
-        half: [4.6, 3.4],
-        posts: [4, 3],
-        guard: GuardKind::Dog,
-    },
-];
-
-pub struct Post {
-    pub position: Position,
-    /// 0 untouched, 1 fallen.
-    pub strain: f32,
-}
-
-pub struct Guard {
-    pub position: Position,
-    /// How far along its round it is, 0 to 1.
-    round: f32,
-    next_step_s: f32,
-}
-
-/// What the player is holding down.
+#[derive(Default)]
 pub struct Input {
     pub forward: f32,
     pub right: f32,
-    pub climb: bool,
-    pub dig: bool,
+    /// The mouse button is down.
+    pub fire: bool,
+    /// The use key is down.
+    pub using: bool,
+}
+
+pub struct Stone {
+    pub at: Point,
+    speed: Point,
+    /// Part of a house that it breaks.
+    damage: f32,
+    pub large: bool,
+}
+
+/// Something that comes down on your side.
+struct Strike {
+    attack: Attack,
+    place: Point,
+    seconds: f32,
 }
 
 pub struct World {
-    pub house: &'static House,
-    pub kit: Kit,
-    pub outline: [[f32; 2]; 4],
-    pub mole: Position,
-    pub heading: f32,
-    pub posts: Vec<Post>,
-    pub guard: Guard,
-    pub hits_left: u8,
-    pub alertness: f32,
-    pitch: f32,
-    dug: Vec<bool>,
-    /// Whether nothing of it has been drawn yet.
-    pub is_new: bool,
-    /// Holes made since the last drawing.
-    pub fresh_holes: Vec<([f32; 2], f32)>,
-    targets: Vec<SonarTarget>,
-    next_noise_s: f32,
-    too_hard: Option<Hint>,
+    pub feet: Point,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub theirs: f32,
+    pub yours: f32,
+    /// Holes in either house, for the picture. The ones in yours can be nailed shut.
+    pub their_holes: Vec<(Point, f32)>,
+    pub your_holes: Vec<(Point, f32)>,
+    pub stones: Vec<Stone>,
+    /// Seconds until your piano lands, and where.
+    pub plane: Option<(f32, Point)>,
+    phone_out: bool,
+    holding_catapult: bool,
+    catapult_broken: bool,
+    load_s: f32,
+    power: f32,
+    was_firing: bool,
+    was_using: bool,
+    work_s: f32,
+    down_s: f32,
+    coins: u32,
+    planks: u8,
+    strike: Option<Strike>,
+    next_strike_s: f32,
+    strikes: u32,
+    refusal: Option<Refusal>,
 }
 
 impl World {
-    pub fn new(house: &'static House, balance: &GearBalance, loadout: &Loadout) -> Self {
-        let [w, d] = house.half;
-        let plot = Plot {
-            min: HALF_PLOT.map(|half| -half),
-            max: HALF_PLOT,
-        };
-        let spread = |index: usize, count: usize, half: f32| {
-            (index as f32 / (count - 1) as f32 * 2.0 - 1.0) * (half - 0.5)
-        };
-        let [across, along] = house.posts;
-        let posts: Vec<Post> = (0..across * along)
-            .map(|i| Post {
-                position: [
-                    spread(i % across, across, w),
-                    -1.0,
-                    spread(i / across, along, d),
-                ],
-                strain: 0.0,
-            })
-            .collect();
-        let mut world = Self {
-            house,
-            kit: Kit::new(balance, loadout, plot),
-            // Nothing here is quite straight.
-            outline: [[-w, -d - 0.2], [w + 0.2, -d], [w, d + 0.1], [-w - 0.2, d]],
-            mole: [-w - 3.5, -1.5, d + 3.0],
-            heading: 0.9,
-            targets: targets(&posts),
-            posts,
-            guard: Guard {
-                position: [0.0; 3],
-                round: 0.0,
-                next_step_s: 0.0,
-            },
-            hits_left: 3,
-            alertness: 0.0,
-            pitch: 0.0,
-            dug: vec![false; COLUMNS * ROWS],
-            is_new: true,
-            fresh_holes: Vec::new(),
-            next_noise_s: 0.0,
-            too_hard: None,
-        };
-        world.guard.position = world.on_round(0.0);
-        world.dig(world.mole, 1.0);
-        world
+    pub fn new() -> Self {
+        Self {
+            feet: [0.0, 0.0, 4.5],
+            yaw: 0.0,
+            pitch: 0.05,
+            theirs: 0.0,
+            yours: 0.0,
+            their_holes: Vec::new(),
+            your_holes: Vec::new(),
+            stones: Vec::new(),
+            plane: None,
+            phone_out: false,
+            holding_catapult: false,
+            catapult_broken: false,
+            load_s: 0.0,
+            power: 0.0,
+            was_firing: false,
+            was_using: false,
+            work_s: 0.0,
+            down_s: 0.0,
+            coins: 70,
+            planks: 2,
+            strike: None,
+            next_strike_s: 10.0,
+            strikes: 0,
+            refusal: None,
+        }
     }
 
     pub fn turn(&mut self, right: f32, up: f32) {
-        self.heading = (self.heading + right) % TAU;
-        self.pitch = (self.pitch + up).clamp(-1.2, 1.2);
+        self.yaw += right;
+        self.pitch = (self.pitch + up).clamp(-1.4, 1.4);
     }
 
-    pub fn collapsed(&self) -> f32 {
-        let fallen = self.posts.iter().filter(|post| post.strain >= 1.0).count();
-        fallen as f32 / self.posts.len() as f32
+    pub fn take_out(&mut self, phone: bool) {
+        self.phone_out = phone;
+        self.holding_catapult = false;
+        self.power = 0.0;
     }
 
-    /// The most strained post still standing.
-    pub fn strain(&self) -> f32 {
-        let standing = self.posts.iter().filter(|post| post.strain < 1.0);
-        standing.map(|post| post.strain).fold(0.0, f32::max)
+    pub fn take_refusal(&mut self) -> Option<Refusal> {
+        self.refusal.take()
     }
 
-    pub fn hint(&self) -> Option<Hint> {
-        self.too_hard
+    pub fn eye(&self) -> Point {
+        let height = if self.down_s > 0.0 { 0.4 } else { EYE_M };
+        [self.feet[0], height, self.feet[2]]
     }
 
-    /// Stone lies in two bands, so better claws have something to do.
-    pub fn hardness([x, z]: [f32; 2]) -> u8 {
-        let wave = (x * 0.7).sin() * 0.8;
-        if (z + 6.8 + wave).abs() < 1.0 {
-            3
-        } else if (x - 7.5 + wave).abs() < 1.2 {
-            2
+    pub fn look(&self) -> Point {
+        let (sin, cos) = self.yaw.sin_cos();
+        [
+            sin * self.pitch.cos(),
+            self.pitch.sin(),
+            -cos * self.pitch.cos(),
+        ]
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.theirs >= TARGET || self.yours >= TARGET
+    }
+
+    pub fn step(&mut self, seconds: f32, input: &Input) {
+        self.fly(seconds);
+        self.suffer(seconds);
+        self.load_s = (self.load_s - seconds).max(0.0);
+        if let Some((left, place)) = &mut self.plane {
+            *left -= seconds;
+            if *left <= 0.0 {
+                let place = *place;
+                self.plane = None;
+                self.break_theirs([place[0], 3.0, -FRONT], 0.16);
+            }
+        }
+        self.down_s = (self.down_s - seconds).max(0.0);
+        if self.down_s > 0.0 || self.is_over() {
+            self.power = 0.0;
+            self.holding_catapult = false;
         } else {
-            1
+            self.walk(seconds, input);
+            self.fire(seconds, input.fire);
+            self.work(seconds, input.using);
         }
+        self.was_firing = input.fire;
+        self.was_using = input.using;
     }
 
-    pub fn step(&mut self, dt: f32, input: &Input) {
-        self.move_mole(dt, input);
-        self.move_guard(dt);
-        for post in &mut self.posts {
-            if post.strain < 1.0 {
-                let missing = missing_soil(&self.dug, post.position);
-                post.strain = post.strain.max(missing / POST_LIMIT).min(1.0);
-            }
+    fn walk(&mut self, seconds: f32, input: &Input) {
+        if self.holding_catapult && input.forward == 0.0 && input.right == 0.0 {
+            return;
         }
-
-        let weak_points: Vec<WeakPoint> = self
-            .posts
-            .iter()
-            .enumerate()
-            .filter(|(_, post)| post.strain < 1.0)
-            .map(|(id, post)| WeakPoint {
-                id: id as u32,
-                position: post.position,
-                strain: post.strain,
-            })
-            .collect();
-        if let Some(last) = self.targets.last_mut() {
-            last.position = self.guard.position;
-        }
-        self.kit.update(
-            dt,
-            Surroundings {
-                mole: self.mole,
-                sonar_targets: &self.targets,
-                weak_points: &weak_points,
-            },
-        );
-        let events: Vec<GearEvent> = self.kit.drain_events().collect();
-        for event in events {
-            match event {
-                GearEvent::Noise(noise) => {
-                    let near = 1.0 - distance(noise.position, self.guard.position) / noise.radius_m;
-                    self.alertness = (self.alertness + 0.3 * near.max(0.0)).min(1.0);
-                }
-                GearEvent::Blast(blast) => {
-                    self.dig(blast.position, blast.radius_m);
-                    for post in &mut self.posts {
-                        if distance(post.position, blast.position) < blast.radius_m + 0.5 {
-                            post.strain = 1.0;
-                        }
-                    }
-                }
-            }
-        }
+        self.holding_catapult = false;
+        let (sin, cos) = self.yaw.sin_cos();
+        let pace = 4.0 * seconds;
+        let [x, _, z] = &mut self.feet;
+        *x = (*x + (sin * input.forward + cos * input.right) * pace).clamp(-8.0, 8.0);
+        *z = (*z + (sin * input.right - cos * input.forward) * pace).clamp(0.6, FRONT - 0.6);
     }
 
-    fn move_mole(&mut self, dt: f32, input: &Input) {
-        let (sin, cos) = self.heading.sin_cos();
-        let ahead = |far: f32| [self.mole[0] + sin * far, self.mole[2] - cos * far];
-        let rate = self.kit.dig_rate(Self::hardness(ahead(0.7)));
-        self.too_hard = match rate {
-            DigRate::TooHard { needed_level } if input.dig => {
-                Some(Hint::SoilTooHard { needed_level })
+    fn fire(&mut self, seconds: f32, down: bool) {
+        let pressed = down && !self.was_firing;
+        if self.phone_out && !self.holding_catapult {
+            if pressed {
+                self.call();
             }
-            _ => None,
-        };
-        let digging = match rate {
-            DigRate::Speed(speed) if input.dig => Some(speed),
-            _ => None,
-        };
-        if digging.is_some() {
-            let [x, z] = ahead(0.35);
-            self.dig([x, self.mole[1], z], DIG_RADIUS_M);
+            return;
         }
-
-        let speed = digging.map_or(CRAWL_SPEED_M_S, |speed| speed * DIG_SPEED_M_S);
-        let step = [
-            sin * input.forward + cos * input.right,
-            -cos * input.forward + sin * input.right,
-        ];
-        let length = step[0].hypot(step[1]);
-        if length > 0.0 {
-            for (axis, part) in [(0, step[0]), (2, step[1])] {
-                let mut next = self.mole;
-                next[axis] += part / length * speed * dt;
-                if self.is_dug([next[0], next[2]]) {
-                    self.mole = next;
-                }
+        if self.holding_catapult && self.load_s > 0.0 {
+            if pressed {
+                self.refusal = Some(Refusal::StillLoading);
             }
+            return;
         }
-        let climb = self.pitch.sin() * input.forward + f32::from(input.climb);
-        self.mole[1] =
-            (self.mole[1] + climb * speed * dt).clamp(*DEPTHS_M.start(), *DEPTHS_M.end());
-
-        self.next_noise_s -= dt;
-        if self.next_noise_s <= 0.0 {
-            self.next_noise_s = 0.4;
-            if digging.is_some() {
-                self.kit.make_noise(NoiseKind::Dig, self.mole, 7.0);
-            } else if length > 0.0 {
-                self.kit.make_noise(NoiseKind::Footstep, self.mole, 3.0);
+        if down {
+            self.power = (self.power + seconds / FILL_S).min(1.0);
+        } else if self.power > 0.0 {
+            let large = self.holding_catapult;
+            let look = self.look();
+            let speed = if large { 9.0 } else { 7.0 } + 12.0 * self.power;
+            let lift = if large { 5.0 } else { 1.5 };
+            self.stones.push(Stone {
+                at: self.eye(),
+                speed: [look[0] * speed, look[1] * speed + lift, look[2] * speed],
+                damage: if large { 0.07 } else { 0.012 },
+                large,
+            });
+            self.power = 0.0;
+            if large {
+                self.load_s = LOAD_S;
             }
         }
     }
 
-    /// Walks its round, or runs to the mole once it has heard enough.
-    fn move_guard(&mut self, dt: f32) {
-        self.alertness = (self.alertness - 0.045 * dt).max(0.0);
-        let hunting = self.alertness > 0.85;
-        self.guard.round = (self.guard.round + dt / 26.0) % 1.0;
-        let goal = if hunting {
-            [self.mole[0], 0.0, self.mole[2]]
+    fn call(&mut self) {
+        let refused = if self.plane.is_some() {
+            Some(Refusal::PlaneOnItsWay)
+        } else if self.coins < PLANE_PRICE {
+            Some(Refusal::NotEnoughCoins)
         } else {
-            self.on_round(self.guard.round)
+            None
         };
-        let speed = if hunting { 3.2 } else { 2.4 };
-        let away = distance(self.guard.position, goal);
-        if away > 0.05 {
-            let part = (speed * dt / away).min(1.0);
-            for axis in [0, 2] {
-                self.guard.position[axis] += (goal[axis] - self.guard.position[axis]) * part;
+        match (refused, self.marked()) {
+            (None, Some(place)) => {
+                self.coins -= PLANE_PRICE;
+                self.plane = Some((FALL_S, place));
             }
-            self.guard.next_step_s -= dt;
-            if self.guard.next_step_s <= 0.0 {
-                self.guard.next_step_s = if hunting { 0.28 } else { 0.5 };
-                let step = Footstep {
-                    position: self.guard.position,
-                    strength: if hunting { 1.0 } else { 0.7 },
-                    guard: self.house.guard,
-                };
-                self.kit.feel_footstep(self.mole, step);
+            (refused, _) => self.refusal = refused.or(Some(Refusal::CannotMarkThere)),
+        }
+    }
+
+    /// The place over the fence that the player looks at.
+    fn marked(&self) -> Option<Point> {
+        let ([x, y, z], [right, up, back]) = (self.eye(), self.look());
+        if back > -0.05 {
+            return None;
+        }
+        let to_house = (z + FRONT) / -back;
+        let to_lawn = if up < 0.0 { y / -up } else { f32::INFINITY };
+        let far = to_house.min(to_lawn);
+        let place = [x + right * far, (y + up * far).max(0.0), z + back * far];
+        let near = place[2] < -0.5 && place[0].abs() < HOUSE_HALF + 3.0 && place[1] < WALLS + 3.0;
+        near.then_some(place)
+    }
+
+    fn prompt(&self) -> Option<Prompt> {
+        let near = |place: Point| distance(self.feet, place) < REACH_M;
+        if self.holding_catapult {
+            return Some(Prompt::LetGoOfCatapult);
+        }
+        if near(CATAPULT) {
+            return Some(if self.catapult_broken {
+                Prompt::RepairCatapult
+            } else {
+                Prompt::HoldCatapult
+            });
+        }
+        let hole = self.your_holes.iter().any(|(hole, _)| near(*hole));
+        if hole {
+            return Some(Prompt::NailPlanks);
+        }
+        (near(PILE) && self.planks < MOST_PLANKS).then_some(Prompt::TakePlanks)
+    }
+
+    fn work(&mut self, seconds: f32, using: bool) {
+        let pressed = using && !self.was_using;
+        let Some(prompt) = self.prompt().filter(|_| using) else {
+            self.work_s = 0.0;
+            return;
+        };
+        match prompt {
+            Prompt::HoldCatapult if pressed => self.holding_catapult = true,
+            Prompt::LetGoOfCatapult if pressed => self.holding_catapult = false,
+            Prompt::TakePlanks if pressed => self.planks = MOST_PLANKS,
+            Prompt::NailPlanks if self.planks == 0 => {
+                if pressed {
+                    self.refusal = Some(Refusal::NoPlanks);
+                }
             }
-        }
-        if hunting && away < 0.6 && self.mole[1] > -REACH_M {
-            self.hits_left = self.hits_left.saturating_sub(1);
-            // It wanders off, pleased with itself.
-            self.alertness = 0.2;
-        }
-    }
-
-    fn on_round(&self, part: f32) -> Position {
-        let (sin, cos) = (part * TAU + FRAC_PI_2).sin_cos();
-        let [w, d] = self.house.half;
-        [cos * (w + 2.0), 0.0, sin * (d + 2.0)]
-    }
-
-    fn is_dug(&self, [x, z]: [f32; 2]) -> bool {
-        let square = |value: f32, half: f32| ((value + half) / CELL_M).floor();
-        let (column, row) = (square(x, HALF_PLOT[0]), square(z, HALF_PLOT[1]));
-        (0.0..COLUMNS as f32).contains(&column)
-            && (0.0..ROWS as f32).contains(&row)
-            && self.dug[row as usize * COLUMNS + column as usize]
-    }
-
-    fn dig(&mut self, center: Position, radius: f32) {
-        let mut changed = false;
-        for (index, dug) in self.dug.iter_mut().enumerate() {
-            let [x, z] = middle(index);
-            if !*dug && (x - center[0]).hypot(z - center[2]) < radius {
-                *dug = true;
-                changed = true;
+            Prompt::NailPlanks | Prompt::RepairCatapult => {
+                self.work_s += seconds;
+                if self.work_s < work_time(prompt) {
+                    return;
+                }
+                self.work_s = 0.0;
+                if prompt == Prompt::RepairCatapult {
+                    self.catapult_broken = false;
+                } else {
+                    let feet = self.feet;
+                    self.your_holes
+                        .retain(|(hole, _)| distance(feet, *hole) >= REACH_M);
+                    self.planks -= 1;
+                }
             }
-        }
-        if changed {
-            self.kit.dug(center, radius);
-            self.fresh_holes.push(([center[0], center[2]], radius));
+            _ => {}
         }
     }
-}
 
-fn middle(index: usize) -> [f32; 2] {
-    [
-        ((index % COLUMNS) as f32 + 0.5) * CELL_M - HALF_PLOT[0],
-        ((index / COLUMNS) as f32 + 0.5) * CELL_M - HALF_PLOT[1],
-    ]
-}
-
-/// Share of the soil around a post that is gone.
-fn missing_soil(dug: &[bool], post: Position) -> f32 {
-    let (mut gone, mut all) = (0.0, 0.0);
-    for (index, dug) in dug.iter().enumerate() {
-        let [x, z] = middle(index);
-        if (x - post[0]).hypot(z - post[2]) < POST_RADIUS_M {
-            all += 1.0;
-            gone += f32::from(*dug);
-        }
-    }
-    gone / f32::max(all, 1.0)
-}
-
-/// A pipe, a cable, the posts and, last, the guard.
-fn targets(posts: &[Post]) -> Vec<SonarTarget> {
-    let line = |kind, z: f32, slope: f32| {
-        (0..24_u8).map(move |i| {
-            let x = f32::from(i) - 11.5;
-            SonarTarget {
-                id: i.into(),
-                kind,
-                position: [x, -1.2, z + slope * x],
+    fn fly(&mut self, seconds: f32) {
+        let mut landed = Vec::new();
+        self.stones.retain_mut(|stone| {
+            stone.speed[1] -= GRAVITY * seconds;
+            for (at, speed) in stone.at.iter_mut().zip(stone.speed) {
+                *at += speed * seconds;
             }
+            let [x, y, z] = stone.at;
+            let hit = z < -FRONT && x.abs() < HOUSE_HALF && y < WALLS + 2.0;
+            if hit {
+                landed.push((stone.at, stone.damage));
+            }
+            !hit && y > 0.0
+        });
+        for (at, damage) in landed {
+            self.break_theirs(at, damage);
+        }
+    }
+
+    fn break_theirs(&mut self, at: Point, damage: f32) {
+        self.theirs = (self.theirs + damage).min(1.0);
+        self.coins += (damage * 400.0) as u32;
+        self.their_holes.push((at, damage.sqrt() * 3.0));
+    }
+
+    /// The neighbour takes turns: a stone at you, a piano on your house.
+    fn suffer(&mut self, seconds: f32) {
+        if let Some(strike) = &mut self.strike {
+            strike.seconds -= seconds;
+            if strike.seconds > 0.0 {
+                return;
+            }
+            let (attack, place) = (strike.attack, strike.place);
+            self.strike = None;
+            if distance(self.feet, place) < REACH_M {
+                self.down_s = 3.0;
+            }
+            if distance(CATAPULT, place) < REACH_M {
+                self.catapult_broken = true;
+            }
+            if attack == Attack::Plane {
+                self.yours = (self.yours + 0.12).min(1.0);
+                self.your_holes.push((place, 1.0));
+            }
+            return;
+        }
+        self.next_strike_s -= seconds;
+        if self.next_strike_s > 0.0 || self.is_over() {
+            return;
+        }
+        self.next_strike_s = 7.0;
+        self.strikes += 1;
+        self.strike = Some(if self.strikes % 2 == 1 {
+            Strike {
+                attack: Attack::Catapult,
+                place: self.feet,
+                seconds: 3.0,
+            }
+        } else {
+            let x = [-3.0, 2.0, 0.0][self.strikes as usize / 2 % 3];
+            Strike {
+                attack: Attack::Plane,
+                place: [x, 0.0, FRONT],
+                seconds: 5.0,
+            }
+        });
+    }
+
+    /// The tools, for [`World::view`].
+    pub fn tools(&self) -> [ToolView; 3] {
+        let catapult = if self.catapult_broken {
+            ToolState::Broken
+        } else {
+            ToolState::Waiting {
+                left: self.load_s / LOAD_S,
+            }
+        };
+        let plane = self
+            .plane
+            .map_or(ToolState::Ready, |(seconds, _)| ToolState::OnItsWay {
+                seconds,
+            });
+        let free = !self.holding_catapult;
+        [
+            (Tool::Rocks, ToolState::Ready, free && !self.phone_out),
+            (Tool::Phone, plane, free && self.phone_out),
+            (Tool::Catapult, catapult, self.holding_catapult),
+        ]
+        .map(|(tool, state, in_use)| ToolView {
+            tool,
+            state,
+            in_use,
         })
-    };
-    let foundations = posts.iter().zip(0..).map(|(post, id)| SonarTarget {
-        id,
-        kind: EchoKind::Foundation,
-        position: post.position,
-    });
-    let guard = SonarTarget {
-        id: 0,
-        kind: EchoKind::Guard,
-        position: [0.0; 3],
-    };
-    line(EchoKind::Pipe, 5.6, 0.08)
-        .chain(line(EchoKind::Cable, -5.0, -0.12))
-        .chain(foundations)
-        .chain([guard])
-        .collect()
+    }
+
+    pub fn view<'a>(&self, tools: &'a [ToolView]) -> FightView<'a> {
+        let house = |destroyed| HouseView {
+            destroyed,
+            cracking: 0,
+        };
+        FightView {
+            yours: house(self.yours),
+            theirs: house(self.theirs),
+            target: TARGET,
+            coins: self.coins,
+            planks: Some(self.planks),
+            tools,
+            plane_price: PLANE_PRICE,
+            aim: if self.power > 0.0 {
+                Aim::Power(self.power)
+            } else if self.phone_out && !self.holding_catapult && self.plane.is_none() {
+                Aim::Mark {
+                    allowed: self.marked().is_some(),
+                }
+            } else {
+                Aim::Look
+            },
+            prompt: self
+                .prompt()
+                .map(|prompt| (prompt, self.work_s / work_time(prompt))),
+            threat: self.strike.as_ref().map(|strike| Threat {
+                attack: strike.attack,
+                way: Way::new(self.feet, strike.place, self.yaw),
+                on_you: distance(self.feet, strike.place) < REACH_M,
+                seconds: strike.seconds,
+            }),
+            down_s: self.down_s,
+        }
+    }
+}
+
+fn work_time(prompt: Prompt) -> f32 {
+    match prompt {
+        Prompt::RepairCatapult => 4.0,
+        Prompt::HoldUpRoom => 3.0,
+        _ => 2.0,
+    }
+}
+
+fn distance(a: Point, b: Point) -> f32 {
+    (a[0] - b[0]).hypot(a[2] - b[2])
 }

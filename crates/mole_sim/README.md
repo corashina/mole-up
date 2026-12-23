@@ -1,19 +1,20 @@
 # mole_sim
 
-Soil, houses and the mole, without any browser code. `Sim` is one level while it is played.
+Two houses that break, the soil below them, you, and things that fly, without any browser code. `Sim` is one fight.
 
 | File | Job |
 |---|---|
-| `soil.rs`, `soil_mesh.rs` | Diggable soil on a 25 cm grid, and its surface for drawing |
-| `slab.rs`, `structure.rs` | Cuts the parts of a house into pieces and finds which ones touch |
-| `collapse.rs` | Holds the house up, and brings it down |
-| `mole.rs` | Digging, crawling and walking |
 | `sim.rs` | The one struct that other crates use |
+| `person.rs` | Walking in the garden and the house |
+| `missile.rs` | Everything that flies. A new thing needs its size and weight here |
+| `slab.rs`, `structure.rs` | Cuts the parts of both houses into pieces and finds which ones touch |
+| `collapse.rs` | Holds the houses up, and brings them down |
+| `collapse/hit.rs`, `collapse/blast.rs` | What a hit and an explosion break |
+| `collapse/people.rs` | What houses are for people and things that fly |
+| `soil.rs`, `soil_mesh.rs`, `flood.rs` | Soil on a 25 cm grid, its surface for drawing, and mud |
 
-See how a house falls and how long the steps take:
+See how much each thing destroys and how long the steps take:
 
 ```sh
-cargo run --release -p mole_sim --example undermine -- 10 0.6
+cargo run --release -p mole_sim --example bombard -- brick_cottage
 ```
-
-The first number is the house, or 0 for all. The second is the share that loses its soil.

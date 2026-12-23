@@ -88,7 +88,7 @@ impl Support {
         support
     }
 
-    /// Indices of the parts the mole can undermine.
+    /// Indices of the parts that rest on soil.
     pub fn undermineable(&self) -> impl Iterator<Item = usize> + '_ {
         (0..self.parts.len()).filter(|i| self.parts[*i].on_soil)
     }

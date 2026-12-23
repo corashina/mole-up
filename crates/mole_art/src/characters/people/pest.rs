@@ -215,7 +215,7 @@ pub fn pest_controller() -> Mesh {
         4,
         shiny(dark).joint(HEAD),
     );
-    let hair = soft(pal::HAIR_DARK).joint(EXTRA);
+    let hair = fur(pal::HAIR_DARK).joint(EXTRA);
     brow(
         &mut m,
         vec3(0.102, 1.352, 0.250),

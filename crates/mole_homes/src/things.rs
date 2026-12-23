@@ -10,7 +10,7 @@ use mole_art::mesh::Mesh;
 use mole_art::palette::{self as p, Rgb};
 
 use crate::furniture::{bale, wheel};
-use crate::shape::{Shape, cloth, glow, grit, paint, pole, shiny, v, wood};
+use crate::shape::{Shape, cloth, glow, grit, leaves, paint, pole, shiny, v, wood};
 
 /// Rows of cabbages, carrots and tomatoes.
 pub fn vegetables(w: f32, d: f32) -> Mesh {
@@ -42,12 +42,16 @@ pub fn vegetables(w: f32, d: f32) -> Mesh {
                     );
                     for a in [n * 6.0, n * 6.0 + 2.1, n * 6.0 + 4.2] {
                         let tip = at + v(a.cos() * 0.12, 0.36, a.sin() * 0.12);
-                        s = s.stick(at + Vec3::Y * 0.04, tip, 0.05, 0.2, cloth(p::GRASS));
+                        s = s.stick(at + Vec3::Y * 0.04, tip, 0.05, 0.2, leaves(p::GRASS));
                     }
                 }
                 _ => {
                     s = s.stick(at, at + v(0.02, 0.85, 0.0), 0.035, 1.0, pole(p::WOOD_LIGHT));
-                    s = s.blob(at + v(0.0, 0.42, 0.0), v(0.17, 0.32, 0.17), cloth(p::HEDGE));
+                    s = s.blob(
+                        at + v(0.0, 0.42, 0.0),
+                        v(0.17, 0.32, 0.17),
+                        leaves(p::HEDGE),
+                    );
                     for (y, a) in [(0.3, 0.5), (0.5, 2.4), (0.62, 4.4)] {
                         s = s.ball(
                             at + v((a + n).cos() * 0.17, y, (a + n).sin() * 0.17),
@@ -129,7 +133,7 @@ pub fn pots() -> Mesh {
             8,
             clay,
         );
-        s = s.blob(v(x, 0.42 * k, z), Vec3::splat(0.17 * k), cloth(p::HEDGE));
+        s = s.blob(v(x, 0.42 * k, z), Vec3::splat(0.17 * k), leaves(p::HEDGE));
         let petals = cloth([p::BLOSSOM, p::WALL_BUTTER, p::DOOR_RED][i]);
         for a in [0.4f32, 2.5, 4.6] {
             let at = v(x + a.cos() * 0.1, 0.56 * k, z + a.sin() * 0.1);
@@ -678,8 +682,8 @@ pub fn life_ring() -> Mesh {
 
 /// Clipped hedge in the shape of a snail.
 pub fn hedge_snail() -> Mesh {
-    let leaf = cloth(p::HEDGE.mix(p::GRASS, 0.25));
-    let pale = cloth(p::HEDGE.mix(p::GRASS, 0.6));
+    let leaf = leaves(p::HEDGE.mix(p::GRASS, 0.25));
+    let pale = leaves(p::HEDGE.mix(p::GRASS, 0.6));
     Shape::new()
         .blob(v(0.1, 0.24, 0.0), v(1.0, 0.28, 0.32), leaf)
         .blob(v(-0.12, 0.86, 0.0), v(0.66, 0.66, 0.34), pale)
@@ -732,7 +736,7 @@ pub fn rose_arch() -> Mesh {
         s = s.blob(
             at + v(0.0, 0.0, n * 0.3),
             v(0.26, 0.24, 0.42),
-            cloth(p::HEDGE.mix(p::GRASS, 0.35 + n * 0.3)),
+            leaves(p::HEDGE.mix(p::GRASS, 0.35 + n * 0.3)),
         );
         let out = v(at.x, (at.y - 1.38).max(0.0), 0.0).normalize_or(Vec3::Y);
         for z in [0.4f32, -0.4] {
@@ -810,7 +814,7 @@ pub fn water(size: [f32; 2], corner: [f32; 2], stones: bool) -> Mesh {
                 v(x * w, 0.1, z * d),
                 &[(r, 0.0), (0.0, 0.03)],
                 8,
-                cloth(p::GRASS),
+                leaves(p::GRASS),
             );
         }
         blossom(
@@ -833,7 +837,7 @@ pub fn water(size: [f32; 2], corner: [f32; 2], stones: bool) -> Mesh {
                     q + v(0.04, 0.8 + 0.15 * (i % 2) as f32, 0.02),
                     0.03,
                     1.0,
-                    cloth(p::GRASS),
+                    leaves(p::GRASS),
                 )
                 .stick(
                     q + v(0.04, 0.72, 0.02),
@@ -964,7 +968,7 @@ pub fn urn() -> Mesh {
             9,
             stone,
         )
-        .blob(v(0.0, 1.02, 0.0), v(0.32, 0.22, 0.32), cloth(p::HEDGE));
+        .blob(v(0.0, 1.02, 0.0), v(0.32, 0.22, 0.32), leaves(p::HEDGE));
     for a in [0.3f32, 1.6, 2.9, 4.2, 5.5] {
         blossom(
             &mut s.0,
@@ -1151,7 +1155,7 @@ pub fn pumpkins() -> Mesh {
                 v(0.05, r * 1.85, 0.0),
                 r * 0.25,
                 0.7,
-                cloth(p::HEDGE),
+                leaves(p::HEDGE),
             );
         s = s.with(&fruit.0, v(x, 0.0, z), x * 5.0);
     }

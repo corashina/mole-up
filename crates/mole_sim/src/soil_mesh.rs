@@ -15,8 +15,8 @@ type Points = [[u32; CHUNK + 2]; CHUNK + 2];
 pub struct SoilCorner {
     pub position: Vector,
     pub normal: Vector,
-    /// Index in [`Soil::kinds`].
-    pub kind: u8,
+    /// It is mud.
+    pub wet: bool,
 }
 
 /// Surface of one chunk. Keep one and fill it again, to save memory work.
@@ -159,7 +159,7 @@ impl Soil {
         SoilCorner {
             position,
             normal: self.normal(position),
-            kind: self.kind_at(grid(deepest)),
+            wet: self.wet_at(grid(deepest)),
         }
     }
 }
@@ -180,14 +180,19 @@ fn ones(mut bits: u32) -> impl Iterator<Item = usize> {
 
 #[cfg(test)]
 mod tests {
-    use mole_levels::campaign;
+    use mole_levels::{Plot, campaign};
 
     use super::*;
-    use crate::soil::Claws;
 
     fn garden() -> Soil {
         let c = campaign().expect("levels load");
-        Soil::new(&c.houses[0].ground, &c.rules, &[])
+        Soil::new(&Plot::new([&c.houses[0]; 2], &c.rules), &[])
+    }
+
+    /// The mesh stops half a cell before the edge.
+    fn lawn(soil: &Soil) -> f32 {
+        let (low, high) = soil.extent();
+        (high.x - low.x - CELL) * (high.z - low.z - CELL)
     }
 
     fn whole(soil: &Soil) -> Vec<SoilMesh> {
@@ -216,7 +221,7 @@ mod tests {
         let soil = garden();
         let meshes = whole(&soil);
         let area = area_facing(&meshes, Vector::Y);
-        assert!((area - 23.75 * 23.75).abs() < 15.0, "{area}");
+        assert!((area - lawn(&soil)).abs() < 15.0, "{area}");
         assert_eq!(area_facing(&meshes, -Vector::Y), 0.0);
         let mut corners = meshes.iter().flat_map(|m| &m.corners);
         assert!(corners.all(|c| c.position.y.abs() < 1e-3));
@@ -225,18 +230,11 @@ mod tests {
     #[test]
     fn a_hidden_cave_has_a_closed_wall() {
         let mut soil = garden();
-        let claws = Claws {
-            speed: 20.0,
-            hardness: 9,
-            radius: 1.0,
-        };
         let at = Vector::new(0.3, -3.0, 0.2);
-        for _ in 0..10 {
-            soil.dig(at, &claws, 1.0 / 60.0, |_| {});
-        }
+        soil.dig(at, 1.0, |_| {});
         let meshes = whole(&soil);
         let (up, down) = (
-            area_facing(&meshes, Vector::Y) - 23.75 * 23.75,
+            area_facing(&meshes, Vector::Y) - lawn(&soil),
             area_facing(&meshes, -Vector::Y),
         );
         assert!((up - down).abs() < 15.0 && down > 1.5, "{up} {down}");
