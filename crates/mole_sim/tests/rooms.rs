@@ -260,7 +260,9 @@ fn a_hit_shoves_the_furniture_behind_the_wall() {
     furnish(&mut sim);
     let at = sim.furniture_pose(1).translation;
     sim.hit(at + Vector::X * -1.0, Vector::X, 6000.0);
+    wait(&mut sim, 0.1);
+    // Later, rubble may bump the one below. How far depends on the machine.
+    assert_eq!(moved(&sim, 0), 0.0);
     wait(&mut sim, 3.0);
     assert!(moved(&sim, 1) > 0.2, "{}", moved(&sim, 1));
-    assert!(moved(&sim, 0) < 0.05, "{}", moved(&sim, 0));
 }
