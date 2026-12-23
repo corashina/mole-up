@@ -1,10 +1,12 @@
 //! Plays parts of a fight with real houses and tools, and checks what the player would hear.
 
-use mole_audio::{Command, Director, Sound, Voice};
+use std::collections::HashMap;
+
+use mole_audio::{Command, Director, LoopId, Sound, Voice};
 use mole_audio_events::{SoundLink, ear};
-use mole_core::Owner;
+use mole_core::{Owner, Parcel};
 use mole_rival::Event as Did;
-use mole_sim::{Board, Missile, MissileKind, STEP, Sim, Strike, Vector};
+use mole_sim::{Board, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use mole_tools::{
     Aim, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Weapon, World, Yard, aim::aim,
 };
@@ -30,6 +32,10 @@ impl World for Houses<'_> {
             .then(|| self.0.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
     }
+
+    fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
 }
 
 struct Fight {
@@ -42,8 +48,10 @@ struct Fight {
     did: Vec<Did>,
     steps: u32,
     plays: Vec<(f64, Sound, Voice)>,
-    /// Each time a loop starts or is stopped, and which one.
+    /// Each time a loop starts, changes or is stopped, and which one.
     loops: Vec<(f64, Option<Sound>)>,
+    stopped: Vec<(f64, Sound)>,
+    running: HashMap<LoopId, Sound>,
     rumble: f32,
     collapsing: bool,
     /// Somebody has won, so the tools rest.
@@ -58,7 +66,10 @@ impl Fight {
     /// Both sides bring the same tools.
     fn with(house: usize, kit: Kit) -> Self {
         let campaign = mole_levels::campaign().unwrap();
-        let sim = Sim::new([&campaign.houses[house]; 2], &campaign.rules);
+        let mut sim = Sim::new([&campaign.houses[house]; 2], &campaign.rules);
+        // A fridge behind the front wall of each house.
+        let fridge = |z: f32| Furniture::new([3.0, 0.95, z], 0.0, [0.35, 0.9, 0.35], 90.0);
+        sim.furnish(&[9.2, -9.2].map(fridge));
         let turned = |p: Vector| Vector::new(-p.x, p.y, -p.z);
         let yards = Owner::BOTH.map(|owner| Yard {
             catapult: CATAPULT * owner.sign(),
@@ -82,6 +93,8 @@ impl Fight {
             steps: 0,
             plays: Vec::new(),
             loops: Vec::new(),
+            stopped: Vec::new(),
+            running: HashMap::new(),
             rumble: 0.0,
             collapsing: false,
             over: false,
@@ -138,6 +151,14 @@ impl Fight {
                     at,
                     velocity,
                 }),
+                Order::Hit {
+                    at,
+                    direction,
+                    energy,
+                    ..
+                } => self.sim.swing(at, direction, energy),
+                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 _ => {}
             }
         }
@@ -174,10 +195,16 @@ impl Fight {
                     voice,
                     ..
                 } => self.rumble = voice.gain,
-                Command::Loop { sound, .. } => self.loops.push((now, Some(sound))),
-                Command::LoopStop { .. } => {
-                    self.rumble = 0.0;
+                Command::Loop { id, sound, .. } => {
+                    self.loops.push((now, Some(sound)));
+                    self.running.insert(id, sound);
+                }
+                Command::LoopStop { id } => {
                     self.loops.push((now, None));
+                    match self.running.remove(&id) {
+                        Some(sound) => self.stopped.push((now, sound)),
+                        None => self.rumble = 0.0,
+                    }
                 }
                 _ => {}
             }
@@ -244,6 +271,12 @@ impl Fight {
         Some((first, times.next_back().map_or(first, |l| l.0)))
     }
 
+    /// When this loop stops for the first time.
+    fn stops(&self, wanted: Sound) -> f64 {
+        let mut stops = self.stopped.iter().filter(|l| l.1 == wanted);
+        stops.next().expect("it stops").0
+    }
+
     fn call(&mut self, who: Owner, target: Vector) {
         self.phone(who, Item::Plane, target);
     }
@@ -279,6 +312,8 @@ fn kind(load: Load) -> MissileKind {
         Load::Rocket => MissileKind::Rocket,
         Load::Shard => MissileKind::Shard,
         Load::Mower => MissileKind::Mower,
+        Load::TennisBall => MissileKind::TennisBall,
+        Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }
 
@@ -735,4 +770,116 @@ fn a_hose_and_a_blower_run_as_long_as_the_button_is_down() {
         assert_eq!(ended, sounds.len());
         assert!(fight.loops.last().unwrap().0 < fight.now() - 0.8);
     }
+}
+
+#[test]
+fn a_tennis_machine_starts_and_shoots_until_it_is_empty() {
+    let mut fight = Fight::with(0, Kit::new([Item::TennisMachine]));
+    fight.run(4.0);
+    fight.hold(
+        Owner::Neighbour,
+        Item::TennisMachine,
+        Vector::new(0.0, 1.0, 5.0),
+    );
+    fight.press(Owner::Neighbour, 0.1);
+    fight.run(16.0);
+    let start = fight.first(Sound::TennisStarts).expect("it starts");
+    let first = fight.first(Sound::TennisShot).expect("it shoots");
+    assert!((1.4..1.7).contains(&(first - start)), "{}", first - start);
+    assert_eq!(fight.count(&[Sound::TennisShot], 0.0, 99.0), 30);
+    assert_eq!(fight.count(&[Sound::NeighbourPlots], start - 0.1, first), 1);
+    assert!(fight.first(Sound::TennisBounces).is_some());
+    assert_eq!(fight.count(&[Sound::PowerDown], 0.0, 99.0), 1);
+}
+
+#[test]
+fn a_vacuum_cleaner_sucks_howls_and_shoots_a_fridge() {
+    let mut fight = Fight::with(0, Kit::new([Item::Vacuum]));
+    let looks = |eye: Vector, at: Vector| {
+        let way = at - eye;
+        let (yaw, pitch) = (way.x.atan2(-way.z), way.y.atan2(way.x.hypot(way.z)));
+        let tool = Tool::Item(Item::Vacuum);
+        Intent {
+            yaw,
+            pitch,
+            tool,
+            ..Intent::default()
+        }
+    };
+    let eye = Vector::new(3.0, 1.6, 5.5);
+    fight.people[0].eye = eye;
+    fight.people[0].intent = looks(eye, Vector::new(3.0, 0.95, 9.2));
+    fight.run(1.0);
+    assert_eq!(fight.heard(Sound::VacuumRuns), None, "it is off");
+    fight.press(Owner::You, 0.1);
+    fight.run(1.5);
+    assert_eq!(fight.count(&[Sound::VacuumCatches], 0.0, 99.0), 1);
+    fight.people[0].intent = looks(eye, Vector::new(0.0, 9.0, -8.0));
+    fight.press(Owner::You, 1.0);
+    fight.run(5.0);
+    assert_eq!(fight.count(&[Sound::VacuumCatches], 0.0, 99.0), 2);
+    let off = fight.stops(Sound::VacuumRuns);
+    let shot = fight.first(Sound::Throw).expect("it shoots");
+    assert!((off - shot).abs() < 0.1, "off at {off}, shot at {shot}");
+    assert!(fight.first(Sound::MachineBreaks).is_some(), "it lands");
+}
+
+#[test]
+fn a_vacuum_cleaner_is_quiet_when_it_is_put_away() {
+    let mut fight = Fight::with(0, Kit::new([Item::Vacuum]));
+    fight.people[0].eye = Vector::new(3.0, 1.6, 5.5);
+    fight.people[0].intent.yaw = std::f32::consts::PI;
+    fight.people[0].intent.tool = Tool::Item(Item::Vacuum);
+    fight.press(Owner::You, 0.1);
+    fight.run(1.5);
+    let before = fight.now();
+    fight.people[0].intent.tool = Tool::Rocks;
+    fight.run(0.5);
+    fight.people[0].intent.tool = Tool::Item(Item::Vacuum);
+    fight.run(2.0);
+    let off = fight.stops(Sound::VacuumRuns);
+    assert!(
+        (off - before).abs() < 0.1,
+        "off at {off}, put away at {before}"
+    );
+    let last = fight.heard(Sound::VacuumRuns).unwrap().1;
+    assert!(last < off, "it goes on by itself at {last}");
+}
+
+#[test]
+fn a_washing_machine_hops_rattles_and_drains() {
+    let mut fight = Fight::with(0, Kit::new([Item::Washer]));
+    fight.run(4.0);
+    let target = middle(&fight.sim, Owner::You, 1.5);
+    fight.hold(Owner::Neighbour, Item::Washer, target);
+    fight.press(Owner::Neighbour, 0.1);
+    fight.run(20.0);
+    let hops = fight.count(&[Sound::WasherHops], 0.0, 99.0);
+    assert!(hops >= 5, "{hops} hops");
+    let (spins, stops) = fight.heard(Sound::WasherSpins).expect("it spins");
+    let first = fight.heard(Sound::WasherRattles).expect("it rattles").0;
+    let last = fight.stops(Sound::WasherRattles);
+    let drains = fight.first(Sound::WasherDrains).expect("it ends");
+    assert!(spins < stops && stops <= first);
+    assert!((4.5..5.5).contains(&(last - first)), "{}", last - first);
+    assert!((drains - last).abs() < 0.1);
+    assert_eq!(
+        fight.count(&[Sound::NeighbourPlots], spins - 0.2, spins + 0.5),
+        1
+    );
+}
+
+#[test]
+fn a_magnet_hums_pulls_and_lets_go() {
+    let mut fight = Fight::with(0, Kit::new([Item::Magnet, Item::Cannon]));
+    let cannon = fight.tools.body(Owner::Neighbour, Item::Cannon).unwrap().at;
+    fight.hold(Owner::You, Item::Magnet, cannon + Vector::Y * 0.5);
+    fight.press(Owner::You, 0.1);
+    fight.run(22.0);
+    let first = fight.heard(Sound::MagnetHums).expect("it hums").0;
+    let last = fight.stops(Sound::MagnetHums);
+    let clang = fight.first(Sound::MagnetCatches).expect("it catches");
+    let off = fight.first(Sound::PowerDown).expect("it lets go");
+    assert!((3.7..4.1).contains(&(clang - first)), "{}", clang - first);
+    assert!((off - last).abs() < 0.1, "off at {off}, quiet at {last}");
 }

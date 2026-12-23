@@ -1,12 +1,12 @@
 //! Tools for the hand and the garden: gnomes, bowling ball, frying pan, giant slingshot, fireworks,
 //! lawnmower, hose and leaf blower. What lands is heard through the simulation.
 
-use mole_audio::{BigTool, Fight, Ground, Line, Sound};
+use mole_audio::{Fight, Ground, Line, Sound};
 use mole_core::Owner;
 use mole_sim::{MissileKind, Vector};
 use mole_tools::{Item, Model, Moment, Part, Tools};
 
-use super::{Cx, Hum, Used, announces, makes};
+use super::{Cx, Hum, Used, announces, makes, shout};
 use crate::{side, steps};
 
 /// From the pull of the cord to the first wall, about, in seconds.
@@ -71,13 +71,6 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
         (Item::Lawnmower, Moment::Stopped) => cx.tell(makes(Sound::MowerChokes, at, 1.0)),
         // Engines, water and wind go by what is there.
         _ => {}
-    }
-}
-
-/// The neighbour says that something is coming. The player says nothing.
-fn shout(owner: Owner, seconds: f32, cx: &mut Cx) {
-    if owner == Owner::Neighbour {
-        cx.tell(cx.there.warns(BigTool::Other, seconds));
     }
 }
 
@@ -157,7 +150,7 @@ pub fn hums(used: &mut Used, owner: Owner, cx: &mut Cx) {
 
 /// Where a thing is that began to move at the place of its [`Moment::Fires`], and its speed. Both
 /// sides can have one, and nothing says whose is whose, so this stays with the closest one.
-fn follow(
+pub fn follow(
     used: &mut Used,
     hum: Hum,
     owner: Owner,

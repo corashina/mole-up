@@ -259,8 +259,8 @@ impl Fight {
             .iter()
             .map(|f| Thing {
                 kind: match f.missile.kind {
-                    MissileKind::Rock => ThingKind::Rock,
-                    MissileKind::Stone => ThingKind::Stone,
+                    MissileKind::Rock | MissileKind::TennisBall => ThingKind::Rock,
+                    MissileKind::Stone | MissileKind::Furniture(_) => ThingKind::Stone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
                     MissileKind::Potato => ThingKind::Potato,

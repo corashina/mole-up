@@ -57,6 +57,14 @@ pub enum Item {
     Mattress,
     /// Sends a laser back.
     Mirror,
+    /// It keeps the other person on the ground.
+    TennisMachine,
+    /// It shoots furniture.
+    Vacuum,
+    /// It hops to the other house and shakes it.
+    Washer,
+    /// It pulls machines and furniture over the fence.
+    Magnet,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -81,6 +89,10 @@ impl Item {
         Self::Laser,
         Self::Mattress,
         Self::Mirror,
+        Self::TennisMachine,
+        Self::Vacuum,
+        Self::Washer,
+        Self::Magnet,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -88,7 +100,8 @@ impl Item {
     #[must_use]
     pub fn way(self) -> Way {
         match self {
-            Self::Catapult => Way::Machine,
+            Self::Catapult | Self::TennisMachine | Self::Washer | Self::Magnet => Way::Machine,
+            Self::Vacuum => Way::Hand,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
             Self::Slingshot | Self::Fireworks | Self::Lawnmower | Self::Cannon | Self::Laser => {
                 Way::Machine
@@ -123,6 +136,10 @@ impl Item {
             Self::Laser => "laser",
             Self::Mattress => "mattress",
             Self::Mirror => "mirror",
+            Self::TennisMachine => "tennis_machine",
+            Self::Vacuum => "vacuum",
+            Self::Washer => "washing_machine",
+            Self::Magnet => "magnet",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -138,8 +155,8 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
-            Self::Slingshot | Self::Lawnmower | Self::Cannon | Self::Laser => 4,
-            Self::Fireworks => 3,
+            Self::Slingshot | Self::Lawnmower | Self::Cannon | Self::Laser | Self::Washer => 4,
+            Self::Fireworks | Self::TennisMachine | Self::Magnet => 3,
             Self::Plane
             | Self::Crane
             | Self::WaterTruck
@@ -148,7 +165,8 @@ impl Item {
             | Self::BowlingBall
             | Self::FryingPan
             | Self::Hose
-            | Self::LeafBlower => 0,
+            | Self::LeafBlower
+            | Self::Vacuum => 0,
             Self::Mattress => 5,
             Self::Mirror => 1,
             #[cfg(test)]
@@ -188,9 +206,20 @@ impl Item {
             Self::Laser => "Laser",
             Self::Mattress => "Mattress",
             Self::Mirror => "Mirror",
+            Self::TennisMachine => "Tennis ball machine",
+            Self::Vacuum => "Vacuum cleaner",
+            Self::Washer => "Jumping washing machine",
+            Self::Magnet => "Giant magnet",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
+    }
+
+    /// Whether a magnet can pull it. The catapult is made of wood.
+    #[must_use]
+    pub fn is_metal(self) -> bool {
+        let wooden = matches!(self, Self::Catapult | Self::Slingshot | Self::Fireworks);
+        self.way() == Way::Machine && !wooden
     }
 
     /// Whether a call needs a place on the other side. The pizza courier knows the way.

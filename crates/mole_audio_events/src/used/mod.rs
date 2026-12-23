@@ -4,8 +4,9 @@
 mod arms;
 mod calls;
 mod garden;
+mod house;
 
-use mole_audio::{Director, Fight, Sound};
+use mole_audio::{BigTool, Director, Fight, Sound};
 use mole_core::Owner;
 use mole_sim::{STEP, Sim, Vector};
 use mole_tools::{Event, Item, Moment, Part, Tools};
@@ -31,9 +32,12 @@ pub enum Hum {
     Splash,
     Blower,
     Ball,
+    Vacuum,
+    Washer,
+    Magnet,
 }
 
-const HUMS: usize = Hum::Ball as usize + 1;
+const HUMS: usize = Hum::Magnet as usize + 1;
 
 impl Hum {
     fn id(self, owner: Owner) -> usize {
@@ -79,8 +83,8 @@ pub struct Used {
     before: Vec<usize>,
     now: Vec<Running>,
     last: Vec<Last>,
-    /// Where things were in the last step, and how fast they went, by [`Hum::id`].
-    places: [Option<(Vector, f32)>; HUMS * 2],
+    /// Where things were in the last step, and how fast they went, by [`Hum`] and side.
+    places: [[Option<(Vector, f32)>; 2]; HUMS],
     /// What the tools show. Kept only so that no step needs new memory.
     parts: Vec<Part>,
 }
@@ -135,7 +139,7 @@ impl Used {
                 at,
             } = *event
             {
-                self.last.retain(|l| (l.owner, l.item) != (owner, item));
+                self.forget(owner, item);
                 self.last.push(Last {
                     owner,
                     item,
@@ -145,9 +149,11 @@ impl Used {
                 arms::moment(owner, item, moment, at, cx);
                 calls::moment(owner, item, moment, at, cx);
                 garden::moment(owner, item, moment, at, cx);
+                house::moment(owner, item, moment, at, cx);
                 match (item, moment) {
                     (Item::Lawnmower, Moment::Fires) => self.starts(Hum::Mower, owner, at),
                     (Item::FryingPan, Moment::Fires) => self.starts(Hum::Pan, owner, at),
+                    (Item::Washer, Moment::Fires) => self.starts(Hum::Washer, owner, at),
                     _ => {}
                 }
             }
@@ -157,6 +163,7 @@ impl Used {
             calls::vehicles(self, owner, cx);
             calls::courier(self, owner, cx);
             garden::hums(self, owner, cx);
+            house::hums(self, owner, cx);
         }
     }
 
@@ -176,20 +183,25 @@ impl Used {
         Some((last.moment, last.since))
     }
 
+    /// The tool was put away, so its last moment is over.
+    fn forget(&mut self, owner: Owner, item: Item) {
+        self.last.retain(|l| (l.owner, l.item) != (owner, item));
+    }
+
     /// Something begins to move here.
     fn starts(&mut self, hum: Hum, owner: Owner, at: Vector) {
-        self.places[hum.id(owner)] = Some((at, 0.0));
+        self.places[hum as usize][owner.index()] = Some((at, 0.0));
     }
 
     /// Where it was in the last step.
     fn place(&self, hum: Hum, owner: Owner) -> Option<Vector> {
-        self.places[hum.id(owner)].map(|(at, _)| at)
+        self.places[hum as usize][owner.index()].map(|(at, _)| at)
     }
 
     /// How fast something goes that is at `place` now, and how fast it went before, in metres per
     /// second. Call it once in each step, also when the thing is not there.
     fn speed(&mut self, hum: Hum, owner: Owner, place: Option<Vector>) -> (Hum, f32, f32) {
-        let memory = &mut self.places[hum.id(owner)];
+        let memory = &mut self.places[hum as usize][owner.index()];
         let (from, before) = memory.unzip();
         let speed = match (place, from) {
             (Some(to), Some(from)) => to.distance(from) / STEP,
@@ -198,6 +210,13 @@ impl Used {
         };
         *memory = place.map(|at| (at, speed));
         (hum, speed, before.unwrap_or(0.0))
+    }
+}
+
+/// The neighbour says that something is coming. The player says nothing.
+fn shout(owner: Owner, seconds: f32, cx: &mut Cx) {
+    if owner == Owner::Neighbour {
+        cx.tell(cx.there.warns(BigTool::Other, seconds));
     }
 }
 
