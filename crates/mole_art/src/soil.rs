@@ -5,7 +5,7 @@
 
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface};
 use crate::palette::{self, Rgb};
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Quat, Vec3};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

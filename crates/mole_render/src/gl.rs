@@ -394,16 +394,6 @@ impl Fixed {
         }
     }
 
-    /// Lets the paws cover everything drawn so far.
-    pub fn begin_paws(&self, gl: &glow::Context) {
-        // SAFETY: plain state changes on a live context.
-        unsafe {
-            gl.disable(glow::BLEND);
-            gl.enable(glow::CULL_FACE);
-            gl.clear(glow::DEPTH_BUFFER_BIT);
-        }
-    }
-
     /// Fills what is still empty with the bound sky program.
     pub fn draw_sky(&self, gl: &glow::Context) {
         // SAFETY: the sky's vertex shader needs no buffers.
