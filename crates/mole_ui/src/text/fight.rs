@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use mole_tools::Item;
+use mole_tools::{Item, Way};
 
 use crate::fight::{
     Condition, HouseValues, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, ThreatValues, Tool,
@@ -105,9 +105,14 @@ pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
 pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
     let words = match prompt {
         Prompt::HoldMachine(item) => {
-            return format!("Use the {}", item.name().to_lowercase()).into();
+            let verb = match item.way() {
+                Way::Shield => "Carry",
+                _ => "Use",
+            };
+            return format!("{verb} the {}", item.name().to_lowercase()).into();
         }
         Prompt::LetGo => "Step away",
+        Prompt::PutDown => "Put it down here",
         Prompt::Repair => "Hold to repair",
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
@@ -124,6 +129,17 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Crane => "Wrecking ball",
         Item::WaterTruck => "Water truck",
         Item::Pizza => "Pizza at your door",
+        Item::Gnomes => "Garden gnome",
+        Item::BowlingBall => "Bowling ball",
+        Item::FryingPan => "Flying pan",
+        Item::Slingshot => "Flower pot",
+        Item::Fireworks => "Fireworks",
+        Item::Lawnmower => "Runaway lawnmower",
+        Item::Hose => "Water",
+        Item::LeafBlower => "Wind",
+        Item::Cannon => "Potatoes",
+        Item::Laser => "Laser beam",
+        Item::Mattress | Item::Mirror => "Shield",
     }
 }
 

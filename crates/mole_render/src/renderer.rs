@@ -36,6 +36,9 @@ const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
 /// new shadow of the house costs as much as the house.
 const STEADY: f32 = 0.004;
+/// Things in the garden that are not higher than this throw no shadow (metres).
+const FLAT: f32 = 0.08;
+
 /// The plot with both houses on it.
 #[derive(Clone, Debug)]
 pub struct Level {
@@ -549,11 +552,15 @@ impl Renderer {
                 if let Some(mut mesh) = self.garden_due.take() {
                     ao::bake(&mut mesh, 0.25, 1.2, 0.7);
                     let poses = Poses::new(gl, self.props.len())?;
+                    // What lies flat, or beyond the shadow map, throws no shadow that shows.
+                    let shadow = mole_art::coarse::shadow(&mesh, 0.25, |middle, top| {
+                        top > FLAT && ball_seen(&self.shadow_view, middle, 0.5)
+                    });
                     let zones = Zones::sort(&mut mesh);
                     self.garden = Some(Garden {
                         zones,
                         model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &mole_art::coarse::coarse(&mesh, 0.2))?,
+                        shadow: Model::new(gl, &shadow)?,
                         texels: vec![0.0; poses.len()],
                         poses,
                     });
@@ -620,7 +627,7 @@ impl Renderer {
         if still && self.shadows.house_is_still {
             houses(&mut self.stats);
         }
-        if still || moving {
+        if moving {
             self.fixed.begin_moving_shadows(gl);
             if !self.shadows.house_is_still {
                 houses(&mut self.stats);
@@ -638,6 +645,8 @@ impl Renderer {
                     count(&mut self.stats, model).draw(gl);
                 }
             }
+        }
+        if still || moving {
             self.fixed.end_shadows(gl);
         }
     }
@@ -709,14 +718,14 @@ impl Renderer {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
                     ball_seen(&camera, on_plot, radius)
                 };
-                for range in rooms::visible(rooms, solid, eye, seen) {
+                for range in rooms::visible(rooms, solid, eye, !house.open, seen) {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                for range in garden.zones.seen(&camera) {
+                for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
                     garden.model.draw_range(gl, range);
                 }
@@ -744,7 +753,7 @@ impl Renderer {
         }
 
         for t in tools {
-            if let Some(model) = self.shed.model(t.shape)
+            if let Some(model) = self.shed.model(t, eye)
                 && ball_seen(&camera, t.ball.0, t.ball.1)
             {
                 self.solid.set(gl, "u_joints", floats(&t.joints));
@@ -803,7 +812,7 @@ impl Renderer {
         self.fixed.begin_hands(gl);
         self.solid.bind(gl, &[]);
         for t in self.shed.hands(hands, eye) {
-            if let Some(model) = self.shed.model(t.shape) {
+            if let Some(model) = self.shed.model(&t, frame.eye.into()) {
                 self.solid.set(gl, "u_joints", floats(&t.joints));
                 count(&mut self.stats, model).draw(gl);
             }

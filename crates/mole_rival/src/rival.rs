@@ -719,7 +719,8 @@ impl Rival {
                 let target = self.with_miss(task);
                 let from = match weapon {
                     Weapon::Catapult => scene.tools.catapult(self.owner).muzzle(),
-                    Weapon::Rocks | Weapon::Phone => self.at + EYES,
+                    // The neighbour does not use the other tools yet.
+                    _ => self.at + EYES,
                 };
                 let Some(aim) = aim(weapon, from, target) else {
                     // Out of reach, so aim somewhere else next time.
@@ -740,7 +741,7 @@ impl Rival {
         // The phone stays at the ear for a moment, so the player can see it.
         let hold = match weapon {
             Weapon::Phone => 1.0,
-            Weapon::Rocks | Weapon::Catapult => shot.aim.hold,
+            _ => shot.aim.hold,
         };
         let hold = ((hold / STEP).round() as u32).max(1);
         let ready = weapon != Weapon::Phone || scene.tools.can_mark(self.owner);

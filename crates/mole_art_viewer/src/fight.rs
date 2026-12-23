@@ -1,9 +1,10 @@
 //! Two houses with a real collapse, and everything else that a fight shows.
 
 use crate::level;
-use crate::scenes::{self, Scene};
+use crate::scenes::{self, ARMS, Scene};
 use glam::{Quat, Vec3};
 use mole_art::palette;
+use mole_art::tools::arms;
 use mole_core::{GRAVITY, Owner};
 use mole_levels::{House, Plot};
 use mole_render::{
@@ -248,10 +249,13 @@ impl Fight {
             .iter()
             .map(|f| Thing {
                 kind: match f.missile.kind {
-                    MissileKind::Rock | MissileKind::Potato => ThingKind::Rock,
+                    MissileKind::Rock => ThingKind::Rock,
                     MissileKind::Stone => ThingKind::Stone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
+                    MissileKind::Potato => ThingKind::Potato,
+                    // This page throws nothing else yet.
+                    _ => ThingKind::Rock,
                 },
                 position: f.at_between(blend).to_array(),
                 rotation: f.rotation().to_array(),
@@ -270,6 +274,9 @@ impl Fight {
                 thing(ThingKind::Rock, Vec3::new(-1.4, 0.09, 6.4), 0.0),
                 thing(ThingKind::Rock, Vec3::new(-1.1, 0.09, 6.6), 2.0),
             ]);
+        }
+        if scene.name == "arms" {
+            things.extend(armoury(self.clock));
         }
         things
     }
@@ -372,6 +379,56 @@ impl Fight {
             }),
         })
     }
+}
+
+/// The cannon, the laser and the shields in a row, with the machines turning.
+fn armoury(clock: f32) -> Vec<Thing> {
+    let thing = |kind, x: f32, y: f32, z: f32, turn: Quat| Thing {
+        kind,
+        position: (ARMS + Vec3::new(x, y, z)).to_array(),
+        rotation: turn.to_array(),
+        stretch: 1.0,
+    };
+    let still = Quat::IDENTITY;
+    let yaw = Quat::from_rotation_y(0.5 * (clock * 0.7).sin());
+    let turn = yaw * Quat::from_rotation_x(0.25 + 0.25 * (clock * 0.9).sin());
+    let mut all = vec![
+        thing(ThingKind::Cannon, 1.6, 0.0, 0.0, yaw),
+        thing(ThingKind::CannonBarrel, 1.6, arms::PIVOT, 0.0, turn),
+        thing(ThingKind::Laser, 0.2, 0.0, 0.0, still),
+        thing(ThingKind::LaserHead, 0.2, arms::EYE, 0.0, turn),
+        thing(ThingKind::Mattress, -1.4, 0.0, -0.2, still),
+        thing(ThingKind::Mirror, -3.1, 0.0, 0.0, still),
+        thing(ThingKind::MattressTorn, -1.4, 0.0, 1.3, still),
+        thing(ThingKind::MirrorBroken, -3.1, 0.0, 2.0, still),
+        thing(ThingKind::Potato, 1.0, 1.3, -1.0, turn),
+    ];
+    // It warms up, burns and cools.
+    let phase = clock % 6.0;
+    if phase < 4.0 {
+        let kind = if phase < 1.5 {
+            ThingKind::BeamLine
+        } else {
+            ThingKind::Beam
+        };
+        let from = Vec3::new(0.2, arms::EYE, 0.0) + turn * Vec3::NEG_Z * arms::LENS;
+        let to = from + turn * Vec3::NEG_Z * 3.0;
+        let along = turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        all.push(Thing {
+            stretch: 3.0,
+            ..thing(kind, from.x, from.y, from.z, along)
+        });
+        if kind == ThingKind::Beam {
+            all.push(thing(
+                ThingKind::Glare,
+                to.x,
+                to.y,
+                to.z,
+                Quat::from_rotation_z(clock * 9.0),
+            ));
+        }
+    }
+    all
 }
 
 fn stone_speed() -> Vec3 {

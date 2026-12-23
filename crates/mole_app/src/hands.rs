@@ -3,7 +3,7 @@
 use mole_core::Owner;
 use mole_render::{Hands, Hold};
 use mole_sim::{STEP, Vector};
-use mole_tools::{Event, JobKind, Tool, Use};
+use mole_tools::{Event, Item, JobKind, Moment, Readiness, Tool, Use};
 
 use crate::Fight;
 
@@ -30,14 +30,15 @@ impl Follow {
     /// Follows one step of the fight.
     pub fn step(&mut self, fight: &Fight) {
         self.thrown += STEP;
-        let threw = |event: &Event| {
-            matches!(
-                event,
-                Event::Threw {
-                    owner: Owner::You,
-                    ..
-                }
-            )
+        let threw = |event: &Event| match *event {
+            Event::Threw { owner, .. } => owner == Owner::You,
+            Event::Used {
+                owner,
+                item: Item::Gnomes | Item::BowlingBall | Item::FryingPan,
+                moment: Moment::Fires,
+                ..
+            } => owner == Owner::You,
+            _ => false,
         };
         if fight.tool_events().iter().any(threw) {
             self.thrown = 0.0;
@@ -59,6 +60,10 @@ impl Follow {
     #[must_use]
     pub fn hands(&self, fight: &Fight, tool: Tool) -> Option<Hands> {
         let (tools, you) = (fight.tools(), Owner::You);
+        let waits = |tool| match tool {
+            Tool::Item(item) => tools.readiness(you, item) != Readiness::Ready,
+            Tool::Rocks => false,
+        };
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
         let hold = if tools.holds(you).is_some() {
             Hold::Machine
@@ -68,12 +73,16 @@ impl Follow {
             }
         } else if tool.is_phone() {
             Hold::Phone
+        } else if matches!(tool, Tool::Item(Item::Hose | Item::LeafBlower)) {
+            Hold::Machine
         } else if self.thrown < THROW {
             Hold::Thrown { since: self.thrown }
         } else if let Some(pull) = tools.power(you) {
             Hold::Rock { pull }
         } else if nails && tools.planks(you) > 0 {
             Hold::Plank
+        } else if waits(tool) {
+            Hold::Empty
         } else {
             Hold::Rock { pull: 0.0 }
         };

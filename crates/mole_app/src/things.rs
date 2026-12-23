@@ -1,6 +1,7 @@
 //! Turns what the tools show into models of the renderer.
 
 use mole_render::{Thing, ThingKind};
+use mole_sim::MissileKind;
 use mole_tools::{Model, Part};
 
 /// Each [`Model`] gets a line here, with its `ThingKind`.
@@ -15,10 +16,46 @@ pub fn thing(part: &Part) -> Thing {
             Model::Cable => ThingKind::Cable,
             Model::WreckingBall => ThingKind::WreckingBall,
             Model::Courier => ThingKind::Courier,
+            Model::LyingStone => ThingKind::Stone,
+            Model::LyingPiano => ThingKind::Piano,
+            Model::LyingBathtub => ThingKind::Bathtub,
+            // Stand-ins until these have models of their own.
+            Model::Slingshot => ThingKind::Support,
+            Model::FireworkBox => ThingKind::Planks,
+            Model::Lawnmower => ThingKind::Bathtub,
+            Model::FlowerPot | Model::Splash => ThingKind::Stone,
+            Model::FryingPan | Model::Rocket => ThingKind::Rock,
+            Model::Cannon => ThingKind::Cannon,
+            Model::CannonBarrel => ThingKind::CannonBarrel,
+            Model::Laser => ThingKind::Laser,
+            Model::LaserHead => ThingKind::LaserHead,
+            Model::Beam => ThingKind::Beam,
+            Model::BeamLine => ThingKind::BeamLine,
+            Model::Glare => ThingKind::Glare,
+            Model::Mattress => ThingKind::Mattress,
+            Model::MattressTorn => ThingKind::MattressTorn,
+            Model::Mirror => ThingKind::Mirror,
+            Model::MirrorBroken => ThingKind::MirrorBroken,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
         stretch: part.stretch,
+    }
+}
+
+/// What the simulation lets fly.
+pub fn flies(kind: MissileKind) -> ThingKind {
+    match kind {
+        MissileKind::Rock => ThingKind::Rock,
+        MissileKind::Potato => ThingKind::Potato,
+        MissileKind::Stone => ThingKind::Stone,
+        MissileKind::Piano => ThingKind::Piano,
+        MissileKind::Bathtub => ThingKind::Bathtub,
+        // Stand-ins until these have models of their own.
+        MissileKind::BowlingBall | MissileKind::FlowerPot | MissileKind::Mower => ThingKind::Stone,
+        MissileKind::Gnome | MissileKind::Shard | MissileKind::FryingPan | MissileKind::Rocket => {
+            ThingKind::Rock
+        }
     }
 }
 

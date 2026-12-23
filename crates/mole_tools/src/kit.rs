@@ -33,6 +33,30 @@ pub enum Item {
     WaterTruck,
     /// Whoever does not open pays.
     Pizza,
+    /// They break into many small hits.
+    Gnomes,
+    /// It rolls through doors and into the walls behind them.
+    BowlingBall,
+    /// It comes back.
+    FryingPan,
+    /// It shoots flower pots, or what its owner picks up in the garden.
+    Slingshot,
+    /// Six rockets. They also reach a plane.
+    Fireworks,
+    /// It drives by itself and rams what it meets.
+    Lawnmower,
+    /// Its water makes walls soft for a time.
+    Hose,
+    /// It sends light things back.
+    LeafBlower,
+    /// Shoots potatoes, fast and straight.
+    Cannon,
+    /// Cuts a house along a line.
+    Laser,
+    /// Stops what flies.
+    Mattress,
+    /// Sends a laser back.
+    Mirror,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -45,6 +69,18 @@ impl Item {
         Self::Crane,
         Self::WaterTruck,
         Self::Pizza,
+        Self::Gnomes,
+        Self::BowlingBall,
+        Self::FryingPan,
+        Self::Slingshot,
+        Self::Fireworks,
+        Self::Lawnmower,
+        Self::Hose,
+        Self::LeafBlower,
+        Self::Cannon,
+        Self::Laser,
+        Self::Mattress,
+        Self::Mirror,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -54,6 +90,13 @@ impl Item {
         match self {
             Self::Catapult => Way::Machine,
             Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
+            Self::Slingshot | Self::Fireworks | Self::Lawnmower | Self::Cannon | Self::Laser => {
+                Way::Machine
+            }
+            Self::Gnomes | Self::BowlingBall | Self::FryingPan | Self::Hose | Self::LeafBlower => {
+                Way::Hand
+            }
+            Self::Mattress | Self::Mirror => Way::Shield,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -68,6 +111,18 @@ impl Item {
             Self::Crane => "crane",
             Self::WaterTruck => "water_truck",
             Self::Pizza => "pizza",
+            Self::Gnomes => "gnomes",
+            Self::BowlingBall => "bowling_ball",
+            Self::FryingPan => "frying_pan",
+            Self::Slingshot => "slingshot",
+            Self::Fireworks => "fireworks",
+            Self::Lawnmower => "lawnmower",
+            Self::Hose => "hose",
+            Self::LeafBlower => "leaf_blower",
+            Self::Cannon => "cannon",
+            Self::Laser => "laser",
+            Self::Mattress => "mattress",
+            Self::Mirror => "mirror",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -83,7 +138,19 @@ impl Item {
     pub fn health(self) -> u32 {
         match self {
             Self::Catapult => crate::Catapult::HEALTH,
-            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => 0,
+            Self::Slingshot | Self::Lawnmower | Self::Cannon | Self::Laser => 4,
+            Self::Fireworks => 3,
+            Self::Plane
+            | Self::Crane
+            | Self::WaterTruck
+            | Self::Pizza
+            | Self::Gnomes
+            | Self::BowlingBall
+            | Self::FryingPan
+            | Self::Hose
+            | Self::LeafBlower => 0,
+            Self::Mattress => 5,
+            Self::Mirror => 1,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -109,6 +176,18 @@ impl Item {
             Self::Crane => "Wrecking ball",
             Self::WaterTruck => "Water truck",
             Self::Pizza => "Pizza delivery",
+            Self::Gnomes => "Garden gnomes",
+            Self::BowlingBall => "Bowling ball",
+            Self::FryingPan => "Boomerang frying pan",
+            Self::Slingshot => "Giant slingshot",
+            Self::Fireworks => "Fireworks",
+            Self::Lawnmower => "Runaway lawnmower",
+            Self::Hose => "Garden hose",
+            Self::LeafBlower => "Leaf blower",
+            Self::Cannon => "Potato cannon",
+            Self::Laser => "Laser",
+            Self::Mattress => "Mattress",
+            Self::Mirror => "Mirror",
             #[cfg(test)]
             Self::Crank => "Crank",
         }

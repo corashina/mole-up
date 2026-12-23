@@ -99,7 +99,7 @@ impl Visit for WaterTruck {
             let looks = |t: f32| (t / SPREADS) as u32;
             if looks(-now) != looks(-now + STEP) {
                 let radius = FIRST + (RADIUS - FIRST) * share;
-                cx.orders.push(Order::Soak {
+                cx.orders.push(Order::Mud {
                     at: self.at,
                     radius,
                 });
