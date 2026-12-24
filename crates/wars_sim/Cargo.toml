@@ -13,6 +13,7 @@ wars_levels = { path = "../wars_levels" }
 # Enhanced determinism takes sin, cos and the like from libm, not from each computer's own maths.
 # It only does so everywhere if nothing turns on "std" in rapier3d, or in the glam and simba below it.
 # Otherwise a group of pieces falls differently on Windows, on Linux and in the browser.
+# The build takes out the parts that the game never runs. Check xtask/src/unused.rs after an update.
 rapier3d = { version = "0.36.1", default-features = false, features = ["dim3", "f32", "alloc", "enhanced-determinism"] }
 
 # The physics takes square roots in every contact. This uses the processor's own, with the same results.

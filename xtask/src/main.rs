@@ -1,6 +1,7 @@
 //! Project commands. Run `cargo xtask` for the list.
 
 mod serve;
+mod unused;
 mod web;
 
 use std::{env, error::Error, path::Path, process::ExitCode};
