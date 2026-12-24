@@ -29,6 +29,7 @@ mod rooms;
 mod shadows;
 mod tools;
 mod trim;
+mod weather;
 mod zones;
 
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
@@ -42,3 +43,5 @@ pub use wars_art::home::Home;
 pub use wars_art::soil::Soil;
 pub use wars_art::things::ThingKind;
 pub use wars_art::tools::hands::Hold;
+pub use wars_core::Air;
+pub use weather::Storm;

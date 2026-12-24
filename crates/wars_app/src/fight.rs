@@ -5,12 +5,13 @@ use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
+    Whirl,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent, obstacles};
+use crate::{Dust, Intent, Sky, obstacles};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -121,6 +122,7 @@ pub struct Fight {
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
     dust: Dust,
+    sky: Sky,
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
@@ -164,6 +166,7 @@ impl Fight {
             since_throw: f32::INFINITY,
             rival,
             dust: Dust::new(&sim),
+            sky: Sky::new(seed),
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
@@ -226,6 +229,7 @@ impl Fight {
             self.since_throw = 0.0;
         }
         self.dust.step(&self.sim, used);
+        self.sky.step(&self.tools, self.over);
         self.count();
     }
 
@@ -382,6 +386,17 @@ impl Fight {
                     to,
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => self.sim.whirl(Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                }),
             }
         }
     }
@@ -465,6 +480,15 @@ impl Fight {
 
     pub fn dust_mut(&mut self) -> &mut Dust {
         &mut self.dust
+    }
+
+    #[must_use]
+    pub fn sky(&self) -> &Sky {
+        &self.sky
+    }
+
+    pub fn sky_mut(&mut self) -> &mut Sky {
+        &mut self.sky
     }
 
     #[must_use]

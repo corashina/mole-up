@@ -5,7 +5,7 @@ use wars_levels::{House, Plot, Rules};
 
 use crate::{
     Board, Event, Flood, Flying, Furniture, Hole, Intent, Missile, MissileKind, Parcel, Person,
-    Piece, RoomState, STEP, SimBuilder, Soil, Solid, Strain, Strike, collapse::Collapse,
+    Piece, RoomState, STEP, SimBuilder, Soil, Solid, Strain, Strike, Whirl, collapse::Collapse,
     flood::Floods, missile, person, solid::Solids, structure::Structure,
 };
 
@@ -57,6 +57,8 @@ pub struct Sim {
     flying: Vec<Flying>,
     strikes: Vec<Strike>,
     swings: Vec<(Vector, Vector, f32)>,
+    /// Tornadoes of the next step.
+    whirls: Vec<Whirl>,
     knocked: [bool; 2],
     /// Leaf blowers of the next step: whose, from where, which way and how far.
     winds: Vec<(Owner, Vector, Vector, f32)>,
@@ -101,6 +103,7 @@ impl Sim {
             flying: Vec::new(),
             strikes: Vec::new(),
             swings: Vec::new(),
+            whirls: Vec::new(),
             knocked: [false; 2],
             winds: Vec::new(),
             next_id: 0,
@@ -154,6 +157,9 @@ impl Sim {
         }
         for (at, direction, energy) in std::mem::take(&mut self.swings) {
             self.hit(at, direction, energy);
+        }
+        for whirl in std::mem::take(&mut self.whirls) {
+            self.house.whirl(&whirl);
         }
         for (owner, from, direction, reach) in std::mem::take(&mut self.winds) {
             self.blow_back(owner, from, direction, reach);
@@ -360,6 +366,12 @@ impl Sim {
     /// Does what [`Sim::hit`] does in the next step, which then also reports it.
     pub fn swing(&mut self, at: Vector, direction: Vector, energy: f32) {
         self.swings.push((at, direction, energy));
+    }
+
+    /// Lets a tornado take loose things along in the next step. Call it in every step for as long as
+    /// it is there.
+    pub fn whirl(&mut self, whirl: Whirl) {
+        self.whirls.push(whirl);
     }
 
     /// Breaks a house where something hits it, as [`Missile`]s do. `energy` is in joules. Returns

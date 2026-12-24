@@ -83,6 +83,8 @@ pub enum Item {
     Dog,
     Goats,
     Bees,
+    /// Rain, lightning and a tornado over the other house.
+    Storm,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -115,6 +117,7 @@ impl Item {
         Self::Dog,
         Self::Goats,
         Self::Bees,
+        Self::Storm,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -124,7 +127,7 @@ impl Item {
         match self {
             Self::Catapult | Self::TennisMachine | Self::Washer | Self::Magnet => Way::Machine,
             Self::Vacuum => Way::Hand,
-            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza => Way::Phone,
+            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza | Self::Storm => Way::Phone,
             Self::Slingshot | Self::Fireworks | Self::Lawnmower | Self::Cannon | Self::Laser => {
                 Way::Machine
             }
@@ -201,6 +204,7 @@ impl Item {
             Self::Dog => "dog",
             Self::Goats => "goats",
             Self::Bees => "bees",
+            Self::Storm => "storm",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -230,7 +234,7 @@ impl Item {
             | Self::Vacuum => 0,
             Self::Mattress => 5,
             Self::Mirror => 1,
-            Self::Moles | Self::Dog | Self::Goats | Self::Bees => 0,
+            Self::Moles | Self::Dog | Self::Goats | Self::Bees | Self::Storm => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -243,6 +247,7 @@ impl Item {
             Self::Plane => crate::CALL_PRICE,
             Self::Crane | Self::WaterTruck => 160,
             Self::Pizza => 40,
+            Self::Storm => 220,
             _ => 0,
         }
     }
@@ -276,6 +281,7 @@ impl Item {
             Self::Dog => "Dog",
             Self::Goats => "Goats",
             Self::Bees => "Bees",
+            Self::Storm => "Storm by phone",
             #[cfg(test)]
             Self::Crank => "Crank",
         }

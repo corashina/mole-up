@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wars_core::{Owner, Parcel};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Foe, Rival, Scene, Yard};
-use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
+use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
 use wars_tools::{
     Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tools, Vec3, Wall, World,
 };
@@ -326,6 +326,20 @@ fn fight(
                 Order::Bite { at, direction } => {
                     last_hit[Owner::of_side(at.z).index()] = Item::Goats.id();
                     sim.bite(at, direction);
+                }
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => {
+                    last_hit[Owner::of_side(at.z).index()] = Item::Storm.id();
+                    sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    });
                 }
             }
         }

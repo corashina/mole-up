@@ -25,6 +25,7 @@ use crate::shadows::{PARTS, Shadows};
 use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
 use crate::trim::{self, Filling};
 
+use crate::weather::Storm;
 use crate::zones::Zones;
 
 /// Metres from which people are drawn with fewer triangles.
@@ -152,6 +153,9 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
+    pub air: wars_core::Air,
+    /// Storms over one house each. Keep the same order from frame to frame.
+    pub storms: &'a [Storm],
 }
 
 impl Default for Frame<'_> {
@@ -171,6 +175,8 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
+            air: wars_core::Air::default(),
+            storms: &[],
         }
     }
 }

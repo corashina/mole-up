@@ -17,7 +17,7 @@ mod used;
 use wars_audio::{
     Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side, Sound,
 };
-use wars_core::Owner;
+use wars_core::{Air, Owner};
 use wars_rival::Event as Did;
 use wars_sim::{Event, MissileKind, STEP, Sim, Vector};
 use wars_tools::{Item, Solid, Tools};
@@ -290,6 +290,10 @@ impl SoundLink {
             director.event(there.says(Line::Despair));
         }
     }
+
+    /// What the weather sounds like. Call it after each step, also when somebody has won. `thunder`
+    /// tells whether one hears thunder far away now.
+    pub fn weather(&mut self, _air: Air, _thunder: bool, _director: &mut Director) {}
 
     /// The state of the fight for this frame.
     #[must_use]

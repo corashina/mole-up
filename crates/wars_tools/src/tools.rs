@@ -4,8 +4,8 @@ use wars_core::{Owner, Parcel};
 use crate::{
     Animal, Body, Catapult, CatapultState, Context, Control, Effect, Event, Gadget, HOLD_REACH,
     Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MOST_PLANKS, Model, Order, PLACES, Part,
-    Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Solid, Supply, Threat, Tool, Tuning,
-    Use, Way,
+    Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Solid, Storm, Supply, Threat, Tool,
+    Tuning, Use, Way,
     aim::{self, Landing},
     auto::Dice,
     calls::Vehicle,
@@ -510,6 +510,11 @@ impl Tools {
             slot.gadget.animals(&mut out);
         }
         out
+    }
+
+    /// The storms that somebody ordered and that are there now, at most one for each side.
+    pub fn storms(&self) -> impl Iterator<Item = Storm> + '_ {
+        self.slots.iter().filter_map(|slot| slot.gadget.storm())
     }
 
     /// Everything that a dog can steal now, on both sides.

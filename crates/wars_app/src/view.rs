@@ -9,7 +9,8 @@ use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
 use wars_render::{
     Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
-    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
+    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Storm, Thing,
+    ThingKind,
 };
 use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
@@ -291,6 +292,7 @@ impl View {
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
             .map(|owner| catapult(fight.tools().catapult(owner)))
             .collect();
+        let storms: Vec<Storm> = fight.sky().storms().iter().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: eye.to_array(),
@@ -306,6 +308,8 @@ impl View {
             marks: &marks,
             hands: moment.hands,
             rich: moment.rich,
+            air: fight.sky().air(),
+            storms: &storms,
         })
     }
 
@@ -347,6 +351,17 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
         }
     })
     .collect()
+}
+
+fn storm(storm: &wars_tools::Storm) -> Storm {
+    let place = |(at, much): (Vector, f32)| (at.to_array(), much);
+    Storm {
+        at: storm.at.to_array(),
+        cloud: storm.cloud,
+        rain: storm.rain,
+        bolt: storm.bolt.map(place),
+        tornado: storm.tornado.map(place),
+    }
 }
 
 fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {

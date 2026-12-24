@@ -4,7 +4,7 @@
 pub use wars_core::Owner;
 use wars_core::Parcel;
 use wars_levels::Plot;
-use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike};
+use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike, Whirl};
 use wars_tools::{
     Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
     STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
@@ -191,6 +191,17 @@ impl Fight {
                         to,
                     } => self.sim.undermine(side, corner, from, to),
                     Order::Bite { at, direction } => self.sim.bite(at, direction),
+                    Order::Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    } => self.sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    }),
                     _ => {}
                 }
             }

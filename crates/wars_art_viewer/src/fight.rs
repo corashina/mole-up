@@ -445,6 +445,7 @@ impl Fight {
                 hold,
                 ..Hands::default()
             }),
+            ..Frame::default()
         })
     }
 }
