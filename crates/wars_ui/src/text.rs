@@ -12,6 +12,7 @@ use wars_levels::{GoodsKind, Improvement};
 pub mod arsenal;
 pub mod family;
 pub mod fight;
+pub mod opening;
 
 /// Name of the game.
 pub const GAME: &str = "Neighbor Wars";

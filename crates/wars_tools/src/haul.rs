@@ -4,7 +4,7 @@
 use glam::Vec3;
 use wars_core::Parcel;
 
-use crate::{Person, World, aim::launch};
+use crate::{Item, Person, World, aim::launch};
 
 /// Arms are this high above the feet, and the top of a thing stays this far below the eyes, in
 /// metres.
@@ -28,6 +28,8 @@ const HEAVY: f32 = 90.0;
 pub enum Cargo {
     /// Something from a house.
     Thing(Parcel),
+    /// One of their own machines, on its way to the front garden.
+    Machine(Item),
 }
 
 impl Cargo {
@@ -35,6 +37,7 @@ impl Cargo {
     pub fn kilograms(self) -> f32 {
         match self {
             Self::Thing(parcel) => f32::from(parcel.kilograms),
+            Self::Machine(_) => 60.0,
         }
     }
 
@@ -43,6 +46,7 @@ impl Cargo {
     pub fn radius(self) -> f32 {
         match self {
             Self::Thing(parcel) => f32::from(parcel.radius) / 100.0,
+            Self::Machine(_) => 0.7,
         }
     }
 
@@ -51,6 +55,7 @@ impl Cargo {
     pub fn flat(self) -> f32 {
         match self {
             Self::Thing(parcel) => f32::from(parcel.flat) / 100.0,
+            Self::Machine(_) => 0.5,
         }
     }
 

@@ -347,6 +347,11 @@ impl Sim {
         stands
     }
 
+    /// Puts you somewhere else before a fight. [`Sim::go_home`] still leads to the front garden.
+    pub fn start_at(&mut self, feet: Vector) {
+        self.person = Person::new(feet, Owner::You);
+    }
+
     /// Says where somebody besides you stands and which way they look, so that things can hit them.
     /// `None` if nobody is there. While they are down it waits, and [`Sim::landed`] says where they
     /// are instead.

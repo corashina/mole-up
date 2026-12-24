@@ -1,4 +1,4 @@
-import { PROGRESS, drawNothing, expect, look, saveOf, state, test } from "./fixtures.js";
+import { PROGRESS, drawNothing, expect, look, saveOf, skipScene, state, test, toFrontGarden } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
@@ -40,12 +40,14 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await expect(button(page, /^Catapult/)).toHaveAttribute("aria-pressed", "false");
 
   await button(page, "Start the fight").click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });
+  await skipScene(page);
+  expect(await state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
   await expect(page.locator(".cell")).toHaveCount(24);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
+  await toFrontGarden(page);
   await look(page, 0, 0.1);
   const phone = page.locator(".phone");
   await expect(phone).toContainText("Free");

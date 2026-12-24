@@ -7,13 +7,17 @@ use wars_core::{Owner, Relative};
 use wars_feel::Feel;
 use wars_guide::{Guide, Lessons};
 use wars_levels::{House, Rules};
-use wars_sim::Sim;
+use wars_sim::{STEP, Sim};
 use wars_tools::Kit;
 use wars_ui::GameAction;
 use wars_ui::fight::Refusal;
 use wars_ui::guide::{GuideView, Tip};
 
+use crate::opening::{Line, Opening, Shot};
 use crate::{Fight, Helper, Intent, display, hands::Follow, lead::Lead, neighbours};
+
+/// Where you look when a fight begins, to the right: along the back of your house, at the shed.
+pub const FIRST_LOOK: f32 = -1.05;
 
 pub struct Playing {
     pub fight: Fight,
@@ -23,7 +27,14 @@ pub struct Playing {
     pub lead: Lead,
     sound: SoundLink,
     refusal: Option<Refusal>,
+    /// The scene before the fight, while it lasts.
+    opening: Option<Opening>,
+    /// Seconds for which a sign says that the battle has begun.
+    begins: f32,
 }
+
+/// How long that sign stays.
+const BEGINS: f32 = 2.5;
 
 impl Playing {
     /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
@@ -47,15 +58,94 @@ impl Playing {
             guide: Guide::new(&sim, lessons),
             sound,
             refusal: None,
+            opening: None,
+            begins: 0.0,
             fight: Fight::new(sim, houses, rules, kits, seed),
         }
     }
 
+    /// Lets the fight begin at the back of the garden, after a `scene` if there is time for one. Call
+    /// it before the first step, with the same houses.
+    pub fn begin(&mut self, houses: [&House; 2], rules: &Rules, scene: bool) {
+        self.fight.get_ready(houses, rules);
+        if scene {
+            let sim = self.fight.sim();
+            let last = Shot {
+                eye: sim.person().eye(),
+                look: [FIRST_LOOK, 0.0],
+            };
+            let feet = self.fight.neighbour(1.0).at;
+            self.opening = Some(Opening::new(sim, feet, last));
+            self.sound.greets_in(Opening::SPEAKS);
+        }
+    }
+
+    /// Whether the scene before the fight still runs.
+    #[must_use]
+    pub fn in_scene(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// Ends the scene before the fight.
+    pub fn skip_scene(&mut self) {
+        if let Some(mut opening) = self.opening.take() {
+            self.fight.end_scene(opening.skip());
+        }
+    }
+
+    /// Where the camera is in the scene before the fight. It keeps still for somebody who wants it
+    /// `calm`.
+    #[must_use]
+    pub fn shot(&self, calm: bool) -> Option<Shot> {
+        self.opening.map(|opening| opening.shot(calm))
+    }
+
+    /// What is said in the scene before the fight.
+    #[must_use]
+    pub fn line(&self) -> Option<Line> {
+        self.opening?.line()
+    }
+
+    /// Whether the battle has begun a moment ago.
+    #[must_use]
+    pub fn begins(&self) -> bool {
+        self.begins > 0.0
+    }
+
+    /// One step of the scene before the fight. Returns whether there is one.
+    fn play_scene(&mut self, director: Option<&mut Director>) -> bool {
+        let Some(opening) = &mut self.opening else {
+            return false;
+        };
+        let Some(cue) = opening.step() else {
+            self.skip_scene();
+            return false;
+        };
+        let heard = opening.heard();
+        self.fight.play(&cue);
+        if let Some(director) = director {
+            let at = cue.neighbour.at.to_array();
+            let events = heard.as_slice();
+            self.sound
+                .step(self.fight.sim(), None, events, at, director);
+        }
+        true
+    }
+
     /// Moves the fight on by one step. `director` hears what happens, if there is sound.
-    pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
+    pub fn step(&mut self, intent: &Intent, mut director: Option<&mut Director>) {
+        if self.play_scene(director.as_deref_mut()) {
+            return;
+        }
         let fight = &mut self.fight;
         let before = fight.winner();
+        let truce = fight.truce().is_some();
         fight.step(intent);
+        self.begins = if truce && fight.truce().is_none() {
+            BEGINS
+        } else {
+            (self.begins - STEP).max(0.0)
+        };
         self.feel.step(fight.sim(), &intent.walk());
         self.hands.step(fight);
         self.lead.step(fight.tools());
@@ -129,13 +219,19 @@ impl Playing {
     #[must_use]
     pub fn way(&self, yaw: f32) -> Option<Tip> {
         let eye = self.fight.sim().person().eye();
-        self.lead.tip(self.fight.tools(), eye, yaw)
+        let feet = self.fight.sim().person().feet;
+        let round = |at| self.guide.way_round(feet, at);
+        self.lead.tip(self.fight.tools(), eye, yaw, round)
     }
 
     /// Where the player listens from, and how the fight sounds in this frame.
     #[must_use]
     pub fn sound(&self, yaw: f32) -> (Ear, Scene) {
         let sim = self.fight.sim();
-        (ear(sim.person().eye(), yaw), self.sound.scene(sim))
+        let ear = match self.shot(false) {
+            Some(shot) => ear(shot.eye, shot.look[0]),
+            None => ear(sim.person().eye(), yaw),
+        };
+        (ear, self.sound.scene(sim))
     }
 }

@@ -31,6 +31,7 @@ mod kit;
 mod load;
 mod phone;
 mod repair;
+mod setup;
 mod solid;
 mod supply;
 mod tools;
@@ -52,6 +53,7 @@ pub use kit::{
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
+pub use setup::{AHEAD, Spot};
 pub use solid::Solid;
 pub use supply::{Lying, MOST_CARRIED, Supply};
 pub use tools::{Tools, Wall, World, Yard};

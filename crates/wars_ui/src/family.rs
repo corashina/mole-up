@@ -26,6 +26,8 @@ pub enum Task {
     Waits,
     /// Knocked over.
     Down,
+    /// They attack as soon as the fight begins.
+    Ready,
     /// They do what the player asked for.
     Does(Order),
     /// The same, but there is nothing to do for the moment.

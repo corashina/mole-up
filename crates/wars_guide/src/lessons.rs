@@ -18,6 +18,12 @@ pub enum Lesson {
     /// A room of the player's house is about to fall.
     Prop,
     Walk,
+    /// A machine waits in the shed.
+    Fetch,
+    /// The player carries one, and it belongs into the front garden.
+    SetUp,
+    /// Nobody can throw over their own house.
+    Front,
     Throw,
     /// What the damage numbers mean.
     Damage,
@@ -38,12 +44,15 @@ pub enum Lesson {
 }
 
 impl Lesson {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
         Self::Prop,
         Self::Walk,
+        Self::Fetch,
+        Self::SetUp,
+        Self::Front,
         Self::Throw,
         Self::Damage,
         Self::Fix,
@@ -64,6 +73,9 @@ impl Lesson {
             Self::Stuck => "stuck",
             Self::Prop => "prop",
             Self::Walk => "walk",
+            Self::Fetch => "fetch",
+            Self::SetUp => "set_up",
+            Self::Front => "front",
             Self::Throw => "throw",
             Self::Damage => "damage",
             Self::Fix => "fix",

@@ -11,6 +11,7 @@ mod fight;
 mod guide;
 mod loading;
 mod menus;
+mod opening;
 mod pictures;
 mod settings;
 mod shop;
@@ -21,6 +22,7 @@ use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
 use crate::guide::{GuideView, Tip};
 use crate::navigation::{Area, Nav, arrive, next_focus};
+use crate::opening::OpeningView;
 use crate::screens::{
     Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
 };
@@ -32,6 +34,7 @@ use guide::GuideCards;
 use js_sys::{Function, Promise, Reflect};
 use loading::Loading;
 use menus::{Content, Player};
+use opening::Opening;
 use std::cell::RefCell;
 use std::rc::Rc;
 pub use store::LocalStore;
@@ -49,7 +52,8 @@ const STYLE: &str = concat!(
     include_str!("guide.css"),
     include_str!("fight.css"),
     include_str!("family.css"),
-    include_str!("arsenal.css")
+    include_str!("arsenal.css"),
+    include_str!("opening.css")
 );
 /// How long the reason why nothing happened stays.
 const REFUSAL_MS: f64 = 2600.0;
@@ -75,6 +79,7 @@ struct State {
     hud: HtmlElement,
     fight: FightDisplay,
     guide: GuideCards,
+    opening: Opening,
     screens: Screens,
     content: Content,
     controls: Controls,
@@ -115,6 +120,7 @@ impl Ui {
         let hud = add_html(&root, "div", "hud")?;
         let fight = FightDisplay::new(&hud)?;
         let guide = GuideCards::new(fight.hints(), fight.messages())?;
+        let opening = Opening::new(&hud, fight.top())?;
         let backdrop = pictures::backdrop(&root)?;
         // Below the menus, so that the player can still pause or leave.
         let loading = Loading::new(&root)?;
@@ -132,6 +138,7 @@ impl Ui {
             hud,
             fight,
             guide,
+            opening,
             screens: Screens::default(),
             content: Content {
                 mode: Mode::default(),
@@ -261,6 +268,21 @@ impl Ui {
             let layout = &state.content.layout;
             state.guide.show(view, &settings.controls, layout)
         });
+    }
+
+    /// Shows the scene before a fight, or how long both sides still get ready.
+    pub fn show_opening(&self, view: OpeningView<'_>) {
+        self.with(|state| {
+            let Content {
+                settings, layout, ..
+            } = &state.content;
+            state.opening.show(view, &settings.controls, layout)
+        });
+    }
+
+    /// Forgets all keys and mouse buttons, also those that are still down.
+    pub fn forget_input(&self) {
+        self.read(|state| state.input.clear());
     }
 
     /// Everything the player asked for since the last call.

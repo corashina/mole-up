@@ -102,6 +102,12 @@ pub enum Event {
         item: Item,
         at: Vec3,
     },
+    /// A machine from the shed stands in the front garden now and aims at the other house.
+    SetUp {
+        owner: Owner,
+        item: Item,
+        at: Vec3,
+    },
     /// A person has taken something large in both arms, or put it down again.
     Lifted {
         owner: Owner,
@@ -225,6 +231,10 @@ pub enum Refusal {
     NoWood,
     /// The machine is empty, and so are the arms of this person.
     NothingToLoad(Item),
+    /// A machine needs more room than there is.
+    NoRoomThere,
+    /// A machine must point at the other house.
+    FacesAway,
     /// What this person carries is too large or too heavy for the machine.
     TooBig(Item),
     /// Nothing more fits into the machine.

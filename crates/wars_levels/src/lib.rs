@@ -9,6 +9,7 @@ mod parts;
 mod plan;
 mod plot;
 mod rooms;
+mod shed;
 mod shop;
 mod support;
 
@@ -19,6 +20,7 @@ pub use model::*;
 pub use parts::{Opening, Part, PartKind};
 pub use plot::Plot;
 pub use rooms::Room;
+pub use shed::Shed;
 pub use shop::{Goods, GoodsKind, Improvement, Neighbour, Stock};
 pub use support::Support;
 

@@ -1,4 +1,4 @@
-import { expect, startFight, state, test, walkTo } from "./fixtures.js";
+import { expect, pressUse, setUp, startFight, state, test, walkTo } from "./fixtures.js";
 
 /** The stone that lies nearest to the player. Nothing once the player carries one. */
 const nearest = (state) => {
@@ -6,18 +6,13 @@ const nearest = (state) => {
   return state.carried > 0 ? null : state.lying.sort((a, b) => far(a) - far(b))[0];
 };
 
-/** Presses the key for as long as a finger does. */
-async function pressUse(page) {
-  await page.keyboard.down("KeyE");
-  await expect.poll(() => state(page)).toMatchObject({ act: true });
-  await page.waitForTimeout(100);
-  await page.keyboard.up("KeyE");
-}
-
 test("a catapult takes stones from the garden and fires them by itself", async ({ page }) => {
-  test.setTimeout(60_000);
-  await startFight(page, { tools: { catapult: 1 } });
-  const place = page.locator(".place", { hasText: /\d\/4/ });
+  test.setTimeout(90_000);
+  await startFight(page, { from: "back", tools: { catapult: 1 } });
+  // The catapult.
+  const place = page.locator(".place").first();
+  await expect(place).toHaveAttribute("data-state", "off");
+  await setUp(page, 0, -4);
   await expect(place).toHaveAttribute("data-state", "empty");
   await expect(place.locator(".ammo")).toHaveText("0/4");
 
