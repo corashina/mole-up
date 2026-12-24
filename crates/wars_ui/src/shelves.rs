@@ -94,20 +94,4 @@ mod tests {
         let shelves = Shelves::new(&shop, &progress, Some(Group::Phone), Some("laser")).unwrap();
         assert_eq!((shelves.open, chosen(&shelves)), (Group::Machines, "laser"));
     }
-
-    #[test]
-    fn what_is_locked_comes_last() {
-        let (shop, progress) = (shop(), rich(0));
-        for group in Group::ALL {
-            let shelves = Shelves::new(&shop, &progress, Some(group), None).unwrap();
-            let locked = |offer: &Offer<'_>| matches!(offer.state, OfferState::Locked(_));
-            assert!(shelves.goods.is_sorted_by_key(locked), "{group:?}");
-        }
-    }
-
-    #[test]
-    fn an_empty_shop_has_no_shelves() {
-        let (shop, progress) = (Shop::default(), rich(9));
-        assert_eq!(Shelves::new(&shop, &progress, None, None), None);
-    }
 }

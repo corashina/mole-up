@@ -1,5 +1,5 @@
 //! Falling pieces must take the same way on every computer, or a test passes here and fails there.
-//! CI runs this on Linux and Windows.
+//! GitHub runs this on Linux, and on Windows on the way into main.
 
 use rapier3d::prelude::*;
 

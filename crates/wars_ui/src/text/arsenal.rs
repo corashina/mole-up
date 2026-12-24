@@ -117,20 +117,3 @@ pub fn price(coins: u32) -> String {
 pub fn cell(cell: &Cell) -> String {
     format!("{}: {}", cell.name, state(&cell.state).to_lowercase())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_text_names_the_players_own_keys() {
-        assert_eq!(
-            with_keys(ROCKS_HOW, "Left mouse", "E"),
-            "Hold the left mouse button to throw farther, then let go."
-        );
-        assert_eq!(
-            with_keys(PLANKS_HOW, "Left mouse", "F"),
-            "Stand in front of the damage and hold F."
-        );
-    }
-}

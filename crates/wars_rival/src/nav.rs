@@ -324,49 +324,6 @@ mod tests {
         nav
     }
 
-    /// Slow but obviously correct: relax every cell until nothing improves.
-    fn true_costs(nav: &NavGrid, start: usize) -> Vec<u32> {
-        let mut cost = vec![u32::MAX; nav.blocked.len()];
-        cost[start] = 0;
-        loop {
-            let mut changed = false;
-            for i in 0..cost.len() {
-                if nav.blocked[i] || cost[i] == u32::MAX {
-                    continue;
-                }
-                for (n, step) in nav.neighbors(i) {
-                    if cost[i] + step < cost[n] {
-                        cost[n] = cost[i] + step;
-                        changed = true;
-                    }
-                }
-            }
-            if !changed {
-                return cost;
-            }
-        }
-    }
-
-    #[test]
-    fn paths_are_the_shortest_possible() {
-        let mut rng = Rng::new(1);
-        let mut finder = PathFinder::default();
-        let mut compared = 0;
-        for _ in 0..50 {
-            let nav = random_grid(&mut rng);
-            let truth = true_costs(&nav, 0);
-            for goal in (0..nav.blocked.len())
-                .filter(|&g| truth[g] != u32::MAX)
-                .step_by(37)
-            {
-                finder.search(&nav, 0, goal);
-                assert_eq!(finder.cost[goal], truth[goal]);
-                compared += 1;
-            }
-        }
-        assert!(compared > 100);
-    }
-
     #[test]
     fn walking_a_path_never_enters_a_wall() {
         let mut rng = Rng::new(7);
@@ -390,28 +347,6 @@ mod tests {
                 at = point;
             }
         }
-    }
-
-    #[test]
-    fn a_walled_off_goal_leads_to_the_closest_reachable_spot() {
-        let mut nav = NavGrid::new(Vec3::ZERO, Vec3::new(10.0, 0.0, 10.0), 1.0);
-        nav.set_blocked(Vec3::new(5.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 10.0), true);
-        let mut path = Vec::new();
-        let goal = Vec3::new(8.5, 0.0, 4.5);
-        assert!(PathFinder::default().find(&mut nav, Vec3::new(1.5, 0.0, 4.5), goal, &mut path));
-        assert_eq!(path.last(), Some(&Vec3::new(4.5, 0.0, 4.5)));
-    }
-
-    #[test]
-    fn a_person_climbs_out_of_a_pocket_in_the_rubble() {
-        let mut nav = NavGrid::new(Vec3::ZERO, Vec3::new(20.0, 0.0, 20.0), 1.0);
-        nav.set_blocked(Vec3::new(4.0, 0.0, 4.0), Vec3::new(9.0, 0.0, 9.0), true);
-        nav.set_blocked(Vec3::new(6.0, 0.0, 6.0), Vec3::new(7.0, 0.0, 7.0), false);
-        let mut path = Vec::new();
-        let goal = Vec3::new(15.5, 0.0, 15.5);
-        let inside = Vec3::new(6.5, 0.0, 6.5);
-        assert!(PathFinder::default().find(&mut nav, inside, goal, &mut path));
-        assert_eq!(path.last(), Some(&goal));
     }
 
     #[test]

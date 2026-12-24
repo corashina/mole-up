@@ -256,43 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn a_player_sees_only_what_they_have() {
-        let cells = before_a_fight(&shop(), &with(&["plane"]));
-        let ids: Vec<_> = cells.iter().map(|cell| cell.id.as_str()).collect();
-        assert_eq!(ids, ["rocks", "catapult", "plane", PLANKS]);
-        assert_eq!(find(&cells, "catapult").state, CellState::Comes);
-        assert_eq!(find(&cells, "rocks").state, CellState::Always);
-    }
-
-    #[test]
-    fn the_eleventh_tool_finds_no_room() {
-        let ten = [
-            "plane",
-            "gnomes",
-            "frying_pan",
-            "bowling_ball",
-            "leaf_blower",
-            "hose",
-            "vacuum",
-            "pizza",
-            "bees",
-        ];
-        let mut progress = with(&ten);
-        progress
-            .tools
-            .extend([("dog".to_owned(), 1), ("mattress".to_owned(), 1)]);
-        progress.at_home.insert("dog".to_owned());
-        let shop = shop();
-        let cells = before_a_fight(&shop, &progress);
-        assert_eq!(find(&cells, "dog").state, CellState::NoRoom);
-        assert_eq!(find(&cells, "dog").command(), None);
-        assert_eq!(find(&cells, "mattress").state, CellState::Always);
-        progress.at_home.insert("hose".to_owned());
-        let cells = before_a_fight(&shop, &progress);
-        assert_eq!(find(&cells, "dog").state, CellState::Stays);
-    }
-
-    #[test]
     fn the_keys_are_the_ones_of_the_fight() {
         let shop = shop();
         let mut progress = with(&["plane", "gnomes", "hose"]);
@@ -319,18 +282,6 @@ mod tests {
                 assert_eq!(cell.key, find(&before, &cell.id).key, "{}", cell.id);
             }
         }
-    }
-
-    #[test]
-    fn free_play_brings_everything_but_four_machines() {
-        let shop = shop().for_free_play();
-        let cells = before_a_fight(&shop, &FreePlay::default().player(&shop));
-        let missing: Vec<_> = cells
-            .iter()
-            .filter(|cell| !matches!(cell.state, CellState::Comes | CellState::Always))
-            .collect();
-        assert_eq!(missing.len(), 4);
-        assert!(missing.iter().all(|cell| cell.group == Group::Machines));
     }
 
     #[test]

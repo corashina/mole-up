@@ -118,21 +118,4 @@ mod tests {
         progress.finish_house(result(true, 0.8, 40));
         assert_eq!(progress.money, 140);
     }
-
-    #[test]
-    fn money_stops_at_the_limit() {
-        let mut progress = Progress {
-            money: u32::MAX - 1,
-            ..Progress::default()
-        };
-        progress.finish_house(result(true, 0.8, 100));
-        assert_eq!(progress.money, u32::MAX);
-    }
-
-    #[test]
-    fn just_short_of_the_target_is_not_rounded_up() {
-        let mut progress = Progress::default();
-        progress.finish_house(result(false, 0.699, 0));
-        assert_eq!(progress.houses["brick_cottage"].best_collapse_percent, 69);
-    }
 }

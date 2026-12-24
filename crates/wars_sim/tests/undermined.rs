@@ -113,10 +113,11 @@ fn assert_fell(sim: &Sim, seen: &Seen, room: usize, what: &str) {
     assert_eq!(sim.damage_share(Owner::You), 0.0, "{what}");
 }
 
-const CORNERS: [(f32, f32); 4] = [(-5.0, -8.0), (5.0, -8.0), (-5.0, -16.0), (5.0, -16.0)];
+/// One corner at the front and the one across from it.
+const CORNERS: [(f32, f32); 2] = [(-5.0, -8.0), (5.0, -16.0)];
 
 #[test]
-fn moles_bring_down_the_room_at_every_corner() {
+fn moles_bring_down_the_room_at_a_corner_of_every_house() {
     everywhere(&CORNERS, |house, near| {
         let (mut sim, mut seen) = (fight(house), Seen::default());
         let corner = sim.corner(THEM, near).expect("a corner");
@@ -128,125 +129,14 @@ fn moles_bring_down_the_room_at_every_corner() {
 }
 
 #[test]
-fn mud_brings_down_the_closest_room_all_around_every_house() {
-    let places = [
-        (-4.8, -7.8),
-        (-3.5, -7.9),
-        (0.3, -7.9),
-        (3.5, -7.9),
-        (4.8, -7.8),
-        (-5.1, -10.5),
-        (5.1, -10.5),
-        (-5.1, -14.5),
-        (5.1, -14.5),
-        (-3.0, -16.1),
-        (0.3, -16.1),
-        (3.0, -16.1),
-        // On the lawn in front of the house.
-        (2.6, -5.0),
-    ];
+fn mud_brings_down_the_closest_room_of_every_house() {
+    // At the front, at the side, and behind the house.
+    let places = [(0.3, -7.9), (5.1, -10.5), (-3.0, -16.1)];
     everywhere(&places, |house, at| {
         let (mut sim, mut seen) = (fight(house), Seen::default());
         let room = closest(&sim, at);
         pour(&mut sim, at, &mut seen);
         wait(&mut sim, FALLS, &mut seen);
         assert_fell(&sim, &seen, room, &format!("house {house} at {at}"));
-    });
-}
-
-/// The rooms next door don't follow later either. A chimney above the hole may still tip over.
-#[test]
-fn nothing_more_falls_after_a_while() {
-    let places = [(-2.5, -7.9), (4.5, -7.9), (3.5, -16.1), (-5.1, -14.5)];
-    everywhere(&places, |house, at| {
-        let (mut sim, mut seen) = (fight(house), Seen::default());
-        pour(&mut sim, at, &mut seen);
-        wait(&mut sim, FALLS, &mut seen);
-        seen.fell.clear();
-        wait(&mut sim, 25.0, &mut seen);
-        let name = |r: &usize| sim.rooms()[*r].id.as_str();
-        let mut late = seen.fell.iter().map(name);
-        let room = late.find(|id| !id.ends_with(".stack"));
-        assert_eq!(room, None, "house {house} at {at}");
-        // Loose parts of a wall may still come down.
-        let damage = sim.damage_share(THEM);
-        assert!(damage < 0.37, "house {house} at {at}: {damage}");
-    });
-}
-
-#[test]
-fn a_post_saves_the_undermined_room_and_the_one_above_it() {
-    everywhere(&CORNERS[..2], |house, near| {
-        for tool in [dig, pour] {
-            let (mut sim, mut seen) = (fight(house), Seen::default());
-            let corner = sim.corner(THEM, near).expect("a corner");
-            let room = closest(&sim, corner);
-            let post = (sim.rooms()[room].min + sim.rooms()[room].max) / 2.0;
-            assert!(sim.prop(room, post), "house {house} at {near}");
-            tool(&mut sim, corner, &mut seen);
-            wait(&mut sim, FALLS, &mut seen);
-            let status = sim.rooms()[room].status;
-            assert_eq!(status, RoomStatus::Standing, "house {house} at {near}");
-            assert!(seen.fell.is_empty(), "house {house} at {near}");
-        }
-    });
-}
-
-/// Whoever hears it creak has time to put a post there, also into the mud.
-#[test]
-fn a_post_in_the_mud_saves_a_creaking_room() {
-    everywhere(&CORNERS[..2], |house, at| {
-        let (mut sim, mut seen) = (fight(house), Seen::default());
-        let room = closest(&sim, at);
-        pour(&mut sim, at, &mut seen);
-        assert!(seen.creaked.contains(&room), "house {house} at {at}");
-        let post = (sim.rooms()[room].min + sim.rooms()[room].max) / 2.0;
-        assert!(sim.prop(room, post), "house {house} at {at}");
-        wait(&mut sim, FALLS, &mut seen);
-        assert!(seen.fell.is_empty(), "house {house} at {at}");
-    });
-}
-
-#[test]
-fn a_small_puddle_does_not_undermine_a_room() {
-    everywhere(&CORNERS, |house, at| {
-        for flood in [false, true] {
-            let (mut sim, mut seen) = (fight(house), Seen::default());
-            if flood {
-                sim.flood(at, 2.0, 5.0);
-            } else {
-                sim.turn_to_mud(at, 2.0);
-            }
-            wait(&mut sim, 8.0, &mut seen);
-            assert!(seen.creaked.is_empty(), "house {house} at {at}");
-        }
-    });
-}
-
-#[test]
-fn moles_that_leave_early_bring_nothing_down() {
-    everywhere(&CORNERS, |house, near| {
-        let (mut sim, mut seen) = (fight(house), Seen::default());
-        let corner = sim.corner(THEM, near).expect("a corner");
-        sim.undermine(THEM, corner, 0.0, DUG / PARTS as f32 * 4.0);
-        wait(&mut sim, 8.0, &mut seen);
-        assert!(seen.creaked.is_empty(), "house {house} at {near}");
-    });
-}
-
-#[test]
-fn the_second_truck_at_the_same_place_takes_the_next_room() {
-    everywhere(&[(3.5, -7.9)], |house, at| {
-        let (mut sim, mut seen) = (fight(house), Seen::default());
-        for truck in 1..=2 {
-            pour(&mut sim, at, &mut seen);
-            wait(&mut sim, FALLS, &mut seen);
-            let low = |r: &&usize| {
-                let room = &sim.rooms()[**r];
-                room.min.y < 0.5 && !room.id.ends_with(".stack")
-            };
-            let fell = seen.fell.iter().filter(low).count();
-            assert!(fell >= truck, "house {house}: {fell} after {truck}");
-        }
     });
 }

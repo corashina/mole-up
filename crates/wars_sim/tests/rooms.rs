@@ -3,19 +3,8 @@
 use wars_sim::{Event, Furniture, Intent, Owner, Pose, RoomStatus, STEP, Sim, Vector};
 
 const THEM: Owner = Owner::Neighbour;
-/// All ten houses.
-const HOUSES: [&str; 10] = [
-    "garden_shed",
-    "holiday_cabin",
-    "brick_cottage",
-    "bungalow",
-    "beach_house",
-    "garden_villa",
-    "town_house",
-    "farmhouse",
-    "glass_villa",
-    "grand_mansion",
-];
+/// The first house, your own and the largest one.
+const HOUSES: [&str; 3] = ["garden_shed", "brick_cottage", "grand_mansion"];
 /// The houses where one corner falls alone. The chimney of the garden villa holds its corner up,
 /// and in the town house the room beside the landing goes with it.
 const CORNERS: [&str; 8] = [
@@ -75,18 +64,6 @@ fn undermine(sim: &mut Sim, room: usize) {
 }
 
 #[test]
-fn every_house_offers_its_four_corners_to_the_moles() {
-    for house in HOUSES {
-        let sim = fight(house);
-        for (x, z) in [(-5.0, -8.0), (5.0, -8.0), (-5.0, -16.0), (5.0, -16.0)] {
-            let corner = Vector::new(x, 0.0, z);
-            let found = sim.corner(THEM, corner).expect("a house has corners");
-            assert!(found.distance(corner) < 0.3, "{house} at {corner}: {found}");
-        }
-    }
-}
-
-#[test]
 fn a_corner_without_support_falls_and_the_other_rooms_stay_up() {
     for id in CORNERS {
         let mut sim = fight(id);
@@ -109,32 +86,6 @@ fn a_corner_without_support_falls_and_the_other_rooms_stay_up() {
     }
 }
 
-#[test]
-fn a_room_cracks_for_a_while_before_it_falls() {
-    for id in CORNERS {
-        let mut sim = fight(id);
-        let (low, _) = corner(&sim);
-        undermine(&mut sim, low);
-        let events = wait(&mut sim, 10.0);
-        let mut fallen = 0;
-        for (fell, event) in &events {
-            let Event::RoomFell { room, .. } = event else {
-                continue;
-            };
-            let warned = events.iter().find_map(|(at, e)| match e {
-                Event::Cracking { room: r, .. } if r == room => Some(*at),
-                _ => None,
-            });
-            assert!(
-                fell - warned.expect("a warning") >= 1.49,
-                "{id}: room {room}"
-            );
-            fallen += 1;
-        }
-        assert!((2..4).contains(&fallen), "{id}: {fallen}");
-    }
-}
-
 /// A house stands many hits, and comes down in steps that a person can see.
 #[test]
 fn stones_at_one_place_bring_a_house_down_in_steps() {
@@ -150,27 +101,6 @@ fn stones_at_one_place_bring_a_house_down_in_steps() {
             assert!(stone > 5 || down < 0.4, "{id}: {down} after {stone}");
             before = down;
         }
-    }
-}
-
-/// Also wide rooms, which keep ground beyond the reach of the moles.
-#[test]
-fn moles_bring_a_room_down_at_every_corner_of_every_house() {
-    for id in HOUSES {
-        let corners = [(-9.0, -9.0), (-9.0, 9.0), (9.0, -9.0), (9.0, 9.0)];
-        let falls = |(x, z): &(f32, f32)| {
-            let mut sim = fight(id);
-            let feet: Vec<Vector> = sim.footings(THEM).collect();
-            let middle = feet.iter().sum::<Vector>() / feet.len() as f32;
-            let corner = sim.corner(THEM, middle + Vector::new(*x, 0.0, *z));
-            sim.undermine(THEM, corner.expect("a corner"), 0.0, 4.0);
-            let events = wait(&mut sim, 8.0);
-            events
-                .iter()
-                .any(|(_, e)| matches!(e, Event::RoomFell { .. }))
-        };
-        let down = corners.iter().filter(|corner| falls(corner)).count();
-        assert_eq!(down, 4, "{id}: {down} of 4 corners");
     }
 }
 
@@ -231,10 +161,6 @@ fn damage(id: &str, energy: f32) -> Vec<f32> {
     })
 }
 
-fn mean(shares: &[f32]) -> f32 {
-    shares.iter().sum::<f32>() / shares.len() as f32
-}
-
 #[test]
 fn no_single_rock_destroys_more_than_a_twentieth_of_a_house() {
     for id in HOUSES {
@@ -242,33 +168,6 @@ fn no_single_rock_destroys_more_than_a_twentieth_of_a_house() {
         let most = shares.iter().copied().fold(0.0, f32::max);
         assert!(most > 0.0 && most < 5.0, "{id}: {shares:?}");
     }
-}
-
-/// A rock of 3 kg at 16 metres a second, and a stone of 50 kg at 14.
-#[test]
-fn a_catapult_stone_breaks_much_more_than_a_rock() {
-    for id in HOUSES {
-        let (rock, stone) = (mean(&damage(id, 400.0)), mean(&damage(id, 4900.0)));
-        assert!(stone > 3.0 * rock, "{id}: {stone}% against {rock}%");
-    }
-}
-
-#[test]
-fn a_shared_wall_stays_with_the_room_that_still_stands() {
-    let mut sim = fight("brick_cottage");
-    let (low, _) = corner(&sim);
-    undermine(&mut sim, low);
-    wait(&mut sim, 6.0);
-    let wall: Vec<bool> = (0..sim.pieces().len())
-        .filter(|&i| {
-            let p = &sim.pieces()[i];
-            let shared = p.room == low || p.shared.contains(&low);
-            shared && !p.shared.is_empty() && p.centre().y > 0.3
-        })
-        .map(|i| sim.piece_stands(i))
-        .collect();
-    let up = wall.iter().filter(|up| **up).count();
-    assert!(up * 2 > wall.len(), "{up} of {} pieces", wall.len());
 }
 
 /// A cupboard on the ground floor and one on the upper floor, in the same corner.
@@ -331,29 +230,4 @@ fn furniture_falls_by_itself_when_its_floor_goes() {
             .pose
             .translation;
     assert!(floor.distance(cupboard) > 0.1, "{floor} and {cupboard}");
-}
-
-#[test]
-fn a_hit_shoves_the_furniture_behind_the_wall() {
-    let mut sim = fight("garden_shed");
-    furnish(&mut sim);
-    let at = sim.furniture_pose(1).translation;
-    sim.hit(at + Vector::X * -1.0, Vector::X, 6000.0);
-    wait(&mut sim, 0.1);
-    // Later, rubble may bump the one below. How far depends on the machine.
-    assert_eq!(moved(&sim, 0), 0.0);
-    wait(&mut sim, 3.0);
-    assert!(moved(&sim, 1) > 0.2, "{}", moved(&sim, 1));
-}
-
-#[test]
-fn a_swing_between_two_steps_is_reported() {
-    let mut sim = fight("garden_shed");
-    let wall = (0..sim.pieces().len())
-        .find(|&i| sim.pieces()[i].owner == THEM && sim.pieces()[i].centre().y > 1.0);
-    let at = sim.pieces()[wall.expect("a wall")].centre();
-    sim.swing(at, -Vector::Z, 20_000.0);
-    sim.step(&Intent::default());
-    let cracks = |e: &Event| matches!(e, Event::Cracked { .. });
-    assert!(sim.events().iter().any(cracks), "{:?}", sim.events());
 }

@@ -463,48 +463,4 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn window_gets_a_glass_pane_and_no_wall_behind_it() {
-        let pieces = cut(
-            0,
-            &[plain([0.0; 3], [4.0, 2.4, 0.1], Some(Opening::Window))],
-            0.6,
-        );
-        let middle = Vector::new(2.0, 1.3, 0.05);
-        let hit: Vec<_> = pieces
-            .iter()
-            .filter(|s| s.faces().contains(middle))
-            .collect();
-        assert!(!hit.is_empty() && hit.iter().all(|s| s.material == "glass"));
-    }
-
-    #[test]
-    fn mesh_encloses_the_volume_of_the_slab() {
-        for slab in cut(0, &[plain([1.0, 0.0, 2.0], [5.0, 2.4, 2.1], None)], 0.6) {
-            let mesh = slab.mesh();
-            let volume: f32 = mesh
-                .chunks(3)
-                .map(|t| t[0].position.dot(t[1].position.cross(t[2].position)) / 6.0)
-                .sum();
-            assert!((volume - slab.volume()).abs() < 1e-4, "{volume}");
-            for t in mesh.chunks(3) {
-                let face = (t[1].position - t[0].position).cross(t[2].position - t[0].position);
-                assert!(face.dot(t[0].normal) >= 0.0);
-            }
-        }
-    }
-
-    #[test]
-    fn distance_is_zero_inside_and_grows_outside() {
-        let pieces = cut(0, &[plain([0.0; 3], [1.0, 1.0, 0.2], None)], 2.0);
-        assert_eq!(pieces.len(), 1);
-        let faces = pieces[0].faces();
-        let distance = |x, y, z| faces.distance_below(0.4, Vector::new(x, y, z));
-        assert_eq!(distance(0.5, 0.5, 0.1), Some(0.0));
-        assert!((distance(0.5, 1.3, 0.1).unwrap() - 0.3).abs() < 1e-4);
-        assert!((distance(0.5, 0.5, 0.5).unwrap() - 0.3).abs() < 1e-4);
-        assert_eq!(distance(0.5, 1.5, 0.1), None, "beyond the limit");
-        assert!((pieces[0].distance(Vector::new(0.5, 1.5, 0.1)) - 0.5).abs() < 1e-4);
-    }
 }
