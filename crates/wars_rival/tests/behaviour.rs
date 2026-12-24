@@ -223,6 +223,7 @@ fn every_tool_that_a_neighbour_brings_is_used_against_the_other_house() {
         ("plane", 1.0),
         ("crane", 1.0),
         ("water_truck", 1.0),
+        ("storm", 1.0),
         ("tennis_machine", 1.0),
         ("washing_machine", 1.0),
     ];

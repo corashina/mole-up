@@ -2,7 +2,7 @@
 //! machines.
 
 use glam::Vec3;
-use wars_core::{Owner, Parcel};
+use wars_core::{Owner, Parcel, Who};
 
 use super::{Tools, World};
 use crate::{
@@ -19,14 +19,14 @@ const PUT_REACH: f32 = 3.2;
 impl Tools {
     /// What this person carries in both arms, and where it is after this step.
     #[must_use]
-    pub fn hauls(&self, owner: Owner) -> Option<&Haul> {
-        self.hands[owner.index()].hauls.as_ref()
+    pub fn hauls(&self, who: impl Into<Who>) -> Option<&Haul> {
+        self.hands[who.into().index()].hauls.as_ref()
     }
 
     /// Share of the usual speed at which this person walks. Heavy things make them slow.
     #[must_use]
-    pub fn pace(&self, owner: Owner) -> f32 {
-        self.hauls(owner).map_or(1.0, |haul| haul.cargo.pace())
+    pub fn pace(&self, who: impl Into<Who>) -> f32 {
+        self.hauls(who).map_or(1.0, |haul| haul.cargo.pace())
     }
 
     /// The things from a house that lie ready in a machine of this person.
@@ -95,19 +95,21 @@ impl Tools {
     }
 
     /// Takes something in both arms.
-    pub(super) fn take(&mut self, owner: Owner, person: &Person, cargo: Cargo, world: &impl World) {
+    pub(super) fn take(&mut self, who: Who, person: &Person, cargo: Cargo, world: &impl World) {
+        let owner = who.side();
         let haul = Haul::new(cargo, person, world);
-        let hands = &mut self.hands[owner.index()];
+        let hands = &mut self.hands[who.index()];
         hands.hauls = Some(haul);
         hands.filled = None;
         self.events.push(Event::Lifted { owner, at: haul.at });
     }
 
-    /// Puts down what a person carries, where it is now. A machine that cannot stand there stays in
-    /// their arms.
-    pub(super) fn put_down(&mut self, owner: Owner, person: &Person, world: &impl World) {
-        let Some(haul) = self.hands[owner.index()].hauls else {
-            return;
+    /// Puts down what a person carries, where it is now. Returns false if it cannot stand there, and
+    /// then they still have it.
+    pub(super) fn put_down(&mut self, who: Who, person: &Person, world: &impl World) -> bool {
+        let owner = who.side();
+        let Some(haul) = self.hands[who.index()].hauls else {
+            return false;
         };
         let thing = match haul.cargo {
             Cargo::Thing(thing) => thing,
@@ -116,7 +118,7 @@ impl Tools {
         // They stand at a machine and want to know why it did not go in.
         if let Some(item) = self.machines_near(owner, person).first().copied() {
             self.refuse(
-                owner,
+                who,
                 if item.takes(thing) {
                     Refusal::Full(item)
                 } else {
@@ -124,12 +126,15 @@ impl Tools {
                 },
             );
         }
-        self.drop_haul(owner);
+        self.drop_haul(who);
+        true
     }
 
     /// Lets go of what a person carries, wherever that is.
-    pub(crate) fn drop_haul(&mut self, owner: Owner) {
-        let Some(haul) = self.hands[owner.index()].hauls.take() else {
+    pub(crate) fn drop_haul(&mut self, who: impl Into<Who>) {
+        let who = who.into();
+        let owner = who.side();
+        let Some(haul) = self.hands[who.index()].hauls.take() else {
             return;
         };
         match haul.cargo {
@@ -142,8 +147,9 @@ impl Tools {
     }
 
     /// Puts what a person carries into a machine.
-    pub(super) fn put_in(&mut self, owner: Owner, item: Item) {
-        let Some(haul) = self.hands[owner.index()].hauls else {
+    pub(super) fn put_in(&mut self, who: Who, item: Item) {
+        let owner = who.side();
+        let Some(haul) = self.hands[who.index()].hauls else {
             return;
         };
         let Cargo::Thing(thing) = haul.cargo else {
@@ -163,14 +169,15 @@ impl Tools {
             (&mut body.things, at)
         };
         if pile.add(thing) {
-            self.hands[owner.index()].hauls = None;
+            self.hands[who.index()].hauls = None;
             self.events.push(Event::Filled { owner, item, at });
         }
     }
 
     /// Throws what a person carries, not far.
-    pub(super) fn throw_haul(&mut self, owner: Owner, person: &Person) {
-        let hands = &mut self.hands[owner.index()];
+    pub(super) fn throw_haul(&mut self, who: Who, person: &Person) {
+        let owner = who.side();
+        let hands = &mut self.hands[who.index()];
         let Some(Haul { cargo, at, .. }) = hands.hauls else {
             return;
         };
@@ -190,7 +197,7 @@ impl Tools {
             at,
             velocity: way * cargo.thrown(),
         });
-        self.events.push(Event::Threw { owner, at });
+        self.events.push(Event::Threw { who, at });
     }
 
     /// Drops everything that lay in a machine, because it broke.
@@ -206,21 +213,20 @@ impl Tools {
     }
 
     /// Moves what people carry along with them, and holds what waits in machines in its place.
-    pub(super) fn carry_on(&mut self, people: &[Person; 2], world: &impl World) {
-        for owner in Owner::BOTH {
-            let person = &people[owner.index()];
-            let hands = &mut self.hands[owner.index()];
+    pub(super) fn carry_on(&mut self, crew: &[(Who, &Person)], world: &impl World) {
+        for &(who, person) in crew {
+            let hands = &mut self.hands[who.index()];
             hands.spent &= person.intent.fire;
             if let Some(haul) = &mut hands.hauls {
                 *haul = Haul::new(haul.cargo, person, world);
-                let Haul { cargo, at, yaw } = *haul;
+                let Haul { cargo, at, yaw, .. } = *haul;
                 match cargo {
                     Cargo::Thing(thing) => self.orders.push(Order::Carry {
                         object: thing.object,
                         at,
                         yaw,
                     }),
-                    Cargo::Machine(item) => self.move_machine(owner, item, person),
+                    Cargo::Machine(item) => self.move_machine(who.side(), item, person),
                 }
             }
         }
@@ -236,10 +242,10 @@ impl Tools {
                 continue;
             }
             for (number, thing) in machine.things.iter().enumerate() {
-                let at = match number {
-                    0 => machine.pot(thing),
-                    _ => beside(machine.at, machine.yaw, number, thing),
-                };
+                let mut at = beside(machine.at, machine.yaw, number, thing);
+                if number == 0 {
+                    at = at.lerp(machine.pot(thing), machine.filled());
+                }
                 hold(thing, at, machine.yaw);
             }
         }

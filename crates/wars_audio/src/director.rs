@@ -11,6 +11,7 @@ use crate::music::{
 use crate::sounds::Sound;
 
 mod fight;
+mod weather;
 
 pub use fight::{BigTool, Fight, Ground, Line, Missile, Person, Side};
 
@@ -79,6 +80,11 @@ pub enum Event {
     Ui(Ui),
     /// Something in the fight between the two neighbours.
     Fight(Fight),
+    /// How hard it rains and how strong the wind is, 0 to 1, and whether the player is under a
+    /// roof. Report it as often as you like. It stays like this until the next report.
+    Weather { rain: f32, wind: f32, indoors: bool },
+    /// Thunder rolls far away. Nobody is in danger.
+    Thunder,
 }
 
 /// Where the player listens from.
@@ -204,6 +210,8 @@ struct Running {
     sound: Sound,
     at: Vec3,
     pitch: f32,
+    /// How much of it there is, 0 to 1.
+    level: f32,
     sent: Option<Voice>,
     /// Distance in the last frame and the pitch that follows from it.
     away: Option<f32>,
@@ -240,6 +248,7 @@ pub struct Director {
     duck: (f64, f32),
     duck_sent: f32,
     fight: fight::Mood,
+    weather: weather::Weather,
     music: Music,
 }
 
@@ -279,6 +288,7 @@ impl Director {
             duck: (0.0, 0.0),
             duck_sent: 0.0,
             fight: fight::Mood::default(),
+            weather: weather::Weather::default(),
             music: Music {
                 seed,
                 tracker: MoodTracker::new(),
@@ -349,6 +359,12 @@ impl Director {
                 }
             }
             Event::Fight(event) => self.fight(event),
+            Event::Weather {
+                rain,
+                wind,
+                indoors,
+            } => self.weather(rain, wind, indoors),
+            Event::Thunder => self.thunder(),
         }
     }
 
@@ -381,6 +397,7 @@ impl Director {
         self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
+        self.steer_weather(dt, scene.menu);
         self.run_music(dt, scene);
         commands.append(&mut self.out);
     }
@@ -542,7 +559,7 @@ impl Director {
 
     // ------------------------------------------------------------------------------------- loops
 
-    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3, pitch: f32) {
+    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3, pitch: f32, level: f32) {
         if self.loops.iter().any(|l| l.id == id && l.sound != sound) {
             // The same thing does something else now, such as a ball that rolls on into a house.
             self.loop_off(id);
@@ -550,6 +567,7 @@ impl Director {
         if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
             running.at = at;
             running.pitch = pitch;
+            running.level = level;
             running.leaving = false;
         } else {
             self.loops.push(Running {
@@ -557,6 +575,7 @@ impl Director {
                 sound,
                 at,
                 pitch,
+                level,
                 sent: None,
                 away: None,
                 rate: 1.0,
@@ -581,11 +600,16 @@ impl Director {
                 sound,
                 at,
                 pitch,
+                level,
                 sent,
                 ..
             } = self.loops[i];
-            let mut voice = self.place(sound, at, 1.0);
+            let mut voice = self.place(sound, at, level);
             voice.rate = pitch;
+            // A storm goes on for so long that warnings need room in it.
+            if matches!(sound, Sound::Rain | Sound::Tornado) {
+                voice.gain *= self.weather.room();
+            }
             // Only a plane is fast enough for its pitch to change.
             if sound == Sound::Plane {
                 self.fly(i, dt, &mut voice);
@@ -634,6 +658,7 @@ impl Director {
             }
         }
         self.rumble = 0.0;
+        self.stop_weather();
     }
 
     // ------------------------------------------------------------------------------------- music

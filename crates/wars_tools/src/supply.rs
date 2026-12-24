@@ -73,7 +73,7 @@ pub struct Lying {
     thrown: Option<f32>,
 }
 
-/// What lies in one garden, and what its owner carries.
+/// What lies in one garden.
 #[derive(Clone, Debug)]
 pub(crate) struct Stock {
     owner: Owner,
@@ -84,7 +84,6 @@ pub(crate) struct Stock {
     /// Whether as much as possible has lain there already. A garden is full when the fight begins.
     filled: [bool; 3],
     pub lying: Vec<Lying>,
-    pub carried: [u32; 3],
 }
 
 impl Stock {
@@ -95,16 +94,11 @@ impl Stock {
             next: [0.0; 3],
             filled: [false; 3],
             lying: Vec::new(),
-            carried: [0; 3],
         }
     }
 
     pub fn wants(&self, supply: Supply) -> bool {
         self.wanted[supply.index()]
-    }
-
-    fn arms_full(&self) -> bool {
-        self.carried.iter().sum::<u32>() >= MOST_CARRIED
     }
 
     /// Lets new things turn up. `roll` gives a new number from 0 to 1 each time.
@@ -157,17 +151,13 @@ impl Stock {
         })
     }
 
-    /// Picks up one thing beside the person. Returns what it was.
+    /// Takes one thing beside the person off the lawn. Returns what it was.
     pub fn pick_up(&mut self, feet: Vec3) -> Option<Lying> {
-        if self.arms_full() {
-            return None;
-        }
         let near = |one: &Lying| one.at.with_y(0.0).distance(feet.with_y(0.0)) < PICK_UP;
         // A stone that is still rolling hits people. It is not theirs yet.
         let rests = |one: &Lying| one.thrown.is_none_or(|since| since > BOUNCES.0);
         let place = self.lying.iter().position(|one| near(one) && rests(one))?;
         let one = self.lying.swap_remove(place);
-        self.carried[one.supply.index()] += 1;
         let left = &mut self.next[one.supply.index()];
         if over(*left) {
             *left = one.supply.turns_up();

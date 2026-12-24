@@ -192,18 +192,27 @@ impl Tools {
     }
 
     /// Puts the machine down in front of this person, unless it would be of no use there.
-    pub(crate) fn set_up(&mut self, owner: Owner, item: Item, person: &Person, world: &impl World) {
+    /// Returns whether it stands.
+    pub(crate) fn set_up(
+        &mut self,
+        owner: Owner,
+        item: Item,
+        person: &Person,
+        world: &impl World,
+    ) -> bool {
         let at = put_down(person, owner.sign(), world, AHEAD, FROM_WALL);
         let at = behind_fence(owner, at);
-        match self.spot(owner, item, at, person.intent.yaw) {
-            Spot::Crowded => self.refuse(owner, Refusal::NoRoomThere),
-            Spot::Turned => self.refuse(owner, Refusal::FacesAway),
+        let spot = self.spot(owner, item, at, person.intent.yaw);
+        match spot {
+            Spot::Crowded => self.refuse(owner.into(), Refusal::NoRoomThere),
+            Spot::Turned => self.refuse(owner.into(), Refusal::FacesAway),
             Spot::Ready | Spot::Away => {
                 self.hands[owner.index()].hauls = None;
                 self.events.push(Event::PutDown { owner, at });
                 self.leave_machine(owner, item, at, person.intent.yaw);
             }
         }
+        matches!(spot, Spot::Ready | Spot::Away)
     }
 
     /// Whoever carried the machine lost it, and it lies in front of them.

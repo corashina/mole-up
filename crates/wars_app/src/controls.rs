@@ -53,6 +53,7 @@ impl Intent {
             fire: self.fire,
             act: self.act,
             lifts: true,
+            leaves: false,
         }
     }
 }

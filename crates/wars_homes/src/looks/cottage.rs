@@ -56,7 +56,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 |d| {
                     d.wall(West, 1.72, sofa(1.8, p::WALL_CORAL))
                         .wall(East, 1.15, fireplace())
-                        .wall(South, -2.2, armchair(p::WALL_LILAC))
+                        .wall(South, -2.0, television())
                         .wall(South, -4.3, plant(1.0))
                         .wall(North, -4.35, clock())
                         .stand(-2.9, 1.4, 0.0, rug(2.2, 1.7, p::WALL_CORAL))

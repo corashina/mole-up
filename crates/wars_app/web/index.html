@@ -20,7 +20,7 @@
     <div id="ui"></div>
     <p id="problem" role="alert" hidden></p>
     <script type="module">
-      import init, { game_state } from "./wars_app.js";
+      import init, { choose_weather, game_state } from "./wars_app.js";
 
       function show(message) {
         const problem = document.getElementById("problem");
@@ -35,6 +35,8 @@
         show("Your graphics card was reset. Reload the page to play on.");
       });
       window.gameState = () => JSON.parse(game_state());
+      // For tests and pictures: sunny, cloudy, windy, rain, fog, snow or thunder.
+      window.chooseWeather = choose_weather;
       init().catch((error) => {
         console.error(error);
         show(`The game could not start. ${error?.message ?? error}`);

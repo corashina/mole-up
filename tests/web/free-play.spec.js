@@ -1,4 +1,4 @@
-import { PROGRESS, drawNothing, expect, look, saveOf, skipScene, state, test } from "./fixtures.js";
+import { PROGRESS, drawNothing, expect, look, saveOf, skipScene, state, test, toFrontGarden } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
@@ -23,7 +23,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
   const machines = page.locator(".cell[aria-pressed]");
-  await expect(page.locator(".cell")).toHaveCount(27);
+  await expect(page.locator(".cell")).toHaveCount(28);
   await expect(machines).toHaveCount(9);
   await expect(page.locator(".cell[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);
@@ -43,13 +43,11 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await skipScene(page);
   expect(await state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
-  await expect(page.locator(".cell")).toHaveCount(23);
+  await expect(page.locator(".cell")).toHaveCount(24);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
-  // From behind the house nobody sees the other one, and R leads to the front garden.
-  await page.keyboard.press("KeyR");
-  await expect.poll(async () => (await state(page)).you[2]).toBeLessThan(9);
+  await toFrontGarden(page);
   await look(page, 0, 0.1);
   const phone = page.locator(".phone");
   await expect(phone).toContainText("Free");

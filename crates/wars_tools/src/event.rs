@@ -64,6 +64,14 @@ pub enum Order {
     },
     /// Take one piece of a wooden wall away.
     Bite { at: Vec3, direction: Vec3 },
+    /// Take loose things along that are in this column of wind. `speed` is in metres per second. It
+    /// comes in every step.
+    Whirl {
+        at: Vec3,
+        radius: f32,
+        height: f32,
+        speed: f32,
+    },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -71,7 +79,7 @@ pub enum Order {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Threw {
-        owner: Owner,
+        who: Who,
         at: Vec3,
     },
     TookHold {

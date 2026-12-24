@@ -490,6 +490,7 @@ pub struct FightValues {
     pub coins: u32,
     pub planks: Option<u8>,
     pub carried: [u8; 3],
+    pub haul: Option<Named>,
     pub tools: Tools,
     pub phone: Option<PhoneValues>,
     pub aim: AimValue,
@@ -527,6 +528,7 @@ impl FightValues {
             coins: view.coins,
             planks: view.planks,
             carried: view.carried,
+            haul: view.haul,
             tools: Tools::new(view),
             phone,
             aim: match view.aim {
