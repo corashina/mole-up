@@ -400,7 +400,7 @@ fn fight(
 }
 
 /// What a player can have bought when they have beaten so many neighbours: of all that is in the
-/// shop, the five tools and two shields that they like best. Before the first fight there is only
+/// shop, the ten tools and two shields that they like best. Before the first fight there is only
 /// the catapult, because the rest costs coins.
 fn bought(campaign: &Campaign, beaten: usize) -> Kit {
     let player = Character::average();

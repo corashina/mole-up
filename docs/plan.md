@@ -93,7 +93,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take five tools into a fight. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal: one square for each tool, in groups, with a strip that says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
+You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
 Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
 
 **The more advanced and expensive a tool is, the more it does by itself [T].**
@@ -157,7 +157,7 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | Mattress | Stops things that fly. Tears after five hits | [T] mattress, [C] numbers |
 | Mirror | Sends a laser back. A rock breaks it | [T] mirror, [C] the rest |
 
-A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your five places **[C]**.
+A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your ten places **[C]**.
 
 ## 6. Money and the shop
 
@@ -226,7 +226,7 @@ The limits stay as they are in `tests/web/budgets.json`.
 | `wars_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
 | `wars_tools` (new) | Every tool, shield and repair, as rules without a browser |
 | `wars_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
-| `wars_gear` | Changes: shop, coins, saves, the five places |
+| `wars_gear` | Changes: shop, coins, saves, the ten places |
 | `wars_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
 | `wars_homes`, `wars_art`, `wars_render` | Stay. New: machines, tools, hands, more detail |
 | `wars_feel` | Keeps camera and slow motion |

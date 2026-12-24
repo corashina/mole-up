@@ -1,5 +1,7 @@
 //! Moving the focus around a menu with arrow keys or a gamepad.
 
+use std::ops::Range;
+
 /// A step a player takes through a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it all")]
@@ -35,6 +37,30 @@ pub fn next_focus(areas: &[Area], from: usize, nav: Nav) -> Option<usize> {
         let outside = Area([left, top + shift, right, bottom + shift]);
         nearest(areas, from, &outside, nav)
     })
+}
+
+/// A row of controls where one is chosen, such as the shelves of the shop. The arrow keys choose
+/// while they move along it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// The controls that belong to it.
+    pub controls: Range<usize>,
+    /// The chosen one of them.
+    pub chosen: usize,
+    /// Where the focus goes from the chosen one, if the player presses it once more.
+    pub then: Option<usize>,
+}
+
+/// Where a step from one control to another really ends, and whether it chooses what is there.
+///
+/// Who comes to a choice from outside arrives at the chosen one, so that nothing changes on the way
+/// past.
+pub fn arrive(choices: &[Choice], from: usize, to: usize) -> (usize, bool) {
+    match choices.iter().find(|one| one.controls.contains(&to)) {
+        Some(choice) if choice.controls.contains(&from) => (to, to != choice.chosen),
+        Some(choice) => (choice.chosen, false),
+        None => (to, false),
+    }
 }
 
 fn nearest(areas: &[Area], from: usize, here: &Area, nav: Nav) -> Option<usize> {
@@ -112,6 +138,19 @@ mod tests {
     #[test]
     fn up_wraps_from_the_first_row() {
         assert_eq!(next_focus(&grid(), 0, Nav::Up), Some(6));
+    }
+
+    #[test]
+    fn a_choice_changes_only_from_inside() {
+        let shelves = [Choice {
+            controls: 1..6,
+            chosen: 3,
+            then: None,
+        }];
+        assert_eq!(arrive(&shelves, 0, 1), (3, false), "from the button above");
+        assert_eq!(arrive(&shelves, 3, 4), (4, true));
+        assert_eq!(arrive(&shelves, 4, 3), (3, false), "already chosen");
+        assert_eq!(arrive(&shelves, 3, 7), (7, false), "away from it");
     }
 
     #[test]

@@ -11,17 +11,19 @@ mod guide;
 mod loading;
 mod menus;
 mod pictures;
+mod settings;
+mod shop;
 mod store;
 mod tools;
 
 use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
 use crate::guide::{GuideView, Tip};
-use crate::navigation::{Area, Nav, next_focus};
+use crate::navigation::{Area, Nav, arrive, next_focus};
 use crate::screens::{
     Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
 };
-use crate::settings::{Settings, Slider};
+use crate::settings::{Page, Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use fight::FightDisplay;
@@ -135,7 +137,9 @@ impl Ui {
                 free: Player::default(),
                 shop: Shop::default(),
                 free_shop: Shop::default(),
-                looks_for: None,
+                shelf: None,
+                looks_at: None,
+                page: Page::default(),
                 arsenal: Vec::new(),
                 planks: None,
                 just_bought: None,
@@ -468,7 +472,9 @@ impl State {
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
         self.content.mode = self.screens.mode();
-        self.content.looks_for = self.screens.looks_for().map(str::to_owned);
+        self.content.shelf = self.screens.shelf();
+        self.content.looks_at = self.screens.looks_at().map(str::to_owned);
+        self.content.page = self.screens.page();
         self.content.listening = self.screens.listening();
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);
@@ -531,7 +537,15 @@ impl State {
         let current = self.screens.focus().unwrap_or(0);
         match nav {
             Nav::Back => return self.run(Command::Back),
-            Nav::Activate => return self.activate(current),
+            Nav::Activate => {
+                // Pressed again, the chosen one leads on to what the player can do with it.
+                let mut choices = self.controls.choices.iter();
+                let on = choices.find(|choice| choice.chosen == current);
+                return match on.and_then(|choice| choice.then) {
+                    Some(next) => self.focus(next),
+                    None => self.activate(current),
+                };
+            }
             Nav::Left | Nav::Right => {
                 if let Some((_, Control::Slide(slider))) = self.controls.list.get(current) {
                     return self.step_slider(current, *slider, nav == Nav::Right);
@@ -540,7 +554,10 @@ impl State {
             Nav::Up | Nav::Down => {}
         }
         let areas = self.areas()?;
-        self.focus(next_focus(&areas, current, nav).unwrap_or(current))
+        let next = next_focus(&areas, current, nav).unwrap_or(current);
+        let (next, chooses) = arrive(&self.controls.choices, current, next);
+        self.focus(next)?;
+        if chooses { self.activate(next) } else { Ok(()) }
     }
 
     /// Where the controls would be if the window had room for everything. Otherwise the ones that
@@ -561,8 +578,12 @@ impl State {
                 {
                     -above
                 }
-                Some((.., below)) => *below,
-                None => 0.0,
+                Some((scroller, _, below))
+                    if r.bottom() > scroller.get_bounding_client_rect().bottom() =>
+                {
+                    *below
+                }
+                _ => 0.0,
             };
             let edges = [r.left(), r.top() + down, r.right(), r.bottom() + down];
             Area(edges.map(|edge| edge as f32))
@@ -817,7 +838,7 @@ impl State {
                 let Some(tool) = tools.find(|one| key.is_some() && one.key == key) else {
                     return Ok(false);
                 };
-                let pick = Pick::Tool(tool.tool.tool);
+                let pick = Pick::Tool(tool.tool);
                 event.prevent_default();
                 self.run(Command::Take(pick))?;
                 return Ok(true);

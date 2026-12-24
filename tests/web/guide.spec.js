@@ -15,7 +15,7 @@ test("a new player learns to walk and then to throw, and is not told twice", asy
   await expect(card(page).locator(".way")).toContainText(/\d+ m/);
 
   await attack(page, 0.001, 40);
-  await expect(card(page)).toContainText("The one that loses 70% first has lost.");
+  await expect(card(page)).toContainText("At 70% down, a house has lost.");
 
   await page.reload();
   await page.getByRole("button", { name: "Pick a house" }).click();
@@ -29,6 +29,7 @@ test("the card names the keys that the player chose, and the settings turn it of
   await drawNothing(page);
   await page.goto("./");
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Keys" }).click();
   await page.getByRole("button", { name: /Walk forward/ }).click();
   await page.keyboard.press("KeyT");
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -40,6 +41,7 @@ test("the card names the keys that the player chose, and the settings turn it of
 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Game" }).click();
   await page.getByRole("switch", { name: "Hints for new players" }).click();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -69,7 +71,7 @@ test("messages never lie on top of each other", async ({ page }) => {
   for (const [width, height] of [[1280, 720], [1024, 768], [800, 600], [640, 480]]) {
     await page.setViewportSize({ width, height });
     const overlaps = await page.evaluate(() => {
-      const parts = ".score, .threat, .tip, .purse, .messages, .hands, .prompt";
+      const parts = ".score, .threat, .tip, .garden, .messages, .hands, .prompt";
       // Starts the movement of new messages again and holds it at its first moment, where a message
       // is farthest from its place.
       for (const message of document.querySelectorAll(".fight :is(.threat, .tip)")) {

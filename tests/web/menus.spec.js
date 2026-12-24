@@ -11,7 +11,7 @@ test("the pause menu goes on, starts again and leaves", async ({ page }) => {
   const choose = (name) => page.locator(".layer:not(.behind)").getByRole("button", { name }).click();
   const playing = () => expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   await startFight(page);
-  await expect(page.locator(".hud")).toContainText("0% of 70% down");
+  await expect(page.locator(".hud")).toContainText("0% down");
 
   await page.keyboard.press("Escape");
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: true });
@@ -77,5 +77,5 @@ test("Enter presses the button that has the focus", async ({ page }) => {
   // What a click does that ends beside the button, and what a screen reader does.
   await page.getByRole("button", { name: "Settings" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Mouse and comfort")).toBeVisible();
+  await expect(page.locator(".settings")).toBeVisible();
 });
