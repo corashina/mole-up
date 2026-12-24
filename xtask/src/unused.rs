@@ -16,11 +16,17 @@ const LARGE: u64 = 400;
 
 /// The game makes boxes, one block of voxels for the soil, and balls for questions. Each entry is
 /// a piece of the path of a function in rapier or parry.
-const UNUSED: [&str; 16] = [
+const UNUSED: [&str; 20] = [
+    // `Ground::new` turns continuous collision off.
+    "::dynamics::ccd::",
+    "::query::sweep_toi::",
     "::dynamics::joint::",
     "::dynamics::soft_body::",
     "::dynamics::solver::joint_constraint::",
     "::dynamics::solver::soft_constraint::",
+    // For `FrictionModel::Coulomb` and multibodies. The game keeps the simplified friction.
+    "::contact_constraint::contact_with_coulomb_friction::",
+    "::contact_constraint::generic_contact_constraint::",
     "::narrow_phase::soft_contacts::",
     "::shape::compound::",
     "::shape::convex_polyhedron::",
@@ -35,20 +41,42 @@ const UNUSED: [&str; 16] = [
     "_trimesh",
 ];
 
-/// These run in every step, also when there is no soft body.
-const NEEDED: [&str; 2] = [
-    "SoftConstraintsSet>::assemble::",
-    "SoftBodySet>::sync_particle_positions_and_collect",
+/// Types that a function in rapier or parry works with, for the same reason.
+const UNUSED_TYPES: [&str; 2] = [
+    // Contacts without data are for `KinematicCharacterController`.
+    "<(), ()",
+    "<parry3d::shape::convex_polyhedron::ConvexPolyhedron>",
 ];
+
+/// These run in every step and find nothing to do, because there is no soft body and no multibody.
+const IDLE: [&str; 4] = [
+    "NarrowPhase>::update_soft_self_contacts",
+    "SoftBodySet>::sync_particle_positions_and_collect",
+    "SoftConstraintsSet>::assemble::",
+    "StagedIslandSolver>::rebuild_generic_joints_staged",
+];
+
+/// What to do with a function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Use {
+    /// The game may run it.
+    Needed,
+    /// The game runs it, but it does nothing.
+    Idle,
+    /// The game never runs it.
+    Never,
+}
 
 /// Empties the unused functions and drops everything that only they used. Returns how many there
 /// were.
 pub fn remove(module: &mut Module) -> usize {
     let mut count = 0;
     for function in module.funcs.iter_mut() {
-        if !function.name.as_deref().is_some_and(is_unused) {
+        let used = function.name.as_deref().map_or(Use::Needed, find_use);
+        if used == Use::Needed {
             continue;
         }
+        let results = module.types.results(function.ty());
         let walrus::FunctionKind::Local(code) = &mut function.kind else {
             continue;
         };
@@ -58,9 +86,11 @@ pub fn remove(module: &mut Module) -> usize {
         let start = code.entry_block();
         let start = code.block_mut(start);
         start.instrs.clear();
-        start
-            .instrs
-            .push((Unreachable {}.into(), Default::default()));
+        // An empty function returns at once, which only works without a result.
+        if used == Use::Never || !results.is_empty() {
+            let stop = Unreachable {}.into();
+            start.instrs.push((stop, Default::default()));
+        }
         count += 1;
     }
     walrus::passes::gc::run(module);
@@ -68,15 +98,27 @@ pub fn remove(module: &mut Module) -> usize {
 }
 
 /// `name` looks like `<rapier3d[b8be7480157719e4]::dynamics::joint::Joint as core::Clone>::clone`.
-fn is_unused(name: &str) -> bool {
+fn find_use(name: &str) -> Use {
     let name = without_hashes(name);
     let own = name.trim_start_matches(['<', '&', '*']);
+    let has = |text: &str, parts: &[&str]| parts.iter().any(|part| text.contains(part));
+    // Sorting a list of such things. An empty list never gets this far.
+    if own.starts_with("core::slice::sort::") && has(own, &UNUSED) {
+        return Use::Never;
+    }
     if !own.starts_with("rapier3d::") && !own.starts_with("parry3d::") {
-        return false;
+        return Use::Needed;
+    }
+    if has(&name, &IDLE) {
+        return Use::Idle;
     }
     // What follows are the types that it works with, as in `Arena<SoftBody>`.
-    let own = own.split(['<', '>', ' ']).next().unwrap_or(own);
-    UNUSED.iter().any(|part| own.contains(part)) && !NEEDED.iter().any(|part| name.contains(part))
+    let path = own.split(['<', '>', ' ']).next().unwrap_or(own);
+    if has(path, &UNUSED) || has(own, &UNUSED_TYPES) {
+        Use::Never
+    } else {
+        Use::Needed
+    }
 }
 
 fn without_hashes(name: &str) -> String {
@@ -104,8 +146,10 @@ mod tests {
             "<rapier3d[b8be7480157719e4]::dynamics::soft_body::soft_body::SoftBody>::split_fan",
             "<parry3d[1f]::shape::trimesh::TriMesh as core[2a]::clone::Clone>::clone",
             "parry3d::query::contact_manifolds::contact_manifolds_trimesh_shape::shapes::<(), ()>",
+            "<parry3d::shape::polygonal_feature3d::PolygonalFeature>::contacts::<(), ()>",
+            "core::slice::sort::stable::driftsort_main::<rapier3d::dynamics::joint::Joint, f>",
         ] {
-            assert!(is_unused(name), "{name}");
+            assert_eq!(find_use(name), Use::Never, "{name}");
         }
     }
 
@@ -113,14 +157,15 @@ mod tests {
     fn keeps_code_that_the_game_runs() {
         for name in [
             "<rapier3d[b8]::pipeline::physics_pipeline::PhysicsPipeline>::step_inner",
-            "<rapier3d::dynamics::soft_body::soft_body_set::SoftBodySet>::sync_particle_positions_and_collect",
             "parry3d::query::contact_manifolds::contact_manifolds_voxels_shape::f::<parry3d::shape::trimesh::TriMesh>",
             "<rapier3d::data::arena::Arena<rapier3d::dynamics::soft_body::SoftBody>>::reserve",
             "<wars_art::characters::Joint>::turn",
             "<parry3d::shape::composite_shape::CompositeShapeRef<Q>>::cast_shape",
         ] {
-            assert!(!is_unused(name), "{name}");
+            assert_eq!(find_use(name), Use::Needed, "{name}");
         }
+        let idle = "<rapier3d[b8]::geometry::narrow_phase::NarrowPhase>::update_soft_self_contacts";
+        assert_eq!(find_use(idle), Use::Idle);
     }
 
     #[test]

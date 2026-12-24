@@ -375,7 +375,8 @@ impl Ground {
         };
         world.integration_parameters.num_solver_iterations = 3;
         // Continuous collision took up to 400 ms a step for a falling house. The ground is
-        // metres thick, so nothing can pass through it between two steps.
+        // metres thick, so nothing can pass through it between two steps. The build takes its code
+        // out of the download, see xtask/src/unused.rs.
         world.integration_parameters.max_ccd_substeps = 0;
         world.integration_parameters.normalized_max_linear_velocity = MOST_SPEED;
         let ground = world.colliders.insert(
