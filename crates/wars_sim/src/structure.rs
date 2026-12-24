@@ -1,7 +1,5 @@
 //! Both houses as pieces joined by bonds, before anything moves.
 
-use std::collections::BTreeMap;
-
 use rapier3d::math::Vector;
 use wars_levels::{House, Opening, Owner, Part, PartKind, Plot, Room, Rules};
 
@@ -246,81 +244,118 @@ fn find_feet(piece: &mut Piece, bottom: f32) {
     piece.foot_area = area;
 }
 
-/// Finds which pieces touch by feeling around each one with points just outside its faces.
-fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
-    const BOX: f32 = 1.0;
-    let cell = |p: Vector| {
-        [
-            (p.x / BOX).floor() as i32,
-            (p.y / BOX).floor() as i32,
-            (p.z / BOX).floor() as i32,
-        ]
-    };
-    let mut boxes: BTreeMap<[i32; 3], Vec<usize>> = BTreeMap::new();
-    for (i, piece) in pieces.iter().enumerate() {
-        let t = piece.slab.thickness / 2.0;
-        let corners = piece.slab.outline.iter().flat_map(|p| {
-            [-t, t].map(|z| piece.slab.pose.transform_point(Vector::new(p[0], p[1], z)))
+/// The box around some points: its lowest and its highest corner.
+fn bounds(points: impl Iterator<Item = Vector>) -> (Vector, Vector) {
+    let none = (
+        Vector::splat(f32::INFINITY),
+        Vector::splat(f32::NEG_INFINITY),
+    );
+    points.fold(none, |(low, high), p| (low.min(p), high.max(p)))
+}
+
+fn overlap(a: (Vector, Vector), b: (Vector, Vector)) -> bool {
+    a.0.cmple(b.1).all() && b.0.cmple(a.1).all()
+}
+
+/// A piece while bonds are sought.
+struct Shape {
+    faces: Faces,
+    /// With some room around the piece, more than any point that touches it needs.
+    bounds: (Vector, Vector),
+    /// Middle and square of the radius of a ball around all that it touches.
+    ball: (Vector, f32),
+}
+
+impl Shape {
+    fn new(slab: &Slab) -> Self {
+        const ROOM: f32 = 0.15;
+        let half = slab.thickness / 2.0;
+        let corners = slab.outline.iter().flat_map(|p| {
+            [-half, half].map(|z| slab.pose.transform_point(Vector::new(p[0], p[1], z)))
         });
-        let (low, high) = corners.fold(
-            (
-                Vector::splat(f32::INFINITY),
-                Vector::splat(f32::NEG_INFINITY),
-            ),
-            |b, p| (b.0.min(p), b.1.max(p)),
-        );
-        let (from, to) = (
-            cell(low - Vector::splat(REACH)),
-            cell(high + Vector::splat(REACH)),
-        );
-        for x in from[0]..=to[0] {
-            for y in from[1]..=to[1] {
-                for z in from[2]..=to[2] {
-                    boxes.entry([x, y, z]).or_default().push(i);
-                }
+        let (low, high) = bounds(corners);
+        let far = |c: &[f32; 2]| Vector::new(c[0], c[1], half).length();
+        let radius = slab.outline.iter().map(far).fold(0.0, f32::max) + REACH;
+        Self {
+            faces: slab.faces(),
+            bounds: (low - Vector::splat(ROOM), high + Vector::splat(ROOM)),
+            ball: (slab.pose.translation, radius * radius),
+        }
+    }
+}
+
+/// Pieces whose bounds overlap, each pair from low to high index and in this order.
+fn close_pairs(shapes: &[Shape]) -> Vec<(usize, usize)> {
+    // From front to back, most pieces are past each other after a few steps.
+    let mut order: Vec<usize> = (0..shapes.len()).collect();
+    order.sort_by(|&a, &b| shapes[a].bounds.0.z.total_cmp(&shapes[b].bounds.0.z));
+    let mut pairs = Vec::new();
+    for (n, &a) in order.iter().enumerate() {
+        let one = shapes[a].bounds;
+        for &b in &order[n + 1..] {
+            if shapes[b].bounds.0.z > one.1.z {
+                break;
+            }
+            if overlap(one, shapes[b].bounds) {
+                pairs.push((a.min(b), a.max(b)));
             }
         }
     }
+    pairs.sort_unstable();
+    pairs
+}
 
-    // Most pieces in a box are too far away to touch a point. A ball around each shows that fast.
-    let balls: Vec<(Vector, f32)> = pieces
-        .iter()
-        .map(|p| {
-            let far = |c: &[f32; 2]| Vector::new(c[0], c[1], p.slab.thickness / 2.0).length();
-            let radius = p.slab.outline.iter().map(far).fold(0.0, f32::max) + REACH;
-            (p.slab.pose.translation, radius * radius)
-        })
-        .collect();
+/// Finds which pieces touch by feeling around each one with points just outside its faces.
+fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
+    let shapes: Vec<Shape> = pieces.iter().map(|p| Shape::new(&p.slab)).collect();
+    let pairs = close_pairs(&shapes);
+    // The other piece of each pair, from low to high index, and the number of the pair.
+    let mut near: Vec<Vec<(usize, usize)>> = vec![Vec::new(); pieces.len()];
+    for (n, &(a, b)) in pairs.iter().enumerate() {
+        near[b].push((a, n));
+    }
+    for (n, &(a, b)) in pairs.iter().enumerate() {
+        near[a].push((b, n));
+    }
 
     // For each pair: the area each side feels, and the sums of the directions from low to high
     // index and of the places, both by area.
-    let mut contacts: BTreeMap<(usize, usize), ([f32; 2], Vector, Vector)> = BTreeMap::new();
-    let faces: Vec<Faces> = pieces.iter().map(|p| p.slab.faces()).collect();
+    let mut contacts = vec![([0.0f32; 2], Vector::ZERO, Vector::ZERO); pairs.len()];
+    let mut here = Vec::new();
     for (i, piece) in pieces.iter().enumerate() {
-        // Points come in rows, so the next one is usually in the same box.
-        let mut last: ([i32; 3], &[usize]) = ([i32::MAX; 3], &[]);
-        feel(&piece.slab, &faces[i], |point, normal, area| {
-            let here = cell(point);
-            if here != last.0 {
-                last = (here, boxes.get(&here).map_or(&[], Vec::as_slice));
+        feel(&piece.slab, &shapes[i].faces, |points, normal, area| {
+            // Few pieces are close to any one face.
+            let face = bounds(points.iter().copied());
+            here.clear();
+            here.extend(
+                near[i]
+                    .iter()
+                    .filter(|(j, _)| overlap(shapes[*j].bounds, face)),
+            );
+            for &point in points {
+                let found = here
+                    .iter()
+                    .filter_map(|&(j, pair)| {
+                        let Shape { faces, ball, .. } = &shapes[j];
+                        if ball.0.distance_squared(point) >= ball.1 {
+                            return None;
+                        }
+                        Some((j, pair, faces.distance_below(REACH, point)?))
+                    })
+                    .min_by(|a, b| a.2.total_cmp(&b.2));
+                let Some((j, pair, _)) = found else {
+                    continue;
+                };
+                let contact = &mut contacts[pair];
+                contact.0[usize::from(i > j)] += area;
+                contact.1 += if i < j { normal } else { -normal } * area;
+                contact.2 += point * area;
             }
-            let found = last
-                .1
-                .iter()
-                .filter(|&&j| j != i && balls[j].0.distance_squared(point) < balls[j].1)
-                .filter_map(|&j| Some((j, faces[j].distance_below(REACH, point)?)))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((j, _)) = found else {
-                return;
-            };
-            let contact = contacts.entry((i.min(j), i.max(j))).or_default();
-            contact.0[usize::from(i > j)] += area;
-            contact.1 += if i < j { normal } else { -normal } * area;
-            contact.2 += point * area;
         });
     }
-    contacts
+    pairs
         .into_iter()
+        .zip(contacts)
         .filter_map(|((a, b), (area, normal, places))| {
             let at = places / (area[0] + area[1]);
             let area = area[0].max(area[1]);
@@ -342,17 +377,13 @@ fn find_bonds(pieces: &[Piece]) -> Vec<Bond> {
         .collect()
 }
 
-/// Calls `touch` with points just outside every face of a slab.
-fn feel(slab: &Slab, faces: &Faces, mut touch: impl FnMut(Vector, Vector, f32)) {
+/// Calls `touch` for every face of a slab with points just outside it, with the way out, and with
+/// the area that each point stands for.
+fn feel(slab: &Slab, faces: &Faces, mut touch: impl FnMut(&[Vector], Vector, f32)) {
     const GAP: f32 = 0.03;
     let half = slab.thickness / 2.0;
-    let mut call = |local: Vector, normal: Vector, area: f32| {
-        touch(
-            slab.pose.transform_point(local + normal * GAP),
-            slab.pose.rotation * normal,
-            area,
-        );
-    };
+    let mut points = Vec::new();
+    let place = |local: Vector, normal: Vector| slab.pose.transform_point(local + normal * GAP);
     let layers = (slab.thickness / PROBE).ceil().max(1.0) as i32;
     let depth = slab.thickness / layers as f32;
     for (i, a) in slab.outline.iter().enumerate() {
@@ -364,31 +395,34 @@ fn feel(slab: &Slab, faces: &Faces, mut touch: impl FnMut(Vector, Vector, f32)) 
         }
         let normal = Vector::new(edge[1] / length, -edge[0] / length, 0.0);
         let steps = (length / PROBE).ceil() as i32;
+        points.clear();
         for s in 0..steps {
             let t = (s as f32 + 0.5) / steps as f32;
             for layer in 0..layers {
                 let z = (layer as f32 + 0.5) * depth - half;
                 let point = Vector::new(a[0] + edge[0] * t, a[1] + edge[1] * t, z);
-                call(point, normal, length / steps as f32 * depth);
+                points.push(place(point, normal));
+            }
+        }
+        let area = length / steps as f32 * depth;
+        touch(&points, slab.pose.rotation * normal, area);
+    }
+    let flat = |p: &[f32; 2]| Vector::new(p[0], p[1], 0.0);
+    let (low, high) = bounds(slab.outline.iter().map(flat));
+    let steps = |low: f32, high: f32| (low / PROBE).floor() as i32..=(high / PROBE).ceil() as i32;
+    let mut inside = Vec::new();
+    for x in steps(low.x, high.x) {
+        for y in steps(low.y, high.y) {
+            let p = Vector::new(x as f32 * PROBE, y as f32 * PROBE, 0.0);
+            if faces.contains(slab.pose.transform_point(p)) {
+                inside.push(p);
             }
         }
     }
-    let reach = slab
-        .outline
-        .iter()
-        .map(|p| libm::hypotf(p[0], p[1]))
-        .fold(0.0, f32::max);
-    let n = (reach / PROBE).ceil() as i32;
-    for x in -n..=n {
-        for y in -n..=n {
-            let p = Vector::new(x as f32 * PROBE, y as f32 * PROBE, 0.0);
-            if !faces.contains(slab.pose.transform_point(p)) {
-                continue;
-            }
-            for side in [-1.0, 1.0] {
-                call(p + Vector::Z * half * side, Vector::Z * side, PROBE * PROBE);
-            }
-        }
+    for side in [-Vector::Z, Vector::Z] {
+        points.clear();
+        points.extend(inside.iter().map(|&p| place(p + side * half, side)));
+        touch(&points, slab.pose.rotation * side, PROBE * PROBE);
     }
 }
 
