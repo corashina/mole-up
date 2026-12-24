@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use wars_audio::{Command, Director, LoopId, Sound, Voice};
 use wars_audio_events::{SoundLink, ear};
-use wars_core::{Owner, Parcel};
+use wars_core::{Air, Owner, Parcel};
 use wars_rival::Event as Did;
 use wars_sim::{Board, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use wars_tools::{
@@ -61,8 +61,13 @@ struct Fight {
     loops: Vec<(f64, Option<Sound>)>,
     stopped: Vec<(f64, Sound)>,
     running: HashMap<LoopId, Sound>,
+    /// The last voice of each loop that runs.
+    voices: HashMap<Sound, Voice>,
     rumble: f32,
     collapsing: bool,
+    air: Air,
+    /// Thunder far away in the next step.
+    thunder: bool,
     /// Somebody has won, so the tools rest.
     over: bool,
 }
@@ -104,8 +109,11 @@ impl Fight {
             loops: Vec::new(),
             stopped: Vec::new(),
             running: HashMap::new(),
+            voices: HashMap::new(),
             rumble: 0.0,
             collapsing: false,
+            air: Air::default(),
+            thunder: false,
             over: false,
         }
     }
@@ -201,6 +209,8 @@ impl Fight {
             &mut self.director,
         );
         self.did.clear();
+        let thunder = std::mem::take(&mut self.thunder);
+        self.link.weather(self.air, thunder, &mut self.director);
         let scene = self.link.scene(&self.sim);
         self.collapsing |= scene.collapsing;
         let ear = ear(self.sim.person().eye(), 0.0);
@@ -219,14 +229,18 @@ impl Fight {
                     voice,
                     ..
                 } => self.rumble = voice.gain,
-                Command::Loop { id, sound, .. } => {
+                Command::Loop { id, sound, voice } => {
+                    self.voices.insert(sound, voice);
                     self.loops.push((now, Some(sound)));
                     self.running.insert(id, sound);
                 }
                 Command::LoopStop { id } => {
                     self.loops.push((now, None));
                     match self.running.remove(&id) {
-                        Some(sound) => self.stopped.push((now, sound)),
+                        Some(sound) => {
+                            self.voices.remove(&sound);
+                            self.stopped.push((now, sound));
+                        }
                         None => self.rumble = 0.0,
                     }
                 }
@@ -1007,4 +1021,179 @@ fn two_swarms_buzz_until_each_is_home() {
     fight.run(30.0);
     assert!(fight.tools.animals().is_empty());
     assert_eq!(buzz(&fight), 0);
+}
+
+/// How loud each loop was at the end of each step, and where from left to right.
+fn listen(fight: &mut Fight, seconds: f32, wanted: Sound) -> Vec<(f64, Voice)> {
+    let mut heard = Vec::new();
+    for _ in 0..(seconds / STEP) as u32 {
+        fight.step();
+        let voice = fight.voices.get(&wanted);
+        heard.extend(voice.map(|voice| (fight.now(), *voice)));
+    }
+    heard
+}
+
+const OVER_ME: Vector = Vector::new(1.0, 7.0, 10.5);
+
+#[test]
+fn every_moment_of_a_storm_is_heard_once_at_its_place() {
+    let mut fight = Fight::with(0, Kit::new([Item::Storm]));
+    fight.run(4.0);
+    fight.phone(Owner::Neighbour, Item::Storm, OVER_ME);
+    let call = fight.now();
+    assert_eq!(fight.count(&[Sound::NeighbourPlots], call - 0.1, 99.0), 1);
+    assert_eq!(fight.count(&[Sound::PhoneDial], call - 0.1, 99.0), 1);
+    let tornado = listen(&mut fight, 45.0, Sound::Tornado);
+    let after = |sound| fight.first(sound).expect("it is heard") - call;
+    for (sound, times, first) in [
+        (Sound::StormRumbles, 1, 3.0),
+        (Sound::Lightning, 3, 9.5),
+        (Sound::TornadoLands, 1, 17.0),
+        (Sound::StormGoes, 1, 26.0),
+    ] {
+        assert_eq!(fight.count(&[sound], 0.0, 99.0), times, "{sound:?}");
+        assert!((after(sound) - first).abs() < 0.1, "{}", after(sound));
+    }
+    // The warning is never softer than this, and the storm is quiet again at the end.
+    let mut plays = fight.plays.iter();
+    let rumble = plays.find(|p| p.1 == Sound::StormRumbles).unwrap().2;
+    assert!(rumble.gain >= 0.5, "{rumble:?}");
+    let (rain, _) = fight.heard(Sound::Rain).expect("rain");
+    assert!((7.0..7.2).contains(&(rain - call)), "{}", rain - call);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+    // The tornado is heard before it touches the ground, and goes from one side to the other.
+    let (first, last) = (tornado[0], tornado[tornado.len() - 1]);
+    assert!((14.9..15.2).contains(&(first.0 - call)));
+    let (from, to) = (first.1.pan, last.1.pan);
+    assert!(from * to < 0.0 && (from - to).abs() > 0.5, "{from} to {to}");
+    let loudest = tornado.iter().map(|t| t.1.gain).fold(0.0, f32::max);
+    assert!(first.1.gain < 0.1 && last.1.gain < 0.1 && loudest > 0.4);
+}
+
+#[test]
+fn a_storm_over_the_neighbour_is_softer_and_nobody_shouts() {
+    let gain = |who: Owner, target: Vector| {
+        let mut fight = Fight::with(0, Kit::new([Item::Storm]));
+        fight.run(4.0);
+        fight.phone(who, Item::Storm, target);
+        let from = fight.now();
+        fight.run(11.0);
+        let shouts = fight.count(&[Sound::NeighbourPlots], from - 0.1, 99.0);
+        assert_eq!(shouts, usize::from(who == Owner::Neighbour));
+        let mut plays = fight.plays.iter();
+        plays
+            .find(|p| p.1 == Sound::Lightning)
+            .expect("a bolt")
+            .2
+            .gain
+    };
+    let theirs = gain(Owner::You, OVER_ME * Vector::new(1.0, 1.0, -1.0));
+    assert!(gain(Owner::Neighbour, OVER_ME) > theirs);
+}
+
+#[test]
+fn a_leaf_blower_ends_the_tornado_with_a_friendly_sound() {
+    let mut fight = Fight::with(0, Kit::new([Item::Storm, Item::LeafBlower]));
+    fight.phone(Owner::You, Item::Storm, Vector::new(0.0, 0.0, -6.0));
+    fight.until(Sound::TornadoLands, 1);
+    let lands = fight.now();
+    while fight.first(Sound::StormGoes).is_none() && fight.now() < lands + 8.0 {
+        let Some((foot, _)) = fight.tools.storms().next().and_then(|s| s.tornado) else {
+            break;
+        };
+        let person = &mut fight.people[1];
+        person.eye = foot + Vector::new(0.0, 1.6, 4.0);
+        person.intent = Intent {
+            pitch: -0.2,
+            tool: Tool::Item(Item::LeafBlower),
+            fire: true,
+            ..Intent::default()
+        };
+        fight.step();
+    }
+    fight.people[1].intent.fire = false;
+    let goes = fight.first(Sound::StormGoes).expect("it is blown away");
+    assert!(goes - lands < 6.0, "after {} s", goes - lands);
+    fight.run(15.0);
+    assert_eq!(fight.count(&[Sound::StormGoes], 0.0, 99.0), 1);
+    assert!(fight.stops(Sound::Tornado) < goes + 1.5);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+}
+
+#[test]
+fn rain_and_wind_follow_the_air_and_stop_at_the_end() {
+    let mut fight = Fight::with(0, Kit::new([Item::Gnomes]));
+    // A sunny day has a little wind, and fog and snow are quiet.
+    fight.air = Air {
+        fog: 1.0,
+        snow: 0.8,
+        wind: 0.25,
+        ..Air::default()
+    };
+    fight.run(5.0);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+    let mut last = 0.0;
+    for strength in [0.4, 0.7, 1.0] {
+        fight.air = Air {
+            rain: strength,
+            wind: strength,
+            ..Air::default()
+        };
+        fight.thunder = true;
+        fight.run(5.0);
+        let gain = fight.voices[&Sound::Rain].gain;
+        assert!(gain > last * 1.2 && gain < 0.3, "{gain} after {last}");
+        last = gain;
+    }
+    assert_eq!(fight.running.len(), 2);
+    assert_eq!(fight.count(&[Sound::ThunderFar], 0.0, 99.0), 3);
+    fight.over = true;
+    fight.thunder = true;
+    fight.run(6.0);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+    assert_eq!(fight.count(&[Sound::ThunderFar], 0.0, 99.0), 3);
+}
+
+#[test]
+fn two_storms_stay_within_the_limits_and_end_with_the_fight() {
+    let mut fight = Fight::with(0, Kit::new([Item::Storm]));
+    fight.air = Air {
+        rain: 1.0,
+        wind: 1.0,
+        ..Air::default()
+    };
+    fight.phone(
+        Owner::You,
+        Item::Storm,
+        OVER_ME * Vector::new(1.0, 1.0, -1.0),
+    );
+    fight.run(0.5);
+    fight.phone(Owner::Neighbour, Item::Storm, OVER_ME);
+    let mut most = 0;
+    while fight.now() < 22.0 {
+        fight.step();
+        most = most.max(fight.running.len());
+    }
+    // Rain and wind for all, and rain and a tornado for each side.
+    assert_eq!(most, 6);
+    assert_eq!(fight.count(&[Sound::Lightning], 0.0, 99.0), 6);
+    for &(at, ..) in &fight.plays {
+        let together = fight
+            .plays
+            .iter()
+            .filter(|p| (at - 0.7..=at).contains(&p.0));
+        assert!(together.count() <= 30, "too many voices at {at}");
+    }
+    let end = fight.now();
+    fight.over = true;
+    fight.run(6.0);
+    assert!(fight.running.is_empty(), "{:?}", fight.running);
+    let late = |sound| {
+        fight
+            .stopped
+            .iter()
+            .any(|s| s.1 == sound && s.0 > end + 0.1)
+    };
+    assert!(!late(Sound::Tornado), "it goes on after the end");
 }

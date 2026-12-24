@@ -3,6 +3,7 @@
 
 pub mod level;
 pub mod scenes;
+pub mod sky;
 
 #[cfg(target_arch = "wasm32")]
 mod fight;
