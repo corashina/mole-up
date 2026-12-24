@@ -10,7 +10,7 @@ use crate::{Item, Load, STEP, Solid, over};
 
 /// The lanes are this far from the middle of the plot along x, by [`Owner::index`]. The inner one
 /// is just outside the side fence. The neighbour's vehicles use it, where you can hit them easily.
-const LANES: [f32; 2] = [17.4, 14.0];
+const LANES: [f32; 2] = [16.8, 14.0];
 /// They come from this far away, and leave as far, in metres.
 const FAR: f32 = 45.0;
 const LEAVES: f32 = 6.0;
