@@ -1,10 +1,10 @@
 //! A ball that rolls over the lawn, through doors and into the walls behind them.
 
 use rapier3d::math::Vector;
-use wars_core::{BurstKind, Owner};
+use wars_core::{BurstKind, Who};
 
-use super::{Flying, HARMLESS, LEAVES_HAND, LIES, reaches};
-use crate::{Event, STEP, Soil, collapse::Collapse};
+use super::{Flying, HARMLESS, LIES};
+use crate::{Blow, Event, STEP, Soil, collapse::Collapse, people::Target};
 
 /// Slows down by this much on the lawn and on a floor, in metres per second squared.
 const LAWN: f32 = 1.4;
@@ -42,11 +42,11 @@ impl Flying {
     /// Rolls for one step. Returns who was hit.
     pub(super) fn roll(
         &mut self,
-        people: [Option<Vector>; 2],
+        people: &[Target],
         soil: &Soil,
         house: &mut Collapse,
         events: &mut Vec<Event>,
-    ) -> Option<Owner> {
+    ) -> Option<(Who, Blow)> {
         let radius = self.missile.kind.radius();
         let speed = self.missile.velocity.length();
         let (low, high) = soil.bounds();
@@ -103,12 +103,9 @@ impl Flying {
             let slows = if ground > lawn { FLOOR } else { LAWN };
             self.missile.velocity = ahead * (speed - slows * STEP).max(0.0);
         }
-        Owner::BOTH.into_iter().find(|who| {
-            let own = *who == self.missile.owner && self.age < LEAVES_HAND;
-            let feet = people[who.index()].filter(|_| !own && speed > HARMLESS);
-            // A ball at the feet is enough.
-            feet.is_some_and(|feet| reaches(feet, self.missile.at, radius))
-        })
+        // A ball at the feet is enough.
+        self.meets(people, self.missile.at, self.missile.velocity)
+            .filter(|_| speed > HARMLESS)
     }
 
     /// Hits what is ahead. Returns whether it gave way.

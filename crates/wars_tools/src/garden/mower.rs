@@ -19,7 +19,7 @@ const LOUD: f32 = 1.4;
 const TURN: f32 = 1.0;
 /// Seconds for which it coughs before it starts, and until it is back after it gave up.
 const CORD: f32 = 0.8;
-const LOAD: f32 = 48.0;
+const LOAD: f32 = 60.0;
 /// Metres per second squared, and per second.
 const GAINS: f32 = 2.2;
 const FASTEST: f32 = 6.0;
@@ -118,7 +118,9 @@ impl Drive {
             let own = who == self.side && self.age < LEAVES;
             if !own && self.bumped != Some(who) && touches(person, self.at, SIDE) {
                 self.bumped = Some(who);
-                cx.orders.push(Order::KnockOver { who });
+                let push = direction(self.yaw, 0.0) * 3.4 + Vec3::Y * 3.4;
+                let who = who.into();
+                cx.orders.push(Order::KnockOver { who, push });
             }
         }
         cx.effects.push(Effect::Splash {

@@ -17,7 +17,7 @@ const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [0.0, 1.4];
 /// Seconds of burning fuse, which warn the other side, and until the box is full again.
 const FUSE: f32 = 1.5;
-const LOAD: f32 = 48.0;
+const LOAD: f32 = 60.0;
 const ROCKETS: u32 = 6;
 /// Seconds between two rockets.
 const PAUSE: f32 = 0.3;
@@ -90,7 +90,11 @@ impl Rocket {
             });
         }
         if near {
-            cx.orders.push(Order::KnockOver { who: target });
+            let flat = Vec3::new(self.velocity.x, 0.0, self.velocity.z);
+            cx.orders.push(Order::KnockOver {
+                who: target.into(),
+                push: flat.normalize_or_zero() * 3.4 + Vec3::Y * 4.0,
+            });
         }
         self.at = wall.unwrap_or(end);
         let goes_off = wall.is_some() || near || over(self.left);

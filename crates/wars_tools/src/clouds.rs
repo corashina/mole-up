@@ -48,9 +48,9 @@ impl CloudKind {
         let [reach, seconds, eats] = match self {
             Self::Stink => [2.3, 9.0, 0.0],
             Self::Pollen => [2.8, 7.0, 0.0],
-            Self::Acid => [1.0, 5.0, 0.08],
+            Self::Acid => [1.2, 6.0, 0.25],
             Self::Foam => [2.8, 8.0, 0.0],
-            Self::Embers => [0.8, 6.0, 0.05],
+            Self::Embers => [0.9, 10.0, 0.14],
         };
         Nature {
             reach,
@@ -190,7 +190,13 @@ impl Clouds {
             }
             let slips = person.feet().y < 0.5 && within(CloudKind::Foam);
             if sneezes || slips {
-                orders.push(Order::KnockOver { who });
+                // Backwards and up, as somebody slips or sneezes.
+                let yaw = person.intent.yaw;
+                let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+                orders.push(Order::KnockOver {
+                    who: who.into(),
+                    push: back * 1.8 + Vec3::Y * 2.2,
+                });
             }
         }
     }
@@ -243,10 +249,9 @@ mod tests {
 
     #[test]
     fn pollen_makes_people_sneeze_only_after_a_moment() {
-        let who = Owner::Neighbour;
-        let sneeze = Order::KnockOver { who };
+        let sneeze = |order: &Order| matches!(order, Order::KnockOver { who: Who::Neighbour, .. });
         assert!(run(CloudKind::Pollen, 1.0, 1.0).0.is_empty());
-        assert!(run(CloudKind::Pollen, 1.0, 3.0).0.contains(&sneeze));
+        assert!(run(CloudKind::Pollen, 1.0, 3.0).0.iter().any(sneeze));
         assert!(run(CloudKind::Pollen, 4.0, 3.0).0.is_empty());
     }
 

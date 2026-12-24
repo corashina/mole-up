@@ -1,6 +1,6 @@
 //! Reads what happened in each step and decides how it feels.
 
-use wars_sim::{Event, Intent, Owner, STEP, Sim, Vector};
+use wars_sim::{Event, Intent, Owner, STEP, Sim, Vector, Who};
 
 use crate::camera::{Camera, Sway};
 use crate::slow::Slow;
@@ -45,8 +45,8 @@ impl Feel {
                 Event::Hit { at, energy, .. } | Event::Impact { at, energy, .. } => {
                     self.camera.shake(0.9 * weight(energy) * felt(at));
                 }
-                Event::KnockedOver { owner, .. } => {
-                    if owner == Owner::You {
+                Event::KnockedOver { who, .. } => {
+                    if who == Who::You {
                         self.camera.shake(0.8);
                         self.camera.lunge(-0.12);
                     }

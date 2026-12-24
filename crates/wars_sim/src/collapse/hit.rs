@@ -124,17 +124,23 @@ impl Collapse {
 
     /// The piece at a point, standing or fallen.
     pub(super) fn piece_at(&self, at: Vector) -> Option<usize> {
-        self.piece_within(at, NEAR)
+        self.piece_within(at, NEAR, |_| true)
     }
 
-    /// The closest piece that is not farther away than `reach`.
-    pub(super) fn piece_within(&self, at: Vector, reach: f32) -> Option<usize> {
+    /// The closest piece of this kind that is not farther away than `reach`.
+    pub(super) fn piece_within(
+        &self,
+        at: Vector,
+        reach: f32,
+        wanted: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall. Low
         // rubble does not catch anything.
         let above = |_: ColliderHandle, c: &Collider| {
             let number = c.user_data as usize;
             let piece = self.structure.pieces.get(number);
             piece.is_some_and(|p| p.kind != PartKind::Footing && !self.crumbled(number))
+                && wanted(number)
         };
         let w = &self.world;
         let pipeline = w.broad_phase.as_query_pipeline(

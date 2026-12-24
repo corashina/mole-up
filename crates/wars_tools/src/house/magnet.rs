@@ -11,7 +11,7 @@ const HUMS: f32 = 2.5;
 const PULLS: f32 = 1.4;
 /// It keeps a machine for this long, in seconds.
 const KEEPS: f32 = 14.0;
-const COOLS: f32 = 36.0;
+const COOLS: f32 = 56.0;
 /// Share of the times that it goes for a machine, if there is one.
 const BORROWS: f32 = 0.5;
 /// Seconds until it looks again after it found nothing.

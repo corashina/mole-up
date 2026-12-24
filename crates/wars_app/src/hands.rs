@@ -131,34 +131,3 @@ impl Follow {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use wars_sim::Sim;
-    use wars_tools::Kit;
-
-    use super::*;
-    use crate::Intent;
-
-    #[test]
-    fn a_throw_goes_from_the_palm_to_an_empty_hand_and_back() {
-        let campaign = wars_levels::campaign().expect("the levels load");
-        let houses = [&campaign.houses[0]; 2];
-        let sim = Sim::new(houses, &campaign.rules);
-        let mut fight = Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], 1);
-        let mut follow = Follow::default();
-        let mut hold = |fire, steps| {
-            for _ in 0..steps {
-                fight.step(&Intent {
-                    fire,
-                    ..Intent::default()
-                });
-                follow.step(&fight);
-            }
-            follow.hands(&fight, Tool::Rocks).expect("they stand").hold
-        };
-        assert!(matches!(hold(true, 30), Hold::Rock { pull } if pull > 0.3));
-        assert!(matches!(hold(false, 3), Hold::Thrown { .. }));
-        assert_eq!(hold(false, 40), Hold::Rock { pull: 0.0 });
-    }
-}

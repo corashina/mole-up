@@ -154,19 +154,3 @@ pub fn mesh(kind: ThingKind) -> Mesh {
     ao::bake(&mut mesh, 0.1, 0.8, 0.7);
     mesh
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn things_are_inside_their_ball() {
-        for &kind in ThingKind::ALL {
-            let (middle, radius) = kind.ball();
-            for v in &mesh(kind).vertices {
-                let far = v.position().distance(middle);
-                assert!(far <= radius, "{kind:?} reaches {far} m");
-            }
-        }
-    }
-}

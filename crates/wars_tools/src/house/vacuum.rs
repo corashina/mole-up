@@ -15,7 +15,7 @@ const SUCKS: f32 = 0.9;
 /// The motor howls this long before the furniture leaves, in seconds.
 const HOWLS: f32 = 1.3;
 /// Seconds until it can suck again after a shot.
-const COOLS: f32 = 24.0;
+const COOLS: f32 = 32.0;
 /// Where the nozzle ends, seen from the eyes: ahead, to the right and up, in metres.
 const NOZZLE: [f32; 3] = [1.3, 0.45, -0.3];
 

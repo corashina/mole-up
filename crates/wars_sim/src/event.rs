@@ -1,5 +1,5 @@
 use rapier3d::math::Vector;
-use wars_core::{BurstKind, Owner};
+use wars_core::{BurstKind, Owner, Who};
 
 use crate::MissileKind;
 
@@ -29,8 +29,8 @@ pub enum Event {
         owner: Owner,
         at: Vector,
     },
-    /// This person was hit. They sit down for a moment, and nobody is hurt.
-    KnockedOver { owner: Owner, at: Vector },
+    /// This person was hit. They fall over for a moment, and nobody is hurt.
+    KnockedOver { who: Who, at: Vector },
     /// Bonds of one material broke.
     Cracked {
         at: Vector,

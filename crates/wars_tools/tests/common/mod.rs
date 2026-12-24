@@ -137,7 +137,8 @@ impl Fight {
             for owner in Owner::BOTH {
                 self.people[owner.index()].down = self.sim.down(owner) > 0.0;
             }
-            self.sim.set_neighbour(Some(self.people[1].feet()));
+            self.sim
+                .stand_at(Owner::Neighbour, Some(self.people[1].feet()), 0.0);
             self.tools.step(&self.people, &[], &Houses(&self.sim));
             for order in self.tools.orders() {
                 match *order {
@@ -231,8 +232,13 @@ impl Fight {
                         self.tools.went_off(kind, at);
                     }
                     Seen::Cracking { .. } => self.cracked = true,
-                    Seen::Hit { kind, material, .. } => {
+                    Seen::Hit {
+                        kind, at, material, ..
+                    } => {
                         self.hits.push((kind, material.is_some()));
+                        if let MissileKind::Furniture(parcel) = kind {
+                            self.tools.hit(Load::Furniture(parcel), at);
+                        }
                     }
                     _ => {}
                 }

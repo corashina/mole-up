@@ -14,4 +14,4 @@ pub use auto_resolution::AutoResolution;
 pub use burst::{Blast, BurstKind};
 pub use fixed_step::FixedStep;
 pub use parcel::Parcel;
-pub use world::{GRAVITY, Owner};
+pub use world::{GRAVITY, Owner, Who};

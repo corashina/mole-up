@@ -1,7 +1,8 @@
 //! Small helpers for building elements. Text only ever goes in as text.
 
 use super::arsenal::Strip;
-use crate::screens::Command;
+use crate::navigation::Choice;
+use crate::screens::{Command, Screen};
 use crate::settings::Slider;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement};
@@ -24,6 +25,10 @@ pub(super) struct Controls {
     pub list: Vec<(HtmlElement, Control)>,
     /// The one to focus when the screen opens.
     pub first: usize,
+    /// Rows of controls where one is chosen, such as the shelves of the shop.
+    pub choices: Vec<Choice>,
+    /// The screen that they are on.
+    pub screen: Screen,
     /// Explains the tool that has the focus.
     pub strip: Option<Strip>,
 }
@@ -41,6 +46,15 @@ impl Controls {
         Ok(())
     }
 
+    /// Says that everything since the control `first` is one choice, and which of them is chosen.
+    pub fn choice(&mut self, first: usize, chosen: usize) {
+        self.choices.push(Choice {
+            controls: first..self.list.len(),
+            chosen: first + chosen,
+            then: None,
+        });
+    }
+
     pub fn button(
         &mut self,
         parent: &Element,
@@ -53,6 +67,14 @@ impl Controls {
         self.attach(&button, Control::Press(command))?;
         Ok(button)
     }
+}
+
+/// Marks the one of a [`Choice`] that is chosen.
+pub(super) fn mark_chosen(element: &Element, chosen: bool) -> Result<(), JsValue> {
+    if chosen {
+        element.set_attribute("aria-current", "true")?;
+    }
+    Ok(())
 }
 
 /// Adds an element and returns it.

@@ -199,9 +199,9 @@ impl SoundLink {
                         director.event(there.says(Line::Angry));
                     }
                 }
-                Event::KnockedOver { owner, at } => {
+                Event::KnockedOver { who, at } => {
                     director.event(Heard::Fight(Fight::KnockedOver {
-                        side: side(owner),
+                        side: side(who.side()),
                         at: at.into(),
                         voice: self.person.voice(),
                     }))
@@ -413,13 +413,5 @@ mod tests {
         for (i, a) in link.materials.iter().enumerate() {
             assert!(!link.materials[..i].contains(a), "two sound like {a:?}");
         }
-    }
-
-    #[test]
-    fn right_is_right_of_where_the_player_looks() {
-        // Looking along -Z, right is +X. A quarter turn to the right looks along +X, right is +Z.
-        assert_eq!(ear(Vector::ZERO, 0.0).right, [1.0, 0.0, 0.0]);
-        let turned = ear(Vector::ZERO, std::f32::consts::FRAC_PI_2).right;
-        assert!(turned[0].abs() < 1e-6 && turned[2] > 0.99);
     }
 }

@@ -22,7 +22,7 @@ impl Collapse {
     /// Heats the house at `at` for one step. After a moment the joints of a piece give way and it
     /// falls out, along `direction`.
     pub fn burn(&mut self, at: Vector, direction: Vector, events: &mut Vec<Event>) {
-        let Some(start) = self.piece_within(at, TOUCH).filter(|&i| self.standing(i)) else {
+        let Some(start) = self.piece_within(at, TOUCH, |i| self.standing(i)) else {
             return;
         };
         let mut hot = vec![(start, 1.0)];

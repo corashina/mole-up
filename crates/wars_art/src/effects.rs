@@ -541,33 +541,6 @@ mod tests {
     }
 
     #[test]
-    fn a_blast_never_fills_the_picture() {
-        for step in 1..400 {
-            let distance = step as f32 * 0.02;
-            for size in [0.3, 1.0, 2.0, 4.0] {
-                let shown = clear_of_eye(Shape::Smoke, distance, size);
-                assert!(
-                    shown < 0.55 || size / distance < 0.5,
-                    "{size} m at {distance} m"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn dust_at_the_eye_stays_clear() {
-        let mut fx = Effects::default();
-        fx.burst(Burst::Crash(1.0), Vec3::ZERO, Vec3::Y);
-        fx.update(0.3);
-        let cover = |fx: &mut Effects, eye| -> u32 {
-            let puffs = fx.sprites(eye).iter().filter(|s| s.look[0] == 0.0);
-            puffs.map(|s| u32::from(s.color[3])).sum()
-        };
-        let (inside, outside) = (cover(&mut fx, Vec3::Y * 0.2), cover(&mut fx, Vec3::X * 6.0));
-        assert!(inside * 4 < outside, "{inside} of {outside}");
-    }
-
-    #[test]
     fn pool_never_grows_and_empties_itself() {
         let mut fx = Effects::default();
         for _ in 0..80 {

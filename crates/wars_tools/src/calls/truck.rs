@@ -126,7 +126,11 @@ impl Visit for WaterTruck {
             }
             for (who, person) in input.both(cx.owner) {
                 if person.feet().distance(self.at) < JET {
-                    cx.orders.push(Order::KnockOver { who });
+                    let away = (person.feet() - self.at).normalize_or_zero();
+                    cx.orders.push(Order::KnockOver {
+                        who: who.into(),
+                        push: Vec3::new(away.x, 0.0, away.z) * 3.2 + Vec3::Y * 1.5,
+                    });
                 }
             }
         } else if now < -POURS && matches!(self.vehicle.stage, Stage::Working { .. }) {

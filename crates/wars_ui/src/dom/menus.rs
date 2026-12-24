@@ -1,17 +1,16 @@
 //! Draws one menu screen. A screen is thrown away and drawn again whenever
 //! something on it changes, which only happens when the player presses a button.
 
-use super::arsenal;
 use super::build::{Control, Controls, add, add_text};
 use super::pictures;
+use super::{arsenal, settings, shop};
+use crate::arsenal::Group;
 use crate::controls::GameAction;
-use crate::fight::ArsenalValues;
+use crate::fight::{ToolValues, percent};
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Mode, Notice, Question, Screen};
-use crate::settings::{Settings, Slider, Toggle};
+use crate::settings::{Page, Settings};
 use crate::text::{self, KeyLayout, button, heading};
-use wars_gear::shop::{Lock, Offer, OfferState};
 use wars_gear::{Progress, Shop};
-use wars_levels::Goods;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -30,10 +29,13 @@ pub(super) struct Content {
     pub shop: Shop,
     /// The same goods with the rules of free play.
     pub free_shop: Shop,
-    /// Id of the tool that the player came to the shop for.
-    pub looks_for: Option<String>,
+    /// The open shelf of the shop, and the id of what the player looks at there.
+    pub shelf: Option<Group>,
+    pub looks_at: Option<String>,
+    /// The open page of the settings.
+    pub page: Page,
     /// What the player has with them in this fight, and how many planks.
-    pub arsenal: Vec<ArsenalValues>,
+    pub arsenal: Vec<ToolValues>,
     pub planks: Option<u8>,
     /// Id of the tool that the player has bought with the last press.
     pub just_bought: Option<String>,
@@ -86,15 +88,16 @@ pub(super) fn draw(
     content: &Content,
     controls: &mut Controls,
 ) -> Drawn {
+    controls.screen = screen;
     match screen {
         Screen::Title => title(parent, controls),
         Screen::Houses => houses(parent, content, controls),
         Screen::Meet(house) => arsenal::meet(parent, house, content, controls),
-        Screen::Shop => shop(parent, content, controls),
+        Screen::Shop => shop::draw(parent, content, controls),
         Screen::Playing => Ok(()),
         Screen::Arsenal => arsenal::during_a_fight(parent, content, controls),
         Screen::Pause => pause(parent, controls),
-        Screen::Settings => settings(parent, content, controls),
+        Screen::Settings => settings::draw(parent, content, controls),
         Screen::Confirm(question) => confirm(parent, question, content, controls),
         Screen::Result(_) => result(parent, content, controls),
         Screen::Notice(kind) => notice(parent, kind, controls),
@@ -108,11 +111,32 @@ fn title(parent: &Element, controls: &mut Controls) -> Drawn {
     pictures::logo(&name)?;
     add_text(&page, "p", "tagline", text::TAGLINE)?;
     let signs = add(&page, "div", "signpost")?;
-    let street = Command::OpenHouses(Mode::Street);
-    controls.button(&signs, "sign main", button::PLAY, street)?;
-    let free = Command::OpenHouses(Mode::Free);
-    controls.button(&signs, "sign", button::FREE_PLAY, free)?;
-    controls.button(&signs, "sign", button::SETTINGS, Command::OpenSettings)?;
+    for (class, label, note, command) in [
+        (
+            "sign main",
+            button::PLAY,
+            text::PLAY_NOTE,
+            Command::OpenHouses(Mode::Street),
+        ),
+        (
+            "sign",
+            button::FREE_PLAY,
+            text::FREE_PLAY_NOTE,
+            Command::OpenHouses(Mode::Free),
+        ),
+        (
+            "sign",
+            button::SETTINGS,
+            text::SETTINGS_NOTE,
+            Command::OpenSettings,
+        ),
+    ] {
+        let sign = controls.button(&signs, class, "", command)?;
+        add_text(&sign, "b", "", label)?;
+        add_text(&sign, "span", "", note)?;
+        sign.set_attribute("aria-label", label)?;
+        sign.set_attribute("aria-description", note)?;
+    }
     Ok(())
 }
 
@@ -123,30 +147,39 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         heading::HOUSES
     };
     let page = panel(parent, "board houses", title)?;
-    top_row(&page, title, content)?;
+    let (houses, progress) = (&content.player().houses, content.progress());
+    let down = |house: &HouseCard| progress.house(&house.id).is_some_and(|r| r.completed);
+    let count = houses.iter().filter(|house| down(house)).count();
+    let count = text::flattened(count, houses.len());
+    top_row(&page, title, &count, content, controls)?;
     let lots = scroller(&page, "lots")?;
-    let mut next = None;
-    for (number, house) in content.player().houses.iter().enumerate() {
-        let record = content.progress().house(&house.id);
-        let flattened = record.is_some_and(|r| r.completed);
+    // The first house still standing is the one to play next.
+    let next = houses
+        .iter()
+        .position(|house| !house.locked && !down(house));
+    controls.first = controls.list.len() + next.unwrap_or(0);
+    for (number, house) in houses.iter().enumerate() {
         let lot = add(&lots, "button", "lot")?;
         lot.set_attribute("type", "button")?;
-        if flattened {
+        if down(house) {
             pictures::rubble(&lot, "house")?;
         } else {
             pictures::house(&lot, "house", house.size)?;
-            // The first house still standing is the one to play next.
-            if !house.locked {
-                next = next.or(Some(controls.list.len()));
-            }
         }
         add_text(&lot, "span", "name", &house.name)?;
         add_text(&lot, "span", "remark", &house.who)?;
-        if let Some(record) = record {
+        let is_next = next == Some(number) && !content.is_free();
+        lot.toggle_attribute_with_force("data-next", is_next)?;
+        if is_next {
+            add_text(&lot, "span", "stamp", heading::NEXT)?;
+            let prize = add(&lot, "span", "best")?;
+            pictures::icon(&prize, "icon", pictures::COIN)?;
+            add_text(&prize, "span", "", &text::win(house.prize))?;
+        } else if let Some(record) = progress.house(&house.id) {
             let best = text::best_result(record.best_collapse_percent);
             add_text(&lot, "span", "best", &best)?;
         }
-        if flattened {
+        if down(house) {
             add_text(&lot, "span", "stamp", heading::FLATTENED)?;
         }
         let control = if house.locked {
@@ -158,101 +191,6 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
             Control::Press(Command::Meet(number))
         };
         controls.attach(&lot, control)?;
-    }
-    controls.first = next.unwrap_or(0);
-    let bottom = add(&page, "footer", "row")?;
-    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
-    if !content.is_free() {
-        controls.button(&bottom, "sign", button::SHOP, Command::OpenShop)?;
-    }
-    Ok(())
-}
-
-fn shop(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
-    let page = panel(parent, "board shop", heading::SHOP)?;
-    top_row(&page, heading::SHOP, content)?;
-    let shelves = scroller(&page, "shelves")?;
-    let mut locked = Vec::new();
-    let pegs = add(&shelves, "div", "pegs")?;
-    let (mut first, mut wanted) = (None, None);
-    for offer in content.shop.offers(content.progress()) {
-        if let OfferState::Locked(lock) = offer.state {
-            locked.push((offer.goods, lock));
-            continue;
-        }
-        if content.looks_for.as_ref() == Some(&offer.goods.id) {
-            wanted = Some(controls.list.len());
-        }
-        if matches!(offer.state, OfferState::ForSale { .. }) {
-            first = first.or(Some(controls.list.len()));
-        }
-        tag(&pegs, &offer, content, controls)?;
-    }
-    not_yet(&shelves, &locked)?;
-    let bottom = add(&page, "footer", "row")?;
-    // With nothing to buy, the way out comes first.
-    controls.first = wanted.or(first).unwrap_or(controls.list.len());
-    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
-    Ok(())
-}
-
-/// One of the goods, as a tag on a hook.
-fn tag(pegs: &Element, offer: &Offer<'_>, content: &Content, controls: &mut Controls) -> Drawn {
-    let goods = offer.goods;
-    let bought = content.just_bought.as_ref() == Some(&goods.id);
-    let tag = add(pegs, "article", if bought { "tag bought" } else { "tag" })?;
-    pictures::icon(&tag, "icon tool", pictures::tool(&goods.id))?;
-    add_text(&tag, "h2", "", &goods.name)?;
-    let line = add(&tag, "p", "level")?;
-    let pips = add(&line, "span", "pips")?;
-    for level in 0..=goods.improvements.len() {
-        let mine = level < usize::from(offer.level);
-        add(&pips, "i", if mine { "pip on" } else { "pip" })?;
-    }
-    add_text(&line, "span", "", &text::level(offer))?;
-    add_text(&tag, "p", "about", &goods.about)?;
-    let next = usize::from(offer.level).checked_sub(1);
-    if let Some(next) = next.and_then(|next| goods.improvements.get(next)) {
-        let now = content.shop.improvement(content.progress(), &goods.id);
-        let improves = text::improvement(goods.kind, now, *next);
-        add_text(&tag, "p", "improves", &improves)?;
-    }
-    let (label, control) = match offer.state {
-        OfferState::ForSale { price } => (
-            text::buy(offer.level, price),
-            Control::Press(Command::Buy(goods.id.clone())),
-        ),
-        OfferState::TooExpensive { price, missing } => {
-            (text::too_expensive(price, missing), Control::Blocked)
-        }
-        OfferState::Finished | OfferState::Locked(_) => {
-            (text::FINISHED.to_owned(), Control::Blocked)
-        }
-    };
-    let button = add(&tag, "button", "price")?;
-    button.set_attribute("type", "button")?;
-    if offer.state != OfferState::Finished {
-        pictures::icon(&button, "icon", pictures::COIN)?;
-    }
-    add_text(&button, "span", "", &label)?;
-    // The name comes first for whoever hears the button instead of seeing the tag.
-    button.set_attribute("aria-label", &format!("{}: {label}", goods.name))?;
-    controls.attach(&button, control)
-}
-
-/// What the player can look forward to.
-fn not_yet(shelves: &Element, locked: &[(&Goods, Lock<'_>)]) -> Drawn {
-    if locked.is_empty() {
-        return Ok(());
-    }
-    let sheet = add(shelves, "div", "sheet not-yet")?;
-    add_text(&sheet, "h2", "", heading::NOT_YET)?;
-    let list = add(&sheet, "ul", "")?;
-    for (goods, lock) in locked {
-        let line = add(&list, "li", "")?;
-        pictures::icon(&line, "icon", pictures::tool(&goods.id))?;
-        add_text(&line, "b", "", &goods.name)?;
-        add_text(&line, "span", "", &text::lock(*lock))?;
     }
     Ok(())
 }
@@ -271,127 +209,6 @@ fn pause(parent: &Element, controls: &mut Controls) -> Drawn {
         controls.button(&signs, class, label, command)?;
     }
     Ok(())
-}
-
-fn settings(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
-    let page = panel(parent, "board settings", heading::SETTINGS)?;
-    let top = add(&page, "header", "row")?;
-    add_text(&top, "h1", "", heading::SETTINGS)?;
-    let sheets = scroller(&page, "sheets")?;
-
-    let left = add(&sheets, "div", "sheet")?;
-    add_text(&left, "h2", "", heading::SOUND)?;
-    for slider in [
-        Slider::MasterVolume,
-        Slider::MusicVolume,
-        Slider::EffectsVolume,
-    ] {
-        slider_row(&left, slider, content, controls)?;
-    }
-    add_text(&left, "h2", "", heading::COMFORT)?;
-    slider_row(&left, Slider::MouseSensitivity, content, controls)?;
-    slider_row(&left, Slider::TextSize, content, controls)?;
-    for toggle in [
-        Toggle::InvertLook,
-        Toggle::ReduceShake,
-        Toggle::ReduceFlashing,
-    ] {
-        toggle_row(&left, toggle, content, controls)?;
-    }
-    add_text(&left, "h2", "", heading::HELP)?;
-    for toggle in [Toggle::Hints, Toggle::Captions] {
-        toggle_row(&left, toggle, content, controls)?;
-    }
-
-    let right = add(&sheets, "div", "sheet")?;
-    add_text(&right, "h2", "", heading::CONTROLS)?;
-    for action in GameAction::ALL {
-        key_row(&right, action, content, controls)?;
-    }
-    add_text(&right, "p", "small", heading::CONTROLS_NOTE)?;
-    controls.button(
-        &right,
-        "sign small",
-        button::RESET_CONTROLS,
-        Command::ResetControls,
-    )?;
-
-    let bottom = add(&page, "footer", "row")?;
-    controls.button(&bottom, "sign main", button::BACK, Command::Back)?;
-    // Not during a fight, which still has to add its coins.
-    if !content.in_house {
-        let ask = Command::Ask(Question::ResetProgress);
-        controls.button(&bottom, "sign", button::RESET_PROGRESS, ask)?;
-    }
-    Ok(())
-}
-
-fn slider_row(
-    parent: &Element,
-    slider: Slider,
-    content: &Content,
-    controls: &mut Controls,
-) -> Drawn {
-    let row = add(parent, "label", "setting")?;
-    add_text(&row, "span", "", text::slider(slider))?;
-    let value = content.settings.slider(slider);
-    let input = add(&row, "input", "")?;
-    let (low, high, step) = slider.range();
-    // The range has to be set before the value, or the browser clips it.
-    for (name, value) in [
-        ("type", "range".to_owned()),
-        ("min", low.to_string()),
-        ("max", high.to_string()),
-        ("step", step.to_string()),
-        ("value", value.to_string()),
-    ] {
-        input.set_attribute(name, &value)?;
-    }
-    controls.attach(&input, Control::Slide(slider))?;
-    add_text(&row, "output", "", &format!("{value}%"))?;
-    Ok(())
-}
-
-fn toggle_row(
-    parent: &Element,
-    toggle: Toggle,
-    content: &Content,
-    controls: &mut Controls,
-) -> Drawn {
-    let on = content.settings.toggle(toggle);
-    let row = add(parent, "button", "setting toggle")?;
-    row.set_attribute("type", "button")?;
-    row.set_attribute("role", "switch")?;
-    row.set_attribute("aria-checked", if on { "true" } else { "false" })?;
-    add_text(&row, "span", "", text::toggle(toggle))?;
-    let knob = add(&row, "span", "switch")?;
-    add(&knob, "i", "")?;
-    let word = if on { heading::ON } else { heading::OFF };
-    add_text(&row, "span", "word", word)?;
-    controls.attach(&row, Control::Press(Command::Flip(toggle)))
-}
-
-fn key_row(
-    parent: &Element,
-    action: GameAction,
-    content: &Content,
-    controls: &mut Controls,
-) -> Drawn {
-    let row = add(parent, "button", "setting key")?;
-    row.set_attribute("type", "button")?;
-    add_text(&row, "span", "", text::game_action(action))?;
-    let listening = content.listening == Some(action);
-    let label = match (listening, content.key_refused) {
-        (true, true) => heading::KEY_REFUSED.to_owned(),
-        (true, false) => heading::LISTENING.to_owned(),
-        _ => text::binding(content.settings.controls.binding(action), &content.layout),
-    };
-    let class = if listening { "cap listening" } else { "cap" };
-    let cap = add_text(&row, "kbd", class, &label)?;
-    if listening {
-        cap.set_attribute("role", "status")?;
-    }
-    controls.attach(&row, Control::Press(Command::Listen(action)))
 }
 
 fn confirm(
@@ -441,43 +258,55 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         "note result lost"
     };
     let page = panel(parent, class, headline)?;
-    add_text(&page, "h1", "", headline)?;
-    let middle = add(&page, "div", "middle")?;
-    let picture = add(&middle, "div", "picture")?;
-    pictures::rubble(&picture, "scene")?;
+    let head = add(&page, "header", "head")?;
+    add_text(&head, "h1", "", headline)?;
     if won {
+        let stars = add(&head, "div", "stars")?;
         for _ in 0..if report.last { 3 } else { 1 } {
-            pictures::icon(&picture, "icon star", pictures::STAR)?;
+            pictures::icon(&stars, "icon star", pictures::STAR)?;
         }
     }
-    let words = add(&middle, "div", "words")?;
-    add_text(&words, "p", "", &story)?;
-    let bill = add(&words, "dl", "bill")?;
-    let houses = [
-        (heading::THEIR_HOUSE, text::result_percent(report.theirs)),
-        (heading::YOUR_HOUSE, text::result_percent(report.yours)),
-    ];
-    let coins = [
-        (heading::KEPT, report.kept),
-        (heading::PRIZE, report.prize),
-        (heading::IN_THE_JAR, content.progress().money),
-    ];
-    let coins = coins.map(|(label, coins)| (label, coins.to_string()));
-    let coins = coins.into_iter().filter(|_| !content.is_free());
-    for (label, value) in houses.into_iter().chain(coins) {
-        let line = add(&bill, "div", "")?;
-        add_text(&line, "dt", "", label)?;
-        add_text(&line, "dd", "", &value)?;
+    add_text(&page, "p", "", &story)?;
+
+    // The same two houses, in the same order and colours as above the fight. Who has lost has
+    // nothing left.
+    let pair = add(&page, "div", "pair")?;
+    for (side, name, fallen, flat) in [
+        ("yours", heading::YOUR_HOUSE, report.yours, !won),
+        ("theirs", heading::THEIR_HOUSE, report.theirs, won),
+    ] {
+        let home = add(&pair, "div", &format!("home {side}"))?;
+        let picture = add(&home, "div", "picture")?;
+        if flat {
+            pictures::rubble(&picture, "scene")?;
+        } else {
+            pictures::house(&picture, "scene", 5)?;
+        }
+        let says = add(&home, "p", "")?;
+        add_text(&says, "b", "", name)?;
+        add_text(&says, "span", "", &text::result_percent(fallen))?;
+        let bar = add(&home, "div", "bar")?;
+        let left = percent(1.0 - fallen / report.theirs.max(report.yours).max(0.01));
+        add(&bar, "i", "")?.set_attribute("style", &format!("width: {left}%"))?;
+    }
+    if !content.is_free() {
+        let bill = add(&page, "dl", "bill")?;
+        for (label, coins) in [
+            (heading::KEPT, report.kept),
+            (heading::PRIZE, report.prize),
+            (heading::IN_THE_JAR, content.progress().money),
+        ] {
+            let line = add(&bill, "div", "")?;
+            add_text(&line, "dt", "", label)?;
+            let sum = add(&line, "dd", "")?;
+            pictures::icon(&sum, "icon", pictures::COIN)?;
+            add_text(&sum, "span", "", &coins.to_string())?;
+        }
     }
     if !report.news.is_empty() {
-        add_text(&words, "p", "news", &text::news(&report.news))?;
+        add_text(&page, "p", "news", &text::news(&report.news))?;
     }
-    let row = add(&page, "div", "row")?;
-    let (label, class) = if won {
-        (button::FLATTEN_AGAIN, "sign")
-    } else {
-        (button::TRY_AGAIN, "sign main")
-    };
+
     // Another choice of tools may help, but only somebody with many of them has a choice.
     let choice = content.shop().tools(content.progress()).count() > content.shop().places();
     let again = if choice {
@@ -485,16 +314,26 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     } else {
         Command::PlayAgain
     };
-    controls.button(&row, class, label, again)?;
-    // After a win the way on comes first: the shop, or another house where there is no shop.
-    let on = if won { "sign main" } else { "sign" };
-    if content.is_free() {
-        controls.button(&row, on, button::OTHER_HOUSE, Command::Back)?;
-    } else {
-        controls.button(&row, on, button::SHOP, Command::OpenShop)?;
-        controls.button(&row, "sign", button::OTHER_HOUSE, Command::Back)?;
+    let elsewhere = (button::OTHER_HOUSE, Command::Back);
+    let shop = (button::SHOP, Command::OpenShop);
+    // The way on comes last, at the right: after a win to the shop, or to another house where there
+    // is no shop.
+    let buttons = match (won, content.is_free()) {
+        (true, true) => vec![(button::FLATTEN_AGAIN, again), elsewhere],
+        (true, false) => vec![(button::FLATTEN_AGAIN, again), elsewhere, shop],
+        (false, true) => vec![elsewhere, (button::TRY_AGAIN, again)],
+        (false, false) => vec![elsewhere, shop, (button::TRY_AGAIN, again)],
+    };
+    controls.first = controls.list.len() + buttons.len() - 1;
+    let row = add(&page, "div", "row")?;
+    for (index, (label, command)) in buttons.into_iter().enumerate() {
+        let class = if index == controls.first {
+            "sign main"
+        } else {
+            "sign"
+        };
+        controls.button(&row, class, label, command)?;
     }
-    controls.first = usize::from(won);
     Ok(())
 }
 
@@ -512,17 +351,39 @@ pub(super) fn scroller(parent: &Element, class: &str) -> Result<Element, JsValue
     add(&outer, "div", class)
 }
 
-pub(super) fn top_row(page: &Element, title: &str, content: &Content) -> Drawn {
-    let top = add(page, "header", "row")?;
-    add_text(&top, "h1", "", title)?;
-    if content.is_free() {
-        add_text(&top, "p", "all-yours", text::ALL_YOURS)?;
-        return Ok(());
+/// The top of every large menu: the way back at the left, then the name of the screen, and the
+/// coins with the way to the shop at the right.
+pub(super) fn top_row(
+    page: &Element,
+    title: &str,
+    note: &str,
+    content: &Content,
+    controls: &mut Controls,
+) -> Drawn {
+    let top = add(page, "header", "top-row")?;
+    let back = controls.button(&top, "sign back", "", Command::Back)?;
+    pictures::icon(&back, "icon", pictures::ARROW_LEFT)?;
+    add_text(&back, "span", "", button::BACK)?;
+    let names = add(&top, "div", "names")?;
+    add_text(&names, "h1", "", title)?;
+    if !note.is_empty() {
+        add_text(&names, "p", "", note)?;
+    }
+    match controls.screen {
+        Screen::Settings => return Ok(()),
+        _ if content.is_free() => {
+            add_text(&top, "p", "all-yours", text::ALL_YOURS)?;
+            return Ok(());
+        }
+        _ => {}
     }
     let jar = add(&top, "p", "coins")?;
     pictures::icon(&jar, "icon", pictures::COIN)?;
     add_text(&jar, "span", "", &content.progress().money.to_string())?;
     let label = format!("{}: {}", heading::COINS, content.progress().money);
     jar.set_attribute("aria-label", &label)?;
+    if controls.screen != Screen::Shop {
+        controls.button(&top, "sign", button::SHOP, Command::OpenShop)?;
+    }
     Ok(())
 }

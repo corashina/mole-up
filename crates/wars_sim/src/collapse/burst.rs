@@ -8,17 +8,14 @@ use crate::Event;
 
 /// Share of the energy that the pieces fly away with.
 const CARRIED: f32 = 0.3;
-/// Loose things are thrown from this many times as far as walls crack.
-const THROWS: f32 = 1.3;
 
 impl Collapse {
     /// Knocks out the pieces around a point, the closest first, for as long as the energy lasts.
     /// What stays within reach gets cracks, so the next hit there breaks more.
     pub fn burst(&mut self, at: Vector, blast: &Blast, events: &mut Vec<Event>) {
-        let start = self
-            .piece_within(at, blast.reach)
-            .filter(|&piece| self.standing(piece) && blast.energy > 0.0);
-        if let Some(start) = start {
+        // What flew here has often knocked the closest piece loose just before.
+        let start = self.piece_within(at, blast.reach, |piece| self.standing(piece));
+        if let Some(start) = start.filter(|_| blast.energy > 0.0) {
             self.crack_around(at, blast);
             let (out, spare) = self.knocked_out(start, at, Vector::ZERO, blast.energy);
             let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
@@ -30,9 +27,6 @@ impl Collapse {
                 let way = (away.normalize_or(Vector::Y) + Vector::Y * 0.4).normalize_or(Vector::Y);
                 self.push_rubble(body, way, blast.energy * weight / mass * CARRIED);
             }
-        }
-        if blast.power > 0.0 {
-            self.throw(at, blast.reach * THROWS, blast.power);
         }
     }
 

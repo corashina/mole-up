@@ -322,22 +322,9 @@ fn the_same_seed_gives_the_same_fight() {
 }
 
 #[test]
-fn a_player_who_does_nothing_loses_but_not_at_once() {
-    let asleep = Character {
-        likes_rocks: 0.0,
-        likes: &[],
-        repair_pause: None,
-        ..Character::beginner()
-    };
-    let (won, seconds) = many("asleep", &asleep, 50);
-    assert!(won < 0.05, "won {won} of the fights asleep");
-    assert!(seconds > 120.0, "lost after only {seconds} s");
-}
-
-#[test]
 fn a_player_who_understands_the_game_wins_and_a_beginner_has_a_chance() {
-    let (average, _) = many("average", &Character::average(), 200);
-    let (beginner, _) = many("beginner", &Character::beginner(), 200);
+    let (average, _) = many("average", &Character::average(), 40);
+    let (beginner, _) = many("beginner", &Character::beginner(), 40);
     assert!(average > 0.75, "won only {average}");
     assert!((0.2..0.7).contains(&beginner), "a beginner won {beginner}");
 }

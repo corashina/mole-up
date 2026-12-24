@@ -26,7 +26,7 @@ const ASIDE: f32 = 0.9;
 const LANDS_ON: f32 = 0.9;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
-const DRIES: f32 = 60.0;
+const DRIES: f32 = 72.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
@@ -102,7 +102,11 @@ impl Washer {
         cx.happens(Item::Washer, Moment::Works, self.at);
         for (who, person) in input.both(cx.owner) {
             if person.feet().distance(self.at) < LANDS_ON {
-                cx.orders.push(Order::KnockOver { who });
+                let away = (person.feet() - self.at).normalize_or_zero();
+                cx.orders.push(Order::KnockOver {
+                    who: who.into(),
+                    push: Vec3::new(away.x, 0.0, away.z) * 2.8 + Vec3::Y * 3.4,
+                });
             }
         }
         self.state = if left > 1 {

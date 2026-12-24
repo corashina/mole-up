@@ -74,7 +74,8 @@ impl Collapse {
         self.check_support = true;
     }
 
-    pub(super) fn throw(&mut self, at: Vector, reach: f32, power: f32) {
+    /// Throws loose things away from a blast.
+    pub fn throw(&mut self, at: Vector, reach: f32, power: f32) {
         for (handle, body) in self.world.bodies.iter_mut() {
             let away = body.center_of_mass() - at;
             let near = 1.0 - away.length() / reach;

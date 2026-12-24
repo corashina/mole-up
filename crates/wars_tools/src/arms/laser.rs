@@ -70,7 +70,7 @@ impl Laser {
     /// Seconds for which it cuts.
     pub const BURN: f32 = 4.0;
     /// Seconds until it can be used again.
-    pub const COOL: f32 = 72.0;
+    pub const COOL: f32 = 80.0;
 
     pub(crate) fn new(owner: Owner, tuning: Tuning) -> Self {
         Self {

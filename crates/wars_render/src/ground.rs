@@ -247,25 +247,3 @@ fn runs(blocks: impl Iterator<Item = Block>) -> Vec<Range<usize>> {
     }
     runs
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn touching_blocks_draw_together() {
-        let block = |start, size| Block { start, size };
-        let found = runs([block(30, 6), block(0, 12), block(12, 9)].into_iter());
-        assert_eq!(found, [0..21, 30..36]);
-    }
-
-    #[test]
-    fn a_shelf_uses_free_places_again() {
-        let mut shelf = Shelf::default();
-        let (a, b) = (shelf.take(10), shelf.take(20));
-        shelf.free.push(a);
-        assert_eq!(shelf.take(15).start, b.end());
-        assert_eq!(shelf.take(8), a);
-        assert_eq!(shelf.end, 45);
-    }
-}

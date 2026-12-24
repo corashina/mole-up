@@ -3,9 +3,14 @@
 use std::f32::consts::TAU;
 
 use rapier3d::math::{Rotation, Vector};
-use wars_core::{BurstKind, GRAVITY, Owner, Parcel};
+use wars_core::{BurstKind, GRAVITY, Owner, Parcel, Who};
 
-use crate::{Board, Burst, Event, STEP, Soil, collapse::Collapse, person, random::random};
+use crate::{
+    Blow, Board, Burst, Event, STEP, Soil,
+    collapse::Collapse,
+    people::{Target, thrown_by},
+    random::random,
+};
 
 /// A thing that lies still disappears after this many seconds.
 const LIES: f32 = 2.5;
@@ -133,6 +138,16 @@ impl MissileKind {
     /// Whether nothing is left of it after that.
     fn is_gone_then(self) -> bool {
         matches!(self, Self::Shard | Self::Potato | Self::FlowerPot)
+    }
+
+    /// How far around the place where it lands it throws people into the air, in metres, and how
+    /// hard. None for things that only hit what they touch, and for those that go off.
+    #[must_use]
+    pub(crate) fn shock(self) -> Option<(f32, f32)> {
+        match self {
+            Self::Furniture(parcel) if parcel.kilograms >= 60 => Some((1.8, 0.6)),
+            _ => None,
+        }
     }
 
     /// Whether a leaf blower can turn it around.
@@ -286,15 +301,15 @@ impl Flying {
         self.age = 0.0;
     }
 
-    /// Flies for one step. `people` are the feet of you and the neighbour. Returns who was hit.
+    /// Flies for one step. Returns which of these people it hit, and how.
     pub(crate) fn step(
         &mut self,
-        people: [Option<Vector>; 2],
+        people: &[Target],
         boards: &[Board],
         soil: &Soil,
         house: &mut Collapse,
         events: &mut Vec<Event>,
-    ) -> Option<Owner> {
+    ) -> Option<(Who, Blow)> {
         self.before = self.missile.at;
         if let Some(left) = &mut self.lies {
             *left -= STEP;
@@ -314,18 +329,14 @@ impl Flying {
         let velocity = velocity - Vector::Y * (GRAVITY * STEP);
         self.missile.velocity = velocity;
 
-        let person = Owner::BOTH.into_iter().find(|who| {
-            let own = *who == owner && self.age < LEAVES_HAND;
-            let feet = people[who.index()].filter(|_| !own);
-            feet.is_some_and(|feet| reaches(feet, at + way, kind.radius()))
-        });
-        if person.is_some() && velocity.length() > HARMLESS {
+        let hit = self.meets(people, at + way, velocity);
+        if hit.is_some() && velocity.length() > HARMLESS {
             self.missile.velocity = -velocity * 0.15;
             if kind == MissileKind::Gnome {
                 self.pop(velocity * 0.5);
             }
             self.go_off();
-            return person;
+            return hit;
         }
 
         if kind == MissileKind::Gnome && self.age > EARLIEST {
@@ -433,10 +444,16 @@ impl Flying {
     }
 }
 
-/// Whether a ball touches somebody who stands at `feet`.
-fn reaches(feet: Vector, ball: Vector, radius: f32) -> bool {
-    let height = (ball.y - feet.y).clamp(person::RADIUS, person::HEIGHT - person::RADIUS);
-    (feet + Vector::Y * height).distance(ball) < person::RADIUS + radius
+impl Flying {
+    /// Who is in its way at `at`, and how it throws them.
+    fn meets(&self, people: &[Target], at: Vector, velocity: Vector) -> Option<(Who, Blow)> {
+        let kind = self.missile.kind;
+        people.iter().find_map(|target| {
+            let own = target.who.side() == self.missile.owner && self.age < LEAVES_HAND;
+            let middle = target.shape.touched(at, kind.radius()).filter(|_| !own)?;
+            Some((target.who, thrown_by(kind.mass(), velocity, at, middle)))
+        })
+    }
 }
 
 /// Breaks a house where something runs into it, and reports it. `piece` is what it touches, if that

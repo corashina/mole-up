@@ -1,10 +1,12 @@
 use crate::{Supply, Tool};
 
 /// How many items a person takes into a fight. Rocks are always there and need no place.
-pub const PLACES: usize = 5;
-/// Shields stand in the garden and take none of the five places.
+pub const PLACES: usize = 10;
+/// How many of them can be machines, because the garden has no more room.
+pub const MACHINES: usize = 5;
+/// Shields stand in the garden and take none of the places.
 pub const SHIELDS: usize = 2;
-/// Rocks, the five places and the shields.
+/// Rocks, the places and the shields.
 pub const USUAL_ITEMS: usize = 1 + PLACES + SHIELDS;
 /// Rocks and every item there is. Only free play comes close.
 pub const MOST_ITEMS: usize = 1 + Item::ALL.len();
@@ -368,8 +370,7 @@ impl Kit {
         Self::filled(items, |_| true)
     }
 
-    /// The same for free play, where only machines need a place, because the garden has no more
-    /// room.
+    /// The same for free play, where only the garden can be full.
     #[must_use]
     pub fn everything(items: impl IntoIterator<Item = (Item, Tuning)>) -> Self {
         Self::filled(items, |item| item.way() == Way::Machine)
@@ -383,18 +384,19 @@ impl Kit {
             places: [None; Item::ALL.len()],
             shields: [None; SHIELDS],
         };
-        let mut room = PLACES;
+        let (mut room, mut garden) = (PLACES, MACHINES);
         for (item, tuning) in items {
             if kit.has(item) {
                 continue;
             }
             let shield = item.way() == Way::Shield;
-            if !shield && needs_place(item) {
-                if room == 0 {
-                    continue;
-                }
-                room -= 1;
+            let machine = item.way() == Way::Machine;
+            let place = !shield && needs_place(item);
+            if (place && room == 0) || (machine && garden == 0) {
+                continue;
             }
+            room -= usize::from(place);
+            garden -= usize::from(machine);
             let places = if shield {
                 &mut kit.shields[..]
             } else {
@@ -428,9 +430,16 @@ impl Kit {
         found.map_or(Tuning::default(), |(_, tuning)| tuning)
     }
 
-    /// Everything for the hand, in the order of the number keys. Rocks come first.
+    /// Everything with a number key, in the order of the keys: rocks, what the hand holds, and then
+    /// what is called or sent to a place.
     pub fn carried(&self) -> impl Iterator<Item = Tool> {
-        std::iter::once(Tool::Rocks).chain(self.items().filter_map(Item::held))
+        let of = |marks| {
+            let held = self.items().filter_map(Item::held);
+            held.filter(move |tool| tool.marks() == marks)
+        };
+        std::iter::once(Tool::Rocks)
+            .chain(of(false))
+            .chain(of(true))
     }
 }
 
@@ -439,30 +448,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_kit_keeps_the_order_and_takes_nothing_twice() {
-        let kit = Kit::new([Item::Plane, Item::Catapult, Item::Plane]);
-        assert!(kit.items().eq([Item::Plane, Item::Catapult]));
-        assert!(kit.carried().eq([Tool::Rocks, Tool::Item(Item::Plane)]));
-        assert!(Kit::new([]).carried().eq([Tool::Rocks]));
+    fn what_the_hand_holds_has_its_keys_before_calls_and_animals() {
+        let kit = Kit::new([Item::Plane, Item::Dog, Item::Catapult, Item::Gnomes]);
+        let held = [Item::Gnomes, Item::Plane, Item::Dog].map(Tool::Item);
+        assert!(kit.carried().skip(1).eq(held));
     }
 
     #[test]
-    fn five_things_fit_into_a_usual_fight() {
-        let kit = Kit::new(Item::ALL.iter().copied());
-        let shields = kit.items().filter(|item| item.way() == Way::Shield);
-        assert_eq!((kit.items().count(), shields.count()), (7, SHIELDS));
+    fn ten_things_fit_into_a_usual_fight_and_five_of_them_are_machines() {
+        let mut all = Item::ALL.to_vec();
+        all.sort_by_key(|item| item.way() != Way::Machine);
+        let kit = Kit::new(all);
+        let count = |way| kit.items().filter(|item| item.way() == way).count();
+        assert_eq!(
+            (count(Way::Machine), count(Way::Shield)),
+            (MACHINES, SHIELDS)
+        );
+        assert_eq!(kit.items().count(), PLACES + SHIELDS);
         assert_eq!(kit.items().count() + 1, USUAL_ITEMS);
-    }
-
-    #[test]
-    fn free_play_leaves_out_only_machines() {
-        let all = || Item::ALL.iter().copied();
-        let kit = Kit::everything(all().map(|item| (item, Tuning::default())));
-        let machines = kit.items().filter(|item| item.way() == Way::Machine);
-        assert_eq!(machines.count(), PLACES);
-        for item in all().filter(|item| item.way() != Way::Machine) {
-            assert!(kit.has(item), "{}", item.name());
-        }
     }
 
     #[test]
