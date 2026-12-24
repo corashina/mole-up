@@ -13,7 +13,7 @@
 use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
-pub use wars_core::Parcel;
+pub use wars_core::{Parcel, Who};
 
 pub mod aim;
 mod animals;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::mesh::Vertex;
 
-const KINDS: [Kind; 11] = [
+const KINDS: [Kind; 13] = [
     Kind::Homeowner,
     Kind::Dog,
     Kind::Gardener,
@@ -13,6 +13,8 @@ const KINDS: [Kind; 11] = [
     Kind::TvFan,
     Kind::Farmer,
     Kind::Millionaire,
+    Kind::Grandpa,
+    Kind::Son,
 ];
 const ACTIONS: [Action; 18] = [
     Action::Idle,
@@ -34,6 +36,11 @@ const ACTIONS: [Action; 18] = [
     Action::Gloat,
     Action::Fall,
 ];
+
+/// Everybody on two legs.
+fn fighters() -> impl Iterator<Item = Kind> {
+    Kind::NEIGHBOURS.into_iter().chain(Kind::FAMILY)
+}
 
 fn joint_named(c: &Character, name: &str) -> usize {
     c.joints.iter().position(|j| j.name == name).unwrap()
@@ -89,6 +96,8 @@ fn heights_match_the_brief() {
         (Kind::TvFan, 1.8),
         (Kind::Farmer, 2.05),
         (Kind::Millionaire, 2.1),
+        (Kind::Grandpa, 1.6),
+        (Kind::Son, 1.25),
     ] {
         let (lo, hi) = build(k).mesh.bounds().unwrap();
         near(k, hi.y, want);
@@ -190,7 +199,7 @@ fn motion_is_smooth_and_feet_stay_up() {
 /// A strike starts where its wind-up ends, so nothing jumps between them.
 #[test]
 fn strikes_follow_wind_ups() {
-    for k in Kind::NEIGHBOURS.into_iter().chain([Kind::Dog]) {
+    for k in fighters().chain([Kind::Dog]) {
         let c = build(k);
         let (a, b) = (
             c.pose(Action::WindUp, 0.96, Mat4::IDENTITY),
@@ -220,7 +229,7 @@ fn blends_start_and_end_on_the_poses() {
 /// The hand that carries the tool must really reach it, and the arm must not turn to rubber.
 #[test]
 fn tools_are_held() {
-    for k in Kind::NEIGHBOURS {
+    for k in fighters() {
         let c = build(k);
         let (hand, tool) = (joint_named(&c, "hand_right"), joint_named(&c, "tool"));
         // The tool is modelled where the hand is in the rest pose.
@@ -248,7 +257,7 @@ fn tools_are_held() {
 /// Nothing may sink into the lawn, and whoever falls lies on it.
 #[test]
 fn nobody_sinks_into_the_lawn() {
-    for k in Kind::NEIGHBOURS {
+    for k in fighters() {
         let c = build(k);
         let lowest = |a: Action, t: f32| {
             let m = c.pose(a, t, Mat4::IDENTITY);
