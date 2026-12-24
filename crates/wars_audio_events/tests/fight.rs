@@ -410,7 +410,8 @@ fn a_potato_bursts_and_its_gas_hisses_until_it_is_gone() {
     assert!((gas - burst).abs() < 0.1);
     fight.run(12.0);
     assert!(fight.tools.clouds().is_empty());
-    let hisses = fight.heard(Sound::AcidFizzes).expect("gas").1 - gas;
+    let end = fight.stopped.iter().find(|l| l.1 == Sound::AcidFizzes);
+    let hisses = end.expect("it stops").0 - gas;
     assert!((8.0..10.0).contains(&hisses), "{hisses} s");
 }
 

@@ -30,7 +30,7 @@ pub(crate) const GNOMES: Throw = Throw {
     item: Item::Gnomes,
     speed: [5.0, 13.5],
     fill: 0.9,
-    pause: 20.0,
+    pause: 30.0,
     wide: 2.4,
 };
 
@@ -40,7 +40,7 @@ pub(crate) const BALL: Throw = Throw {
     item: Item::BowlingBall,
     speed: [4.0, 10.5],
     fill: 1.1,
-    pause: 28.0,
+    pause: 40.0,
     wide: 1.2,
 };
 

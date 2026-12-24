@@ -24,7 +24,7 @@ const HEAVY: f32 = 0.8;
 /// Seconds to full power, of creaking rubber before the shot, and until the next one.
 pub(crate) const FILL: f32 = 1.2;
 const WIND_UP: f32 = 1.2;
-const LOAD: f32 = 32.0;
+const LOAD: f32 = 45.0;
 /// Half the size of a flower pot, for working out where it lands, in metres.
 const HALF: f32 = 0.2;
 /// People pick up what is this close to them on the lawn, in metres.

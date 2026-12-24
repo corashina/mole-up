@@ -14,7 +14,7 @@ use crate::{
 pub(crate) const SPEED: f32 = 13.0;
 /// The tank lasts for this long, and fills up again in this time, in seconds.
 const LASTS: f32 = 6.0;
-const FILLS: f32 = 34.0;
+const FILLS: f32 = 45.0;
 /// Seconds between two looks at where the water lands.
 const EVERY: f32 = 0.2;
 /// A wall gets wet this far around the water, in metres, and dries after this many seconds.

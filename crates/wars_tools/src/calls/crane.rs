@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::{GRAVITY, Owner};
+use wars_core::{BurstKind, GRAVITY, Owner};
 
 use super::{
     Visit,
@@ -116,6 +116,11 @@ impl Crane {
                 at,
                 direction,
                 energy: MASS * speed * speed / 2.0,
+            });
+            cx.orders.push(Order::Burst {
+                kind: BurstKind::Thud,
+                owner: self.owner,
+                at,
             });
             cx.happens(Item::Crane, Moment::Works, at);
             self.spin *= -BOUNCES;

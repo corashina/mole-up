@@ -2,7 +2,7 @@
 //!
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
-use wars_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
+use wars_sim::{BurstKind, Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
 use wars_tools::Event;
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
@@ -77,7 +77,8 @@ impl Captions {
                         "A crash in your house"
                     }
                     MissileKind::Gnome => "A garden gnome shatters on your house",
-                    MissileKind::Shard => "Bits of gnome hit your house",
+                    // Heard when it goes off.
+                    MissileKind::Shard => return,
                     MissileKind::BowlingBall => "A bowling ball rolls through your house",
                     MissileKind::FlowerPot => "A flower pot smashes into your house",
                     MissileKind::FryingPan => "A frying pan clangs against your house",
@@ -85,6 +86,10 @@ impl Captions {
                     MissileKind::Mower => "A lawnmower rams your house",
                 };
                 self.say(text, at, 1);
+            }
+            // Only what goes off on your side, because the rest can be seen.
+            Seen::Burst { kind, at, .. } if Owner::of_side(at.z) == Owner::You => {
+                self.say(went_off(kind), at, 1);
             }
             Seen::KnockedOver {
                 who: Who::Neighbour,
@@ -158,6 +163,25 @@ impl Captions {
             });
         }
         shown
+    }
+}
+
+fn went_off(kind: BurstKind) -> &'static str {
+    match kind {
+        BurstKind::Pop => "A garden gnome bursts in the air",
+        BurstKind::LittleGnome => "Little gnomes go bang",
+        BurstKind::Strike => "A bowling ball explodes, and pins fall",
+        BurstKind::Gong => "A pan rings like a gong",
+        BurstKind::Pollen => "A flower pot puffs. Somebody sneezes",
+        BurstKind::Thud => "The ground shakes",
+        BurstKind::Chord => "A piano plays its last chord",
+        BurstKind::Splash => "A bathtub bursts",
+        BurstKind::Stink => "A rotten potato lets off gas",
+        BurstKind::Stars => "Fireworks crackle",
+        BurstKind::Backfire => "The mower's engine blows up",
+        BurstKind::Foam => "Foam gushes out",
+        BurstKind::Lightning => "Lightning cracks",
+        BurstKind::Dust => "A bag of dust bursts",
     }
 }
 

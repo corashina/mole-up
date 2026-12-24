@@ -165,7 +165,7 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Slingshot => "Flower pot",
         Item::Fireworks => "Fireworks",
         Item::Lawnmower => "Runaway lawnmower",
-        Item::Hose => "Water",
+        Item::Hose => "Pickle juice",
         Item::LeafBlower => "Wind",
         Item::Cannon => "Potatoes",
         Item::Laser => "Laser beam",

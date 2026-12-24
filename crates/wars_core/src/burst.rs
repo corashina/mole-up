@@ -69,19 +69,19 @@ impl BurstKind {
     pub fn blast(self) -> Blast {
         let [energy, reach, cracks, power] = match self {
             Self::Pop => [0.0, 0.0, 0.0, 0.0],
-            Self::LittleGnome => [900.0, 1.4, 0.3, 0.4],
-            Self::Strike => [7_000.0, 3.0, 0.45, 1.2],
-            Self::Gong => [1_800.0, 2.6, 0.45, 0.5],
-            Self::Pollen => [5_000.0, 2.4, 0.3, 0.4],
-            Self::Thud => [2_500.0, 2.8, 0.4, 0.8],
-            Self::Chord => [8_500.0, 3.4, 0.5, 1.0],
-            Self::Splash => [7_500.0, 3.4, 0.4, 1.0],
-            Self::Stink => [1_000.0, 1.4, 0.3, 0.3],
-            Self::Stars => [900.0, 1.5, 0.3, 0.5],
-            Self::Backfire => [5_000.0, 2.4, 0.4, 1.0],
-            Self::Foam => [5_000.0, 2.4, 0.4, 0.5],
-            Self::Lightning => [5_000.0, 2.4, 0.4, 0.7],
-            Self::Dust => [4_500.0, 2.2, 0.3, 0.6],
+            Self::LittleGnome => [1_200.0, 1.4, 0.2, 0.4],
+            Self::Strike => [7_000.0, 3.0, 0.23, 1.2],
+            Self::Gong => [3_000.0, 2.6, 0.25, 0.5],
+            Self::Pollen => [7_000.0, 2.4, 0.2, 0.4],
+            Self::Thud => [7_000.0, 2.8, 0.25, 0.8],
+            Self::Chord => [15_000.0, 3.6, 0.3, 1.0],
+            Self::Splash => [13_000.0, 3.6, 0.25, 1.0],
+            Self::Stink => [1_000.0, 1.4, 0.15, 0.3],
+            Self::Stars => [1_500.0, 1.6, 0.2, 0.5],
+            Self::Backfire => [10_000.0, 2.8, 0.3, 1.0],
+            Self::Foam => [8_000.0, 2.6, 0.3, 0.5],
+            Self::Lightning => [9_000.0, 2.8, 0.3, 0.7],
+            Self::Dust => [4_500.0, 2.2, 0.15, 0.6],
         };
         // What flies does its harm where it lands. This is on top of it.
         let harm = match self {

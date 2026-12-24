@@ -26,8 +26,8 @@ const STEER: f32 = 0.1;
 /// A click counts as a catch when the pan is this close, in metres. That is under half a second.
 const CATCH: f32 = 5.2;
 /// Seconds until it can be thrown again after a catch, and after it was lost.
-const CAUGHT: f32 = 10.0;
-const LOST: f32 = 18.0;
+const CAUGHT: f32 = 14.0;
+const LOST: f32 = 24.0;
 /// It gives up after this many seconds.
 const LONGEST: f32 = 6.0;
 /// Radians per second.

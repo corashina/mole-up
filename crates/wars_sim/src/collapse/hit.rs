@@ -10,7 +10,7 @@ use crate::Event;
 const NEAR: f32 = 1.5;
 /// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
 /// their full share, or brick houses would hardly break.
-const TOUGHNESS: f32 = 18.0;
+const TOUGHNESS: f32 = 28.0;
 const STRONG: f32 = 0.7;
 /// Very heavy things waste most of their energy: they break no more than this many joules would.
 const MOST: f32 = 12_000.0;

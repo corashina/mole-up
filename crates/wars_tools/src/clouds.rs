@@ -48,9 +48,9 @@ impl CloudKind {
         let [reach, seconds, eats] = match self {
             Self::Stink => [2.3, 9.0, 0.0],
             Self::Pollen => [2.8, 7.0, 0.0],
-            Self::Acid => [1.2, 6.0, 0.25],
+            Self::Acid => [1.2, 6.0, 0.45],
             Self::Foam => [2.8, 8.0, 0.0],
-            Self::Embers => [0.9, 10.0, 0.14],
+            Self::Embers => [0.9, 10.0, 0.22],
         };
         Nature {
             reach,
@@ -204,6 +204,8 @@ impl Clouds {
 
 #[cfg(test)]
 mod tests {
+    use wars_core::Who;
+
     use super::*;
 
     fn standing(at: Vec3) -> Person {
@@ -249,7 +251,15 @@ mod tests {
 
     #[test]
     fn pollen_makes_people_sneeze_only_after_a_moment() {
-        let sneeze = |order: &Order| matches!(order, Order::KnockOver { who: Who::Neighbour, .. });
+        let sneeze = |order: &Order| {
+            matches!(
+                order,
+                Order::KnockOver {
+                    who: Who::Neighbour,
+                    ..
+                }
+            )
+        };
         assert!(run(CloudKind::Pollen, 1.0, 1.0).0.is_empty());
         assert!(run(CloudKind::Pollen, 1.0, 3.0).0.iter().any(sneeze));
         assert!(run(CloudKind::Pollen, 4.0, 3.0).0.is_empty());

@@ -198,7 +198,8 @@ fn the_laser_warns_for_two_seconds_and_burns_for_four_again_and_again() {
     assert_eq!(garden.threat(), None);
     assert_eq!(garden.parts(Model::Beam).len(), 1);
     garden.run(Laser::BURN);
-    let seconds = garden.orders.len() as f32 * STEP;
+    let burns = |o: &&Order| matches!(o, Order::Burn { .. });
+    let seconds = garden.orders.iter().filter(burns).count() as f32 * STEP;
     assert!((seconds - Laser::BURN).abs() < 0.1, "{seconds} s");
     assert_eq!(garden.parts(Model::Beam), []);
     // Nobody has to come back for the next one.
