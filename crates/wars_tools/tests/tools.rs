@@ -386,6 +386,82 @@ fn a_called_plane_comes_after_ten_seconds_and_hits_the_mark() {
     assert!(fight.tools.plane(Owner::You).is_none());
 }
 
+/// Calls a plane for the neighbour's roof.
+fn call_a_plane(fight: &mut Fight) {
+    let look = aim(
+        Weapon::Phone,
+        fight.people[0].eye,
+        Vec3::new(1.0, 6.0, -8.5),
+    )
+    .expect("always");
+    let want = fight.want();
+    (want.tool, want.yaw, want.pitch) = (Tool::PLANE, look.yaw, look.pitch);
+    fight.run(STEP);
+    fight.want().fire = true;
+    fight.run(STEP);
+    fight.want().fire = false;
+}
+
+/// Nobody sees a plane that is farther away, in metres.
+const OUT_OF_SIGHT: f32 = 300.0;
+
+#[test]
+fn a_plane_comes_out_of_the_distance_and_goes_back_into_it() {
+    let mut fight = Fight::new();
+    fight.you().eye.y = 9.0;
+    call_a_plane(&mut fight);
+    let place = |fight: &Fight| fight.tools.planes().next().map(|one| one.position(1.0));
+    let first = place(&fight).expect("it is on its way");
+    let (mut before, mut steps) = (first, 0);
+    while let Some(now) = {
+        fight.run(STEP);
+        place(&fight)
+    } {
+        let way = now.distance(before);
+        assert!((0.2..2.0).contains(&way), "{way} m in step {steps}");
+        assert!(now.z < before.z, "it never turns back");
+        (before, steps) = (now, steps + 1);
+        assert!(steps < 2000, "it never leaves");
+    }
+    let eye = fight.people[0].eye;
+    for end in [first, before] {
+        assert!(end.distance(eye) > OUT_OF_SIGHT, "it pops up at {end}");
+    }
+}
+
+#[test]
+fn a_new_plane_can_come_while_the_last_one_leaves() {
+    let mut fight = Fight::new();
+    fight.you().eye.y = 9.0;
+    call_a_plane(&mut fight);
+    fight.run(14.5);
+    call_a_plane(&mut fight);
+    assert_eq!(fight.refusals(), []);
+    assert_eq!(fight.tools.planes().count(), 2);
+}
+
+#[test]
+fn planes_fly_on_when_the_fight_is_over() {
+    for (seconds, loaded) in [(5.0, true), (11.0, false)] {
+        let mut fight = Fight::new();
+        fight.you().eye.y = 9.0;
+        call_a_plane(&mut fight);
+        fight.run(seconds);
+        let orders = fight.orders.len();
+        let place = |fight: &Fight| {
+            let plane = fight.tools.planes().next().expect("still there");
+            assert_eq!(plane.loaded, loaded);
+            plane.position(1.0)
+        };
+        for _ in 0..360 {
+            let before = place(&fight);
+            fight.tools.rest();
+            assert!(place(&fight).distance(before) > 0.2, "it hangs in the air");
+        }
+        assert_eq!(fight.orders.len(), orders);
+    }
+}
+
 #[test]
 fn a_call_can_be_refused() {
     let mut fight = Fight::new();

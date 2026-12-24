@@ -141,6 +141,7 @@ impl Fight {
                     position: [aside, PLANE, -11.0],
                     yaw: 0.0,
                     left: 4.0,
+                    loaded: true,
                     load,
                 });
             }
@@ -420,6 +421,7 @@ impl Fight {
             .iter()
             .map(|p| Plane {
                 position: (Vec3::from(p.position) + Vec3::Z * 18.0 * p.left).to_array(),
+                loaded: p.left > 0.0,
                 ..*p
             })
             .collect();
