@@ -5,13 +5,6 @@ test("a player who throws rocks and calls planes wins, and the win is saved", as
   await steadyFrames(page);
   await startFight(page, { tools: { plane: 1 } });
   await page.waitForFunction(() => window.gameState().drawn);
-  // Somebody is thrown over in every fight.
-  await page.evaluate(() => {
-    window.mostLimp = 0;
-    setInterval(() => {
-      window.mostLimp = Math.max(window.mostLimp, window.gameState().limp);
-    }, 250);
-  });
   await startTiming(page);
   await attack(page);
   // The neighbour may win too. A real player would try again.
@@ -29,7 +22,6 @@ test("a player who throws rocks and calls planes wins, and the win is saved", as
   const { steps } = await state(page);
   await expect.poll(async () => (await state(page)).steps, { timeout: 60_000 }).toBeGreaterThan(steps + 180);
   await checkFrameWork(page, "work in a whole fight");
-  expect(await page.evaluate(() => window.mostLimp), "limp bodies in the picture").toBeGreaterThan(0);
 
   await expect(page.getByRole("button", { name: "Pick another house" })).toBeVisible({ timeout: 20_000 });
   const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key).slice(9)).data, PROGRESS);

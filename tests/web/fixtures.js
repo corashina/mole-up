@@ -194,11 +194,11 @@ const PIXELS_PER_RADIAN = 1 / 0.0023;
  * Throws rocks at the neighbour's house, and calls the plane whenever there are coins for it, if the
  * player has bought it. Goes on until
  * `enough` of that house is down, from 0 to 1, or the fight is over. Aims with the mouse and holds the
- * button, as a player does.
+ * button, as a player does. With `person` it aims at the neighbour, until they lie on the ground.
  */
-export async function attack(page, enough = 1, seconds = 600) {
+export async function attack(page, enough = 1, seconds = 600, person = false) {
   await page.evaluate(
-    async ([enough, pixels, last, key]) => {
+    async ([enough, pixels, last, key, person]) => {
       const phones = /"plane":[1-9]/.test(localStorage.getItem(key) ?? "");
       const now = () => window.gameState();
       const steps = async (count) => {
@@ -220,19 +220,20 @@ export async function attack(page, enough = 1, seconds = 600) {
         window.dispatchEvent(new MouseEvent("mousemove", movement));
         await steps(2);
       };
-      const goOn = () => now().winner === null && now().theirs < enough && now().steps < last;
+      const goOn = () => now().winner === null && now().theirs < enough && now().steps < last && !(person && now().limp > 0);
       for (let turn = 0; goOn(); turn += 1) {
         if (now().down > 0) {
           await steps(20);
           continue;
         }
-        const { you, coins } = now();
-        const calls = phones && coins >= 100;
+        const { you, coins, neighbour } = now();
+        const calls = phones && coins >= 100 && !person;
         // Goes over the whole front, three rocks at each spot.
         const spot = Math.floor(turn / 3);
-        const x = -4.5 + ((spot * 3.7) % 9);
+        const x = person ? neighbour[0] : -4.5 + ((spot * 3.7) % 9);
         // The house gets lower while it falls, so the plane must aim lower too.
-        const [y, z] = calls ? [7.2 - 6 * now().theirs, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        const house = calls ? [7.2 - 6 * now().theirs, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        const [y, z] = person ? [1.1, neighbour[2]] : house;
         const [right, up, ahead] = [x - you[0], y - you[1] - 1.6, -(z - you[2])];
         const far = Math.hypot(right, ahead);
         // The flat one of the two throws that hit, at full power.
@@ -247,7 +248,7 @@ export async function attack(page, enough = 1, seconds = 600) {
         await steps(calls ? 30 : 24);
       }
     },
-    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS],
+    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS, person],
   );
 }
 
