@@ -10,15 +10,16 @@ use wars_levels::{House, Rules};
 use wars_sim::Sim;
 use wars_tools::Kit;
 use wars_ui::fight::Refusal;
-use wars_ui::guide::GuideView;
+use wars_ui::guide::{GuideView, Tip};
 
-use crate::{Fight, Intent, display, hands::Follow, neighbours};
+use crate::{Fight, Intent, display, hands::Follow, lead::Lead, neighbours};
 
 pub struct Playing {
     pub fight: Fight,
     pub feel: Feel,
     pub guide: Guide,
     pub hands: Follow,
+    pub lead: Lead,
     sound: SoundLink,
     refusal: Option<Refusal>,
 }
@@ -41,6 +42,7 @@ impl Playing {
         Self {
             feel: Feel::default(),
             hands: Follow::default(),
+            lead: Lead::default(),
             guide: Guide::new(&sim, lessons),
             sound,
             refusal: None,
@@ -55,6 +57,7 @@ impl Playing {
         fight.step(intent);
         self.feel.step(fight.sim(), &intent.walk());
         self.hands.step(fight);
+        self.lead.step(fight.tools());
         let used = fight.tool_events();
         self.refusal = display::refusal(used).or(self.refusal);
         self.guide.step(
@@ -97,6 +100,13 @@ impl Playing {
     #[must_use]
     pub fn help(&self, yaw: f32) -> GuideView {
         self.guide.view(self.fight.sim(), yaw)
+    }
+
+    /// The way to what the player chose in the arsenal.
+    #[must_use]
+    pub fn way(&self, yaw: f32) -> Option<Tip> {
+        let eye = self.fight.sim().person().eye();
+        self.lead.tip(self.fight.tools(), eye, yaw)
     }
 
     /// Where the player listens from, and how the fight sounds in this frame.

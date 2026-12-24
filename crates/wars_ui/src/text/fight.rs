@@ -17,6 +17,8 @@ pub const THEM: &str = "Them";
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
+/// Next to the key that opens the arsenal.
+pub const ALL_TOOLS: &str = "All tools";
 /// Things for the machines that the player carries, for screen readers.
 pub fn supply(supply: Supply) -> &'static str {
     match supply {

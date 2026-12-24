@@ -57,6 +57,8 @@ pub(super) struct FightDisplay {
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
     bar: Element,
+    /// The key that opens the arsenal.
+    all_key: Element,
     places: Vec<Place>,
     /// What is printed on the key of each carried tool.
     keys: [String; GameAction::TOOLS.len()],
@@ -160,6 +162,9 @@ impl FightDisplay {
         let in_hand = add_html(&hands, "span", "panel in-hand")?;
         // Every place says its own name.
         in_hand.set_attribute("aria-hidden", "true")?;
+        let all = add(&hands, "span", "panel all-tools")?;
+        let all_key = add(&all, "kbd", "cap")?;
+        add(&all, "span", "")?.set_text_content(Some(words::ALL_TOOLS));
         let bar = add(&hands, "div", "tool-bar")?;
         let places = (0..MAX_TOOLS)
             .map(|_| Place::new(&bar))
@@ -209,6 +214,7 @@ impl FightDisplay {
             planks_count,
             carried,
             bar,
+            all_key,
             places,
             keys: Default::default(),
             in_hand,
@@ -258,6 +264,8 @@ impl FightDisplay {
         self.prompt_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Use), layout);
         self.call_key.set_text_content(Some(&key));
+        let key = text::binding(controls.binding(GameAction::Arsenal), layout);
+        self.all_key.set_text_content(Some(&key));
         // The tool bar takes its keys over the next time it is written.
         self.shown = None;
     }

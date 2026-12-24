@@ -5,7 +5,8 @@ use wars_tools::{
     Item, JobKind, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool, Use,
 };
 use wars_ui::fight::{
-    Aim, FightView, HouseView, MAX_THREATS, MAX_TOOLS, Prompt, Refusal, Threat, ToolState, ToolView,
+    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Prompt, Refusal, Threat, ToolState,
+    ToolView,
 };
 use wars_ui::guide::Way;
 
@@ -14,7 +15,7 @@ use crate::Fight;
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
 pub struct Display {
-    tools: [ToolView; MAX_TOOLS],
+    tools: [ToolView; MAX_ARSENAL],
     /// How many of them there are.
     count: usize,
     view: FightView<'static>,
@@ -41,9 +42,9 @@ impl Display {
         let feet = sim.person().feet.to_array();
         let threats = most_urgent(tools.threats(you))
             .map(|threat| threat.map(|threat| threat_view(&threat, feet, yaw)));
-        let (bar, count) = tool_bar(fight, held);
+        let (tools_now, count) = arsenal(fight, held);
         Self {
-            tools: bar,
+            tools: tools_now,
             count,
             view: FightView {
                 yours: house(you),
@@ -70,20 +71,20 @@ impl Display {
     }
 }
 
-/// The tools on the tool bar, and how many there are.
-fn tool_bar(fight: &Fight, held: Tool) -> ([ToolView; MAX_TOOLS], usize) {
+/// Everything that the player has with them, and how many things that are.
+fn arsenal(fight: &Fight, held: Tool) -> ([ToolView; MAX_ARSENAL], usize) {
     let (tools, you) = (fight.tools(), Owner::You);
     let rocks = ToolView {
         in_use: held == Tool::Rocks && tools.holds(you).is_none(),
         ..ToolView::new(Tool::Rocks)
     };
-    let mut bar = [rocks; MAX_TOOLS];
+    let mut all = [rocks; MAX_ARSENAL];
     let mut count = 1;
     for item in tools.kit(you).items() {
-        bar[count] = tool_view(fight, held, item);
+        all[count] = tool_view(fight, held, item);
         count += 1;
     }
-    (bar, count)
+    (all, count)
 }
 
 fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {

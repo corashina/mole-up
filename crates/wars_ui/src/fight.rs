@@ -7,10 +7,13 @@
 use wars_tools::Item;
 pub use wars_tools::{Supply, Tool};
 
+use crate::controls::GameAction;
 use crate::guide::Way;
 
 /// Places on the tool bar: rocks, the five tools that a player takes along, and the shields.
-pub const MAX_TOOLS: usize = wars_tools::MOST_ITEMS;
+pub const MAX_TOOLS: usize = wars_tools::USUAL_ITEMS;
+/// Tools that a player can have in a fight. Free play has far more than fit on the tool bar.
+pub const MAX_ARSENAL: usize = wars_tools::MOST_ITEMS;
 /// Steps that a wait, a throw or a piece of work is shown in.
 pub const STEPS: u8 = 32;
 /// Coins that come in within this time add up to one number on the screen.
@@ -182,7 +185,7 @@ pub struct FightView<'a> {
     pub planks: Option<u8>,
     /// Things for the machines that the player carries, by [`Supply::index`].
     pub carried: [u8; 3],
-    /// The player's tools in a fixed order, at most [`MAX_TOOLS`].
+    /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
     pub aim: Aim,
@@ -290,6 +293,60 @@ pub struct ToolValues {
     pub ammo: Option<[u8; 2]>,
 }
 
+impl ToolValues {
+    fn new(tool: &ToolView, coins: u32) -> Self {
+        Self {
+            tool: tool.tool,
+            readiness: tool.state.into(),
+            in_use: tool.in_use,
+            carried: tool.is_carried(),
+            too_expensive: tool.price > coins,
+            ammo: tool.ammo,
+        }
+    }
+}
+
+/// One tool in the arsenal, which the player opens during a fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArsenalValues {
+    /// How it is doing.
+    pub tool: ToolValues,
+    /// The number of the key that takes it, counted from 0.
+    pub key: Option<usize>,
+    /// Coins for each use, or 0.
+    pub price: u32,
+}
+
+/// Everything that the player has with them.
+pub fn arsenal(view: &FightView<'_>) -> impl Iterator<Item = ArsenalValues> {
+    let coins = view.coins;
+    keyed(view.tools).map(move |(tool, key)| ArsenalValues {
+        tool: ToolValues::new(tool, coins),
+        key,
+        price: tool.price,
+    })
+}
+
+/// The tools with the number of their key. Machines have none, and neither has what is in the hand
+/// after the last key.
+fn keyed(tools: &[ToolView]) -> impl Iterator<Item = (&ToolView, Option<usize>)> {
+    let mut next = 0;
+    tools.iter().map(move |tool| {
+        let key = tool.is_carried().then_some(next);
+        next += usize::from(tool.is_carried());
+        (tool, key.filter(|&key| key < GameAction::TOOLS.len()))
+    })
+}
+
+/// What the tool bar shows. If not everything fits, it leaves out what has no key, except for the
+/// tool in use.
+fn bar(tools: &[ToolView]) -> impl Iterator<Item = &ToolView> {
+    let all_fit = tools.len() <= MAX_TOOLS;
+    keyed(tools)
+        .filter(move |(tool, key)| all_fit || key.is_some() || tool.in_use)
+        .map(|(tool, _)| tool)
+}
+
 /// What the card of the phone says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhoneLine {
@@ -366,15 +423,8 @@ impl FightValues {
     pub fn new(view: &FightView<'_>, refusal: Option<Refusal>) -> Self {
         let down_s = whole_seconds(view.down_s);
         let mut tools = [None; MAX_TOOLS];
-        for (place, tool) in tools.iter_mut().zip(view.tools) {
-            *place = Some(ToolValues {
-                tool: tool.tool,
-                readiness: tool.state.into(),
-                in_use: tool.in_use,
-                carried: tool.is_carried(),
-                too_expensive: tool.price > view.coins,
-                ammo: tool.ammo,
-            });
+        for (place, tool) in tools.iter_mut().zip(bar(view.tools)) {
+            *place = Some(ToolValues::new(tool, view.coins));
         }
         let call = |tool: &ToolView| match tool.tool {
             Tool::Item(item) if tool.in_use && tool.tool.is_phone() => Some(PhoneValues {
@@ -616,6 +666,37 @@ mod tests {
             ..FightView::default()
         };
         assert!(values(view).tools.iter().all(Option::is_some));
+    }
+
+    #[test]
+    fn a_full_arsenal_leaves_the_bar_to_what_has_a_key() {
+        let mut tools: Vec<_> = Item::ALL
+            .iter()
+            .map(|&item| ToolView::new(Tool::Item(item)))
+            .collect();
+        tools.insert(0, ToolView::new(Tool::Rocks));
+        let bees = tools.len() - 1;
+        assert_eq!(tools[bees].tool, Tool::Item(Item::Bees));
+        tools[bees].in_use = true;
+        let view = FightView {
+            tools: &tools,
+            ..FightView::default()
+        };
+        let shown = values(view);
+        let on_bar: Vec<_> = shown.tools.into_iter().flatten().collect();
+        assert_eq!(on_bar.len(), GameAction::TOOLS.len() + 1);
+        assert!(on_bar.iter().all(|tool| tool.carried));
+        assert_eq!(on_bar.last().unwrap().tool, Tool::Item(Item::Bees));
+
+        let all: Vec<_> = arsenal(&view).collect();
+        assert_eq!(all.len(), MAX_ARSENAL);
+        assert_eq!((all[0].key, all[bees].key), (Some(0), None));
+        let with_key = all.iter().filter(|one| one.key.is_some());
+        assert!(
+            with_key
+                .map(|one| one.tool.tool)
+                .eq(on_bar[..6].iter().map(|tool| tool.tool))
+        );
     }
 
     #[test]
