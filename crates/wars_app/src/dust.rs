@@ -86,6 +86,10 @@ impl Dust {
                 (owner == Owner::Neighbour).then_some((Burst::Crash(0.2), at.to_array(), UP))
             }
             Event::Exploded { at, .. } => Some((Burst::Crash(1.0), at.to_array(), UP)),
+            Event::Crumbled { at, count, .. } => {
+                let size = (0.1 + 0.03 * count as f32).min(0.4);
+                Some((Burst::Crash(size), at.to_array(), UP))
+            }
             // The ceiling warns before the room falls.
             Event::Cracking { at, .. } => Some((Burst::Trickle, at.to_array(), UP)),
             Event::RoomFell { at, .. } => Some((Burst::Crash(0.8), at.to_array(), UP)),

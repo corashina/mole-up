@@ -90,7 +90,7 @@ pub struct Fitting {
     pub hold: Vec3,
     /// Inside the house, so nobody sees it or its shadow while the house stands.
     pub inside: bool,
-    /// Large furniture falls by itself. Then it moves with this body and not with a piece.
+    /// Furniture falls by itself. Then it moves with this body and not with a piece.
     pub body: Option<Body>,
 }
 
@@ -103,6 +103,8 @@ pub struct Body {
     pub yaw: f32,
     /// Kilograms.
     pub mass: f32,
+    /// The point in a wall or ceiling where it hangs. Other things stand on the floor.
+    pub hangs: Option<Vec3>,
 }
 
 /// Something that stands on the lawn, with its foot at the origin of its mesh.

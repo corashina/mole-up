@@ -39,6 +39,8 @@ const GREETS: f32 = 1.2;
 const ROLLS: f32 = 6.0;
 /// Softer hits, in joules, are what is left of a potato that has burst already.
 const SPLIT: f32 = 150.0;
+/// Joules for the ear when a fallen piece breaks up into rubble.
+const CRUMBLES: f32 = 40.0;
 
 /// Carries events from one fight to the [`Director`]. Make a new one for every fight.
 #[derive(Debug)]
@@ -219,6 +221,15 @@ impl SoundLink {
                 } => {
                     let material = self.material(material);
                     self.hits.add(at, material, energy);
+                }
+                // A soft clatter.
+                Event::Crumbled {
+                    at,
+                    material,
+                    count,
+                } => {
+                    let material = self.material(material);
+                    self.hits.add(at, material, CRUMBLES * count as f32);
                 }
                 Event::Cracking { room, at, .. } => {
                     director.event(Heard::Fight(Fight::RoomCracks {

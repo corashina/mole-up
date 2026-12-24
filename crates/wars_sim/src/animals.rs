@@ -9,8 +9,8 @@ use crate::{Piece, RoomStatus, Sim};
 /// A mole digs a hole of this radius, this far below a footing, in metres.
 const HOLE: f32 = 0.9;
 const BELOW: f32 = 0.4;
-/// A goat's bite takes about as much as a hard throw, in joules.
-const BITE: f32 = 300.0;
+/// A goat takes a wooden wall apart faster than somebody who throws rocks. In joules.
+const BITE: f32 = 450.0;
 /// Goats reach pieces with a middle lower than this, in metres.
 const NECK: f32 = 1.9;
 

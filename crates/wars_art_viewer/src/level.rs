@@ -32,7 +32,7 @@ pub fn slabs(sim: &Sim) -> Vec<Slab> {
             Slab {
                 indices: (0..vertices.len() as u32).collect(),
                 vertices,
-                place: place(piece.slab.pose, 0.0),
+                place: place(piece.slab.pose, 0.0, 1.0),
                 material: materials[piece.material],
                 kind: kind(piece.kind),
             }
@@ -40,11 +40,12 @@ pub fn slabs(sim: &Sim) -> Vec<Slab> {
         .collect()
 }
 
-pub fn place(pose: Pose, crack: f32) -> Place {
+pub fn place(pose: Pose, crack: f32, size: f32) -> Place {
     Place {
         position: pose.translation.to_array(),
         rotation: pose.rotation.to_array(),
         crack,
+        size,
     }
 }
 

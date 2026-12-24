@@ -43,6 +43,12 @@ pub enum Event {
         material: usize,
         energy: f32,
     },
+    /// Fallen pieces broke up into low rubble.
+    Crumbled {
+        at: Vector,
+        material: usize,
+        count: u32,
+    },
     /// A room has lost its support. It falls after `seconds`, unless something holds it up. `room`
     /// is its index in [`crate::Sim::rooms`].
     Cracking {
