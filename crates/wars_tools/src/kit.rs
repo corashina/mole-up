@@ -164,8 +164,8 @@ impl Item {
     pub fn most_loads(self) -> u32 {
         match self {
             Self::Catapult => 4,
-            Self::Cannon => 3,
-            Self::Fireworks => 2,
+            Self::Cannon => 5,
+            Self::Fireworks => 3,
             _ => 0,
         }
     }

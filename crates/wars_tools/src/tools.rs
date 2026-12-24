@@ -665,6 +665,12 @@ impl Tools {
         self.dice.fixed[foe.index()] = place;
     }
 
+    /// Makes the machines of this person send so many shots to one place before they choose another.
+    /// They choose a new one each time if nobody asks for more.
+    pub fn stare(&mut self, owner: Owner, shots: u32) {
+        self.dice.stares[owner.other().index()] = shots;
+    }
+
     /// Fills a machine to the brim or switches it on, without anybody beside it. For tests and
     /// measurements.
     pub fn make_ready(&mut self, owner: Owner, item: Item) {

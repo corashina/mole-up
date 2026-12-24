@@ -19,14 +19,14 @@ const HALF: Vec3 = Vec3::new(0.4, 0.5, 0.4);
 /// Seconds that it rattles at a wall, and between two knocks. The knocks get harder, in joules.
 const RATTLES: f32 = 5.0;
 const EVERY: f32 = 0.5;
-const KNOCK: [f32; 2] = [1_000.0, 5_000.0];
+const KNOCK: [f32; 2] = [2_500.0, 8_500.0];
 /// It knocks at places this far beside its middle, in metres.
 const ASIDE: f32 = 0.9;
 /// Whoever stands this close to where it lands sits down, in metres.
 const LANDS_ON: f32 = 0.9;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
-const DRIES: f32 = 20.0;
+const DRIES: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {

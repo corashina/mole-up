@@ -49,17 +49,17 @@ impl Supply {
     pub fn lies(self) -> usize {
         match self {
             Self::Stones => 4,
-            Self::Potatoes => 3,
-            Self::Rockets => 2,
+            Self::Potatoes => 4,
+            Self::Rockets => 3,
         }
     }
 
     /// Seconds until the next one turns up.
     fn turns_up(self) -> f32 {
         match self {
-            Self::Stones => 6.0,
-            Self::Potatoes => 9.0,
-            Self::Rockets => 12.0,
+            Self::Stones => 10.0,
+            Self::Potatoes => 12.0,
+            Self::Rockets => 16.0,
         }
     }
 }

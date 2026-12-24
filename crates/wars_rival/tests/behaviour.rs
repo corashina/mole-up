@@ -6,7 +6,7 @@ use common::{Plot, tools, yard};
 use wars_core::Owner;
 use wars_rival::{Character, Doing, Event, Foe, Rival, Scene};
 use wars_tools::{
-    Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Tool, Tools, Vec3, World,
+    Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Supply, Tool, Tools, Vec3, World,
 };
 
 const ME: Owner = Owner::Neighbour;
@@ -99,23 +99,28 @@ impl Garden {
 
     /// The player's catapult sends a stone to this place, which the neighbour is warned about.
     fn bombard(&mut self, target: Vec3) {
-        let machine = *self.tools.catapult(Owner::You);
-        let aim = wars_tools::aim::aim(wars_tools::Weapon::Catapult, machine.muzzle(), target)
-            .expect("in reach");
-        self.player.eye = machine.middle() + Vec3::Z;
-        for act in [true, false] {
-            self.player.intent.act = act;
+        self.tools.fix_target(ME, Some(target));
+        self.tools.make_ready(Owner::You, Item::Catapult);
+        while self.tools.threats(ME).next().is_none() {
             self.step(&Plot);
         }
-        self.player.intent = Intent {
-            yaw: aim.yaw,
-            fire: true,
-            ..Intent::default()
-        };
-        self.run(aim.hold);
-        self.player.intent.fire = false;
-        self.step(&Plot);
-        assert_eq!(self.tools.threats(ME).count(), 1);
+        // This one is enough.
+        self.tools.fix_target(ME, Some(Vec3::Z * -99.0));
+    }
+
+    /// Runs until the neighbour works at a machine.
+    fn loads(&mut self) {
+        while self.doing() != Doing::Loading {
+            self.step(&Plot);
+        }
+    }
+}
+
+/// Somebody without tools stands and looks before the first attack, and gathers nothing.
+fn idle(who: &Character) -> Character {
+    Character {
+        likes: &[],
+        ..who.clone()
     }
 }
 
@@ -134,8 +139,11 @@ fn nobody_attacks_in_the_first_ten_seconds() {
     for seed in 0..20 {
         let mut garden = Garden::new(seed);
         garden.coins = 500;
-        assert_eq!(garden.count(9.9, |g| g.intent.fire), 0);
-        assert!(garden.count(10.0, |g| g.intent.fire) > 0);
+        let early = |g: &Garden| g.intent.fire || !g.tools.orders().is_empty();
+        assert_eq!(garden.count(9.9, early), 0);
+        // Somebody who loads the catapult first throws nothing for a while.
+        let attacks = garden.count(15.0, |g| g.intent.fire || !g.tools.orders().is_empty());
+        assert!(attacks > 0, "in game {seed}");
     }
 }
 
@@ -183,7 +191,7 @@ fn the_neighbour_only_aims_at_a_player_they_can_see() {
 fn the_neighbour_runs_from_what_they_notice() {
     let mut escaped = 0;
     for seed in 0..100 {
-        let mut garden = Garden::new(seed);
+        let mut garden = Garden::with(idle(&Character::pensioner()), seed);
         garden.run(4.0);
         let at = garden.at();
         garden.bombard(at);
@@ -197,14 +205,12 @@ fn the_neighbour_runs_from_what_they_notice() {
 }
 
 #[test]
-fn the_pensioner_never_leaves_the_catapult_after_a_shot() {
+fn the_pensioner_never_leaves_the_catapult_after_loading_it() {
     let run = |who: Character| {
         let mut ran = 0;
         for seed in 0..20 {
             let mut garden = Garden::with(who.clone(), seed);
-            while !garden.tools.on_catapult(ME) {
-                garden.step(&Plot);
-            }
+            garden.loads();
             let at = garden.at();
             garden.bombard(at);
             ran += garden.count(2.0, |g| g.happened(Event::Startled));
@@ -339,7 +345,6 @@ fn a_neighbour_with_coins_calls_the_plane_onto_the_other_house() {
         let mut garden = Garden::new(seed);
         garden.coins = 100;
         let paid = garden.count(40.0, |g| {
-            assert!(g.intent.tool != Tool::PLANE || !g.tools.on_catapult(ME));
             let pays = |o: &Order| matches!(o, Order::Pay { .. });
             g.tools.orders().iter().any(pays)
         });
@@ -373,7 +378,7 @@ fn the_neighbour_walks_around_rubble() {
 fn dodges(who: &Character) -> usize {
     (0..40)
         .filter(|&seed| {
-            let mut garden = Garden::with(who.clone(), seed);
+            let mut garden = Garden::with(idle(who), seed);
             garden.run(4.0);
             let at = garden.at();
             garden.bombard(at);
@@ -450,7 +455,8 @@ fn the_gardener_leaves_most_repairs_half_done() {
             .filter(|&seed| {
                 let mut garden = Garden::with(who.clone(), seed);
                 garden.jobs.push(hole());
-                garden.run(20.0);
+                // The catapult comes first.
+                garden.run(45.0);
                 garden.jobs.is_empty()
             })
             .count()
@@ -631,25 +637,33 @@ fn the_magnet_pulls_a_machine_over_the_fence() {
 }
 
 #[test]
-fn the_tennis_machine_rests_for_a_while_after_each_use() {
+fn stones_come_from_the_lawn_and_go_into_the_catapult() {
+    let who = Character {
+        likes_rocks: 0.0,
+        likes: &[("catapult", 1.0)],
+        ..Character::average()
+    };
+    let mut garden = Garden::with(who, 4);
+    garden.run(9.0);
+    let carried = garden.tools.carries(ME, Supply::Stones);
+    assert!(carried >= 2, "they get ready with {carried} stones");
+    assert_eq!(garden.tools.ammo(ME, Item::Catapult), Some([0, 4]));
+    garden.run(120.0);
+    let stone = |o: &&Order| matches!(o, Order::Launch { load, .. } if *load == Load::Stone);
+    let thrown = garden.orders.iter().filter(stone).count();
+    assert!(thrown >= 6, "only {thrown} stones in two minutes");
+}
+
+#[test]
+fn a_machine_that_works_by_itself_is_switched_on_once() {
     let who = Character {
         likes: &[("tennis_machine", 1.0)],
         ..Character::dog_owner()
     };
     let mut garden = Garden::with(who, 4);
     garden.tools = common::tools_with(1, Kit::new([Item::TennisMachine]));
-    let starts = garden.count(180.0, |g| {
-        g.tools.events().iter().any(|event| {
-            matches!(
-                event,
-                wars_tools::Event::Used {
-                    owner: ME,
-                    item: Item::TennisMachine,
-                    moment: wars_tools::Moment::Warns,
-                    ..
-                }
-            )
-        })
-    });
-    assert!((1..=2).contains(&starts), "{starts} times in three minutes");
+    let on = |e: &wars_tools::Event| matches!(e, wars_tools::Event::SwitchedOn { owner: ME, .. });
+    let times = garden.count(60.0, |g| g.tools.events().iter().any(on));
+    assert_eq!(times, 1);
+    assert!(garden.tools.is_on(ME, Item::TennisMachine));
 }

@@ -2,7 +2,10 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use common::{Fight, THEM, YOU};
 use wars_sim::RoomStatus;
@@ -176,4 +179,45 @@ fn table() {
         });
         println!("{:16} {house:5} | {}", item.id(), cells.join("| "));
     });
+}
+
+/// Prints how much of a house every machine that fires by itself breaks in a minute, at places of
+/// its own choice. The more it costs, the more it should break:
+/// `cargo test --release -p wars_tools --test arsenal minute -- --ignored --nocapture`
+#[test]
+#[ignore = "takes a minute and only prints"]
+fn minute() {
+    const MINUTES: u32 = 2;
+    let only = std::env::var("ITEM").ok();
+    let wanted = |item: &Item| match &only {
+        Some(only) => only.split(',').any(|id| id == item.id()),
+        None => item.control() != Control::Aimed && *item != Item::TennisMachine,
+    };
+    let machines: Vec<_> = Item::ALL.iter().copied().filter(wanted).collect();
+    let jobs: Vec<_> = machines
+        .iter()
+        .flat_map(|item| (0..HOUSES).map(move |house| (*item, house)))
+        .collect();
+    let shares = Mutex::new(vec![[0.0; HOUSES]; machines.len()]);
+    each(&jobs, |&(item, house)| {
+        let mut fight = Fight::at(house, &[item]);
+        fight.people[1].eye = Vec3::new(-9.0, 1.6, -4.0);
+        for _ in 0..MINUTES * 12 {
+            fight.tools.make_ready(YOU, item);
+            fight.run(5.0);
+        }
+        let row = machines.iter().position(|one| *one == item).expect("known");
+        let share = outcome(&fight).damage * 100.0 / MINUTES as f32;
+        shares.lock().expect("nobody panics")[row][house] = share;
+    });
+    let shares = shares.into_inner().expect("nobody panics");
+    for (item, row) in machines.iter().zip(shares) {
+        let mean = row.iter().sum::<f32>() / HOUSES as f32;
+        let cells = row.map(|share| format!("{share:5.1}"));
+        let mut sorted = row;
+        sorted.sort_by(f32::total_cmp);
+        let usual = sorted[HOUSES / 2];
+        let name = item.id();
+        println!("{name:16} mean {mean:5.1}%, usually {usual:5.1}% a minute |{}", cells.join(""));
+    }
 }

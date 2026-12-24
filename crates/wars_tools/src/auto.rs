@@ -35,6 +35,10 @@ pub(crate) struct Dice {
     rolls: u32,
     /// Where every machine shoots instead of at a random place, by the owner of the house.
     pub fixed: [Option<Vec3>; 2],
+    /// Shots at one place before the next, and the last place with the shots so far. Also by the
+    /// owner of the house.
+    pub stares: [u32; 2],
+    last: [Option<(Vec3, u32)>; 2],
 }
 
 impl Dice {
@@ -44,6 +48,8 @@ impl Dice {
             seed: scramble(seed, 0x00d1_ce00),
             rolls: 0,
             fixed: [None; 2],
+            stares: [1; 2],
+            last: [None; 2],
         }
     }
 
@@ -67,8 +73,34 @@ impl Dice {
         from: Vec3,
         reach: Reach,
     ) -> Option<Vec3> {
-        let fixed = self.fixed[foe.index()];
-        fixed.or_else(|| random_place(world, foe, from, reach, || self.roll()))
+        let side = foe.index();
+        if let Some(place) = self.fixed[side] {
+            return Some(place);
+        }
+        if let Some((place, shots)) = &mut self.last[side]
+            && *shots < self.stares[side]
+        {
+            // From above, or into whatever stands there now.
+            let start = match reach {
+                Reach::Above => place.with_y(SKY),
+                Reach::Straight => from,
+                Reach::Low => from.with_y(0.8),
+            };
+            let end = match reach {
+                Reach::Above | Reach::Straight => *place,
+                Reach::Low => place.with_y(0.8),
+            };
+            *shots += 1;
+            let on = end + (end - start).normalize_or_zero() * 8.0;
+            if let Some(at) = world.ray(start, on)
+                && stands(at, foe)
+            {
+                return Some(at);
+            }
+        }
+        let place = random_place(world, foe, from, reach, || self.roll())?;
+        self.last[side] = Some((place, 1));
+        Some(place)
     }
 }
 
@@ -90,7 +122,11 @@ fn random_place(
             Reach::Low => (from.with_y(0.8), Vec3::new(x, 0.8, z)),
         };
         let at = world.ray(start, end)?;
-        let house = Owner::of_side(at.z) == foe && at.z.abs() > DEPTH[0] - 1.2;
-        (house && at.y > RUBBLE).then_some(at)
+        stands(at, foe).then_some(at)
     })
+}
+
+/// Whether a place is on the house and not on rubble or the lawn.
+fn stands(at: Vec3, foe: Owner) -> bool {
+    Owner::of_side(at.z) == foe && at.z.abs() > DEPTH[0] - 1.2 && at.y > RUBBLE
 }

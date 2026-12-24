@@ -11,7 +11,7 @@ const HUMS: f32 = 2.5;
 const PULLS: f32 = 1.4;
 /// It keeps a machine for this long, in seconds.
 const KEEPS: f32 = 14.0;
-const COOLS: f32 = 16.0;
+const COOLS: f32 = 12.0;
 /// Share of the times that it goes for a machine, if there is one.
 const BORROWS: f32 = 0.5;
 /// Seconds until it looks again after it found nothing.
@@ -26,7 +26,7 @@ const HIGH: f32 = 3.0;
 const FRONT: f32 = 1.5;
 /// Furniture hits every wall on its way this hard, in joules, but not more often than so many
 /// times a second.
-const BREAKS: f32 = 3_000.0;
+const BREAKS: f32 = 9_000.0;
 const OFTEN: f32 = 6.0;
 
 /// Something metal, and where it was.

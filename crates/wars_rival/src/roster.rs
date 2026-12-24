@@ -71,7 +71,7 @@ impl Character {
         .without_machine_love()
     }
 
-    /// 3. Weak point: watches each stone fly and never leaves the catapult for that time.
+    /// 3. Weak point: watches the catapult after loading it, and never steps aside for that time.
     #[must_use]
     pub fn pensioner() -> Self {
         Self {
@@ -95,8 +95,9 @@ impl Character {
             gloat: 2.5,
             nerves: 2,
             stubborn: 5,
+            machines_stare: 1,
 
-            admires_machine: 2.5,
+            admires_machine: 5.0,
             breaks: None,
             forgets: 0.0,
             fetches: false,
@@ -187,8 +188,8 @@ impl Character {
         .without_machine_love()
     }
 
-    /// 7. Hits exactly what they stare at. Weak point: always the same spot, so planks, a mattress
-    ///    or a mirror at that place stop nearly everything.
+    /// 7. Hits exactly what they stare at. Weak point: always the same spot, also for the machines,
+    ///    so planks, a mattress or a mirror at that place stop nearly everything.
     #[must_use]
     pub fn tv_fan() -> Self {
         Self {
@@ -209,6 +210,7 @@ impl Character {
             alertness: 0.7,
             reaction: 0.45,
             stubborn: 14,
+            machines_stare: 8,
             ..Self::pensioner()
         }
         .without_machine_love()
