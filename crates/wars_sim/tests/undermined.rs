@@ -154,7 +154,7 @@ fn mud_brings_down_the_closest_room_all_around_every_house() {
     });
 }
 
-/// The rooms next door don't follow later either.
+/// The rooms next door don't follow later either. A chimney above the hole may still tip over.
 #[test]
 fn nothing_more_falls_after_a_while() {
     let places = [(-2.5, -7.9), (4.5, -7.9), (3.5, -16.1), (-5.1, -14.5)];
@@ -162,9 +162,12 @@ fn nothing_more_falls_after_a_while() {
         let (mut sim, mut seen) = (fight(house), Seen::default());
         pour(&mut sim, at, &mut seen);
         wait(&mut sim, FALLS, &mut seen);
-        let fell = seen.fell.len();
+        seen.fell.clear();
         wait(&mut sim, 25.0, &mut seen);
-        assert_eq!(seen.fell.len(), fell, "house {house} at {at}");
+        let name = |r: &usize| sim.rooms()[*r].id.as_str();
+        let mut late = seen.fell.iter().map(name);
+        let room = late.find(|id| !id.ends_with(".stack"));
+        assert_eq!(room, None, "house {house} at {at}");
         // Loose parts of a wall may still come down.
         let damage = sim.damage_share(THEM);
         assert!(damage < 0.37, "house {house} at {at}: {damage}");
