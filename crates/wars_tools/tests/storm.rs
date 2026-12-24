@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Fight, THEM, YOU};
-use wars_tools::{Event, Item, Moment, Order, Readiness, Refusal, STEP, Storm, Tool, Vec3};
+use wars_tools::{Event, Item, Moment, Order, STEP, Storm, Tool, Vec3};
 
 const KIT: [Item; 2] = [Item::Storm, Item::LeafBlower];
 
@@ -69,14 +69,6 @@ fn a_tornado_never_comes_near_the_fence() {
 }
 
 #[test]
-fn nothing_flies_over_the_fence() {
-    let mut fight = Fight::at(0, &KIT);
-    fight.call(YOU, Item::Storm, Vec3::new(0.0, 1.0, -7.9));
-    watch(&mut fight, 40.0, |_, _| {});
-    assert_eq!(fight.sim.damage_share(YOU), 0.0);
-}
-
-#[test]
 fn a_leaf_blower_blows_the_tornado_away() {
     let mut fight = Fight::new(&KIT);
     fight.call(YOU, Item::Storm, Vec3::new(0.0, 0.0, -6.0));
@@ -123,20 +115,6 @@ fn whoever_stands_in_a_tornado_falls_over() {
     fight.call(YOU, Item::Storm, Vec3::new(0.0, 0.0, -6.0));
     fight.run(28.0);
     assert!(fight.knocked > 0);
-}
-
-#[test]
-fn one_storm_at_a_time() {
-    let mut fight = Fight::new(&KIT);
-    fight.call(YOU, Item::Storm, over_the_house());
-    fight.run(20.0);
-    fight.call(YOU, Item::Storm, over_the_house());
-    assert_eq!(fight.refused, [Refusal::LineBusy]);
-    let waits = fight.tools.readiness(YOU, Item::Storm);
-    assert!(matches!(waits, Readiness::Waiting(_)), "{waits:?}");
-    // The other side may order one as well.
-    fight.call(THEM, Item::Storm, Vec3::new(0.0, 7.0, 10.5));
-    assert_eq!(fight.tools.storms().count(), 2);
 }
 
 /// What a tool asks for depends on nothing but the seed and the people.

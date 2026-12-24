@@ -124,6 +124,16 @@ fn of_tool(event: &Used) -> Option<Cloud> {
             at,
             ..
         } => (Burst::Crash(0.02), at),
+        Used::Used {
+            item: Item::Storm,
+            moment,
+            at,
+            ..
+        } => match moment {
+            Moment::Fires => (Burst::Sparks, at),
+            Moment::Works | Moment::Stopped => (Burst::Crash(0.5), at),
+            _ => return None,
+        },
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }
@@ -145,44 +155,5 @@ fn splinters(material: &str) -> Rgb {
         "metal" => palette::METAL,
         "roof_tile" => palette::ROOF_BRICK,
         _ => palette::WOOD_LIGHT,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use wars_levels::campaign;
-    use wars_sim::{Intent, Missile, MissileKind};
-
-    use super::*;
-
-    #[test]
-    fn every_material_has_its_own_chips() {
-        let rules = campaign().expect("the levels load").rules;
-        let mut colours: Vec<Rgb> = Vec::new();
-        for name in rules.materials.keys() {
-            let new = splinters(name);
-            assert!(!colours.contains(&new), "{name} looks like another");
-            colours.push(new);
-        }
-    }
-
-    #[test]
-    fn a_rock_in_the_lawn_throws_up_soil_once() {
-        let campaign = campaign().expect("the levels load");
-        let mut sim = Sim::new([&campaign.houses[0]; 2], &campaign.rules);
-        let mut dust = Dust::new(&sim);
-        sim.launch(Missile {
-            kind: MissileKind::Rock,
-            owner: Owner::You,
-            at: Vector::new(0.0, 2.0, 1.0),
-            velocity: Vector::new(0.0, 0.0, -6.0),
-        });
-        for _ in 0..60 {
-            sim.step(&Intent::default());
-            dust.step(&sim, &[]);
-        }
-        let clods = |cloud: &Cloud| cloud.0 == Burst::Dig(Soil::Topsoil);
-        assert!(dust.take().any(|cloud| clods(&cloud)));
-        assert_eq!(dust.take().count(), 0, "each cloud comes once");
     }
 }

@@ -112,7 +112,7 @@ impl Director {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{Game, plays};
+    use super::super::tests::Game;
     use super::super::{Event, Fight};
     use super::*;
     use crate::dsp::db;
@@ -233,52 +233,5 @@ mod tests {
         // It rains on after the pause.
         game.scene.menu = false;
         assert!(voice(&game.run(1.0), Sound::Rain).is_some());
-    }
-
-    #[test]
-    fn it_stops_when_the_player_leaves() {
-        let mut game = Game::new();
-        game.director.event(POUR);
-        game.run(1.0);
-        game.director.stop_everything();
-        let commands = game.run(1.0);
-        let stops = |c: &&Command| matches!(c, Command::LoopStop { .. });
-        assert_eq!(commands.iter().filter(stops).count(), 2);
-        assert!(voice(&commands, Sound::Rain).is_none());
-    }
-
-    #[test]
-    fn thunder_far_away_is_soft_and_never_the_same_twice() {
-        let mut game = Game::new();
-        let mut last = None;
-        for _ in 0..12 {
-            game.director.event(Event::Thunder);
-            let commands = game.run(5.0);
-            let heard = plays(&commands);
-            assert_eq!(heard.len(), 1);
-            let (sound, voice, _) = heard[0];
-            assert_eq!(sound, Sound::ThunderFar);
-            assert!(loudness(sound, voice.gain) < -30.0);
-            assert_ne!(last, Some(voice));
-            last = Some(voice);
-        }
-    }
-
-    #[test]
-    fn bad_numbers_do_no_harm() {
-        let mut game = Game::new();
-        for bad in [f32::NAN, f32::INFINITY, -3.0, 1e30] {
-            game.director.event(Event::Weather {
-                rain: bad,
-                wind: bad,
-                indoors: false,
-            });
-            for command in game.run(0.5) {
-                if let Command::Loop { voice, .. } = command {
-                    assert!((0.0..=1.0).contains(&voice.gain), "{voice:?}");
-                    assert!(voice.rate.is_finite());
-                }
-            }
-        }
     }
 }

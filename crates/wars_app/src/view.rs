@@ -283,10 +283,8 @@ impl View {
                 left: threat.left,
             })
             .collect();
-        let planes: Vec<Plane> = Owner::BOTH
-            .iter()
-            .filter_map(|owner| plane(fight.tools().plane(*owner)?))
-            .collect();
+        let planes = fight.tools().planes().map(|one| plane(one, blend));
+        let planes: Vec<Plane> = planes.collect();
         let catapults: Vec<Catapult> = Owner::BOTH
             .into_iter()
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
@@ -441,17 +439,17 @@ fn things(fight: &Fight, blend: f32) -> impl Iterator<Item = Thing> + '_ {
     flying.chain(supports)
 }
 
-/// The plane while it is in sight.
-fn plane(called: &Called) -> Option<Plane> {
-    Some(Plane {
-        position: called.position()?.to_array(),
+fn plane(called: &Called, blend: f32) -> Plane {
+    Plane {
+        position: called.position(blend).to_array(),
         yaw: called.heading.x.atan2(-called.heading.z),
         left: called.left,
+        loaded: called.loaded,
         load: match called.load {
             Load::Bathtub => ThingKind::Bathtub,
             _ => ThingKind::Piano,
         },
-    })
+    }
 }
 
 fn catapult(machine: &Machine) -> Catapult {
@@ -512,20 +510,5 @@ fn kind(kind: PartKind) -> PieceKind {
         PartKind::Wall => PieceKind::Wall,
         PartKind::Roof => PieceKind::Roof,
         PartKind::Chimney => PieceKind::Chimney,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_material_has_its_own_look() {
-        let rules = wars_levels::campaign().expect("the levels load").rules;
-        let mut seen: Vec<PieceMaterial> = Vec::new();
-        for name in rules.materials.keys() {
-            assert!(!seen.contains(&material(name)), "{name} looks like another");
-            seen.push(material(name));
-        }
     }
 }

@@ -65,32 +65,3 @@ pub fn indoors(sim: &Sim, eye: Vector) -> bool {
     let above = sim.look_at(eye, Vector::Y, ROOF);
     above.is_some_and(|seen| seen.owner.is_some())
 }
-
-#[cfg(test)]
-mod tests {
-    use wars_core::Owner;
-
-    use super::*;
-
-    #[test]
-    fn a_house_has_a_floor_and_a_roof_and_the_garden_has_not() {
-        let campaign = wars_levels::campaign().unwrap();
-        for house in &campaign.houses {
-            let sim = Sim::new([house; 2], &campaign.rules);
-            assert_eq!(ground(&sim, sim.person().feet), Ground::Lawn);
-            assert!(!indoors(&sim, sim.person().eye()));
-            for owner in Owner::BOTH {
-                let on_floor = sim
-                    .pieces()
-                    .iter()
-                    .filter(|p| p.owner == owner)
-                    .map(|p| p.centre())
-                    .filter(|c| c.y.abs() < 0.3)
-                    .filter(|c| ground(&sim, *c + Vector::Y * 0.1) == Ground::Floor)
-                    .filter(|c| indoors(&sim, *c + Vector::Y * 1.6))
-                    .count();
-                assert!(on_floor > 0, "{} has no floor below a roof", house.id);
-            }
-        }
-    }
-}

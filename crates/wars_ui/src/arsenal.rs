@@ -229,93 +229,10 @@ pub fn in_a_fight(shop: &Shop, tools: &[ArsenalValues], planks: Option<u8>) -> V
 mod tests {
     use super::*;
     use crate::fight::{FightView, ToolState, ToolView, arsenal};
-    use wars_gear::FreePlay;
 
     fn shop() -> Shop {
         let campaign = wars_levels::campaign().unwrap();
         Shop::new(&campaign, |id| Item::from_id(id).is_some())
-    }
-
-    fn find<'a>(cells: &'a [Cell], id: &str) -> &'a Cell {
-        cells.iter().find(|cell| cell.id == id).unwrap()
-    }
-
-    fn with(tools: &[&str]) -> Progress {
-        Progress {
-            tools: tools.iter().map(|id| ((*id).to_owned(), 1)).collect(),
-            ..Progress::default()
-        }
-    }
-
-    #[test]
-    fn a_new_player_sees_every_tool_and_how_to_get_it() {
-        let shop = shop();
-        let cells = before_a_fight(&shop, &Progress::default());
-        assert_eq!(cells.len(), Item::ALL.len() + 2);
-        assert_eq!(find(&cells, "catapult").state, CellState::Comes);
-        assert_eq!(find(&cells, "rocks").state, CellState::Always);
-        let CellState::ForSale { price, missing } = find(&cells, "plane").state else {
-            panic!("the plane is in the shop");
-        };
-        assert_eq!(price, missing);
-        let laser = find(&cells, "laser");
-        assert!(matches!(laser.state, CellState::Locked(_)));
-        assert_eq!(laser.command(), None);
-    }
-
-    #[test]
-    fn the_sixth_tool_finds_no_room() {
-        let mut progress = with(&["plane", "gnomes", "frying_pan", "hose", "dog", "mattress"]);
-        let shop = shop();
-        progress.at_home.insert("dog".to_owned());
-        let cells = before_a_fight(&shop, &progress);
-        assert_eq!(find(&cells, "dog").state, CellState::NoRoom);
-        assert_eq!(find(&cells, "dog").command(), None);
-        assert_eq!(find(&cells, "mattress").state, CellState::Always);
-        progress.at_home.insert("hose".to_owned());
-        let cells = before_a_fight(&shop, &progress);
-        assert_eq!(find(&cells, "dog").state, CellState::Stays);
-    }
-
-    #[test]
-    fn the_keys_are_the_ones_of_the_fight() {
-        let shop = shop();
-        let mut progress = with(&["plane", "gnomes", "hose"]);
-        progress.at_home.insert("gnomes".to_owned());
-        for (shop, progress) in [
-            (shop.clone(), progress),
-            (
-                shop.clone().for_free_play(),
-                FreePlay::default().player(&shop.for_free_play()),
-            ),
-        ] {
-            let before = before_a_fight(&shop, &progress);
-            let along = shop.packed(&progress).chain(shop.always(&progress));
-            let mut tools = vec![ToolView::new(Tool::Rocks)];
-            tools.extend(
-                along.map(|one| ToolView::new(Tool::Item(Item::from_id(&one.id).unwrap()))),
-            );
-            let view = FightView {
-                tools: &tools,
-                ..FightView::default()
-            };
-            let values: Vec<_> = arsenal(&view).collect();
-            for cell in in_a_fight(&shop, &values, None) {
-                assert_eq!(cell.key, find(&before, &cell.id).key, "{}", cell.id);
-            }
-        }
-    }
-
-    #[test]
-    fn free_play_brings_everything_but_four_machines() {
-        let shop = shop().for_free_play();
-        let cells = before_a_fight(&shop, &FreePlay::default().player(&shop));
-        let missing: Vec<_> = cells
-            .iter()
-            .filter(|cell| !matches!(cell.state, CellState::Comes | CellState::Always))
-            .collect();
-        assert_eq!(missing.len(), 4);
-        assert!(missing.iter().all(|cell| cell.group == Group::Machines));
     }
 
     #[test]

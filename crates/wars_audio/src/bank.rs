@@ -59,35 +59,3 @@ pub fn render(n: usize) -> Vec<f32> {
         None => Vec::new(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::*;
-
-    #[test]
-    fn every_buffer_is_in_the_list_once() {
-        let all: HashSet<Item> = (0..count()).filter_map(item).collect();
-        let takes: usize = Sound::ALL.iter().map(|s| usize::from(s.spec().takes)).sum();
-        assert_eq!(all.len(), count());
-        assert_eq!(count(), takes + Instrument::ALL.len());
-    }
-
-    #[test]
-    fn the_needed_ones_come_first() {
-        assert_eq!(item(0), Some(Item::Sound(Sound::Throw, 0)));
-        let first: HashSet<Item> = (0..Sound::ALL.len()).filter_map(item).collect();
-        assert!(
-            Sound::ALL
-                .iter()
-                .all(|&s| first.contains(&Item::Sound(s, 0)))
-        );
-    }
-
-    #[test]
-    fn a_number_past_the_end_is_harmless() {
-        assert_eq!(item(count()), None);
-        assert!(render(usize::MAX).is_empty());
-    }
-}

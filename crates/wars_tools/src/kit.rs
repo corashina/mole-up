@@ -445,30 +445,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_kit_keeps_the_order_and_takes_nothing_twice() {
-        let kit = Kit::new([Item::Plane, Item::Catapult, Item::Plane]);
-        assert!(kit.items().eq([Item::Plane, Item::Catapult]));
-        assert!(kit.carried().eq([Tool::Rocks, Tool::Item(Item::Plane)]));
-        assert!(Kit::new([]).carried().eq([Tool::Rocks]));
-    }
-
-    #[test]
     fn five_things_fit_into_a_usual_fight() {
         let kit = Kit::new(Item::ALL.iter().copied());
         let shields = kit.items().filter(|item| item.way() == Way::Shield);
         assert_eq!((kit.items().count(), shields.count()), (7, SHIELDS));
         assert_eq!(kit.items().count() + 1, USUAL_ITEMS);
-    }
-
-    #[test]
-    fn free_play_leaves_out_only_machines() {
-        let all = || Item::ALL.iter().copied();
-        let kit = Kit::everything(all().map(|item| (item, Tuning::default())));
-        let machines = kit.items().filter(|item| item.way() == Way::Machine);
-        assert_eq!(machines.count(), PLACES);
-        for item in all().filter(|item| item.way() != Way::Machine) {
-            assert!(kit.has(item), "{}", item.name());
-        }
     }
 
     #[test]

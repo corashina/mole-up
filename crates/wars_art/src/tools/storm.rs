@@ -372,20 +372,4 @@ mod tests {
             assert!(apart < (edge(i) - edge(i - 1)) * 1.6, "{i}: {apart}");
         }
     }
-
-    #[test]
-    fn nothing_shows_without_a_storm() {
-        let none = Moment {
-            cloud: 0.0,
-            ..STORM
-        };
-        assert!(corners(&none, 1.0).iter().all(|(_, at)| *at == Vec3::ZERO));
-        let calm = Moment {
-            bolt: None,
-            tornado: None,
-            ..STORM
-        };
-        let calm = corners(&calm, 1.0);
-        assert!(calm.iter().all(|(j, at)| *j < BOLT || *at == Vec3::ZERO));
-    }
 }

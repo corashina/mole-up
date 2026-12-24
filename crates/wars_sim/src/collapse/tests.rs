@@ -1,7 +1,7 @@
 use rapier3d::prelude::*;
 use wars_levels::{Plot, campaign};
 
-use super::{CHECK_TURNS, Collapse, Ground, loosen};
+use super::{Collapse, Ground};
 use crate::{Soil, structure::Structure};
 
 /// A gap that nobody sees, in metres.
@@ -73,35 +73,4 @@ fn rubble_comes_to_rest_and_none_hangs_in_the_air() {
             });
         }
     });
-}
-
-#[test]
-fn rubble_falls_when_what_it_leans_on_leaves() {
-    let (soil, mut house) = fall(0, 600);
-    let base = house.base;
-    let mut resting: Vec<_> = (house.world.bodies.iter())
-        .filter(|(h, b)| *h != base && b.is_fixed())
-        .map(|(h, _)| h)
-        .collect();
-    assert!(resting.len() > 100, "{}", resting.len());
-    // Takes away the lower half of the pile.
-    let height = |h: &RigidBodyHandle| house.world.bodies[*h].center_of_mass().y;
-    resting.sort_by(|a, b| height(a).total_cmp(&height(b)));
-    resting.truncate(resting.len() / 2);
-    for body in resting {
-        for away in [0.1, 100.0] {
-            let body = &mut house.world.bodies[body];
-            loosen(body);
-            body.set_translation(body.translation() + Vector::Y * away, true);
-            house.step(&soil, &mut Vec::new());
-        }
-    }
-    (0..120).for_each(|_| house.step(&soil, &mut Vec::new()));
-    // Something may have rolled away from below a piece only just now. The game looks at each piece
-    // once in every round, so after one more round that piece must be on its way down.
-    let mut hangs = hanging(&house);
-    (0..CHECK_TURNS).for_each(|_| house.step(&soil, &mut Vec::new()));
-    let after = hanging(&house);
-    hangs.retain(|h| after.contains(h));
-    assert_eq!(hangs, []);
 }

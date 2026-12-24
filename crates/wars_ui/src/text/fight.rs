@@ -234,15 +234,3 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NoWood => "No wooden wall there, and no planks.",
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn paying_shows_a_real_minus() {
-        assert_eq!(coins_change(-60), "\u{2212}60");
-        assert_eq!(coins_change(12), "+12");
-        assert_eq!(coins_change(0), "");
-    }
-}

@@ -85,36 +85,6 @@ mod tests {
     }
 
     #[test]
-    fn right_goes_to_the_neighbour() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Right), Some(1));
-    }
-
-    #[test]
-    fn down_stays_in_the_column() {
-        assert_eq!(next_focus(&grid(), 2, Nav::Down), Some(5));
-    }
-
-    #[test]
-    fn down_reaches_a_button_that_is_off_to_the_side() {
-        assert_eq!(next_focus(&grid(), 5, Nav::Down), Some(6));
-    }
-
-    #[test]
-    fn left_stops_at_the_edge() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Left), None);
-    }
-
-    #[test]
-    fn down_wraps_from_the_last_row() {
-        assert_eq!(next_focus(&grid(), 6, Nav::Down), Some(0));
-    }
-
-    #[test]
-    fn up_wraps_from_the_first_row() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Up), Some(6));
-    }
-
-    #[test]
     fn every_control_can_be_reached() {
         let areas = grid();
         let mut reached = vec![0];

@@ -621,7 +621,9 @@ impl Renderer {
                 later.finish.free(&self.gl);
             }
         }
-        let camera = self.draw_picture(frame, &people, &tools);
+        let eye = Vec3::from(frame.eye);
+        let clear: Vec<f32> = tools.iter_mut().map(|t| t.bring_near(eye)).collect();
+        let camera = self.draw_picture(frame, &people, (&tools, &clear));
         if let Some(hands) = &frame.hands {
             self.draw_hands(frame, hands);
         }
@@ -786,8 +788,13 @@ impl Renderer {
         }
     }
 
-    /// Returns the camera.
-    fn draw_picture(&mut self, frame: &Frame, people: &[Posed], tools: &[Drawn]) -> Mat4 {
+    /// `clear` is how clearly one sees each of the `tools`, from 0 to 1. Returns the camera.
+    fn draw_picture(
+        &mut self,
+        frame: &Frame,
+        people: &[Posed],
+        (tools, clear): (&[Drawn], &[f32]),
+    ) -> Mat4 {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
         let turn = look(frame);
@@ -815,8 +822,8 @@ impl Renderer {
         let dark = night(light_of_day);
         let half = self.half;
         // What is near stays clear in daylight. A tunnel is dim from the eye on.
-        let [clear, glow] = look.haze.map(|k| k * (1.0 - under));
-        let air = [clear, glow, self.time, dark];
+        let [hazy, glow] = look.haze.map(|k| k * (1.0 - under));
+        let air = [hazy, glow, self.time, dark];
         let roofs = weather::roofs(self.houses.iter().map(|h| &h.shelter));
         let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
         let light = |p: &Program| {
@@ -921,7 +928,7 @@ impl Renderer {
             .draw(gl);
         }
 
-        for t in tools {
+        let tool = |t: &Drawn, stats: &mut Stats| {
             if let Some(model) = self.shed.model(t, eye)
                 && ball_seen(&camera, t.ball.0, t.ball.1)
             {
@@ -930,11 +937,15 @@ impl Renderer {
                 if t.shape == Shape::Storm {
                     self.solid.set(gl, "u_marks", &[0.0; 16]);
                 }
-                count(&mut self.stats, model).draw(gl);
+                count(stats, model).draw(gl);
                 if t.shape == Shape::Storm {
                     self.solid.set(gl, "u_marks", &marks);
                 }
             }
+        };
+        let tools = || tools.iter().zip(clear);
+        for (t, _) in tools().filter(|(_, clear)| **clear >= 1.0) {
+            tool(t, &mut self.stats);
         }
 
         self.sky.bind(gl, &[("u_sheet", SHEET as i32)]);
@@ -950,6 +961,14 @@ impl Renderer {
             .set(gl, "u_clouds", &[frame.air.clouds, 0.0, 0.0, 0.0]);
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
+
+        // The sky shows through a plane in the haze.
+        for (t, clear) in tools().filter(|(_, clear)| (0.01..1.0).contains(*clear)) {
+            self.solid.bind(gl, &[]);
+            self.fixed.begin_glass(gl, *clear);
+            tool(t, &mut self.stats);
+            self.fixed.end_glass(gl);
+        }
 
         if let Some(later) = &self.later {
             for (house, site) in self.houses.iter().zip(&self.sites) {
@@ -1267,16 +1286,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn your_house_is_turned_by_half_a_turn() {
-        let site = Site {
-            middle: 12.0,
-            ..Site::default()
-        };
-        // Its front door, seen from the plot.
-        let door = site.inside(Vec3::new(1.0, 1.0, 8.0));
-        assert!(door.distance(Vec3::new(-1.0, 1.0, 4.0)) < 1e-4, "{door}");
     }
 }

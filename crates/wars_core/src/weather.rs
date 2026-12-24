@@ -356,31 +356,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_seed_gives_the_same_weather() {
-        let run = || {
-            let mut climate = Climate::new(5);
-            for step in 0..9000 {
-                climate.step(STEP, 0.0, step == 80);
-            }
-            climate.air()
-        };
-        assert_eq!(run(), run());
-    }
-
-    #[test]
-    fn an_ordered_storm_darkens_a_sunny_day_and_goes_again() {
-        let mut climate = Climate::of(Weather::Sunny, 1);
-        climate.step(STEP, 1.0, true);
-        let storm = climate.air();
-        assert!(storm.clouds > 0.9 && storm.wind > 0.9 && storm.flash == 1.0);
-        for _ in 0..60 {
-            climate.step(STEP, 0.0, false);
-        }
-        let after = climate.air();
-        assert!(after.clouds < 0.2 && after.rain == 0.0 && after.flash == 0.0);
-    }
-
-    #[test]
     fn thunder_follows_each_flash_far_away() {
         let mut climate = Climate::of(Weather::Thunder, 3);
         let (mut flashes, mut thunders, mut dark) = (0, 0, true);

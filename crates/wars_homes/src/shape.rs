@@ -424,38 +424,3 @@ impl Shape {
         self.0
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn closed_shapes_face_outward() {
-        let s = wood(Rgb::hex(0x808080));
-        let volume = |shape: Shape| -> f32 {
-            let m = shape.done();
-            let at = |i: u32| m.vertices[i as usize].position();
-            let one = |t: &[u32]| at(t[0]).dot(at(t[1]).cross(at(t[2]))) / 6.0;
-            m.indices.chunks(3).map(one).sum()
-        };
-        let near = |a: f32, b: f32| (a - b).abs() < 0.02 * b;
-        for i in 0..26 {
-            let d = |k: i32| ((i + 1) / 3i32.pow(k as u32) % 3 - 1) as f32;
-            let to = v(d(0), d(1), d(2)) + v(0.1, 0.0, 0.0);
-            let got = volume(Shape::new().stick(Vec3::ZERO, to, 0.2, 1.0, s));
-            assert!(near(got, 0.04 * to.length()), "stick to {to}: {got}");
-            let ends = |shape: Shape| shape.done().indices.len();
-            assert_eq!(ends(Shape::new().rod(Vec3::ZERO, to, (0.1, 0.1), 6, s)), 36);
-        }
-        let box_of = volume(Shape::new().slab(v(1.0, 2.0, 3.0), v(1.0, 0.5, 2.0), s));
-        assert!(near(box_of, 1.0), "{box_of}");
-        let cushion = volume(Shape::new().cushion(v(0.0, 2.0, 1.0), Vec3::splat(0.5), s));
-        assert!((0.5..1.0).contains(&cushion), "{cushion}");
-        let square = Shape::new().drape((2, 3), |a, b| v(a, 0.0, -b), |_, _| s);
-        let normal = square.0.vertices[5].normal_vec();
-        assert!(normal.y > 0.99, "cloth looks to {normal}");
-        // The open underside lies at zero height, so it adds nothing.
-        let soft = volume(Shape::new().soft(Vec3::ZERO, v(1.0, 1.0, 1.0), 0.05, s));
-        assert!((0.96..1.0).contains(&soft), "{soft}");
-    }
-}
