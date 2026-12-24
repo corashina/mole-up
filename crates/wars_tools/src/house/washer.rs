@@ -2,7 +2,7 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
+    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness, STEP,
     Solid, Threat, aim::launch, over,
 };
 
@@ -39,7 +39,8 @@ enum State {
     Drying(f32),
 }
 
-/// Hops to the other house and rattles at the wall until that cracks.
+/// Hops to the other house by itself and rattles at the wall until that cracks. Then it comes home,
+/// dries, and goes again.
 #[derive(Debug)]
 pub(crate) struct Washer {
     state: State,
@@ -144,13 +145,18 @@ impl Gadget for Washer {
         let Some(body) = cx.body.as_deref_mut() else {
             return;
         };
-        if input.used && self.state == State::Home {
-            body.turn(input.person.intent.yaw, SIDE);
-        }
         let place = *body;
         match self.state {
-            State::Home if input.pressed => self.start(&place, cx),
-            State::Drying(_) if input.pressed => cx.refuse(Refusal::Loading),
+            State::Home if place.runs() && !cx.pulled => {
+                if let Some(goal) = cx.target(place.at, Reach::Low)
+                    && let Some(body) = cx.body.as_deref_mut()
+                {
+                    let way = goal - place.at;
+                    body.turn(libm::atan2f(way.x, -way.z), SIDE);
+                    let place = *body;
+                    self.start(&place, cx);
+                }
+            }
             State::Home => {}
             State::Hopping(left, since) if since + STEP >= HOP => self.land(input, cx, left),
             State::Hopping(left, since) => self.state = State::Hopping(left, since + STEP),

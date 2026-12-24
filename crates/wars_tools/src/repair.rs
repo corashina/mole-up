@@ -75,6 +75,10 @@ impl Job {
 pub enum Use {
     TakeHold(Item),
     LetGo(Item),
+    /// Puts everything that fits into a machine. It does nothing for a person with empty arms.
+    Load(Item),
+    /// Lets a machine work by itself from now on.
+    SwitchOn(Item),
     TakePlanks,
     /// Repairs while the key stays down.
     Repair(Job),

@@ -1,8 +1,8 @@
 use glam::Vec3;
 
-use super::{TURN, at_look, others, turn};
+use super::{TURN, turn};
 use crate::{
-    Aim, Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal,
+    Aim, Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness,
     STEP, Tuning,
     aim::{flat_throw, launch},
     over,
@@ -10,7 +10,7 @@ use crate::{
 
 /// Speed of a potato in metres per second. It crosses both gardens in half a second.
 const SPEED: f32 = 30.0;
-/// Seconds between two of the quick shots, while the button stays down.
+/// Seconds between two of the quick shots.
 const PAUSE: f32 = 0.35;
 /// The barrel turns about a point this high above the lawn, and the potato leaves this far ahead
 /// of it, in metres.
@@ -20,14 +20,21 @@ const MOUTH: f32 = 0.8;
 const KICK: f32 = 0.25;
 const KICK_TIME: f32 = 0.25;
 
-/// Shoots potatoes, fast and nearly straight. They go where its owner looks.
+/// Share of the rounds that go for a machine of the other side instead of the house.
+const SPITE: f32 = 0.25;
+/// It shoots when it points this close to its target, in radians.
+const CLOSE: f32 = 0.01;
+
+/// Shoots potatoes by itself, fast and nearly straight. All of one round go to the same place.
 #[derive(Clone, Copy, Debug)]
 pub struct Cannon {
-    /// Potatoes in a full cannon, and seconds to fill it.
+    /// Potatoes in one round, and seconds until the next round.
     full: u32,
     fill: f32,
+    /// What is left of this round, and where it goes.
     potatoes: u32,
-    /// Seconds until it is full again, or 0.
+    target: Vec3,
+    /// Seconds until the next round, or 0.
     filling: f32,
     /// Seconds since the last shot. Large if there was none for a while.
     since: f32,
@@ -36,66 +43,50 @@ pub struct Cannon {
 }
 
 impl Cannon {
-    /// Quick shots with one filling.
+    /// Quick shots in one round.
     pub const POTATOES: u32 = 3;
-    /// Seconds to fill it.
-    pub const FILL: f32 = 10.0;
+    /// Seconds from the end of a round to the next one.
+    pub const FILL: f32 = 8.0;
 
     pub(crate) fn new(tuning: Tuning) -> Self {
         let full = Self::POTATOES + tuning.amount;
         Self {
             full,
             fill: Self::FILL * tuning.wait,
-            potatoes: full,
+            potatoes: 0,
+            target: Vec3::ZERO,
             filling: 0.0,
             since: 100.0,
             pitch: 0.0,
         }
     }
 
-    /// How long the button must stay down to shoot all potatoes, in seconds.
-    pub(crate) fn burst() -> f32 {
-        PAUSE * (Self::POTATOES - 1) as f32 + 2.0 * STEP
+    /// Where the next round goes.
+    fn choose(cx: &mut Context, from: Vec3) -> Option<Vec3> {
+        let machines = cx.foe_machines;
+        if !machines.is_empty() && cx.roll() < SPITE {
+            let one = (cx.roll() * machines.len() as f32) as usize;
+            return machines.get(one).copied();
+        }
+        cx.target(from, Reach::Straight)
     }
-}
 
-fn pivot(body: &Body) -> Vec3 {
-    body.at + Vec3::Y * PIVOT
-}
-
-/// How the barrel must point. The flight begins at its mouth, which moves when it turns.
-fn aim_at(target: Vec3, pivot: Vec3) -> Option<Aim> {
-    let first = flat_throw(pivot, target, SPEED)?;
-    let mouth = pivot + launch(first.yaw, first.pitch, MOUTH);
-    flat_throw(mouth, target, SPEED)
-}
-
-impl Gadget for Cannon {
-    fn step(&mut self, input: &Input, cx: &mut Context) {
-        let Some(body) = cx.body.as_deref_mut().filter(|body| !body.broken()) else {
+    /// Turns to the target, and shoots there.
+    fn shoot(&mut self, cx: &mut Context) {
+        let Some(body) = cx.body.as_deref_mut() else {
             return;
         };
-        self.since += STEP;
-        if input.used {
-            let others = others(body.owner, cx.solids);
-            let target = at_look(input.person, &others, cx.world);
-            if let Some(aim) = aim_at(target, pivot(body)) {
-                turn(body, &mut self.pitch, [aim.yaw, aim.pitch], TURN);
+        // Out of reach only if something is wrong, and then the potatoes go straight ahead.
+        if let Some(aim) = aim_at(self.target, pivot(body)) {
+            let before = (body.yaw, self.pitch);
+            turn(body, &mut self.pitch, [aim.yaw, aim.pitch], TURN);
+            let moved = (body.yaw - before.0).abs() + (self.pitch - before.1).abs();
+            if moved > CLOSE {
+                return;
             }
         }
         let body = *body;
-        if self.potatoes == 0 {
-            self.filling -= STEP;
-            if over(self.filling) {
-                self.filling = 0.0;
-                self.potatoes = self.full;
-                cx.happens(Item::Cannon, Moment::Ends, body.middle());
-            } else if input.pressed {
-                cx.refuse(Refusal::Loading);
-            }
-            return;
-        }
-        if !input.fire || self.since < PAUSE - STEP / 2.0 {
+        if self.since < PAUSE - STEP / 2.0 {
             return;
         }
         let ahead = launch(body.yaw, self.pitch, 1.0);
@@ -114,6 +105,51 @@ impl Gadget for Cannon {
             cx.happens(Item::Cannon, Moment::Works, body.middle());
         }
     }
+}
+
+fn pivot(body: &Body) -> Vec3 {
+    body.at + Vec3::Y * PIVOT
+}
+
+/// How the barrel must point. The flight begins at its mouth, which moves when it turns.
+fn aim_at(target: Vec3, pivot: Vec3) -> Option<Aim> {
+    let first = flat_throw(pivot, target, SPEED)?;
+    let mouth = pivot + launch(first.yaw, first.pitch, MOUTH);
+    flat_throw(mouth, target, SPEED)
+}
+
+impl Gadget for Cannon {
+    fn step(&mut self, _input: &Input, cx: &mut Context) {
+        self.since += STEP;
+        let Some(body) = cx.body.as_deref().copied() else {
+            return;
+        };
+        if body.broken() || cx.pulled {
+            return;
+        }
+        if self.filling > 0.0 {
+            self.filling -= STEP;
+            if over(self.filling) {
+                self.filling = 0.0;
+                cx.happens(Item::Cannon, Moment::Ends, body.middle());
+            }
+            return;
+        }
+        if self.potatoes == 0 {
+            if body.loads == 0 {
+                return;
+            }
+            let Some(target) = Self::choose(cx, pivot(&body)) else {
+                return;
+            };
+            self.target = target;
+            self.potatoes = self.full;
+            if let Some(body) = cx.body.as_deref_mut() {
+                body.loads -= 1;
+            }
+        }
+        self.shoot(cx);
+    }
 
     fn broke(&mut self) {
         // The potatoes roll away.
@@ -122,10 +158,10 @@ impl Gadget for Cannon {
     }
 
     fn readiness(&self) -> Readiness {
-        if self.potatoes > 0 {
-            Readiness::Ready
-        } else {
+        if self.filling > 0.0 {
             Readiness::Waiting(self.filling / self.fill)
+        } else {
+            Readiness::Ready
         }
     }
 

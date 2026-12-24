@@ -3,9 +3,9 @@ use std::f32::consts::FRAC_PI_2;
 use glam::Vec3;
 use wars_core::Owner;
 
-use super::{TURN, at_look, first_met, others, turn};
+use super::{TURN, first_met, others, turn};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal,
+    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness,
     STEP, Solid, Threat, Tuning, World, aim::launch, over,
 };
 
@@ -14,8 +14,8 @@ const LENS: f32 = 1.2;
 const AHEAD: f32 = 0.55;
 /// How far the light reaches, in metres.
 const REACH: f32 = 60.0;
-/// Fastest turn while it burns, in radians per second, so that a cut takes time.
-const STEADY: f32 = 0.35;
+/// How fast it moves along a wall while it burns, in radians per second, so that a cut takes time.
+const SWEEP: f32 = 0.16;
 /// The beam does as much harm as one rock each time this many seconds have passed.
 const SINGE: f32 = 0.5;
 /// It singes machines whose middle is closer to it than this, in metres.
@@ -39,8 +39,8 @@ enum State {
     },
 }
 
-/// Cuts houses along a line. It burns where its owner looks, but follows slowly. It goes on when
-/// they let go.
+/// Cuts houses along a line, by itself. It begins at a random place and moves on towards the middle
+/// of the house.
 #[derive(Clone, Debug)]
 pub struct Laser {
     owner: Owner,
@@ -49,6 +49,9 @@ pub struct Laser {
     cool: f32,
     /// How far it points up, in radians.
     pitch: f32,
+    /// Where the next cut begins, and on which side of there it goes on.
+    target: Vec3,
+    side: f32,
     /// Corners of the light from the lens to its end, or nothing. A mirror adds a corner.
     beam: Vec<Vec3>,
     /// Whether something of the other side was in the way of the last beam.
@@ -75,6 +78,8 @@ impl Laser {
             state: State::Ready,
             cool: Self::COOL * tuning.wait,
             pitch: 0.0,
+            target: Vec3::ZERO,
+            side: 1.0,
             beam: Vec::new(),
             met: false,
             singe: 0.0,
@@ -162,7 +167,7 @@ impl Laser {
 }
 
 impl Gadget for Laser {
-    fn step(&mut self, input: &Input, cx: &mut Context) {
+    fn step(&mut self, _input: &Input, cx: &mut Context) {
         let Some(body) = cx.body.as_deref_mut() else {
             return;
         };
@@ -173,22 +178,41 @@ impl Gadget for Laser {
         if body.broken() {
             return;
         }
+        if cx.pulled {
+            // The light goes out, and it begins anew at home.
+            self.cut_off = !self.beam.is_empty();
+            self.beam.clear();
+            self.state = State::Cooling { left: self.cool };
+            return;
+        }
         let others = others(self.owner, cx.solids);
-        if input.used {
-            let way = at_look(input.person, &others, cx.world) - (body.at + Vec3::Y * LENS);
-            let yaw = libm::atan2f(way.x, -way.z);
-            let pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
-            let most = if self.burning() { STEADY * STEP } else { TURN };
-            turn(body, &mut self.pitch, [yaw, pitch], most);
+        match self.state {
+            State::Warming { .. } => {
+                let way = self.target - (body.at + Vec3::Y * LENS);
+                let yaw = libm::atan2f(way.x, -way.z);
+                let pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
+                turn(body, &mut self.pitch, [yaw, pitch], TURN);
+            }
+            State::Burning { .. } => {
+                let yaw = body.yaw + self.side;
+                let pitch = self.pitch;
+                turn(body, &mut self.pitch, [yaw, pitch], SWEEP * STEP);
+            }
+            State::Ready | State::Cooling { .. } => {}
         }
         let body = *body;
         self.wait(body.middle(), cx);
-        if input.pressed && self.state == State::Ready {
+        if body.on && self.state == State::Ready {
+            let lens = body.at + Vec3::Y * LENS;
+            let Some(target) = cx.target(lens, Reach::Straight) else {
+                return;
+            };
+            self.target = target;
+            // To the right is where x grows for whoever looks along -Z.
+            self.side = -(target.x * self.owner.sign()).signum();
             self.state = State::Warming { left: Self::WARM };
             self.shot = cx.new_id();
             cx.happens(Item::Laser, Moment::Warns, body.middle());
-        } else if input.pressed {
-            cx.refuse(Refusal::Loading);
         }
         self.shine(&body, &others, cx);
     }
