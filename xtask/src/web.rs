@@ -6,7 +6,7 @@ use std::{
 
 use wasm_bindgen_cli_support::Bindgen;
 
-use crate::Result;
+use crate::{Result, unused};
 
 const TARGET: &str = "wasm32-unknown-unknown";
 
@@ -64,12 +64,15 @@ pub fn build(root: &Path, package: &str) -> Result<()> {
         .join(TARGET)
         .join("release")
         .join(format!("{package}.wasm"));
-    Bindgen::new()
+    let mut game = Bindgen::new()
         .input_path(compiled)
         .web(true)?
         .typescript(false)
         .omit_default_module_path(false)
-        .generate(&out)?;
+        .generate_output()?;
+    let emptied = unused::remove(game.wasm_mut());
+    println!("dist/{package}: took out {emptied} large functions that the game never runs");
+    game.emit(&out)?;
 
     let wasm = out.join(format!("{package}_bg.wasm"));
     shrink(root, &wasm)?;

@@ -82,23 +82,22 @@ impl Fight {
             sites,
         });
         let slabs = level::slabs(&sim);
-        let pieces: Vec<Piece> = slabs
-            .iter()
+        let mut yours: Vec<Piece> = slabs
+            .into_iter()
             .map(|s| Piece {
-                vertices: &s.vertices,
-                indices: &s.indices,
+                vertices: s.vertices,
                 position: s.place.position,
                 rotation: s.place.rotation,
                 material: s.material,
                 kind: s.kind,
             })
             .collect();
-        let yours = sim
+        let count = sim
             .pieces()
             .iter()
             .take_while(|p| p.owner == Owner::You)
             .count();
-        let (yours, theirs) = pieces.split_at(yours);
+        let theirs = yours.split_off(count);
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
             materials: sim.materials().map(level::material).collect(),

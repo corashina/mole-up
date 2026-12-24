@@ -6,7 +6,7 @@
 //! ```ignore
 //! let mut renderer = Renderer::new(gl)?;             // ready to draw soil and sky at once
 //! renderer.set_level(Level { half, fence_height, sites: [yours, theirs] });
-//! renderer.set_pieces([&yours, &theirs])?;           // once for each level
+//! renderer.set_pieces([yours, theirs])?;             // once for each level
 //! renderer.set_soil(chunk, &soil)?;                  // whenever a chunk changed
 //! renderer.burst(Burst::Dig(Soil::Topsoil), at, dir);   // for each event that makes dust
 //! renderer.frame(&Frame { size, eye, yaw, pitch, dt, places: &places, ..Frame::default() })?;
@@ -16,6 +16,7 @@
 //! looks along `(sin yaw * cos pitch, sin pitch, -cos yaw * cos pitch)`: a positive yaw turns right
 //! and a positive pitch looks up.
 
+mod build;
 mod cast;
 mod dress;
 mod gl;

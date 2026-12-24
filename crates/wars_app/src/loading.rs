@@ -1,5 +1,6 @@
 //! Builds a fight in small parts, so that the page can draw and answer the player in between. It
-//! knows nothing about the browser.
+//! can begin while the player still looks at the neighbour in a menu. It knows nothing about the
+//! browser.
 
 use wars_guide::Lessons;
 use wars_levels::{House, Rules};
@@ -9,47 +10,64 @@ use wars_tools::Kit;
 use crate::{Playing, View};
 
 pub struct Loading {
-    /// Decides what happens by chance in the fight.
-    kits: [Kit; 2],
-    seed: u64,
-    /// What the player knows already.
-    lessons: Lessons,
     stage: Stage,
+    /// Set once the player wants to fight.
+    start: Option<Start>,
+    /// The sign has to be on the screen before the rest of the work goes on.
+    sign_due: bool,
+}
+
+/// What a fight needs besides the houses.
+pub struct Start {
+    /// What you and the neighbour bring.
+    pub kits: [Kit; 2],
+    /// Decides what happens by chance in the fight.
+    pub seed: u64,
+    /// What the player knows already.
+    pub lessons: Lessons,
 }
 
 enum Stage {
-    /// The sign has to be on the screen before the work starts.
-    Sign(SimBuilder),
-    Build(SimBuilder),
-    Show(Box<Playing>),
-    /// Everything is there. The first pictures still load the garden and what the driver needs.
+    Build(Box<SimBuilder>),
+    /// The simulation is there, and the view does not know about it yet.
+    Built(Box<Sim>),
+    Plan(Box<Sim>),
+    Show(Box<Sim>),
+    /// Waits for the player.
+    Shown(Box<Sim>),
+    /// Everything is there. The first pictures still load what the driver needs.
     Draw,
 }
 
 pub enum Progress {
     /// There is more to do, in this frame if there is time.
     More,
-    /// Draw a picture before the next part.
+    /// Nothing more to do in this frame.
     Wait,
     Ready(Box<Playing>),
 }
 
 impl Loading {
     /// `old` is the last fight at the same houses, if there is one. That saves some work.
-    /// `kits` are what you and the neighbour bring.
     #[must_use]
-    pub fn new(old: Option<Sim>, kits: [Kit; 2], seed: u64, lessons: Lessons) -> Self {
+    pub fn new(old: Option<Sim>) -> Self {
         let builder = old.map_or_else(SimBuilder::default, SimBuilder::again);
         Self {
-            kits,
-            seed,
-            lessons,
-            stage: Stage::Sign(builder),
+            stage: Stage::Build(Box::new(builder)),
+            start: None,
+            sign_due: false,
         }
     }
 
+    /// The player wants to fight now. Until then, everything else gets ready.
+    pub fn start(&mut self, start: Start) {
+        self.start = Some(start);
+        self.sign_due = !matches!(self.stage, Stage::Shown(_));
+    }
+
     /// Does the next part. Call it with the same houses every time: yours and the
-    /// neighbour's.
+    /// neighbour's. Without a `view`, because it still shows another fight, only the simulation
+    /// gets ready.
     ///
     /// # Errors
     /// If the graphics card is out of memory. The fight can still be played.
@@ -57,36 +75,49 @@ impl Loading {
         &mut self,
         houses: [&House; 2],
         rules: &Rules,
-        view: &mut View,
+        view: Option<&mut View>,
     ) -> Result<Progress, String> {
-        let (stage, progress) = match std::mem::replace(&mut self.stage, Stage::Draw) {
-            Stage::Sign(builder) => (Stage::Build(builder), Progress::Wait),
-            Stage::Build(mut builder) => match builder.step(houses, rules) {
+        if std::mem::take(&mut self.sign_due) {
+            return Ok(Progress::Wait);
+        }
+        let (stage, progress) = match (std::mem::replace(&mut self.stage, Stage::Draw), view) {
+            (Stage::Build(mut builder), _) => match builder.step(houses, rules) {
                 None => (Stage::Build(builder), Progress::More),
-                Some(mut sim) => {
-                    view.load(houses, rules);
+                Some(sim) => (Stage::Built(Box::new(sim)), Progress::More),
+            },
+            (Stage::Built(sim), Some(view)) => {
+                view.load(houses);
+                (Stage::Plan(sim), Progress::More)
+            }
+            (Stage::Plan(mut sim), Some(view)) => {
+                if view.plan_next(houses, rules) {
+                    (Stage::Plan(sim), Progress::More)
+                } else {
                     sim.furnish(&view.furniture());
                     sim.stand(view.solids());
-                    let playing = Box::new(Playing::new(
-                        sim,
-                        houses,
-                        rules,
-                        self.kits,
-                        self.seed,
-                        self.lessons.clone(),
-                    ));
-                    (Stage::Show(playing), Progress::More)
+                    (Stage::Show(sim), Progress::More)
                 }
-            },
-            Stage::Show(mut playing) => match view.load_next(&mut playing.fight) {
-                Ok(true) => (Stage::Show(playing), Progress::More),
-                Ok(false) => (Stage::Draw, Progress::Ready(playing)),
+            }
+            (Stage::Show(mut sim), Some(view)) => match view.load_next(&mut sim) {
+                Ok(true) => (Stage::Show(sim), Progress::More),
+                Ok(false) => (Stage::Shown(sim), Progress::More),
                 Err(error) => {
-                    self.stage = Stage::Show(playing);
+                    self.stage = Stage::Show(sim);
                     return Err(error);
                 }
             },
-            Stage::Draw => (Stage::Draw, Progress::Wait),
+            (Stage::Shown(sim), _) => match self.start.take() {
+                None => (Stage::Shown(sim), Progress::Wait),
+                Some(Start {
+                    kits,
+                    seed,
+                    lessons,
+                }) => {
+                    let playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
+                    (Stage::Draw, Progress::Ready(Box::new(playing)))
+                }
+            },
+            (waits, _) => (waits, Progress::Wait),
         };
         self.stage = stage;
         Ok(progress)

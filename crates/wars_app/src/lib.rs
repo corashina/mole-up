@@ -47,6 +47,6 @@ pub use controls::{Controls, Intent};
 pub use display::Display;
 pub use dust::Dust;
 pub use fight::Fight;
-pub use loading::{Loading, Progress};
+pub use loading::{Loading, Progress, Start};
 pub use playing::Playing;
 pub use view::View;
