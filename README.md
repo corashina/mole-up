@@ -62,7 +62,7 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 | `crates/*_viewer` | Pages to look at or listen to one part. Not in the game |
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
-| `.claude` | Nine Claude subagents, one per role, and the ready-made skills they load |
+| `.claude` | Ten Claude subagents, one per role, and the ready-made skills they load |
 
 ## Add a crate
 

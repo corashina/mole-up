@@ -82,6 +82,17 @@ impl Sample {
             on_you: true,
             seconds: 3.4,
         };
+        let stone = Threat {
+            attack: Item::Catapult,
+            way: way(-105, 6),
+            on_you: false,
+            seconds: 1.6,
+        };
+        let bees = Threat {
+            attack: Item::Bees,
+            seconds: 0.0,
+            ..stone
+        };
         let mut refusal = None;
         let mut tip = None;
         let view = match name {
@@ -137,12 +148,7 @@ impl Sample {
                 ..middle
             },
             "attack" => FightView {
-                threat: Some(Threat {
-                    attack: Item::Catapult,
-                    way: way(-105, 6),
-                    on_you: false,
-                    seconds: 1.6,
-                }),
+                threats: [Some(stone), None, None],
                 ..middle
             },
             "repair" => FightView {
@@ -179,7 +185,7 @@ impl Sample {
                     planks: Some(0),
                     aim: Aim::Mark { allowed: true },
                     prompt: Some((Prompt::NailPlanks, 0.3)),
-                    threat: Some(piano),
+                    threats: [Some(piano), Some(stone), Some(bees)],
                     ..calling
                 }
             }

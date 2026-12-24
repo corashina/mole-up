@@ -11,7 +11,7 @@ use web_sys::{Element, HtmlElement};
 type Drawn = Result<(), JsValue>;
 
 /// Points up, which is ahead. The page turns it.
-pub(super) const ARROW: &str = "M20 3 36 21 26 21 26 37 14 37 14 21 4 21z";
+const ARROW: &str = "M20 3 36 21 26 21 26 37 14 37 14 21 4 21z";
 const TICK: &str = "M6 21 16 32 35 8";
 
 pub(super) struct GuideCards {
@@ -32,8 +32,9 @@ struct Line {
 }
 
 impl GuideCards {
-    pub fn new(parent: &Element) -> Result<Self, JsValue> {
-        let card = add_html(parent, "div", "tip")?;
+    /// Puts the card into one place of the display, and the lines for sounds into another.
+    pub fn new(hints: &Element, messages: &Element) -> Result<Self, JsValue> {
+        let card = add_html(hints, "div", "panel tip")?;
         card.set_hidden(true);
         let way = add(&card, "div", "way")?;
         let arrow = add_svg(&way, "arrow", "0 0 40 40")?;
@@ -47,7 +48,7 @@ impl GuideCards {
         let title = add(&says, "b", "")?;
         let words = add_html(&says, "p", "")?;
 
-        let captions = add(parent, "div", "captions")?;
+        let captions = add(messages, "div", "captions")?;
         let line = || Line::new(&captions);
         Ok(Self {
             shown: None,
