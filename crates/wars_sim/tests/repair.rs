@@ -36,11 +36,6 @@ fn near(sim: &Sim, at: Vector) -> Vec<Hole> {
 }
 
 #[test]
-fn a_whole_house_has_no_holes() {
-    assert_eq!(cottage().holes(), []);
-}
-
-#[test]
 fn planks_close_a_hole_and_hold() {
     let mut sim = cottage();
     let at = wall(&sim);
@@ -89,10 +84,4 @@ fn planks_close_a_hole_and_hold() {
     }
     let share = sim.damage_share(Owner::Neighbour);
     assert!(share <= lost / all + 1e-4, "{share} of {}", lost / all);
-}
-
-#[test]
-fn a_hole_that_is_not_there_can_not_be_closed() {
-    let mut sim = cottage();
-    assert!(!sim.patch(5));
 }

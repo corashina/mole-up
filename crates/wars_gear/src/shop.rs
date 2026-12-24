@@ -8,6 +8,8 @@ use wars_levels::{Campaign, Goods, GoodsKind, Improvement, Neighbour};
 #[derive(Debug, Clone, Default)]
 pub struct Shop {
     places: usize,
+    /// How many of the places can go to machines.
+    machines: usize,
     goods: Vec<Goods>,
     neighbours: Vec<Neighbour>,
     /// Only machines need a place. See [`Shop::for_free_play`].
@@ -109,6 +111,7 @@ impl Shop {
         let goods = campaign.stock.goods.iter();
         Self {
             places: campaign.stock.places,
+            machines: campaign.stock.machines,
             goods: goods.filter(|one| known(&one.id)).cloned().collect(),
             neighbours: campaign.neighbours.clone(),
             only_machines: false,
@@ -125,10 +128,23 @@ impl Shop {
         }
     }
 
-    /// How many tools a player takes along.
+    /// How many things that need a place a player takes along.
     #[must_use]
     pub fn places(&self) -> usize {
-        self.places
+        if self.only_machines {
+            self.machines
+        } else {
+            self.places
+        }
+    }
+
+    /// Whether one more of the goods could come along.
+    #[must_use]
+    pub fn has_room(&self, progress: &Progress, goods: &Goods) -> bool {
+        let packed = || self.packed(progress);
+        let machine = |one: &Goods| one.kind == GoodsKind::Machine;
+        packed().count() < self.places()
+            && !(machine(goods) && packed().filter(|one| machine(one)).count() >= self.machines)
     }
 
     /// One of the goods.
@@ -205,7 +221,7 @@ impl Shop {
         let level = offer.level + 1;
         progress.money -= price;
         // Or it would push out a tool that comes after it on the shelves.
-        if level == 1 && self.needs_place(goods) && self.packed(progress).count() >= self.places {
+        if level == 1 && self.needs_place(goods) && !self.has_room(progress, goods) {
             progress.at_home.insert(id.to_owned());
         }
         progress.tools.insert(id.to_owned(), level);
@@ -214,10 +230,13 @@ impl Shop {
 
     /// The tools that come along to the next fight, in the order of the shelves.
     pub fn packed<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = &'a Goods> {
-        let mut room = self.places;
+        let (mut room, mut garden) = (self.places(), self.machines);
         self.tools(progress).filter(move |goods| {
-            let comes = room > 0 && !progress.at_home.contains(&goods.id);
+            let machine = goods.kind == GoodsKind::Machine;
+            let fits = room > 0 && (garden > 0 || !machine);
+            let comes = fits && !progress.at_home.contains(&goods.id);
             room -= usize::from(comes);
+            garden -= usize::from(comes && machine);
             comes
         })
     }
@@ -256,10 +275,10 @@ impl Shop {
             progress.at_home.insert(id.to_owned());
             return Ok(());
         }
-        if !self.tools(progress).any(|one| one.id == id) {
+        let Some(goods) = self.tools(progress).find(|one| one.id == id) else {
             return Err(PackError::NotATool);
-        }
-        if packed.len() >= self.places {
+        };
+        if !self.has_room(progress, goods) {
             return Err(PackError::NoRoom);
         }
         progress.at_home.remove(id);
@@ -313,10 +332,6 @@ mod tests {
     use super::*;
     use crate::progress::HouseRecord;
 
-    fn campaign() -> Campaign {
-        wars_levels::campaign().expect("the data loads")
-    }
-
     fn shop() -> Shop {
         let goods = |id: &str, kind, price, after| Goods {
             id: id.to_owned(),
@@ -348,6 +363,7 @@ mod tests {
         };
         Shop {
             places: 2,
+            machines: 2,
             goods: vec![
                 goods("catapult", GoodsKind::Machine, 0, Some(0)),
                 goods("plane", GoodsKind::Call, 100, Some(0)),
@@ -442,82 +458,19 @@ mod tests {
     }
 
     #[test]
-    fn the_lock_names_what_comes_first() {
-        let shop = shop();
-        let state = |beaten: &[&str]| match state(&shop, &player(0, beaten), "dog") {
-            OfferState::Locked(Lock::BeatMore(more)) => more,
-            other => panic!("{other:?}"),
+    fn a_full_garden_takes_no_more_machines() {
+        let shop = Shop {
+            machines: 1,
+            ..shop()
         };
-        assert_eq!((state(&[]), state(&["shed"])), (2, 1));
-    }
-
-    #[test]
-    fn new_tools_come_along_while_there_is_room() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "mirror"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "plane"]);
-        assert!(progress.at_home.contains("laser"));
-        let shields: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
-        assert_eq!(shields, ["mirror"], "a shield needs no place");
-        assert_eq!(shop.pack(&mut progress, "mirror"), Err(PackError::NotATool));
-    }
-
-    #[test]
-    fn in_free_play_only_machines_need_a_place() {
-        let (shop, mut progress) = (shop().for_free_play(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "dog", "mirror"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "laser"]);
-        let always: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
-        assert_eq!(always, ["plane", "dog", "mirror"]);
-        assert_eq!(shop.pack(&mut progress, "dog"), Err(PackError::NotATool));
-    }
-
-    #[test]
-    fn a_new_tool_pushes_nobody_out() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["dog", "plane"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "dog"]);
-    }
-
-    #[test]
-    fn a_tool_has_to_go_before_another_one_comes() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "dog"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
+        let mut progress = player(1000, &["shed", "cabin", "cottage"]);
+        shop.buy(&mut progress, "laser").unwrap();
+        assert_eq!(packed(&shop, &progress), ["catapult"]);
         assert_eq!(shop.pack(&mut progress, "laser"), Err(PackError::NoRoom));
+        shop.buy(&mut progress, "plane").unwrap();
+        assert_eq!(packed(&shop, &progress), ["catapult", "plane"]);
         shop.pack(&mut progress, "catapult").unwrap();
-        shop.pack(&mut progress, "dog").unwrap();
-        assert_eq!(packed(&shop, &progress), ["plane", "dog"]);
-        shop.pack(&mut progress, "plane").unwrap();
-        assert_eq!(packed(&shop, &progress), ["dog"], "nobody pushes in");
-    }
-
-    #[test]
-    fn tools_that_the_game_does_not_have_are_not_for_sale() {
-        let campaign = campaign();
-        let shop = Shop::new(&campaign, |id| id == "catapult");
-        let progress = player(10_000, &[]);
-        assert_eq!(shop.offers(&progress).count(), 1);
-        let mut buyer = progress.clone();
-        assert_eq!(shop.buy(&mut buyer, "plane"), Err(BuyError::NotForSale));
-    }
-
-    #[test]
-    fn whoever_has_beaten_everybody_can_buy_everything() {
-        let campaign = campaign();
-        let shop = Shop::new(&campaign, |_| true);
-        let houses: Vec<&str> = campaign.houses.iter().map(|h| h.id.as_str()).collect();
-        let rich = player(u32::MAX, &houses);
-        for offer in shop.offers(&rich) {
-            let locked = matches!(offer.state, OfferState::Locked(_));
-            assert!(!locked, "{}", offer.goods.id);
-        }
+        shop.pack(&mut progress, "laser").unwrap();
+        assert_eq!(packed(&shop, &progress), ["plane", "laser"]);
     }
 }

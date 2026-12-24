@@ -19,10 +19,12 @@ mod rubble;
 #[cfg(test)]
 mod tests;
 mod wet;
+mod whirl;
 
 pub use furniture::Furniture;
 pub use repair::Hole;
 pub use rooms::{RoomState, RoomStatus};
+pub use whirl::Whirl;
 
 use std::{ops::Range, sync::Mutex};
 

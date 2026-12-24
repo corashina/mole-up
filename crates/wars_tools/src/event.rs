@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{Owner, Who};
 
 use crate::{Item, Load, Supply};
 
@@ -43,14 +43,15 @@ pub enum Order {
         direction: Vec3,
         energy: f32,
     },
-    /// Make a person sit down.
-    KnockOver { who: Owner },
+    /// Throw a person over. `push` is the speed that they get, in metres per second.
+    KnockOver { who: Who, push: Vec3 },
     /// Coins from this person to the other one.
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
     Burn { owner: Owner, from: Vec3, to: Vec3 },
-    /// Hold a piece of furniture with its middle at this place, instead of where it was.
-    Carry { object: u16, at: Vec3 },
+    /// Hold a piece of furniture with its middle at this place, instead of where it was. `yaw` is the
+    /// turn to the right of whoever holds it.
+    Carry { object: u16, at: Vec3, yaw: f32 },
     /// Let go of what was carried.
     Drop { object: u16 },
     /// Dig the ground away below the footings of the house on this side that are between `from` and
@@ -63,6 +64,14 @@ pub enum Order {
     },
     /// Take one piece of a wooden wall away.
     Bite { at: Vec3, direction: Vec3 },
+    /// Take loose things along that are in this column of wind. `speed` is in metres per second. It
+    /// comes in every step.
+    Whirl {
+        at: Vec3,
+        radius: f32,
+        height: f32,
+        speed: f32,
+    },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.
@@ -70,7 +79,7 @@ pub enum Order {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Threw {
-        owner: Owner,
+        who: Who,
         at: Vec3,
     },
     TookHold {
@@ -91,6 +100,15 @@ pub enum Event {
     Filled {
         owner: Owner,
         item: Item,
+        at: Vec3,
+    },
+    /// A person has taken something large in both arms, or put it down again.
+    Lifted {
+        owner: Owner,
+        at: Vec3,
+    },
+    PutDown {
+        owner: Owner,
         at: Vec3,
     },
     SwitchedOn {
@@ -207,6 +225,10 @@ pub enum Refusal {
     NoWood,
     /// The machine is empty, and so are the arms of this person.
     NothingToLoad(Item),
+    /// What this person carries is too large or too heavy for the machine.
+    TooBig(Item),
+    /// Nothing more fits into the machine.
+    Full(Item),
 }
 
 /// Something large that is about to land.

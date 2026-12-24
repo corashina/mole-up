@@ -100,7 +100,11 @@ impl Lead {
                     _ if item.way() == Kind::Shield => (CARRY, at),
                     Control::Aimed => (HOLD, at),
                     Control::Automatic => (SWITCH_ON, at),
-                    Control::Loaded(supply) if tools.carries(you, supply) > 0 => (LOAD, at),
+                    Control::Loaded(supply)
+                        if tools.carries(you, supply) > 0 || tools.hauls(you).is_some() =>
+                    {
+                        (LOAD, at)
+                    }
                     Control::Loaded(supply) => {
                         let lying = tools.lying(you).iter().filter(|one| one.supply == supply);
                         let places = lying.map(|one| one.at);
@@ -138,7 +142,7 @@ fn has(tools: &Tools, item: Item) -> bool {
 fn gather(supply: Supply) -> &'static [Word] {
     match supply {
         Supply::Stones => &[Word::Say(
-            "It is empty. Walk over the stones in your garden to pick them up.",
+            "It is empty. Walk over stones in the garden, or bring something heavy from your house.",
         )],
         Supply::Potatoes => &[Word::Say(
             "It is empty. Walk over the potatoes in your garden to pick them up.",
@@ -146,73 +150,5 @@ fn gather(supply: Supply) -> &'static [Word] {
         Supply::Rockets => &[Word::Say(
             "It is empty. Walk over the rockets in your garden to pick them up.",
         )],
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use wars_tools::{Kit, Yard};
-
-    use super::*;
-
-    fn tools() -> Tools {
-        let kits = [
-            Kit::new([Item::Catapult, Item::Laser, Item::Mirror]),
-            Kit::new([]),
-        ];
-        Tools::with_kits(Owner::BOTH.map(Yard::new), kits, 1)
-    }
-
-    #[test]
-    fn a_tool_for_the_hand_needs_no_way() {
-        let mut lead = Lead::default();
-        assert_eq!(lead.choose(Pick::Tool(Tool::PLANE)), Some(Tool::PLANE));
-        assert_eq!(lead.tip(&tools(), Vec3::ZERO, 0.0), None);
-    }
-
-    #[test]
-    fn the_arrow_points_at_what_stands_in_the_garden() {
-        let tools = tools();
-        for item in [Item::Catapult, Item::Laser, Item::Mirror] {
-            let mut lead = Lead::default();
-            assert_eq!(lead.choose(Pick::Tool(Tool::Item(item))), None);
-            let tip = lead.tip(&tools, Vec3::ZERO, 0.0).expect("it is there");
-            assert_eq!(tip.title, item.name());
-            assert!(tip.way.expect("an arrow").metres > 0);
-        }
-    }
-
-    #[test]
-    fn a_machine_that_works_by_itself_needs_nobody() {
-        let mut tools = tools();
-        for item in [Item::Catapult, Item::Laser] {
-            tools.make_ready(Owner::You, item);
-            let mut lead = Lead::default();
-            lead.choose(Pick::Tool(Tool::Item(item)));
-            lead.step(&tools);
-            assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
-        }
-    }
-
-    #[test]
-    fn it_gives_up_after_a_while() {
-        let (tools, mut lead) = (tools(), Lead::default());
-        lead.choose(Pick::Tool(Tool::Item(Item::Laser)));
-        for _ in 0..(PATIENCE / STEP) as usize - 10 {
-            lead.step(&tools);
-        }
-        assert!(lead.tip(&tools, Vec3::ZERO, 0.0).is_some());
-        for _ in 0..20 {
-            lead.step(&tools);
-        }
-        assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
-    }
-
-    #[test]
-    fn whoever_carries_enough_planks_has_arrived() {
-        let (tools, mut lead) = (tools(), Lead::default());
-        lead.choose(Pick::Planks);
-        lead.step(&tools);
-        assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
     }
 }

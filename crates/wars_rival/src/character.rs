@@ -144,6 +144,7 @@ const PLAYER: &[(&str, f32)] = &[
     ("laser", 0.7),
     ("slingshot", 0.7),
     ("water_truck", 0.7),
+    ("storm", 0.7),
     ("cannon", 0.65),
     ("fireworks", 0.65),
     ("lawnmower", 0.6),

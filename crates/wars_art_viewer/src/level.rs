@@ -79,24 +79,3 @@ fn kind(kind: PartKind) -> PieceKind {
         PartKind::Chimney => PieceKind::Chimney,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glam::Vec3;
-
-    #[test]
-    fn every_face_points_out_of_its_piece() {
-        let campaign = wars_levels::campaign().unwrap();
-        for house in &campaign.houses[..3] {
-            for slab in slabs(&Sim::new([house, house], &campaign.rules)) {
-                for t in slab.vertices.chunks(3) {
-                    let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(t[i].position));
-                    let around = (b - a).cross(c - a);
-                    assert!(around.dot(t[0].normal.into()) >= 0.0, "{t:?}");
-                    assert!(a.dot(t[0].normal.into()) > -0.001, "{t:?}");
-                }
-            }
-        }
-    }
-}

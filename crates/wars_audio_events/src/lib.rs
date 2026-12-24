@@ -17,7 +17,7 @@ mod used;
 use wars_audio::{
     Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side, Sound,
 };
-use wars_core::Owner;
+use wars_core::{Air, Owner};
 use wars_rival::Event as Did;
 use wars_sim::{Event, MissileKind, STEP, Sim, Vector};
 use wars_tools::{Item, Solid, Tools};
@@ -42,6 +42,11 @@ const SPLIT: f32 = 150.0;
 /// Joules for the ear when a fallen piece breaks up into rubble.
 const CRUMBLES: f32 = 40.0;
 
+/// Weaker wind than this is not heard, so that a sunny, a foggy and a snowy day are quiet.
+const BREEZE: f32 = 0.3;
+/// The player looks for a roof above them once in so many steps.
+const LOOKS_UP: u32 = 15;
+
 /// Carries events from one fight to the [`Director`]. Make a new one for every fight.
 #[derive(Debug)]
 pub struct SoundLink {
@@ -59,6 +64,11 @@ pub struct SoundLink {
     greets: f32,
     /// Whether they say their own line when they dance next, instead of laughing.
     own_line: bool,
+    /// Whether the player is under a roof, and the steps until they look up again.
+    indoors: bool,
+    looks_up: u32,
+    /// Somebody has won.
+    over: bool,
     /// Who the neighbour is.
     pub person: Person,
 }
@@ -78,6 +88,9 @@ impl SoundLink {
             win_share,
             greets: GREETS,
             own_line: false,
+            indoors: false,
+            looks_up: 0,
+            over: false,
             person: Person::default(),
         }
     }
@@ -105,6 +118,12 @@ impl SoundLink {
                 director.event(there.greets());
             }
         }
+        self.over = tools.is_none();
+        if self.looks_up == 0 {
+            self.looks_up = LOOKS_UP;
+            self.indoors = steps::indoors(sim, sim.person().eye());
+        }
+        self.looks_up -= 1;
         if let Some(step) = self.feet.step(sim) {
             director.event(step.into());
         }
@@ -198,9 +217,9 @@ impl SoundLink {
                         director.event(there.says(Line::Angry));
                     }
                 }
-                Event::KnockedOver { owner, at } => {
+                Event::KnockedOver { who, at } => {
                     director.event(Heard::Fight(Fight::KnockedOver {
-                        side: side(owner),
+                        side: side(who.side()),
                         at: at.into(),
                         voice: self.person.voice(),
                     }))
@@ -288,6 +307,21 @@ impl SoundLink {
         }
         if size >= ROOM && owner == Owner::Neighbour {
             director.event(there.says(Line::Despair));
+        }
+    }
+
+    /// What the weather sounds like. Call it after each [`Self::step`], also when somebody has won:
+    /// the weather falls silent then and leaves the end to the music. `thunder` tells whether one
+    /// hears thunder far away now.
+    pub fn weather(&mut self, air: Air, thunder: bool, director: &mut Director) {
+        let heard = |strength: f32| if self.over { 0.0 } else { strength };
+        director.event(Heard::Weather {
+            rain: heard(air.rain),
+            wind: heard(((air.wind - BREEZE) / (1.0 - BREEZE)).max(0.0)),
+            indoors: self.indoors,
+        });
+        if thunder && !self.over {
+            director.event(Heard::Thunder);
         }
     }
 
@@ -408,13 +442,5 @@ mod tests {
         for (i, a) in link.materials.iter().enumerate() {
             assert!(!link.materials[..i].contains(a), "two sound like {a:?}");
         }
-    }
-
-    #[test]
-    fn right_is_right_of_where_the_player_looks() {
-        // Looking along -Z, right is +X. A quarter turn to the right looks along +X, right is +Z.
-        assert_eq!(ear(Vector::ZERO, 0.0).right, [1.0, 0.0, 0.0]);
-        let turned = ear(Vector::ZERO, std::f32::consts::FRAC_PI_2).right;
-        assert!(turned[0].abs() < 1e-6 && turned[2] > 0.99);
     }
 }

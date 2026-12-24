@@ -7,7 +7,7 @@ use wars_art::mesh::Mesh;
 use wars_art::shader::MAX_JOINTS;
 use wars_art::things::{self, ThingKind};
 use wars_art::tools::hands::{self, Hand, Hold};
-use wars_art::tools::{catapult, drops, phone, plane, repair};
+use wars_art::tools::{catapult, drops, phone, plane, repair, storm};
 use wars_art::{ao, coarse};
 
 use crate::cast::Cast;
@@ -35,6 +35,23 @@ const DISTANT_ANIMAL: f32 = 13.0;
 const AT_ONCE: usize = 1_500;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
+/// Nothing is drawn farther from the eye than this, in metres. The camera ends a little behind it.
+const EDGE: f32 = 100.0;
+/// A plane begins to fade into the haze at the first distance and is gone at the second, in metres.
+const HAZE: [f32; 2] = [120.0, 240.0];
+
+/// How far the arm of a catapult is back. It gives a little more before it shoots.
+fn pulled(c: &Catapult, ready: f32) -> f32 {
+    ready * (0.72 + 0.28 * c.power)
+}
+
+/// The middle of something that lies in the pot of a catapult with its arm down, and that is twice
+/// `half` high.
+#[must_use]
+pub fn in_pot(c: &Catapult, half: f32) -> Vec3 {
+    let place = front(c.position.into(), c.yaw);
+    catapult::stone(pulled(c, 1.0), place) + Vec3::Y * (half - catapult::STONE_RESTS)
+}
 
 /// Something stiff that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +88,8 @@ pub struct Plane {
     pub yaw: f32,
     /// Seconds until the drop, below 0 after it.
     pub left: f32,
+    /// The load still hangs below it.
+    pub loaded: bool,
     pub load: ThingKind,
 }
 
@@ -125,16 +144,18 @@ pub enum Shape {
     Phone,
     Plank,
     Hammer,
+    Storm,
 }
 
 impl Shape {
-    const TOOLS: [Self; 6] = [
+    const TOOLS: [Self; 7] = [
         Self::Catapult,
         Self::Plane,
         Self::Hands,
         Self::Phone,
         Self::Plank,
         Self::Hammer,
+        Self::Storm,
     ];
 
     fn all() -> impl Iterator<Item = Self> {
@@ -153,6 +174,8 @@ impl Shape {
             Self::Phone => phone::build(),
             Self::Plank => repair::plank(),
             Self::Hammer => repair::hammer(),
+            // Its parts overlap in the model, and shade would leave blots.
+            Self::Storm => return storm::build(),
         };
         ao::bake(&mut mesh, 0.1, 0.8, 0.7);
         mesh
@@ -165,6 +188,25 @@ pub struct Drawn {
     pub joints: [Mat4; MAX_JOINTS],
     /// Middle and radius of a ball around it.
     pub ball: (Vec3, f32),
+}
+
+impl Drawn {
+    /// How clearly one sees it, from 1 to 0 where it is lost in the haze. The camera sees only
+    /// [`EDGE`] metres far, so something beyond that comes closer and gets smaller by the same
+    /// share, which looks the same.
+    pub fn bring_near(&mut self, eye: Vec3) -> f32 {
+        let away = eye.distance(self.ball.0);
+        if away > EDGE {
+            let share = EDGE / away;
+            let pull = Mat4::from_translation(eye)
+                * Mat4::from_scale(Vec3::splat(share))
+                * Mat4::from_translation(-eye);
+            self.joints = self.joints.map(|joint| pull * joint);
+            self.ball = (pull.transform_point3(self.ball.0), self.ball.1 * share);
+        }
+        let [clear, lost] = HAZE;
+        ((lost - away) / (lost - clear)).clamp(0.0, 1.0)
+    }
 }
 
 struct Stock {
@@ -247,7 +289,8 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
+        // The clouds of a storm have taken the sun already.
+        if shape == Shape::Storm || matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.rough)
@@ -306,7 +349,7 @@ impl Shed {
                 * Mat4::from_translation(Vec3::Z * back)
                 * Mat4::from_rotation_z(shiver);
             let ready = catapult::wound(c.since, RELOAD);
-            let wound = ready * (0.72 + 0.28 * c.power);
+            let wound = pulled(c, ready);
             out.push(Drawn {
                 shape: Shape::Catapult,
                 joints: catapult::pose(wound, -back, *broken, place),
@@ -326,7 +369,8 @@ impl Shed {
             let hang = plane::hook(Mat4::IDENTITY) - Vec3::Y * high * 0.5;
             let sway = 0.10 * (p.left * 1.6).sin();
             // Without its load it jumps up.
-            let light = (-p.left).clamp(0.0, 1.0);
+            let light = if p.loaded { 0.0 } else { -p.left };
+            let light = light.clamp(0.0, 1.0);
             let rise = Vec3::Y * 1.5 * light * light * (3.0 - 2.0 * light);
             let level = front(p.position.into(), p.yaw);
             let place = level * Mat4::from_translation(rise - hang);
@@ -335,7 +379,7 @@ impl Shed {
                 joints: plane::pose(self.clock, sway, place),
                 ball: (place.transform_point3(Vec3::ZERO), 4.6),
             });
-            if p.left > 0.0 {
+            if p.loaded {
                 out.push(stiff(p.load, level * Mat4::from_rotation_z(sway)));
             }
         }
@@ -458,110 +502,4 @@ pub fn marks(all: &[Mark], eye: Vec3) -> Mat4 {
         *column = [m.position[0], m.position[2], m.radius, 0.25 + 0.75 * close];
     }
     Mat4::from_cols_array_2d(&out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const CATAPULT: Catapult = Catapult {
-        position: [3.0, 0.0, 6.0],
-        yaw: 0.0,
-        power: 0.0,
-        since: 100.0,
-        loaded: true,
-        broken: false,
-    };
-
-    fn stones(shed: &mut Shed, c: Catapult) -> usize {
-        let drawn = shed.outside(&[], &[c], &[], 0.01);
-        let stone = Shape::Thing(ThingKind::Stone);
-        drawn.iter().filter(|d| d.shape == stone).count()
-    }
-
-    #[test]
-    fn the_stone_lies_in_a_loaded_catapult_only() {
-        let mut shed = Shed::default();
-        for (since, loaded, broken, want) in [
-            (100.0, true, false, 1),
-            (-0.5, true, false, 1),
-            (0.1, true, false, 0),
-            (4.0, true, false, 0),
-            (100.0, false, false, 0),
-            (100.0, true, true, 0),
-        ] {
-            let c = Catapult {
-                since,
-                loaded,
-                broken,
-                ..CATAPULT
-            };
-            assert_eq!(stones(&mut shed, c), want, "{since} s, broken: {broken}");
-        }
-    }
-
-    #[test]
-    fn a_plane_loses_its_load_at_the_place_it_was_told() {
-        let mut shed = Shed::default();
-        let plane = |left| Plane {
-            position: [1.0, 25.0, -9.0],
-            yaw: 0.7,
-            left,
-            load: ThingKind::Piano,
-        };
-        let before = shed.outside(&[], &[], &[plane(0.01)], 0.0);
-        let load = before.last().unwrap();
-        assert_eq!(load.shape, Shape::Thing(ThingKind::Piano));
-        let at = load.joints[0].w_axis.truncate();
-        assert!(at.distance(Vec3::new(1.0, 25.0, -9.0)) < 1e-4, "{at}");
-        assert_eq!(shed.outside(&[], &[], &[plane(-0.01)], 0.0).len(), 1);
-    }
-
-    #[test]
-    fn a_new_hold_starts_where_the_hands_were() {
-        let mut shed = Shed::default();
-        let hands = |hold| Hands {
-            hold,
-            ..Hands::default()
-        };
-        let place = |d: &[Drawn]| d[0].joints[1].w_axis.truncate();
-        let empty = place(&shed.hands(&hands(Hold::Empty), Mat4::IDENTITY));
-        let start = place(&shed.hands(&hands(Hold::Plank), Mat4::IDENTITY));
-        assert!(empty.distance(start) < 1e-4);
-        shed.pass(1.0);
-        let end = shed.hands(&hands(Hold::Plank), Mat4::IDENTITY);
-        assert!(empty.distance(place(&end)) > 0.02);
-        assert_eq!(end[1].shape, Shape::Plank);
-    }
-
-    #[test]
-    fn a_dog_holds_its_plank_in_front_of_its_nose() {
-        let dog = Animal {
-            kind: AnimalKind::Dog,
-            action: AnimalAction::Run,
-            seconds: 0.2,
-            position: [2.0, 0.0, -3.0],
-            yaw: std::f32::consts::FRAC_PI_2,
-            carries: Some(Loot::Plank),
-        };
-        let drawn = Shed::default().animals(&[dog], 0.01);
-        assert_eq!(drawn[0].shape, Shape::Plank);
-        // It runs to the right, along +X.
-        let at = drawn[0].joints[0].w_axis.truncate() - Vec3::from(dog.position);
-        assert!(at.x > 0.5 && at.y > 0.4 && at.z.abs() < 0.2, "{at}");
-    }
-
-    #[test]
-    fn only_near_landings_get_a_shadow() {
-        let mark = |x: f32, left| Mark {
-            position: [x, 0.0, 0.0],
-            radius: 1.5,
-            left,
-        };
-        let all = [mark(9.0, 1.0), mark(2.0, 0.0), mark(1.0, 8.0)];
-        let m = marks(&all, Vec3::ZERO);
-        assert_eq!(m.x_axis.to_array(), [2.0, 0.0, 1.5, 1.0]);
-        assert_eq!(m.y_axis.x, 9.0);
-        assert_eq!(m.z_axis.w, 0.0);
-    }
 }

@@ -73,7 +73,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 - A rock makes a hole where it hits **[T]**.
 - A room falls only when its own support is gone. The other rooms stay up **[T]**.
-- Furniture falls separately when its floor goes **[T]**. Lamps and pictures fall when their ceiling or wall goes. Nothing breaks them **[T]**.
+- Furniture falls separately when its floor goes **[T]**. Lamps and pictures fall when their ceiling or wall goes. They don't break easily **[T]**, but hard hits destroy them for good, and then nobody can use them **[T]**. A fridge stands one catapult stone and not two **[C]**.
 - A fallen piece of a wall, floor or roof crumbles into low rubble once it lies still. Things fly over the rubble, so the front of a house does not shield the back **[T]**.
 - Before a room falls, it cracks and creaks for at least 1.5 seconds **[C]**.
 
@@ -93,7 +93,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take five tools into a fight. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal: one square for each tool, in groups, with a strip that says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
+You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
 Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
 
 **The more advanced and expensive a tool is, the more it does by itself [T].**
@@ -102,8 +102,10 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 |---|---|---|
 | You aim | Everything in the hand, and the giant slingshot | Aim and shoot **[T]** |
 | You load, it fires | Catapult (stones **[T]**), potato cannon (potatoes), fireworks (rockets) | Walk over the things that lie in your garden to pick them up **[T]**. You carry four at most. Press a key at the machine to put them in **[C]** |
+| You feed it from your house | Catapult, giant slingshot, potato cannon | Take a fridge or anything else from your own house in both arms and put it in **[T]** |
 | It does everything | Tennis ball machine, lawnmower, washing machine, laser, magnet | Press a key once to switch it on **[C]** |
 
+- Everything that stands or hangs in your house can be ammunition **[T]**. Each thing has its own size and weight **[T]**. A heavy one makes a larger hole, and you walk slower with it **[C]**. You carry one at a time, and can also throw it a few metres **[C]**. The catapult takes everything, the slingshot up to 110 kg, and the cannon small things up to 30 kg **[C]**. Things fly before stones do **[C]**.
 - Machines that work by themselves fire over time at random places of the other house **[T]**. The cannon goes for a machine now and then **[C]**.
 - A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 3% with the catapult, 3.5% with the cannon, the fireworks or the lawnmower, 4.5% with the washing machine and 5.5% with the laser. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
 
@@ -155,7 +157,7 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | Mattress | Stops things that fly. Tears after five hits | [T] mattress, [C] numbers |
 | Mirror | Sends a laser back. A rock breaks it | [T] mirror, [C] the rest |
 
-A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your five places **[C]**.
+A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your ten places **[C]**.
 
 ## 6. Money and the shop
 
@@ -224,7 +226,7 @@ The limits stay as they are in `tests/web/budgets.json`.
 | `wars_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
 | `wars_tools` (new) | Every tool, shield and repair, as rules without a browser |
 | `wars_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
-| `wars_gear` | Changes: shop, coins, saves, the five places |
+| `wars_gear` | Changes: shop, coins, saves, the ten places |
 | `wars_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
 | `wars_homes`, `wars_art`, `wars_render` | Stay. New: machines, tools, hands, more detail |
 | `wars_feel` | Keeps camera and slow motion |

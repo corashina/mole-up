@@ -5,10 +5,13 @@ mod camper;
 mod dog_owner;
 mod farmer;
 mod gardener;
+mod grandpa;
 mod homeowner;
 mod millionaire;
 mod pensioner;
 mod pest;
+mod player;
+mod son;
 mod surfer;
 mod tv_fan;
 
@@ -16,10 +19,13 @@ pub use camper::{CAMPER, camper};
 pub use dog_owner::{DOG_OWNER, dog_owner};
 pub use farmer::{FARMER, farmer};
 pub use gardener::{GARDENER, gardener};
+pub use grandpa::{GRANDPA, grandpa};
 pub use homeowner::{HOMEOWNER, homeowner};
 pub use millionaire::{MILLIONAIRE, millionaire};
 pub use pensioner::{PENSIONER, pensioner};
 pub use pest::{PEST, pest_controller};
+pub use player::{PLAYER, player};
+pub use son::{SON, son};
 pub use surfer::{SURFER, surfer};
 pub use tv_fan::{TV_FAN, tv_fan};
 
@@ -264,16 +270,17 @@ fn leg(
     stripes: &dyn Fn(usize) -> Rgb,
 ) {
     let (a, b) = (sided(rig.hip, i), rig.foot(i).with_y(rig.cuff));
-    let n = if stripes(0) == stripes(1) && stripes(1) == stripes(2) {
-        2
+    let plain = stripes(0) == stripes(1) && stripes(1) == stripes(2);
+    // Plain legs only need slices on both sides of the knee, where they bend.
+    let knee = (a.y - rig.knee(i).y) / (a.y - b.y);
+    let slices: &[f32] = if plain {
+        &[0.0, knee - 0.08, knee + 0.08, 1.0]
     } else {
-        5
+        &[0.0, 0.25, 0.5, 0.75, 1.0]
     };
-    let path: Vec<_> = (0..n)
-        .map(|j| {
-            let t = j as f32 / (n - 1) as f32;
-            (a.lerp(b, t), r.0 + (r.1 - r.0) * t)
-        })
+    let path: Vec<_> = slices
+        .iter()
+        .map(|&t| (a.lerp(b, t), r.0 + (r.1 - r.0) * t))
         .collect();
     m.limb_painted(&path, 8, s.joint(LEG[i]), stripes);
 }
@@ -550,4 +557,45 @@ fn toes(m: &mut Mesh, rig: &Rig, i: usize, z: f32, skin: Rgb) {
             paint(skin.mix(pal::BLUSH, 0.22)).joint(FOOT[i]),
         );
     }
+}
+
+/// The checked shirt of your family: the same teal as your own sleeves. `r` and `q` count the
+/// patches of a body.
+fn shirt(r: usize, q: usize) -> Rgb {
+    if (r + q).is_multiple_of(2) {
+        pal::WALL_TEAL
+    } else {
+        pal::WALL_TEAL.shade(1.12)
+    }
+}
+
+/// The scarf that all of your family wear and no neighbour does. One ring goes around the neck,
+/// and the rows of `tail`, from the lower end up, hang down the back, where you see it.
+#[inline(never)]
+fn scarf(m: &mut Mesh, [y, rx, rz, x, z]: Ring, thick: f32, tail: &[Ring]) {
+    let wool = cloth(pal::MONEY);
+    let knit = |r: usize| {
+        if r % 3 == 1 {
+            pal::WALL_TEAL
+        } else {
+            pal::MONEY
+        }
+    };
+    const N: usize = 12;
+    const ROUND: usize = 6;
+    let rows: Vec<Vec<Vec3>> = (0..=N)
+        .map(|j| {
+            let (s, c) = (TAU * (j % N) as f32 / N as f32).sin_cos();
+            (0..ROUND)
+                .map(|q| {
+                    let (down, out) = (TAU * q as f32 / ROUND as f32).sin_cos();
+                    // It lies lower in front than at the nape.
+                    let middle = vec3(x + rx * c, y - 0.03 * s, z + rz * s);
+                    middle + (vec3(c, 0.0, s) * out - Vec3::Y * down * 1.25) * thick
+                })
+                .collect()
+        })
+        .collect();
+    m.grid(&rows, true, wool.joint(BODY), &|r, _| knit(r));
+    m.loft(tail, 6, wool.joint(SWAY), &|r, _| knit(r));
 }

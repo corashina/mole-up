@@ -2,7 +2,10 @@
 //! neighbour. It draws with `wars_render`, as the game does.
 
 pub mod level;
+#[cfg(target_arch = "wasm32")]
+mod limp;
 pub mod scenes;
+pub mod sky;
 
 #[cfg(target_arch = "wasm32")]
 mod fight;

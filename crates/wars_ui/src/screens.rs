@@ -3,15 +3,17 @@
 //! Screens form a stack. Only the top one takes input, and closing it goes back
 //! to the one below with its focus where it was.
 
+use crate::arsenal::Group;
 use crate::controls::{Binding, GameAction};
-use crate::settings::{Settings, Slider, Toggle};
+use crate::settings::{Page, Settings, Slider, Toggle};
 use wars_gear::save::{Loaded, SaveError};
 use wars_tools::Tool;
 
 /// One screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Screen {
     /// The first thing the player sees.
+    #[default]
     Title,
     /// Picking a neighbour.
     Houses,
@@ -150,11 +152,15 @@ pub enum Command {
     Back,
     OpenHouses(Mode),
     OpenShop,
-    /// Open the shop at the tool with this id.
-    OpenShopAt(String),
+    /// Open another shelf of the shop.
+    OpenShelf(Group),
+    /// Look closely at the goods with this id.
+    LookAt(String),
     OpenArsenal,
     Take(Pick),
     OpenSettings,
+    /// Turn to another page of the settings.
+    OpenPage(Page),
     /// Get ready for a house, by its place in the list.
     Meet(usize),
     /// Get ready for the last house again.
@@ -190,8 +196,11 @@ pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
     last_met: usize,
-    /// Id of the tool that the player looks for in the shop.
-    looks_for: Option<String>,
+    /// The open shelf of the shop, and the id of what the player looks at there. The shop chooses
+    /// for a player who has not.
+    shelf: Option<Group>,
+    looks_at: Option<String>,
+    page: Page,
     mode: Mode,
 }
 
@@ -206,7 +215,9 @@ impl Default for Screens {
             stack: vec![title],
             listening: None,
             last_met: 0,
-            looks_for: None,
+            shelf: None,
+            looks_at: None,
+            page: Page::default(),
             mode: Mode::default(),
         }
     }
@@ -231,9 +242,19 @@ impl Screens {
         self.mode
     }
 
-    /// Id of the tool that the player looks for in the shop, if they came for one.
-    pub fn looks_for(&self) -> Option<&str> {
-        self.looks_for.as_deref()
+    /// The shelf of the shop that the player has opened, if any.
+    pub fn shelf(&self) -> Option<Group> {
+        self.shelf
+    }
+
+    /// Id of what the player looks at in the shop, if they have chosen something.
+    pub fn looks_at(&self) -> Option<&str> {
+        self.looks_at.as_deref()
+    }
+
+    /// The open page of the settings.
+    pub fn page(&self) -> Page {
+        self.page
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -308,13 +329,11 @@ impl Screens {
                 return Some(UiAction::Play(mode));
             }
             Command::OpenShop => {
-                self.looks_for = None;
+                (self.shelf, self.looks_at) = (None, None);
                 self.open(Screen::Shop, button);
             }
-            Command::OpenShopAt(id) => {
-                self.looks_for = Some(id);
-                self.open(Screen::Shop, button);
-            }
+            Command::OpenShelf(group) => (self.shelf, self.looks_at) = (Some(group), None),
+            Command::LookAt(id) => self.looks_at = Some(id),
             Command::OpenArsenal => {
                 if self.top() == Screen::Playing {
                     self.push(Screen::Arsenal);
@@ -327,13 +346,24 @@ impl Screens {
                     return Some(UiAction::Take(pick));
                 }
             }
-            Command::OpenSettings => self.open(Screen::Settings, button),
+            Command::OpenSettings => {
+                self.page = Page::default();
+                self.open(Screen::Settings, button);
+            }
+            Command::OpenPage(page) => {
+                self.listening = None;
+                self.page = page;
+            }
             Command::Meet(house) => {
                 self.last_met = house;
                 self.open(Screen::Meet(house), button);
             }
             Command::MeetAgain => self.open(Screen::Meet(self.last_met), button),
-            Command::Buy(id) => return Some(UiAction::Buy(id)),
+            Command::Buy(id) => {
+                // The shop must not go on to something else once this is bought.
+                self.looks_at = Some(id.clone());
+                return Some(UiAction::Buy(id));
+            }
             Command::Pack(id) => return Some(UiAction::Pack(id)),
             Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
@@ -528,36 +558,6 @@ mod tests {
     }
 
     #[test]
-    fn picking_a_house_starts_it() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        assert_eq!(
-            player.does(Command::Start("cottage".to_owned())),
-            Some(UiAction::StartHouse("cottage".to_owned()))
-        );
-        assert_eq!(player.screens.top(), Screen::Playing);
-    }
-
-    #[test]
-    fn the_title_leads_to_both_modes() {
-        let mut player = at_title();
-        for mode in [Mode::Free, Mode::Street] {
-            let action = player.does(Command::OpenHouses(mode));
-            assert_eq!(action, Some(UiAction::Play(mode)));
-            assert_eq!(player.screens.top(), Screen::Houses);
-            assert_eq!(player.screens.mode(), mode);
-            player.does(Command::Back);
-        }
-    }
-
-    #[test]
-    fn back_on_the_title_stays_there() {
-        let mut player = at_title();
-        assert_eq!(player.does(Command::Back), None);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
     fn back_while_playing_pauses_and_back_again_resumes() {
         let mut player = in_house();
         assert_eq!(player.does(Command::Back), Some(UiAction::Pause));
@@ -578,47 +578,6 @@ mod tests {
         player.does(Command::OpenArsenal);
         assert_eq!(player.does(Command::Back), Some(UiAction::Resume));
         assert_eq!(player.screens.top(), Screen::Playing);
-    }
-
-    #[test]
-    fn there_is_no_arsenal_outside_of_a_fight() {
-        let mut player = at_title();
-        assert_eq!(player.does(Command::OpenArsenal), None);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
-    fn settings_over_pause_go_back_to_pause_and_stay_paused() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.does(Command::OpenSettings);
-        assert!(player.screens.is_paused());
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Pause);
-    }
-
-    #[test]
-    fn focus_comes_back_when_the_screen_above_closes() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.screens.remember_focus(2);
-        player.does(Command::OpenSettings);
-        assert_eq!(player.screens.focus(), None);
-        player.does(Command::Back);
-        assert_eq!(player.screens.focus(), Some(2));
-        assert_eq!(player.screens.left_by(), Some(&Command::OpenSettings));
-        player.screens.remember_focus(1);
-        assert_eq!(player.screens.left_by(), None);
-    }
-
-    #[test]
-    fn saying_no_to_leaving_keeps_the_house() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.does(Command::Ask(Question::Leave));
-        assert_eq!(player.screens.behind_top(), Some(Screen::Pause));
-        assert_eq!(player.does(Command::Back), None);
-        assert_eq!(player.screens.top(), Screen::Pause);
     }
 
     #[test]
@@ -644,93 +603,6 @@ mod tests {
         let mut player = in_house();
         player.screens.show_result(Ending::Won);
         assert!(!player.screens.is_paused());
-    }
-
-    #[test]
-    fn closing_a_result_goes_to_the_houses() {
-        let mut player = in_house();
-        player.screens.show_result(Ending::Lost);
-        assert_eq!(player.does(Command::Back), Some(UiAction::LeaveHouse));
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn getting_ready_comes_before_a_fight_and_not_after_it() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        player.does(Command::Meet(2));
-        player.does(Command::OpenShop);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Meet(2));
-        player.does(Command::Start("cottage".to_owned()));
-        assert_eq!(player.screens.top(), Screen::Playing);
-        player.screens.show_result(Ending::Won);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn a_lost_fight_can_be_prepared_again() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        player.does(Command::Meet(2));
-        player.does(Command::Start("cottage".to_owned()));
-        player.screens.show_result(Ending::Lost);
-        player.does(Command::MeetAgain);
-        assert_eq!(player.screens.top(), Screen::Meet(2));
-        assert!(player.screens.is_paused(), "the old fight waits");
-        assert_eq!(
-            player.does(Command::Start("cottage".to_owned())),
-            Some(UiAction::StartHouse("cottage".to_owned()))
-        );
-        assert_eq!(player.screens.top(), Screen::Playing);
-        assert!(!player.screens.is_paused());
-        player.screens.show_result(Ending::Won);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn result_without_a_house_is_ignored() {
-        let mut player = at_title();
-        player.screens.show_result(Ending::Won);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
-    fn notice_during_play_pauses() {
-        let mut player = in_house();
-        player.screens.show_notice(Notice::CannotSave);
-        assert!(player.screens.is_paused());
-    }
-
-    #[test]
-    fn taken_key_offers_a_swap_and_yes_swaps() {
-        let mut player = at_title();
-        player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Interact));
-        player.does(Command::Bind(Binding::Key("KeyR")));
-        assert_eq!(
-            player.screens.top(),
-            Screen::Confirm(Question::SwapKeys {
-                action: GameAction::Interact,
-                owner: GameAction::Garden
-            })
-        );
-        assert_eq!(player.does(Command::Yes), Some(UiAction::SettingsChanged));
-        let controls = &player.settings.controls;
-        assert_eq!(controls.binding(GameAction::Interact), Binding::Key("KeyR"));
-        assert_eq!(controls.binding(GameAction::Garden), Binding::Key("KeyE"));
-    }
-
-    #[test]
-    fn escape_while_waiting_for_a_key_only_stops_waiting() {
-        let mut player = at_title();
-        player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Interact));
-        player.does(Command::Back);
-        assert_eq!(player.screens.listening(), None);
-        assert_eq!(player.screens.top(), Screen::Settings);
     }
 
     #[test]

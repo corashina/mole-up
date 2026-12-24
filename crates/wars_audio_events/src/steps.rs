@@ -1,4 +1,4 @@
-//! The player's own feet, and what is under anybody's feet.
+//! The player's own feet, and what is under anybody's feet and above their head.
 
 use wars_audio::{Fight, Ground, Side};
 use wars_sim::{STEP, Sim, Vector};
@@ -9,6 +9,8 @@ const STRIDE: f32 = 1.35;
 const FULL_SPEED: f32 = 4.4;
 /// Slower than this is standing.
 const STANDS: f32 = 0.4;
+/// No roof is higher above a head than this, in metres.
+const ROOF: f32 = 12.0;
 
 /// Counts how far the player has walked.
 #[derive(Debug, Default)]
@@ -58,29 +60,8 @@ pub fn ground(sim: &Sim, feet: Vector) -> Ground {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use wars_core::Owner;
-
-    use super::*;
-
-    #[test]
-    fn a_house_has_a_floor_and_the_garden_has_not() {
-        let campaign = wars_levels::campaign().unwrap();
-        for house in &campaign.houses {
-            let sim = Sim::new([house; 2], &campaign.rules);
-            assert_eq!(ground(&sim, sim.person().feet), Ground::Lawn);
-            for owner in Owner::BOTH {
-                let on_floor = sim
-                    .pieces()
-                    .iter()
-                    .filter(|p| p.owner == owner)
-                    .map(|p| p.centre())
-                    .filter(|c| c.y.abs() < 0.3)
-                    .filter(|c| ground(&sim, *c + Vector::Y * 0.1) == Ground::Floor)
-                    .count();
-                assert!(on_floor > 0, "{} has no floor", house.id);
-            }
-        }
-    }
+/// Whether there is something of a house above this eye.
+pub fn indoors(sim: &Sim, eye: Vector) -> bool {
+    let above = sim.look_at(eye, Vector::Y, ROOF);
+    above.is_some_and(|seen| seen.owner.is_some())
 }

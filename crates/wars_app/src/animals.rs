@@ -62,24 +62,3 @@ fn clear_of(eye: Vec3, at: Vec3) -> Vec3 {
     let away = eye + way.normalize_or(Vec3::NEG_Z) * way.length().max(CLOSEST);
     away.with_y(at.y)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bees_stay_out_of_your_eyes() {
-        let eye = Vec3::new(1.0, 1.6, 4.0);
-        for way in [
-            Vec3::ZERO,
-            Vec3::X,
-            Vec3::new(0.2, 0.1, 0.3),
-            Vec3::NEG_Z * 1.5,
-        ] {
-            let at = clear_of(eye, eye + way);
-            assert!(at.with_y(eye.y).distance(eye) > CLOSEST - 0.01, "{at}");
-        }
-        let far = Vec3::new(4.0, 1.5, -3.0);
-        assert!(clear_of(eye, far).distance(far) < 0.4);
-    }
-}

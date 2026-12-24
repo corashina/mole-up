@@ -822,7 +822,6 @@ version = "0.1.0"
 name = "wars_feel"
 version = "0.1.0"
 dependencies = [
- "wars_levels",
  "wars_sim",
 ]
 
@@ -843,7 +842,6 @@ dependencies = [
  "serde_json",
  "wars_gear",
  "wars_levels",
- "wars_rival",
  "wars_sim",
  "wars_tools",
  "wars_ui",
@@ -876,6 +874,7 @@ dependencies = [
  "glow",
  "rustc-hash",
  "wars_art",
+ "wars_core",
 ]
 
 [[package]]

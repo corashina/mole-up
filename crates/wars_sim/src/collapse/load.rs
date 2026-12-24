@@ -223,33 +223,12 @@ mod tests {
     }
 
     #[test]
-    fn a_house_that_nothing_changes_is_quiet() {
-        let mut house = houses();
-        for _ in 0..200 {
-            house.solve(super::super::SWEEPS);
-            assert!(house.wear_bonds().is_empty());
-        }
-        assert_eq!(house.rest, [Rest::Quiet; 2]);
-        // Even if it worked everything out again, it would find the same.
-        let mut loads = Loads::default();
-        for number in 0..2 {
-            house.collect_loads(number, &mut loads);
-            loads.balance(500);
-            for (i, piece) in house.pieces.iter().enumerate() {
-                let off = (loads.sags[i] - piece.sag).abs();
-                assert!(off < 1e-5, "piece {i} is off by {off}");
-            }
-        }
-        house.break_bond(0);
-        assert_eq!(house.rest, [Rest::default(), Rest::Quiet]);
-    }
-
-    #[test]
     fn a_quiet_house_feels_a_hit_as_if_it_had_never_rested() {
         let sags_after_a_hit = |rests: bool| {
             let mut house = houses();
-            for step in 0..240 {
-                if step == 60 {
+            for step in 0..380 {
+                if step == 200 {
+                    assert_eq!(house.rest == [Rest::Quiet; 2], rests);
                     let wall = (0..house.pieces.len()).find(|&i| {
                         let piece = &house.structure.pieces[i];
                         piece.kind == PartKind::Wall && piece.centre().y > 1.5

@@ -47,7 +47,7 @@ impl Collapse {
             return false;
         };
         let direction = direction.normalize_or(-Vector::Y);
-        self.shove_furniture(at, direction, energy);
+        self.shove_furniture(at, direction, energy, events);
         if !self.standing(start) {
             self.push_rubble(self.pieces[start].body, direction, energy * ON_RUBBLE);
             return self.world.bodies[self.pieces[start].body].mass() < LIGHT;

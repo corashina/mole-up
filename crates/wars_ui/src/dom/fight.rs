@@ -9,10 +9,11 @@ use super::guide::turn;
 use super::pictures::{self, Icon};
 use crate::controls::{Controls, GameAction};
 use crate::fight::{
-    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_THREATS, MAX_TOOLS,
-    PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
+    AimValue, CALL_PLACES, Condition, Earnings, FightValues, FightView, GARDEN_PLACES, HAND_PLACES,
+    HouseValues, MAX_THREATS, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS,
+    ThreatValues, Tool, ToolValues, Tools,
 };
-use crate::text::{self, KeyLayout, fight as words};
+use crate::text::{self, KeyLayout, fight as words, heading};
 use wars_tools::{Control, Item, Supply};
 use wasm_bindgen::JsValue;
 use web_sys::{Element, HtmlElement};
@@ -56,10 +57,14 @@ pub(super) struct FightDisplay {
     planks_count: Element,
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
-    bar: Element,
+    /// What the player has in both arms.
+    haul: HtmlElement,
+    haul_name: Element,
+    hand: Bar<HAND_PLACES>,
+    calls: Bar<CALL_PLACES>,
+    garden: Bar<GARDEN_PLACES>,
     /// The key that opens the arsenal.
     all_key: Element,
-    places: Vec<Place>,
     /// What is printed on the key of each carried tool.
     keys: [String; GameAction::TOOLS.len()],
     /// The name of what the player has just taken in the hand.
@@ -87,10 +92,17 @@ pub(super) struct FightDisplay {
 
 struct House {
     root: Element,
-    damage: HtmlElement,
+    left: HtmlElement,
     destroyed: Element,
-    target: Element,
     condition: Element,
+}
+
+/// Tools of one kind, with a name and a place of their own.
+struct Bar<const N: usize> {
+    root: Element,
+    /// The line above the tools. It has room for something that belongs to them.
+    head: Element,
+    places: Vec<Place>,
 }
 
 struct Place {
@@ -99,6 +111,8 @@ struct Place {
     cover: HtmlElement,
     seconds: Element,
     ammo: Element,
+    price: HtmlElement,
+    price_count: Element,
     key: HtmlElement,
 }
 
@@ -117,31 +131,32 @@ impl FightDisplay {
         let knock = add(&root, "div", "knock")?;
         let top = add(&root, "div", "top")?;
         let score = add(&top, "div", "panel score")?;
-        let yours = House::new(&score, "yours", words::YOU)?;
-        let theirs = House::new(&score, "theirs", words::THEM)?;
+        let yours = House::new(&score, "yours", heading::YOUR_HOUSE)?;
+        let theirs = House::new(&score, "theirs", heading::THEIR_HOUSE)?;
         let attacks = add(&top, "div", "attacks")?;
         let threat = || Threat::new(&attacks);
         let threats = [threat()?, threat()?, threat()?];
         let hints = add(&root, "div", "hints")?;
 
-        let purse = add_html(&root, "div", "panel purse")?;
-        pictures::icon(&purse, "icon", pictures::COIN)?;
-        let coins = add(&purse, "b", "")?;
-        coins.set_attribute("aria-label", words::COINS)?;
-        let planks = add_html(&purse, "span", "planks")?;
-        planks.set_attribute("aria-label", words::PLANKS)?;
-        pictures::icon(&planks, "icon", pictures::PLANKS)?;
-        let planks_count = add(&planks, "b", "")?;
-        let carried = Supply::ALL.map(|supply| {
-            let kind = add_html(&purse, "span", "planks")?;
-            kind.set_attribute("aria-label", words::supply(supply))?;
+        // People who come along stand here, above the garden.
+        add(&root, "div", "family")?;
+        let garden = Bar::new(&root, "garden", words::GARDEN)?;
+        let supplies = add(&garden.head, "span", "supplies")?;
+        let supply = |icon: Icon, name: &str| {
+            let kind = add_html(&supplies, "span", "supply")?;
+            kind.set_attribute("aria-label", name)?;
             kind.set_hidden(true);
-            pictures::icon(&kind, "icon", supply_icon(supply))?;
+            pictures::icon(&kind, "icon", icon)?;
             let count = add(&kind, "b", "")?;
-            Ok((kind, count))
-        });
+            Ok::<_, JsValue>((kind, count))
+        };
+        let (planks, planks_count) = supply(pictures::PLANKS, words::PLANKS)?;
+        let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
-        let change = add(&purse, "span", "change")?;
+
+        let haul = add_html(&garden.root, "p", "supply haul")?;
+        haul.set_hidden(true);
+        let haul_name = add(&haul, "b", "")?;
 
         let messages = add(&root, "div", "messages")?;
         let refusal = add_html(&messages, "p", "panel refusal")?;
@@ -162,13 +177,17 @@ impl FightDisplay {
         let in_hand = add_html(&hands, "span", "panel in-hand")?;
         // Every place says its own name.
         in_hand.set_attribute("aria-hidden", "true")?;
-        let all = add(&hands, "span", "panel all-tools")?;
+        let belt = add(&hands, "div", "belt")?;
+        let hand = Bar::new(&belt, "hand", words::HAND)?;
+        let all = add(&hand.head, "span", "all-tools")?;
         let all_key = add(&all, "kbd", "cap")?;
-        add(&all, "span", "")?.set_text_content(Some(words::ALL_TOOLS));
-        let bar = add(&hands, "div", "tool-bar")?;
-        let places = (0..MAX_TOOLS)
-            .map(|_| Place::new(&bar))
-            .collect::<Result<_, _>>()?;
+        add_text(&all, "span", "", words::ALL_TOOLS)?;
+        let calls = Bar::new(&belt, "calls", words::CALLS)?;
+        let purse = add_html(&calls.head, "span", "purse")?;
+        pictures::icon(&purse, "icon", pictures::COIN)?;
+        let coins = add(&purse, "b", "")?;
+        coins.set_attribute("aria-label", words::COINS)?;
+        let change = add(&purse, "span", "change")?;
 
         let aim = add_svg(&root, "aim", "0 0 100 100")?;
         for (class, path) in [
@@ -213,9 +232,12 @@ impl FightDisplay {
             planks,
             planks_count,
             carried,
-            bar,
+            haul,
+            haul_name,
+            hand,
+            calls,
+            garden,
             all_key,
-            places,
             keys: Default::default(),
             in_hand,
             phone,
@@ -266,7 +288,7 @@ impl FightDisplay {
         self.call_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Arsenal), layout);
         self.all_key.set_text_content(Some(&key));
-        // The tool bar takes its keys over the next time it is written.
+        // The tools take their keys over the next time it is written.
         self.shown = None;
     }
 
@@ -282,14 +304,12 @@ impl FightDisplay {
             self.root.set_hidden(false);
         }
         let shown = shown.as_ref();
-        let target = values.target_percent;
-        let target_changed = shown.is_none_or(|shown| shown.target_percent != target);
         for (house, now, before) in [
             (&self.yours, values.yours, shown.map(|s| s.yours)),
             (&self.theirs, values.theirs, shown.map(|s| s.theirs)),
         ] {
-            if target_changed || before != Some(now) {
-                house.show(now, target, before)?;
+            if before != Some(now) {
+                house.show(now, before)?;
             }
         }
         if changed(&values, shown, |v| v.coins) {
@@ -306,6 +326,11 @@ impl FightDisplay {
                 kind.set_hidden(many == 0);
                 count.set_text_content(Some(&format!("\u{d7}{many}")));
             }
+        }
+        if changed(&values, shown, |v| v.haul) {
+            self.haul.set_hidden(values.haul.is_none());
+            let name = values.haul.map(words::haul);
+            self.haul_name.set_text_content(name.as_deref());
         }
         if changed(&values, shown, |v| v.tools) {
             self.show_tools(&values, shown)?;
@@ -350,21 +375,16 @@ impl FightDisplay {
     }
 
     fn show_tools(&self, values: &FightValues, shown: Option<&FightValues>) -> Drawn {
-        let any = values.tools.iter().any(Option::is_some);
-        self.bar.toggle_attribute_with_force("hidden", !any)?;
-        let before = shown.map_or([None; MAX_TOOLS], |shown| shown.tools);
-        for (index, place) in self.places.iter().enumerate() {
-            if shown.is_none() || values.tools[index] != before[index] {
-                let key = values.keys()[index].and_then(|key| self.keys.get(key));
-                place.show(values.tools[index], before[index], key.map(String::as_str))?;
-            }
-        }
-        let in_hand = |tools: &[Option<ToolValues>]| {
-            let held = tools.iter().flatten().find(|tool| tool.in_use);
-            held.map(|held| held.tool)
-        };
-        if let Some(tool) = in_hand(&values.tools)
-            && in_hand(&before) != Some(tool)
+        let (now, before) = (&values.tools, shown.map(|shown| &shown.tools));
+        self.hand
+            .show(&now.hand, before.map(|b| &b.hand), &self.keys)?;
+        self.calls
+            .show(&now.calls, before.map(|b| &b.calls), &self.keys)?;
+        self.garden
+            .show(&now.garden, before.map(|b| &b.garden), &self.keys)?;
+        let in_hand = now.in_use();
+        if let Some(tool) = in_hand
+            && before.and_then(Tools::in_use) != in_hand
         {
             self.in_hand.set_text_content(Some(words::tool(tool)));
             kick(&self.in_hand)?;
@@ -458,35 +478,59 @@ impl House {
         let says = add(&root, "p", "")?;
         add_text(&says, "b", "", name)?;
         let condition = add(&says, "span", "condition")?;
-        let share = add(&says, "span", "share")?;
-        let destroyed = add(&share, "b", "")?;
-        let target = add(&share, "span", "")?;
+        let destroyed = add(&says, "span", "share")?;
         let bar = add(&root, "div", "bar")?;
-        let damage = add_html(&bar, "i", "")?;
+        let left = add_html(&bar, "i", "")?;
         Ok(Self {
             root,
-            damage,
+            left,
             destroyed,
-            target,
             condition,
         })
     }
 
-    fn show(&self, now: HouseValues, target: u8, before: Option<HouseValues>) -> Drawn {
-        let width = f32::from(now.lost_percent) / 100.0;
-        self.damage
+    fn show(&self, now: HouseValues, before: Option<HouseValues>) -> Drawn {
+        let width = f32::from(now.left_percent) / 100.0;
+        self.left
             .style()
             .set_property("transform", &format!("scaleX({width})"))?;
         self.destroyed
             .set_text_content(Some(&words::destroyed(now)));
-        self.target
-            .set_text_content(Some(&words::target(now, target)));
         self.condition
             .set_text_content(Some(&words::condition(now.condition)));
         let news = !matches!(now.condition, Condition::Quiet);
         self.root.toggle_attribute_with_force("data-news", news)?;
         if before.is_some_and(|before| now.destroyed_percent > before.destroyed_percent) {
             kick(&self.root)?;
+        }
+        Ok(())
+    }
+}
+
+impl<const N: usize> Bar<N> {
+    fn new(parent: &Element, class: &str, name: &str) -> Result<Self, JsValue> {
+        let root = add(parent, "div", &format!("panel bar-of {class}"))?;
+        let head = add(&root, "div", "head")?;
+        add_text(&head, "span", "kind", name)?;
+        let bar = add(&root, "div", "tool-bar")?;
+        let places = (0..N).map(|_| Place::new(&bar)).collect::<Result<_, _>>()?;
+        Ok(Self { root, head, places })
+    }
+
+    fn show(
+        &self,
+        now: &[Option<ToolValues>; N],
+        before: Option<&[Option<ToolValues>; N]>,
+        keys: &[String],
+    ) -> Drawn {
+        let empty = now.iter().all(Option::is_none);
+        self.root.toggle_attribute_with_force("data-empty", empty)?;
+        for (index, place) in self.places.iter().enumerate() {
+            let old = before.map(|before| before[index]);
+            if old != Some(now[index]) {
+                let key = now[index].and_then(|tool| keys.get(tool.key?));
+                place.show(now[index], old.flatten(), key.map(String::as_str))?;
+            }
         }
         Ok(())
     }
@@ -501,6 +545,9 @@ impl Place {
         let cover = add_html(&root, "i", "cover")?;
         let seconds = add(&root, "b", "seconds")?;
         let ammo = add(&root, "b", "ammo")?;
+        let price = add_html(&root, "span", "cost")?;
+        pictures::icon(&price, "coin", pictures::COIN)?;
+        let price_count = add(&price, "b", "")?;
         let key = add_html(&root, "kbd", "")?;
         Ok(Self {
             root,
@@ -508,6 +555,8 @@ impl Place {
             cover,
             seconds,
             ammo,
+            price,
+            price_count,
             key,
         })
     }
@@ -542,8 +591,16 @@ impl Place {
         self.root
             .toggle_attribute_with_force("data-in-use", values.in_use)?;
         self.seconds.set_text_content(Some(&seconds));
-        let ammo = values.ammo.map(words::ammo);
+        let ammo = match values.readiness {
+            Readiness::Off => Some(words::OFF.to_owned()),
+            _ => values.ammo.map(words::ammo),
+        };
         self.ammo.set_text_content(ammo.as_deref());
+        // While it is on its way, the seconds take the place of the price.
+        let priced = values.price > 0 && seconds.is_empty();
+        self.price.set_hidden(!priced);
+        let price = values.price.to_string();
+        self.price_count.set_text_content(Some(&price));
         scale(&self.cover, "scaleY", covered)?;
         // What works by itself all the time does not call for attention each time.
         let by_itself = matches!(values.tool, Tool::Item(item) if item.control() != Control::Aimed);

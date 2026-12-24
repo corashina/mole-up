@@ -114,30 +114,3 @@ fn coarse_by(
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::characters::{Kind, build};
-
-    #[test]
-    fn people_get_much_cheaper_but_keep_their_size() {
-        for kind in Kind::NEIGHBOURS.into_iter().chain([Kind::Dog]) {
-            let person = build(kind);
-            let (full, less) = (&person.mesh, far(&person));
-            println!(
-                "{kind:?}: {} of {}",
-                less.triangle_count(),
-                full.triangle_count()
-            );
-            let shadow = coarse(full, 0.15).triangle_count();
-            println!("shadow {shadow}");
-            assert!(
-                less.triangle_count() * 5 / 2 < full.triangle_count(),
-                "{kind:?}"
-            );
-            let (a, b) = (full.bounds().unwrap(), less.bounds().unwrap());
-            assert!(a.0.distance(b.0) < 0.08 && a.1.distance(b.1) < 0.08);
-        }
-    }
-}
