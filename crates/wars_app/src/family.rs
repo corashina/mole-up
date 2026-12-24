@@ -5,7 +5,7 @@
 use wars_core::{Owner, Relative, Who};
 use wars_render::Kind;
 use wars_rival::{Character, Command, Rival, Scene, View as Seen, Yard as Ground};
-use wars_sim::{Event, STEP, Sim, Vector};
+use wars_sim::{STEP, Sim, Vector};
 use wars_tools::{Control, HOLD_REACH, Person, Tool, Tools, Way, World};
 
 /// You can point at places this far away, in metres.
@@ -154,23 +154,26 @@ impl Family {
         }
     }
 
-    /// Knocks over whoever something of the neighbour's flew or fell on. The simulation does not
-    /// know the family yet. This goes away once it does.
-    pub(crate) fn hits(&mut self, sim: &Sim, reach: impl Fn(wars_sim::MissileKind) -> f32) {
-        let theirs = |owner: Owner| owner == Owner::Neighbour;
-        for member in &mut self.members {
-            let chest = member.rival.view().at + CHEST;
-            let flies = sim.flying().iter().any(|one| {
-                one.lies.is_none()
-                    && theirs(one.missile.owner)
-                    && one.missile.at.distance(chest) < 0.6
-            });
-            let lands = sim.events().iter().any(|event| {
-                matches!(*event, Event::Hit { kind, owner, at, .. }
-                    if theirs(owner) && at.distance(chest) < reach(kind))
-            });
-            if flies || lands {
-                member.rival.knock_over();
+    /// Tells the simulation where they stand, so that things can hit them.
+    pub(crate) fn stand(&self, sim: &mut Sim) {
+        for (number, one) in self.members.iter().enumerate() {
+            let Seen { at, yaw, .. } = one.rival.view();
+            sim.stand_at(Who::family(number), Some(at), yaw);
+        }
+    }
+
+    /// Somebody was hit.
+    pub(crate) fn knock_over(&mut self, number: u8) {
+        if let Some(member) = self.members.get_mut(usize::from(number)) {
+            member.rival.knock_over();
+        }
+    }
+
+    /// Whoever was knocked over goes where their limp body goes.
+    pub(crate) fn lie(&mut self, sim: &Sim) {
+        for (number, one) in self.members.iter_mut().enumerate() {
+            if let Some((at, yaw)) = sim.landed(Who::family(number)) {
+                one.rival.move_to(at, yaw);
             }
         }
     }

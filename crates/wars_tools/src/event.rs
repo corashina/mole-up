@@ -43,8 +43,8 @@ pub enum Order {
         direction: Vec3,
         energy: f32,
     },
-    /// Make a person sit down.
-    KnockOver { who: Owner },
+    /// Throw a person over. `push` is the speed that they get, in metres per second.
+    KnockOver { who: Who, push: Vec3 },
     /// Coins from this person to the other one.
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.

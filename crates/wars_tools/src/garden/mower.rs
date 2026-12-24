@@ -118,7 +118,9 @@ impl Drive {
             let own = who == self.side && self.age < LEAVES;
             if !own && self.bumped != Some(who) && touches(person, self.at, SIDE) {
                 self.bumped = Some(who);
-                cx.orders.push(Order::KnockOver { who });
+                let push = direction(self.yaw, 0.0) * 3.4 + Vec3::Y * 3.4;
+                let who = who.into();
+                cx.orders.push(Order::KnockOver { who, push });
             }
         }
         cx.effects.push(Effect::Splash {

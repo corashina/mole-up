@@ -6,6 +6,7 @@ use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Command, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
+    Who,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
@@ -258,15 +259,20 @@ impl Fight {
                 }
                 Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 } => _ = self.rival.knock_over(),
+                Event::KnockedOver {
+                    who: Who::Family(number),
+                    ..
+                } => self.family.knock_over(number),
                 _ => {}
             }
         }
-        if playing {
-            self.family.hits(&self.sim, |kind| load(kind).reach());
+        if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
+            self.rival.move_to(at, yaw);
         }
+        self.family.lie(&self.sim);
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
         self.since_throw += STEP;
@@ -363,7 +369,10 @@ impl Fight {
         self.tools
             .step_with(&[you, them], &family, &self.jobs, &world);
         self.family.heard(self.tools.events());
-        self.sim.set_neighbour(Some(self.rival.view().at));
+        let rival = self.rival.view();
+        self.sim
+            .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
+        self.family.stand(&mut self.sim);
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
                 id,
@@ -407,7 +416,7 @@ impl Fight {
                     energy,
                     ..
                 } => self.sim.swing(at, direction, energy),
-                Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::KnockOver { who, push } => self.sim.knock_over(who, push),
                 Order::Strike {
                     load,
                     owner,
@@ -804,5 +813,34 @@ mod tests {
         assert!(fight.sim.person().feet.distance(start) > 3.0);
         assert!(fight.go_home());
         assert_eq!(fight.sim.person().feet, start);
+    }
+
+    #[test]
+    fn a_rock_knocks_grandpa_over_and_he_goes_on_after_that() {
+        let mut fight = with(Kit::new([]));
+        fight.invite(&[Helper {
+            who: Relative::Grandpa,
+            rest: 1.0,
+        }]);
+        run(&mut fight, 1.0, Intent::default());
+        let order = Command::Attack {
+            tool: Tool::Rocks,
+            at: Vector::new(-2.0, 1.5, -8.0),
+        };
+        assert!(fight.family.ask(Relative::Grandpa, order));
+        let grandpa = |fight: &Fight| fight.family.states().next().expect("he is here");
+        let shown = fight.family.shown(1.0).next().expect("he is here");
+        let chest = shown.seen.at + Vector::Y;
+        fight.sim.launch(Missile {
+            kind: MissileKind::Rock,
+            owner: Owner::Neighbour,
+            at: chest - Vector::Z * 3.0,
+            velocity: Vector::Z * 14.0,
+        });
+        run(&mut fight, 0.5, Intent::default());
+        assert!(grandpa(&fight).down);
+        run(&mut fight, 6.0, Intent::default());
+        assert!(!grandpa(&fight).down);
+        assert_eq!(grandpa(&fight).command, Some(order));
     }
 }
