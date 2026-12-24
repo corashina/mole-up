@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{Owner, Who};
 
 use crate::{Item, Load, Supply};
 
@@ -71,7 +71,7 @@ pub enum Order {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Threw {
-        owner: Owner,
+        who: Who,
         at: Vec3,
     },
     TookHold {

@@ -60,7 +60,7 @@ fn load(kind: MissileKind) -> Load {
 }
 
 fn threw(event: &Used) -> bool {
-    matches!(event, Used::Threw { owner, .. } if *owner == Owner::Neighbour)
+    matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
 }
 
 /// What the tools may ask about the houses.

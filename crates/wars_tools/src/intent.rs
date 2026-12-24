@@ -46,6 +46,8 @@ pub struct Intent {
     /// Wants large things from the own house. Only then the use key takes them, so that they never
     /// stand between somebody and a repair by mistake.
     pub lifts: bool,
+    /// Leaves what lies on the lawn for the machines to others.
+    pub leaves: bool,
 }
 
 impl Intent {
@@ -62,7 +64,7 @@ pub fn direction(yaw: f32, pitch: f32) -> Vec3 {
     Vec3::new(sin * flat, up, -cos * flat)
 }
 
-/// One of the two people in a step.
+/// One person in a step.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Person {
     pub intent: Intent,
