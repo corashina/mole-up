@@ -456,4 +456,21 @@ mod tests {
         assert_eq!(news, ["laser", "dog"]);
         assert_eq!(shop.buy(&mut after, "laser"), Ok(1));
     }
+
+    #[test]
+    fn a_full_garden_takes_no_more_machines() {
+        let shop = Shop {
+            machines: 1,
+            ..shop()
+        };
+        let mut progress = player(1000, &["shed", "cabin", "cottage"]);
+        shop.buy(&mut progress, "laser").unwrap();
+        assert_eq!(packed(&shop, &progress), ["catapult"]);
+        assert_eq!(shop.pack(&mut progress, "laser"), Err(PackError::NoRoom));
+        shop.buy(&mut progress, "plane").unwrap();
+        assert_eq!(packed(&shop, &progress), ["catapult", "plane"]);
+        shop.pack(&mut progress, "catapult").unwrap();
+        shop.pack(&mut progress, "laser").unwrap();
+        assert_eq!(packed(&shop, &progress), ["plane", "laser"]);
+    }
 }

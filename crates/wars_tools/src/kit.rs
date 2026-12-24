@@ -475,6 +475,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_the_hand_holds_has_its_keys_before_calls_and_animals() {
+        let kit = Kit::new([Item::Plane, Item::Dog, Item::Catapult, Item::Gnomes]);
+        let held = [Item::Gnomes, Item::Plane, Item::Dog].map(Tool::Item);
+        assert!(kit.carried().skip(1).eq(held));
+    }
+
+    #[test]
     fn ten_things_fit_into_a_usual_fight_and_five_of_them_are_machines() {
         let mut all = Item::ALL.to_vec();
         all.sort_by_key(|item| item.way() != Way::Machine);
