@@ -14,9 +14,6 @@ use wars_core::Owner;
 
 use crate::{Gadget, Input, Item, Person, STEP, Threat, over};
 
-pub(crate) use fireworks::{
-    LASTS as ROCKET_LASTS, MUZZLE as FIREWORKS_MUZZLE, SPEED as ROCKET_SPEED,
-};
 pub(crate) use hose::SPEED as WATER_SPEED;
 pub(crate) use pan::{FILL as PAN_FILL, RANGE as PAN_RANGE};
 pub(crate) use slingshot::SPEED as SLINGSHOT_SPEED;

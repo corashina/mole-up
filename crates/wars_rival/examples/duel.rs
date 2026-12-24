@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wars_core::Owner;
+use wars_core::{Owner, Parcel};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Foe, Rival, Scene, Yard};
 use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
@@ -32,6 +32,10 @@ impl World for Houses<'_> {
         (reach > 0.0)
             .then(|| self.0.look_at(from, way / reach, reach))?
             .map(|seen| seen.at)
+    }
+
+    fn furniture(&self, near: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
+        self.0.parcel(self.0.furniture_near(near, reach)?)
     }
 
     fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
@@ -166,6 +170,9 @@ fn fight(
     let mut sim = Sim::new(houses, &campaign.rules);
     let on_side = |owner: Owner, x: f32, z: f32| Vec3::new(x * owner.sign(), 0.0, z * owner.sign());
     let mut tools = Tools::with_kits(Owner::BOTH.map(wars_tools::Yard::new), kits, seed as u32);
+    for owner in Owner::BOTH {
+        tools.stare(owner, people[owner.index()].machines_stare);
+    }
     let mut rivals = Owner::BOTH.map(|owner| {
         let [x, z] = plot.half;
         let (a, b) = (on_side(owner, -x, 0.5), on_side(owner, x, z));

@@ -1,4 +1,4 @@
-//! The runaway lawnmower. Its owner points it, pulls the cord, and lets it go. It drives over the
+//! The runaway lawnmower. Once it is on, it starts again and again by itself. It drives over the
 //! lawn and through the fence, rams what it meets three times, and gives up. A hit turns it around,
 //! and then it drives back and does the same there.
 
@@ -9,17 +9,17 @@ use wars_core::Owner;
 
 use super::{Wait, touches};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
-    Refusal, STEP, Threat, intent::direction, over,
+    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness,
+    STEP, Threat, intent::direction, over,
 };
 
 /// Animals this close run from it, in metres.
 const LOUD: f32 = 1.4;
 /// How far it can be turned to each side, in radians.
 const TURN: f32 = 1.0;
-/// Seconds of pulling the cord, and until the next mower is ready after the last one gave up.
+/// Seconds for which it coughs before it starts, and until it is back after it gave up.
 const CORD: f32 = 0.8;
-const LOAD: f32 = 16.0;
+const LOAD: f32 = 27.0;
 /// Metres per second squared, and per second.
 const GAINS: f32 = 2.2;
 const FASTEST: f32 = 6.0;
@@ -177,31 +177,34 @@ impl Gadget for Mower {
         }
         let away = self.drive.is_some() || !self.wait.over();
         let owner = cx.owner;
-        let Some(body) = cx.body.as_mut() else { return };
+        let Some(body) = cx.body.as_deref_mut() else {
+            return;
+        };
         body.away = away;
-        if away || body.broken() {
-            if input.pressed && !body.broken() {
-                cx.refuse(Refusal::Loading);
-            }
+        let body = *body;
+        if away || !body.runs() || cx.pulled {
+            self.cord = None;
             return;
         }
-        let (at, yaw) = (body.at, body.yaw);
-        if let Some(left) = &mut self.cord {
-            *left -= STEP;
-            if over(*left) {
-                self.cord = None;
-                body.away = true;
-                self.drive = Some(Drive::new(owner, at, yaw, cx.new_id()));
-                cx.happens(Item::Lawnmower, Moment::Fires, at);
+        let Some(left) = &mut self.cord else {
+            let Some(goal) = cx.target(body.at, Reach::Low) else {
+                return;
+            };
+            let way = goal - body.at;
+            if let Some(body) = cx.body.as_deref_mut() {
+                body.turn(libm::atan2f(way.x, -way.z), TURN);
             }
-            return;
-        }
-        if input.used {
-            body.turn(input.person.intent.yaw, TURN);
-        }
-        if input.pressed {
             self.cord = Some(CORD);
-            cx.happens(Item::Lawnmower, Moment::Warns, at);
+            return cx.happens(Item::Lawnmower, Moment::Warns, body.at);
+        };
+        *left -= STEP;
+        if over(*left) {
+            self.cord = None;
+            self.drive = Some(Drive::new(owner, body.at, body.yaw, cx.new_id()));
+            if let Some(body) = cx.body.as_deref_mut() {
+                body.away = true;
+            }
+            cx.happens(Item::Lawnmower, Moment::Fires, body.at);
         }
     }
 

@@ -8,6 +8,7 @@ use crate::arsenal::{self, Cell, CellState, Group};
 use crate::controls::GameAction;
 use crate::fight::{Readiness, STEPS};
 use crate::screens::Command;
+use crate::text::fight::ammo as loads;
 use crate::text::{self, arsenal as words, button};
 use wasm_bindgen::JsValue;
 use web_sys::Element;
@@ -199,14 +200,17 @@ fn draw_cell(parent: &Element, cell: &Cell, content: &Content, controls: &mut Co
         CellState::Fight {
             readiness,
             too_expensive,
+            ammo,
             ..
         } => match readiness {
             Readiness::Broken => ("broken", None, 0),
-            Readiness::Waiting(left) => ("waiting", None, *left),
+            Readiness::Empty => ("empty", ammo.map(loads), 0),
+            Readiness::Off => ("off", None, 0),
+            Readiness::Waiting(left) => ("waiting", ammo.map(loads), *left),
             Readiness::OnItsWay(seconds) => ("coming", Some(format!("{seconds} s")), 0),
             Readiness::Ready if *too_expensive => ("poor", Some(cell.price.to_string()), 0),
             Readiness::Ready if cell.price > 0 => ("ready", Some(cell.price.to_string()), 0),
-            Readiness::Ready => ("ready", None, 0),
+            Readiness::Ready => ("ready", ammo.map(loads), 0),
         },
         CellState::Planks(count) => ("ready", Some(format!("\u{d7}{count}")), 0),
     };

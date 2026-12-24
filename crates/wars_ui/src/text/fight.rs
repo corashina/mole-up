@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use wars_tools::{Item, Way};
+use wars_tools::{Item, Supply, Way};
 
 use crate::fight::{
     Condition, HouseValues, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, ThreatValues, Tool,
@@ -19,6 +19,20 @@ pub const COINS: &str = "Coins";
 pub const PLANKS: &str = "Planks";
 /// Next to the key that opens the arsenal.
 pub const ALL_TOOLS: &str = "All tools";
+/// Things for the machines that the player carries, for screen readers.
+pub fn supply(supply: Supply) -> &'static str {
+    match supply {
+        Supply::Stones => "Stones",
+        Supply::Potatoes => "Potatoes",
+        Supply::Rockets => "Rockets",
+    }
+}
+
+/// What is in a machine.
+pub fn ammo([loads, most]: [u8; 2]) -> String {
+    format!("{loads}/{most}")
+}
+
 /// Before what the player has to do when an attack comes.
 const RUN: &str = "Get away from here!";
 
@@ -37,10 +51,15 @@ pub fn tool_state(values: ToolValues) -> String {
         Readiness::Broken => "broken",
         Readiness::Waiting(_) => "loading",
         Readiness::OnItsWay(_) => "on its way",
+        Readiness::Empty => "empty",
+        Readiness::Off => "switched off",
         Readiness::Ready if values.too_expensive => "not enough coins",
         Readiness::Ready => "ready",
     };
-    format!("{name}, {state}")
+    match values.ammo {
+        Some(ammo) => format!("{name}, {state}, {}", self::ammo(ammo)),
+        None => format!("{name}, {state}"),
+    }
 }
 
 /// How much of a house has fallen.
@@ -120,6 +139,10 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
             };
             return format!("{verb} the {}", item.name().to_lowercase()).into();
         }
+        Prompt::Load(item) => return format!("Load the {}", item.name().to_lowercase()).into(),
+        Prompt::SwitchOn(item) => {
+            return format!("Switch on the {}", item.name().to_lowercase()).into();
+        }
         Prompt::LetGo => "Step away",
         Prompt::PutDown => "Put it down here",
         Prompt::Repair => "Hold to repair",
@@ -193,6 +216,11 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::LineBusy => "They are still there from your last call.",
         Refusal::CannotMarkThere => "Point at something on their side of the fence.",
         Refusal::NoPlanks => "No planks left. There are more on the pile in your garden.",
+        Refusal::NothingToLoad(item) => match item.supply() {
+            Some(Supply::Potatoes) => "Pick up potatoes in your garden first.",
+            Some(Supply::Rockets) => "Pick up rockets in your garden first.",
+            _ => "Pick up stones in your garden first.",
+        },
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
         Refusal::NothingToSuck => "Point it at furniture in your own house or garden.",
         Refusal::NoMetal => "Nothing there sticks to a magnet.",

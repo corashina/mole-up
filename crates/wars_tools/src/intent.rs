@@ -36,11 +36,11 @@ pub struct Intent {
     /// Look up, in radians.
     pub pitch: f32,
     pub tool: Tool,
-    /// The fire button is down. Rocks and the catapult gain power while it is, and shoot when it
+    /// The fire button is down. Rocks and the slingshot gain power while it is, and shoot when it
     /// comes up. The phone calls the plane when it goes down.
     pub fire: bool,
-    /// The use key is down. It takes hold of a machine or lets go of it, takes planks, and repairs
-    /// for as long as it stays down.
+    /// The use key is down. It loads a machine or switches it on, takes hold of the slingshot or a
+    /// shield and lets go of it, takes planks, and repairs for as long as it stays down.
     pub act: bool,
 }
 

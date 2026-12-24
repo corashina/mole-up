@@ -1,4 +1,4 @@
-use crate::Tool;
+use crate::{Supply, Tool};
 
 /// How many items a person takes into a fight. Rocks are always there and need no place.
 pub const PLACES: usize = 5;
@@ -20,6 +20,17 @@ pub enum Way {
     Phone,
     /// It stands in the garden and protects.
     Shield,
+}
+
+/// Who aims a machine. The dearer it is, the less its owner has to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    /// Its owner holds on to it, aims and shoots.
+    Aimed,
+    /// Its owner puts in what it shoots. Then it shoots at random places by itself.
+    Loaded(Supply),
+    /// Its owner switches it on once. It needs nothing else.
+    Automatic,
 }
 
 /// Something that a person takes into a fight. To add one, add a value to the end of this list and
@@ -124,6 +135,40 @@ impl Item {
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
             #[cfg(test)]
             Self::Crank => Way::Machine,
+        }
+    }
+
+    /// Who aims a machine or shield.
+    #[must_use]
+    pub fn control(self) -> Control {
+        match self {
+            Self::Catapult => Control::Loaded(Supply::Stones),
+            Self::Cannon => Control::Loaded(Supply::Potatoes),
+            Self::Fireworks => Control::Loaded(Supply::Rockets),
+            Self::TennisMachine | Self::Lawnmower | Self::Washer | Self::Laser | Self::Magnet => {
+                Control::Automatic
+            }
+            _ => Control::Aimed,
+        }
+    }
+
+    /// What it takes to shoot, if anything.
+    #[must_use]
+    pub fn supply(self) -> Option<Supply> {
+        match self.control() {
+            Control::Loaded(supply) => Some(supply),
+            Control::Aimed | Control::Automatic => None,
+        }
+    }
+
+    /// How many [`Supply`]s fit into it.
+    #[must_use]
+    pub fn most_loads(self) -> u32 {
+        match self {
+            Self::Catapult => 4,
+            Self::Cannon => 5,
+            Self::Fireworks => 3,
+            _ => 0,
         }
     }
 

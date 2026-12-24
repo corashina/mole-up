@@ -12,7 +12,7 @@ use std::f32::consts::TAU;
 use glam::Vec3;
 use wars_core::Owner;
 
-use crate::{Body, Person, STEP, Solid, World, aim::launch};
+use crate::{Body, STEP, Solid, aim::launch};
 pub use cannon::Cannon;
 pub use laser::Laser;
 pub use shield::Shield;
@@ -23,8 +23,6 @@ const ASIDE: f32 = 1.2;
 const UP: [f32; 2] = [-0.25, 0.7];
 /// Fastest turn, in radians for each step.
 const TURN: f32 = 4.0 * STEP;
-/// What somebody looks at is at most this far away, in metres.
-const SIGHT: f32 = 45.0;
 
 /// Turns a gun towards a direction, by at most `most` radians.
 fn turn(body: &mut Body, pitch: &mut f32, to: [f32; 2], most: f32) {
@@ -37,13 +35,6 @@ fn turn(body: &mut Body, pitch: &mut f32, to: [f32; 2], most: f32) {
 fn others(owner: Owner, solids: &[(u32, Solid)]) -> Vec<Solid> {
     let solids = solids.iter().map(|(_, solid)| *solid);
     solids.filter(|solid| solid.owner != owner).collect()
-}
-
-/// The place that a person looks at, on a house, the lawn or one of the `others`.
-fn at_look(person: &Person, others: &[Solid], world: &dyn World) -> Vec3 {
-    let far = person.eye + person.intent.look() * SIGHT;
-    let at = world.ray(person.eye, far).unwrap_or(far);
-    first_met(others, person.eye, at).map_or(at, |(_, at)| at)
 }
 
 /// The first box on a straight way, and where the way enters it.

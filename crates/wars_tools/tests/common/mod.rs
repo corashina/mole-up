@@ -255,15 +255,25 @@ impl Fight {
         self.run(STEP);
     }
 
+    /// Puts a person beside their machine, and presses the use key once.
+    pub fn press_key(&mut self, who: Owner, item: Item) {
+        let at = match self.tools.body(who, item) {
+            // Close enough to reach it.
+            Some(body) => body.at.lerp(body.stand(), 0.7),
+            None => self.tools.catapult(who).at + Vec3::Z * who.sign(),
+        };
+        let person = &mut self.people[who.index()];
+        person.eye = at + Vec3::Y * Person::EYES;
+        person.intent.act = true;
+        self.run(STEP);
+        self.people[who.index()].intent.act = false;
+        self.run(STEP);
+    }
+
     /// Puts a person behind their machine with their hands on it.
     pub fn hold(&mut self, who: Owner, item: Item) {
-        let (at, stand) = if item == Item::Catapult {
-            let machine = self.tools.catapult(who);
-            (machine.at, machine.stand())
-        } else {
-            let machine = self.tools.body(who, item).expect("it is there");
-            (machine.at, machine.stand())
-        };
+        let machine = self.tools.body(who, item).expect("it is there");
+        let (at, stand) = (machine.at, machine.stand());
         let eye = |at: Vec3| at + Vec3::Y * Person::EYES;
         let person = &mut self.people[who.index()];
         // Close enough to take hold of it, and then the place where the game puts them.

@@ -1,7 +1,9 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
-use wars_tools::{Item, JobKind, Readiness, Refusal as Refused, Threat as Coming, Tool, Use};
+use wars_tools::{
+    Item, JobKind, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool, Use,
+};
 use wars_ui::fight::{
     Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Prompt, Refusal, Threat, ToolState,
     ToolView,
@@ -50,6 +52,7 @@ impl Display {
                 target: fight.win_share(),
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
+                carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
                 tools: &[],
                 aim,
                 prompt: match fight.opens_door() {
@@ -97,18 +100,23 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
             Readiness::Waiting(left) => ToolState::Waiting { left },
             Readiness::OnItsWay(seconds) => ToolState::OnItsWay { seconds },
             Readiness::Broken => ToolState::Broken,
+            Readiness::Empty => ToolState::Empty,
+            Readiness::Off => ToolState::Off,
         },
         in_use: match tools.holds(you) {
             Some(machine) => machine == item,
             None => held == Tool::Item(item),
         },
         price: tools.price(you, item),
+        ammo: tools.ammo(you, item).map(|two| two.map(|n| n as u8)),
     }
 }
 
 fn prompt(offer: Use) -> Prompt {
     match offer {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
+        Use::Load(item) => Prompt::Load(item),
+        Use::SwitchOn(item) => Prompt::SwitchOn(item),
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
@@ -174,6 +182,7 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::NothingToMark => Refusal::CannotMarkThere,
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
+            Refused::NothingToLoad(item) => Refusal::NothingToLoad(item),
             Refused::LineBusy => Refusal::LineBusy,
             Refused::NothingToSuck => Refusal::NothingToSuck,
             Refused::NoMetal => Refusal::NoMetal,

@@ -2,7 +2,7 @@
 //! arsenal. It knows nothing about the browser.
 
 use wars_core::Owner;
-use wars_tools::{Item, MOST_PLANKS, STEP, Tool, Tools, Vec3, Way as Kind};
+use wars_tools::{Control, Item, MOST_PLANKS, STEP, Supply, Tool, Tools, Vec3, Way as Kind};
 use wars_ui::GameAction;
 use wars_ui::guide::{Tip, Way, Word};
 use wars_ui::screens::Pick;
@@ -14,6 +14,16 @@ const HOLD: &[Word] = &[
     Word::Say("Walk up to it and press"),
     Word::Key(GameAction::Interact),
     Word::Say("to use it."),
+];
+const LOAD: &[Word] = &[
+    Word::Say("Walk up to it and press"),
+    Word::Key(GameAction::Interact),
+    Word::Say("to load it. Then it fires by itself."),
+];
+const SWITCH_ON: &[Word] = &[
+    Word::Say("Walk up to it and press"),
+    Word::Key(GameAction::Interact),
+    Word::Say("to switch it on. Then it works by itself."),
 ];
 const CARRY: &[Word] = &[
     Word::Say("Walk up to it and press"),
@@ -65,7 +75,7 @@ impl Lead {
         };
         *left -= STEP;
         let there = match goal {
-            Goal::Stands(item) => tools.holds(Owner::You) == Some(*item),
+            Goal::Stands(item) => has(tools, *item),
             Goal::Planks => tools.planks(Owner::You) >= MOST_PLANKS,
         };
         if there || *left <= 0.0 {
@@ -84,10 +94,20 @@ impl Lead {
                     Item::Catapult => tools.catapult(you).middle(),
                     _ => tools.body(you, item)?.middle(),
                 };
-                let words = match item.way() {
-                    _ if tools.readiness(you, item) == wars_tools::Readiness::Broken => REPAIR,
-                    Kind::Shield => CARRY,
-                    _ => HOLD,
+                let broken = tools.readiness(you, item) == wars_tools::Readiness::Broken;
+                let (words, at) = match item.control() {
+                    _ if broken => (REPAIR, at),
+                    _ if item.way() == Kind::Shield => (CARRY, at),
+                    Control::Aimed => (HOLD, at),
+                    Control::Automatic => (SWITCH_ON, at),
+                    Control::Loaded(supply) if tools.carries(you, supply) > 0 => (LOAD, at),
+                    Control::Loaded(supply) => {
+                        let lying = tools.lying(you).iter().filter(|one| one.supply == supply);
+                        let places = lying.map(|one| one.at);
+                        let near =
+                            places.min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)));
+                        (gather(supply), near.unwrap_or(at))
+                    }
                 };
                 (item.name(), words, at)
             }
@@ -99,6 +119,33 @@ impl Lead {
             brief: false,
             done: false,
         })
+    }
+}
+
+/// Whether the player holds this machine or shield, or it works without them.
+fn has(tools: &Tools, item: Item) -> bool {
+    let you = Owner::You;
+    match item.control() {
+        Control::Aimed => tools.holds(you) == Some(item),
+        Control::Automatic => tools.is_on(you, item),
+        Control::Loaded(supply) => {
+            let loads = tools.ammo(you, item).map_or(0, |[loads, _]| loads);
+            loads > 0 && tools.carries(you, supply) == 0
+        }
+    }
+}
+
+fn gather(supply: Supply) -> &'static [Word] {
+    match supply {
+        Supply::Stones => &[Word::Say(
+            "It is empty. Walk over the stones in your garden to pick them up.",
+        )],
+        Supply::Potatoes => &[Word::Say(
+            "It is empty. Walk over the potatoes in your garden to pick them up.",
+        )],
+        Supply::Rockets => &[Word::Say(
+            "It is empty. Walk over the rockets in your garden to pick them up.",
+        )],
     }
 }
 
@@ -132,6 +179,18 @@ mod tests {
             let tip = lead.tip(&tools, Vec3::ZERO, 0.0).expect("it is there");
             assert_eq!(tip.title, item.name());
             assert!(tip.way.expect("an arrow").metres > 0);
+        }
+    }
+
+    #[test]
+    fn a_machine_that_works_by_itself_needs_nobody() {
+        let mut tools = tools();
+        for item in [Item::Catapult, Item::Laser] {
+            tools.make_ready(Owner::You, item);
+            let mut lead = Lead::default();
+            lead.choose(Pick::Tool(Tool::Item(item)));
+            lead.step(&tools);
+            assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
         }
     }
 

@@ -139,7 +139,6 @@ sounds! {
     /// A machine loses its power.
     PowerDown = "Power goes away", spec(-20.0, 1, 18.0, 1, 0.2, 0.02), machines::power_down;
     /// The laser is cool again.
-    LaserReady = "Laser is ready", spec(-23.0, 1, 14.0, 2, 0.2, 0.0), machines::laser_ready;
     /// A mirror sends the beam back.
     LaserReturns = "Mirror sends the beam back", spec(-16.0, 1, 24.0, 2, 0.3, 0.02), machines::laser_returns;
     /// Somebody lifts a mattress or puts it down.

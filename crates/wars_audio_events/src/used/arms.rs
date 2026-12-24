@@ -3,7 +3,7 @@
 use wars_audio::Sound;
 use wars_core::Owner;
 use wars_sim::Vector;
-use wars_tools::{Event, Item, Laser, Model, Moment, Readiness};
+use wars_tools::{Event, Item, Laser, Model, Moment};
 
 use super::{Cx, Hum, Used, announces, makes, shout, tip};
 
@@ -19,16 +19,7 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
             shout(owner, Laser::WARM, cx);
             cx.tell(announces(Sound::LaserWarms, at, Laser::WARM));
         }
-        (Item::Laser, Moment::Ends) => {
-            // It ends twice: when the light goes out, and when it is cool.
-            let cool = cx.tools.readiness(owner, item) == Readiness::Ready;
-            let sound = if cool {
-                Sound::LaserReady
-            } else {
-                Sound::PowerDown
-            };
-            cx.tell(makes(sound, at, 1.0));
-        }
+        (Item::Laser, Moment::Ends) => cx.tell(makes(Sound::PowerDown, at, 1.0)),
         (Item::Mirror, Moment::Stopped) => cx.tell(makes(Sound::LaserReturns, at, 1.0)),
         // The beam says the rest.
         _ => {}

@@ -72,6 +72,8 @@ pub enum CellState {
         in_use: bool,
         /// Whether the player lacks the coins for a call.
         too_expensive: bool,
+        /// What is in a machine that the player loads, and how much fits.
+        ammo: Option<[u8; 2]>,
     },
     /// The planks, and how many the player carries.
     Planks(u8),
@@ -207,6 +209,7 @@ pub fn in_a_fight(shop: &Shop, tools: &[ArsenalValues], planks: Option<u8>) -> V
             readiness: tool.readiness,
             in_use: tool.in_use,
             too_expensive: tool.too_expensive,
+            ammo: tool.ammo,
         };
         let cell = match tool.tool {
             Tool::Rocks => Cell::rocks(state),

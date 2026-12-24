@@ -94,16 +94,27 @@ The two houses stand side by side. You also have a garden in front of and behind
 ## 5. Tools
 
 You take five tools into a fight. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal: one square for each tool, in groups, with a strip that says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
-Machines stand in your garden. You walk up to one and aim it. The neighbour can break it, and you can repair it **[T]**.
+Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
+
+**The more advanced and expensive a tool is, the more it does by itself [T].**
+
+| Group | Tools | What you do |
+|---|---|---|
+| You aim | Everything in the hand, and the giant slingshot | Aim and shoot **[T]** |
+| You load, it fires | Catapult (stones **[T]**), potato cannon (potatoes), fireworks (rockets) | Walk over the things that lie in your garden to pick them up **[T]**. You carry four at most. Press a key at the machine to put them in **[C]** |
+| It does everything | Tennis ball machine, lawnmower, washing machine, laser, magnet | Press a key once to switch it on **[C]** |
+
+- Machines that work by themselves fire over time at random places of the other house **[T]**. The cannon goes for a machine now and then **[C]**.
+- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 3% with the catapult, 3.5% with the cannon, the fireworks or the lawnmower, 4.5% with the washing machine and 5.5% with the laser. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
 
 ### 5.1 The first six
 
 | Tool | How you use it | What it does | How to stop it |
 |---|---|---|---|
 | Rocks | In the hand. Hold the button to throw farther | A small hole. Knocks a person over. No limit | Step aside, or a mattress |
-| Catapult | Machine. 8 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
-| Potato cannon | Machine. 3 quick shots, then 10 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
-| Laser | Machine. Fires for 4 s, then cools for 12 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
+| Catapult | Machine. You put stones in, up to 4. 32 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
+| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 9.5 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
+| Laser | Machine. You switch it on. Burns for 4 s, then cools for 52 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
 | Plane by phone | Phone. Costs coins. Comes after 10 s | Drops a piano or a bathtub on the place you marked. The largest hit | Watch the shadow and leave. A firework can hit the plane |
 | Moles | Let them go at the fence. 20 s to arrive | Dig away the ground under one corner. Molehills show their way | A rock or a hose next to the molehill sends them home |
 
@@ -121,7 +132,7 @@ Machines stand in your garden. You walk up to one and aim it. The neighbour can 
 | | Leaf blower | Sends light things back over the fence |
 | From the house | Vacuum cleaner | Sucks in your own furniture and shoots it |
 | | Jumping washing machine | Hops to their house and shakes a room until it cracks |
-| | Tennis ball machine | Keeps the neighbour on the ground while you do something else |
+| | Tennis ball machine | Keeps the neighbour on the ground for a while, then fills for 42 s |
 | | Giant magnet | Pulls metal tools over the fence |
 | By phone | Crane with a wrecking ball | Swings three times. You choose the height |
 | | Water truck | Floods the garden. Soft ground lets the house sink |

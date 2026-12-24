@@ -1,12 +1,13 @@
-//! The firework box. One match sends up six rockets, one after the other. They make many small
-//! bangs, and they are the only thing that reaches a plane.
+//! The firework box. It lights itself as long as there are rockets in it. One match sends up six,
+//! one after the other. They make many small bangs, and they are the only thing that reaches a
+//! plane. When a plane comes into sight, they go there at once.
 
 use glam::Vec3;
 
 use super::{Wait, pass, touches};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
-    Refusal, STEP, Threat, intent::direction, over,
+    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness,
+    STEP, Threat, intent::direction, over,
 };
 
 pub(crate) const MUZZLE: f32 = 0.9;
@@ -15,7 +16,7 @@ const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [0.0, 1.4];
 /// Seconds of burning fuse, which warn the other side, and until the box is full again.
 const FUSE: f32 = 1.5;
-const LOAD: f32 = 14.0;
+const LOAD: f32 = 31.0;
 const ROCKETS: u32 = 6;
 /// Seconds between two rockets.
 const PAUSE: f32 = 0.3;
@@ -97,6 +98,8 @@ impl Rocket {
 #[derive(Debug, Default)]
 pub(super) struct Fireworks {
     pitch: f32,
+    /// It follows a plane, and not a place on the house.
+    follows: bool,
     /// Seconds until the first rocket leaves.
     fuse: Option<f32>,
     /// Rockets that still wait for their turn.
@@ -126,6 +129,18 @@ impl Fireworks {
         }
     }
 
+    /// Turns the box to a place. Returns its new turn.
+    fn point(&mut self, from: Vec3, target: Vec3, cx: &mut Context) -> f32 {
+        let way = target - from;
+        let [low, high] = PITCH;
+        self.pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z)).clamp(low, high);
+        let Some(body) = cx.body.as_deref_mut() else {
+            return 0.0;
+        };
+        body.turn(libm::atan2f(way.x, -way.z), TURN);
+        body.yaw
+    }
+
     fn light(&mut self, from: Vec3, yaw: f32, rockets: u32, cx: &mut Context) {
         self.fuse = Some(FUSE);
         cx.happens(Item::Fireworks, Moment::Warns, from);
@@ -135,6 +150,9 @@ impl Fireworks {
         };
         // The last rocket comes much later than the first.
         let last = PAUSE * (rockets - 1) as f32;
+        if self.follows {
+            return;
+        }
         self.danger = Some(Threat {
             id: cx.new_id(),
             item: Item::Fireworks,
@@ -151,32 +169,44 @@ impl Gadget for Fireworks {
         self.wait.pass();
         self.pause.pass();
         self.rockets.retain_mut(|rocket| rocket.fly(input, cx));
-        let Some(body) = cx.body.as_mut().filter(|body| !body.broken()) else {
+        let Some(body) = cx.body.as_deref().copied() else {
             return;
         };
-        let rockets = ROCKETS + cx.tuning.amount;
-        let busy = self.fuse.is_some() || self.waiting > 0;
-        if input.used && !busy {
-            body.turn(input.person.intent.yaw, TURN);
-            let [low, high] = PITCH;
-            self.pitch = input.person.intent.pitch.clamp(low, high);
+        if body.broken() || cx.pulled {
+            return;
         }
-        let (from, yaw) = (body.at + Vec3::Y * MUZZLE, body.yaw);
+        let rockets = ROCKETS + cx.tuning.amount;
+        let from = body.at + Vec3::Y * MUZZLE;
         if let Some(left) = &mut self.fuse {
             *left -= STEP;
             if over(*left) {
                 self.fuse = None;
                 self.waiting = rockets;
             }
+        } else if self.waiting == 0 && body.loads > 0 {
+            // Nobody waits for the next box when a plane comes.
+            let target = match cx.foe_plane {
+                Some(plane) => Some(plane),
+                None if self.wait.over() => cx.target(from, Reach::Straight),
+                None => None,
+            };
+            self.follows = cx.foe_plane.is_some();
+            if let Some(target) = target {
+                let yaw = self.point(from, target, cx);
+                if let Some(body) = cx.body.as_deref_mut() {
+                    body.loads -= 1;
+                }
+                self.light(from, yaw, rockets, cx);
+            }
+        }
+        if self.follows
+            && let Some(plane) = cx.foe_plane
+        {
+            self.point(from, plane, cx);
         }
         if self.waiting > 0 && self.pause.over() {
+            let yaw = cx.body.as_deref().map_or(body.yaw, |body| body.yaw);
             self.shoot(from, yaw, cx);
-        } else if input.pressed && !busy {
-            if self.wait.over() {
-                self.light(from, yaw, rockets, cx);
-            } else {
-                cx.refuse(Refusal::Loading);
-            }
         }
     }
 

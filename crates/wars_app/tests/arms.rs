@@ -25,8 +25,8 @@ fn run(fight: &mut Fight, seconds: f32, intent: Intent) -> Vec<Event> {
     events
 }
 
-/// Walks to a machine or shield of yours and takes hold of it.
-fn take(fight: &mut Fight, item: Item) {
+/// Walks to a machine of yours and switches it on.
+fn switch_on(fight: &mut Fight, item: Item) {
     let at = fight.tools().body(YOU, item).expect("it stands there").at;
     for _ in 0..600 {
         let way = at - fight.sim().person().feet;
@@ -46,7 +46,7 @@ fn take(fight: &mut Fight, item: Item) {
         act,
         ..Intent::default()
     });
-    assert_eq!(fight.tools().holds(YOU), Some(item));
+    assert!(fight.tools().is_on(YOU, item));
 }
 
 /// Looks at a place, so that the weapon hits it.
@@ -60,23 +60,14 @@ fn at(fight: &Fight, weapon: Weapon, target: Vector) -> Intent {
     }
 }
 
-/// You burn a place with the laser and then go on by `sweep` metres each second. Returns whether a mirror sent the beam back, and the damage to
-/// the neighbour's house.
-fn burn(theirs: Kit, sweep: f32, target: impl Fn(&Fight) -> Vector) -> (bool, f32) {
+/// Your laser burns a place that `target` picks. Returns whether a mirror sent the beam back, and
+/// the damage to the neighbour's house.
+fn burn(theirs: Kit, target: impl Fn(&Fight) -> Vector) -> (bool, f32) {
     let mut fight = fight([Kit::new([Item::Laser]), theirs]);
-    take(&mut fight, Item::Laser);
     let target = target(&fight);
-    // Whoever holds it walks around it while they turn.
-    for _ in 0..3 {
-        let look = at(&fight, Weapon::Laser, target);
-        run(&mut fight, 0.3, look);
-    }
-    let mut events = Vec::new();
-    for second in 0..7 {
-        let along = Vector::X * sweep * second as f32;
-        let look = at(&fight, Weapon::Laser, target + along);
-        events.extend(run(&mut fight, 1.0, Intent { fire: true, ..look }));
-    }
+    fight.fix_target(THEM, Some(target));
+    switch_on(&mut fight, Item::Laser);
+    let events = run(&mut fight, 8.0, Intent::default());
     let returned = events.iter().any(|event| {
         matches!(
             event,
@@ -92,13 +83,13 @@ fn burn(theirs: Kit, sweep: f32, target: impl Fn(&Fight) -> Vector) -> (bool, f3
 
 #[test]
 fn a_laser_cuts_the_house_and_a_mirror_sends_it_back() {
-    let (returned, damage) = burn(Kit::default(), 0.8, |_| Vector::new(-4.0, 1.5, -8.0));
+    let (returned, damage) = burn(Kit::default(), |_| Vector::new(-4.0, 1.5, -8.0));
     assert!(!returned && damage > 0.01, "{damage}");
     let mirror = |fight: &Fight| {
         let body = fight.tools().body(THEM, Item::Mirror);
         body.expect("it stands there").at.with_y(1.0)
     };
-    assert_eq!(burn(Kit::new([Item::Mirror]), 0.0, mirror), (true, 0.0));
+    assert_eq!(burn(Kit::new([Item::Mirror]), mirror), (true, 0.0));
 }
 
 #[test]

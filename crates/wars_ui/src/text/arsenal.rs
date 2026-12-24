@@ -66,15 +66,23 @@ pub fn state(state: &CellState) -> String {
         }
         CellState::Locked(why) => format!("Locked. {why}"),
         CellState::Fight {
+            readiness: Readiness::Ready | Readiness::Waiting(_),
+            ammo: Some([loads, most]),
+            ..
+        } => format!("{loads} of {most} loads in it"),
+        CellState::Fight {
             readiness,
             in_use,
             too_expensive,
+            ..
         } => match readiness {
             Readiness::Broken => "Broken. Repair it first",
-            Readiness::Waiting(_) => "Still loading",
+            Readiness::Empty => "Empty",
+            Readiness::Off => "Switched off",
             Readiness::OnItsWay(seconds) => return format!("On its way, {seconds} s"),
             Readiness::Ready if *too_expensive => "Not enough coins",
             Readiness::Ready if *in_use => "In use",
+            Readiness::Waiting(_) => "Still loading",
             Readiness::Ready => "Ready",
         }
         .to_owned(),

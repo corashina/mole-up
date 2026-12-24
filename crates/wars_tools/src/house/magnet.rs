@@ -2,8 +2,8 @@ use glam::Vec3;
 use wars_core::{Owner, Parcel};
 
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal,
-    STEP, Threat, aim::launch, over,
+    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness, STEP,
+    Threat, aim::launch, over,
 };
 
 /// Seconds that it hums before it pulls, and that something flies to it.
@@ -11,8 +11,12 @@ const HUMS: f32 = 2.5;
 const PULLS: f32 = 1.4;
 /// It keeps a machine for this long, in seconds.
 const KEEPS: f32 = 14.0;
-const COOLS: f32 = 16.0;
-/// It finds metal this close to the marked place, in metres.
+const COOLS: f32 = 12.0;
+/// Share of the times that it goes for a machine, if there is one.
+const BORROWS: f32 = 0.5;
+/// Seconds until it looks again after it found nothing.
+const LOOKS: f32 = 2.0;
+/// It finds metal this close to the place that it points at, in metres.
 const REACH: f32 = 4.5;
 /// It turns this far to each side, in radians.
 const SIDE: f32 = 1.2;
@@ -22,7 +26,7 @@ const HIGH: f32 = 3.0;
 const FRONT: f32 = 1.5;
 /// Furniture hits every wall on its way this hard, in joules, but not more often than so many
 /// times a second.
-const BREAKS: f32 = 3_000.0;
+const BREAKS: f32 = 9_000.0;
 const OFTEN: f32 = 6.0;
 
 /// Something metal, and where it was.
@@ -52,7 +56,8 @@ enum State {
     Cooling(f32),
 }
 
-/// Pulls a machine of the other side over the fence for a while, or furniture through the wall.
+/// Pulls a machine of the other side over the fence for a while, or furniture through the wall. It
+/// chooses by itself.
 #[derive(Debug)]
 pub(crate) struct Magnet {
     state: State,
@@ -92,11 +97,29 @@ fn front(body: &Body) -> Vec3 {
 }
 
 impl Magnet {
-    fn start(&mut self, input: &Input, cx: &mut Context, at: Vec3) {
-        let mark = cx.mark(input.person);
-        let Some(found) = mark.and_then(|mark| metal(cx, mark)) else {
-            return cx.refuse(Refusal::NoMetal);
+    /// Goes for a random machine or for furniture, about as often.
+    fn start(&mut self, cx: &mut Context, at: Vec3) {
+        let foe = cx.owner.other();
+        let metal_ones = |body: &&Body| {
+            body.owner == foe && !body.away && !body.broken() && body.item.is_metal()
         };
+        let machines = cx.bodies.iter().filter(metal_ones);
+        let machines: Vec<Vec3> = machines.map(|body| body.at).collect();
+        let one = (cx.roll() * machines.len() as f32) as usize;
+        let borrows = !cx.dice.is_fixed(foe) && cx.roll() < BORROWS;
+        let near = match machines.get(one).filter(|_| borrows) {
+            Some(place) => Some(*place),
+            None => cx.target(at, Reach::Straight),
+        };
+        let Some(found) = near.and_then(|near| metal(cx, near)) else {
+            // Nothing there. It looks again a little later.
+            self.state = State::Cooling(LOOKS);
+            return;
+        };
+        let way = found.at() - at;
+        if let Some(body) = cx.body.as_deref_mut() {
+            body.turn(libm::atan2f(way.x, -way.z), SIDE);
+        }
         self.state = State::Humming(found, HUMS);
         self.id = cx.new_id();
         cx.happens(Item::Magnet, Moment::Warns, at);
@@ -145,7 +168,7 @@ impl Magnet {
 }
 
 impl Gadget for Magnet {
-    fn step(&mut self, input: &Input, cx: &mut Context) {
+    fn step(&mut self, _input: &Input, cx: &mut Context) {
         if let Some(parcel) = self.lost.take() {
             cx.orders.push(Order::Drop {
                 object: parcel.object,
@@ -157,14 +180,13 @@ impl Gadget for Magnet {
         if body.broken() {
             return;
         }
-        if input.used && matches!(self.state, State::Ready) {
-            body.turn(input.person.intent.yaw, SIDE);
+        let (at, to, on) = (body.middle(), front(body), body.on);
+        if cx.pulled {
+            return;
         }
-        let (at, to) = (body.middle(), front(body));
         let end = State::Cooling(COOLS * cx.tuning.wait);
         match self.state {
-            State::Ready if input.pressed => self.start(input, cx, at),
-            State::Cooling(_) if input.pressed => cx.refuse(Refusal::Loading),
+            State::Ready if on => self.start(cx, at),
             State::Ready => {}
             State::Humming(found, left) if over(left - STEP) => {
                 // It can have moved, or be gone.

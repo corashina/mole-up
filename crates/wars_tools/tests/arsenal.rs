@@ -2,11 +2,14 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 use common::{Fight, THEM, YOU};
 use wars_sim::RoomStatus;
-use wars_tools::{Item, STEP, Tool, Vec3, Way, Weapon, aim::aim};
+use wars_tools::{Control, Item, STEP, Tool, Vec3, Way, Weapon, aim::aim};
 
 const HOUSES: usize = 10;
 /// Where a player may aim: walls downstairs and upstairs, the roof and the foot of a corner.
@@ -31,11 +34,20 @@ struct Outcome {
     refused: bool,
 }
 
-/// Uses a tool once, aimed as well as it can be, and waits until it is over.
+/// Uses a tool once, aimed as well as it can be, and waits until it is over. A machine that fires
+/// by itself does so for a minute, always at the same place.
 fn use_once(house: usize, item: Item, target: Vec3) -> Outcome {
     let mut fight = Fight::at(house, &[item]);
     // Out of the way of everything that flies.
     fight.people[1].eye = Vec3::new(-9.0, 1.6, -4.0);
+    if item.control() != Control::Aimed {
+        fight.tools.fix_target(THEM, Some(target));
+        for _ in 0..60 {
+            fight.tools.make_ready(YOU, item);
+            fight.run(1.0);
+        }
+        return outcome(&fight);
+    }
     if item.way() == Way::Machine {
         fight.hold(YOU, item);
     } else {
@@ -49,19 +61,16 @@ fn use_once(house: usize, item: Item, target: Vec3) -> Outcome {
     let hold = aim_at(&mut fight, item, target);
     fight.run(STEP);
     fight.fire(YOU, hold);
-    if item == Item::Laser {
-        fight.run(2.0);
-        for i in 0..40 {
-            fight.look(YOU, target + Vec3::X * 0.08 * i as f32);
-            fight.run(0.1);
-        }
-    }
     fight.run(match item {
         Item::Moles => 45.0,
         Item::Goats | Item::Crane => 40.0,
-        Item::WaterTruck | Item::Lawnmower | Item::Plane => 25.0,
+        Item::WaterTruck | Item::Plane => 25.0,
         _ => 15.0,
     });
+    outcome(&fight)
+}
+
+fn outcome(fight: &Fight) -> Outcome {
     let rooms = fight.sim.rooms();
     let fallen = rooms
         .iter()
@@ -85,26 +94,17 @@ fn suck_furniture(fight: &mut Fight, x: f32) {
 /// Turns the player to where the shot has to go. Returns how long to hold the button.
 fn aim_at(fight: &mut Fight, item: Item, target: Vec3) -> f32 {
     let weapon = [
-        Weapon::Catapult,
         Weapon::Gnomes,
         Weapon::BowlingBall,
         Weapon::FryingPan,
         Weapon::Slingshot,
-        Weapon::Fireworks,
-        Weapon::Lawnmower,
         Weapon::Hose,
-        Weapon::Cannon,
-        Weapon::Laser,
-        Weapon::TennisMachine,
-        Weapon::Washer,
-        Weapon::Magnet,
         Weapon::Phone,
     ]
     .into_iter()
     .find(|weapon| weapon.item() == Some(item));
     let from = match item {
-        Item::Catapult => fight.tools.catapult(YOU).at + Vec3::Y * 1.6,
-        Item::Slingshot | Item::Fireworks | Item::Lawnmower => {
+        Item::Slingshot => {
             let body = fight.tools.body(YOU, item).expect("it stands there");
             weapon.expect("it can be aimed").muzzle(body.at)
         }
@@ -179,6 +179,50 @@ fn table() {
         });
         println!("{:16} {house:5} | {}", item.id(), cells.join("| "));
     });
+}
+
+/// Prints how much of a house every machine that fires by itself breaks in a minute, at places of
+/// its own choice. The more it costs, the more it should break:
+/// `cargo test --release -p wars_tools --test arsenal minute -- --ignored --nocapture`
+#[test]
+#[ignore = "takes a minute and only prints"]
+fn minute() {
+    const MINUTES: u32 = 2;
+    let only = std::env::var("ITEM").ok();
+    let wanted = |item: &Item| match &only {
+        Some(only) => only.split(',').any(|id| id == item.id()),
+        None => item.control() != Control::Aimed && *item != Item::TennisMachine,
+    };
+    let machines: Vec<_> = Item::ALL.iter().copied().filter(wanted).collect();
+    let jobs: Vec<_> = machines
+        .iter()
+        .flat_map(|item| (0..HOUSES).map(move |house| (*item, house)))
+        .collect();
+    let shares = Mutex::new(vec![[0.0; HOUSES]; machines.len()]);
+    each(&jobs, |&(item, house)| {
+        let mut fight = Fight::at(house, &[item]);
+        fight.people[1].eye = Vec3::new(-9.0, 1.6, -4.0);
+        for _ in 0..MINUTES * 12 {
+            fight.tools.make_ready(YOU, item);
+            fight.run(5.0);
+        }
+        let row = machines.iter().position(|one| *one == item).expect("known");
+        let share = outcome(&fight).damage * 100.0 / MINUTES as f32;
+        shares.lock().expect("nobody panics")[row][house] = share;
+    });
+    let shares = shares.into_inner().expect("nobody panics");
+    for (item, row) in machines.iter().zip(shares) {
+        let mean = row.iter().sum::<f32>() / HOUSES as f32;
+        let cells = row.map(|share| format!("{share:5.1}"));
+        let mut sorted = row;
+        sorted.sort_by(f32::total_cmp);
+        let usual = sorted[HOUSES / 2];
+        let name = item.id();
+        println!(
+            "{name:16} mean {mean:5.1}%, usually {usual:5.1}% a minute |{}",
+            cells.join("")
+        );
+    }
 }
 
 /// Whatever a player pays for must change something. The other tools help, and say so in the shop.

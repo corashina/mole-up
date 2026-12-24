@@ -51,7 +51,7 @@ test("a machine that the player chooses gets an arrow that leads to it", async (
   await open(page);
   await button(page, /^Catapult/).click();
   const tip = page.locator(".tip");
-  await expect(tip).toContainText("Walk up to it");
+  await expect(tip).toContainText("Walk over the stones");
   await expect(tip).toContainText(/\d+ m/);
 });
 

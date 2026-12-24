@@ -1,6 +1,7 @@
 //! What the game says about itself, for tests and bug reports. Reading it never changes the game.
 
 use wars_core::Owner;
+use wars_tools::Supply;
 use wasm_bindgen::prelude::*;
 
 use crate::Playing;
@@ -63,13 +64,20 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
         Some((Owner::You, _)) => r#""you""#,
         Some((Owner::Neighbour, _)) => r#""neighbour""#,
     };
+    let tools = fight.tools();
+    let lying = tools.lying(Owner::You).iter();
+    let lying: Vec<String> = lying.map(|one| place(one.at.to_array())).collect();
+    let carried = Supply::ALL.map(|supply| tools.carries(Owner::You, supply));
     vec![
+        ("lying", format!("[{}]", lying.join(","))),
+        ("carried", carried.iter().sum::<u32>().to_string()),
+        ("stones", tools.catapult(Owner::You).loads.to_string()),
         ("you", place(sim.person().feet.to_array())),
         ("neighbour", place(fight.neighbour(1.0).at.to_array())),
         ("yours", format!("{:.4}", fight.damage(Owner::You))),
         ("theirs", format!("{:.4}", fight.damage(Owner::Neighbour))),
         ("coins", fight.coins(Owner::You).to_string()),
-        ("planks", fight.tools().planks(Owner::You).to_string()),
+        ("planks", tools.planks(Owner::You).to_string()),
         ("down", format!("{:.2}", sim.down(Owner::You))),
         ("flying", sim.flying().len().to_string()),
         ("pieces", sim.pieces().len().to_string()),

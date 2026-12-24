@@ -15,6 +15,7 @@ use crate::{
     Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
     Threat, Tuning, World,
     animals::Animals,
+    auto::{Dice, Reach},
     calls::{Crane, Line, Pizza, Vehicle, WaterTruck},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
@@ -147,6 +148,8 @@ pub struct Context<'a> {
     pub bodies: &'a [Body],
     /// The machine, if the tool is one. Turn it with [`Body::turn`].
     pub body: Option<&'a mut Body>,
+    /// A magnet holds the machine somewhere else, so it does nothing.
+    pub pulled: bool,
     pub tuning: Tuning,
     /// Where the plane of the other side is, while it still has its load.
     pub foe_plane: Option<Vec3>,
@@ -155,6 +158,7 @@ pub struct Context<'a> {
     /// The same in every run of the same fight.
     pub seed: u32,
     pub(crate) next_id: &'a mut u32,
+    pub(crate) dice: &'a mut Dice,
     pub orders: &'a mut Vec<Order>,
     pub events: &'a mut Vec<Event>,
     pub effects: &'a mut Vec<Effect>,
@@ -210,6 +214,16 @@ impl Context<'_> {
         *self.next_id
     }
 
+    /// A random place of the other house that still stands, for a machine that shoots from `from`.
+    pub fn target(&mut self, from: Vec3, reach: Reach) -> Option<Vec3> {
+        self.dice.place(self.world, self.owner.other(), from, reach)
+    }
+
+    /// A new number from 0 to 1. It is the same in every run of the same fight.
+    pub fn roll(&mut self) -> f32 {
+        self.dice.roll()
+    }
+
     /// The place on the other side that this person looks at, for whatever is called there.
     #[must_use]
     pub fn mark(&self, person: &Person) -> Option<Vec3> {
@@ -262,6 +276,10 @@ pub struct Body {
     pub health: u32,
     /// It is somewhere else for now, so nobody can hold or hit it.
     pub away: bool,
+    /// What is in it, for a machine that is [loaded](crate::Control::Loaded).
+    pub loads: u32,
+    /// Whether an [automatic](crate::Control::Automatic) machine was switched on.
+    pub on: bool,
 }
 
 impl Body {
@@ -273,6 +291,8 @@ impl Body {
             yaw: crate::ahead(owner),
             health: item.health() + tuning.health,
             away: false,
+            loads: 0,
+            on: false,
         }
     }
 
@@ -285,6 +305,11 @@ impl Body {
     #[must_use]
     pub fn broken(&self) -> bool {
         self.health == 0
+    }
+
+    /// Whether it can work by itself now: it is whole and on.
+    pub(crate) fn runs(&self) -> bool {
+        self.on && !self.broken()
     }
 
     /// Turns it to `yaw`, but not farther than `most` radians from straight over the fence.
@@ -303,6 +328,10 @@ impl Body {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Readiness {
     Ready,
+    /// There is nothing in it to shoot. See [`crate::Supply`].
+    Empty,
+    /// Nobody has switched it on.
+    Off,
     /// It loads or cools. Share of the wait that is left, from 1 to 0.
     Waiting(f32),
     /// Something was sent and arrives in this many seconds.
@@ -366,6 +395,8 @@ pub enum Model {
     LyingStone,
     LyingPiano,
     LyingBathtub,
+    /// For the cannon. It lies in the garden.
+    Potato,
     FireworkBox,
     Rocket,
     Lawnmower,

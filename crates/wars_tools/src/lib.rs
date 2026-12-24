@@ -18,6 +18,7 @@ pub use wars_core::Parcel;
 pub mod aim;
 mod animals;
 mod arms;
+mod auto;
 mod calls;
 mod catapult;
 mod event;
@@ -30,21 +31,24 @@ mod load;
 mod phone;
 mod repair;
 mod solid;
+mod supply;
 mod tools;
 
 pub use aim::{Aim, Weapon};
 pub use animals::{Animal, AnimalAction, AnimalKind};
 pub use arms::{Cannon, Laser, Shield};
+pub use auto::Reach;
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
 pub use glam::Vec3;
 pub use intent::{Intent, Person, Tool};
-pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, USUAL_ITEMS, Way};
+pub use kit::{Control, Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, USUAL_ITEMS, Way};
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
 pub use solid::Solid;
+pub use supply::{Lying, MOST_CARRIED, Supply};
 pub use tools::{Tools, Wall, World, Yard};
 
 /// Length of one step in seconds.
