@@ -6,6 +6,7 @@ use crate::{
     Job, JobKind, Kit, Load, Loot, MOST_PLANKS, Model, Order, PLACES, Part, Person, Plane,
     Readiness, Refusal, SHIELDS, STEP, Solid, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
+    calls::Vehicle,
     catapult::{self, Done, LET_GO_REACH},
     gadget, over,
     repair::{Progress, Work},
@@ -286,10 +287,12 @@ impl Tools {
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
+        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
+        let traffic: Vec<_> = vehicles.collect();
         let bodies: Vec<_> = self.bodies().copied().collect();
         self.find_loot();
         for slot in 0..self.slots.len() {
-            self.run(slot, people, world, (&solids, &bodies));
+            self.run(slot, people, world, (&solids, &traffic, &bodies));
         }
         self.apply_effects();
         for owner in Owner::BOTH {
@@ -336,7 +339,7 @@ impl Tools {
         index: usize,
         people: &[Person; 2],
         world: &impl World,
-        (solids, bodies): (&[(u32, Solid)], &[Body]),
+        (solids, traffic, bodies): (&[(u32, Solid)], &[Vehicle], &[Body]),
     ) {
         let slot = &mut self.slots[index];
         let owner = slot.owner;
@@ -363,6 +366,7 @@ impl Tools {
             owner,
             world,
             solids,
+            traffic,
             bodies,
             body: slot.body.as_mut(),
             tuning: slot.tuning,

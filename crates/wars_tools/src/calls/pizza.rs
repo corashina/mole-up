@@ -1,7 +1,6 @@
 use glam::Vec3;
-use wars_core::Owner;
 
-use super::Visit;
+use super::{Vehicle, Visit};
 use crate::{Context, Input, Item, Model, Moment, Order, Part, Person, STEP, Threat, over};
 
 /// Seconds from the call until the courier rings, and until they give up.
@@ -13,12 +12,14 @@ const NEAR: f32 = 1.8;
 const TALKS: f32 = 4.0;
 /// Coins that go to the caller when nobody opens.
 const BILL: u32 = 60;
-const LEAVES: f32 = 5.0;
+const LEAVES: f32 = 6.0;
 /// Metres per second on the scooter.
 const RIDES: f32 = 4.0;
-/// The side fences are this far from the middle along x. The scooter jumps over them.
-const FENCE: f32 = 12.0;
-const JUMP: [f32; 2] = [2.2, 1.7];
+/// The scooter jumps over the side fence and both lanes of the street in one go, high enough for a
+/// truck that stands there. The middle of the jump along x, half its length and its height, in
+/// metres.
+const STREET: f32 = 15.7;
+const JUMP: [f32; 2] = [5.4, 6.5];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Courier {
@@ -33,26 +34,36 @@ enum Courier {
 /// A courier at the other person's door. That person goes there, or pays for the pizza.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Pizza {
-    /// Who phoned.
-    owner: Owner,
     /// Where the courier rings.
     door: Vec3,
+    /// The sides from where the courier comes and to where they leave, along x.
+    sides: [f32; 2],
     courier: Courier,
     id: u32,
 }
 
 impl Pizza {
-    /// In from the side of the house, along its front, and out on the other side.
+    /// In from the side of the house, along its front, and out again.
     fn position(&self) -> Vec3 {
-        let seconds = match self.courier {
-            Courier::Coming { left } => -left,
+        let aside = match self.courier {
+            Courier::Coming { left } => self.sides[0] * left,
             Courier::Ringing { .. } => 0.0,
-            Courier::Leaving { since } => since,
+            Courier::Leaving { since } => self.sides[1] * since,
         };
-        let x = self.door.x + self.owner.sign() * RIDES * seconds;
+        let x = self.door.x + RIDES * aside;
         let [half, high] = JUMP;
-        let off = (x.abs() - FENCE) / half;
+        let off = (x.abs() - STREET) / half;
         Vec3::new(x, high * (1.0 - off * off).max(0.0), self.door.z)
+    }
+}
+
+/// The side where no truck or crane is at work, and otherwise the first one.
+fn free_side(first: f32, traffic: &[Vehicle]) -> f32 {
+    let busy = |side: f32| traffic.iter().any(|vehicle| vehicle.is_beside(side));
+    if busy(first) && !busy(-first) {
+        -first
+    } else {
+        first
     }
 }
 
@@ -60,8 +71,9 @@ impl Visit for Pizza {
     const ITEM: Item = Item::Pizza;
 
     fn new(_caller: &Person, _mark: Vec3, cx: &mut Context) -> Self {
+        let from = free_side(-cx.owner.sign(), cx.traffic);
         Self {
-            owner: cx.owner,
+            sides: [from, -from],
             door: cx.world.door(cx.owner.other()),
             courier: Courier::Coming { left: COMES },
             id: cx.new_id(),
@@ -70,6 +82,9 @@ impl Visit for Pizza {
 
     fn step(&mut self, input: &Input, cx: &mut Context) -> bool {
         let host = input.foe;
+        if matches!(self.courier, Courier::Ringing { .. }) {
+            self.sides[1] = free_side(-self.sides[0], cx.traffic);
+        }
         match &mut self.courier {
             Courier::Coming { left } => {
                 *left -= STEP;
@@ -131,7 +146,11 @@ impl Visit for Pizza {
     }
 
     fn show(&self, out: &mut Vec<Part>) {
-        let yaw = self.owner.sign() * std::f32::consts::FRAC_PI_2;
+        let heads = match self.courier {
+            Courier::Leaving { .. } => self.sides[1],
+            _ => -self.sides[0],
+        };
+        let yaw = heads * std::f32::consts::FRAC_PI_2;
         out.push(Part::new(Model::Courier, self.position(), yaw));
     }
 }
