@@ -1,0 +1,27 @@
+[package]
+name = "wars_art_viewer"
+description = "Browser page for looking at a fight. Not part of the game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+glam = "0.34.4"
+wars_art = { path = "../wars_art" }
+wars_core = { path = "../wars_core" }
+wars_homes = { path = "../wars_homes" }
+wars_levels = { path = "../wars_levels" }
+wars_render = { path = "../wars_render" }
+wars_sim = { path = "../wars_sim" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+glow = { workspace = true }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["console", "HtmlCanvasElement", "WebGl2RenderingContext", "WebGlContextAttributes"] }
+
+[lints]
+workspace = true

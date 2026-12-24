@@ -1,0 +1,289 @@
+//! Joins the menus, the display and the saves to the game.
+
+use wars_core::Owner;
+use wars_gear::save::SaveDocument;
+use wars_gear::save::{self, Loaded};
+use wars_gear::{FreePlay, Progress, Shop};
+use wars_guide::Lessons;
+use wars_levels::{Campaign, House, Rules};
+use wars_tools::Kit;
+use wars_ui::dom::{LocalStore, Ui};
+use wars_ui::guide::GuideView;
+use wars_ui::screens::{Ending, HouseReport, Mode};
+use wars_ui::{GameAction, Settings, UiAction};
+use wasm_bindgen::JsValue;
+use web_sys::HtmlElement;
+
+use crate::{Controls, Display, Fight, Playing, career};
+
+/// The player sees the end of the fight for this many seconds before the result covers it.
+const SEE_THE_END: f32 = 4.0;
+
+/// What the page has to do because of the menus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// Build this house afresh. Holds its place in the campaign.
+    Start(usize),
+    /// Forget the fight.
+    Leave,
+    /// Take over the settings.
+    Settings,
+}
+
+pub struct Menus {
+    ui: Ui,
+    campaign: Campaign,
+    shop: Shop,
+    progress: Progress,
+    free: FreePlay,
+    mode: Mode,
+    lessons: Lessons,
+    /// The house being fought at, as its place in the campaign.
+    house: Option<usize>,
+    /// The result of this fight is saved, and the player sees it or has seen it.
+    finished: bool,
+}
+
+impl Menus {
+    /// Shows the title inside an element that covers the canvas.
+    pub fn new(overlay: &HtmlElement) -> Result<Self, JsValue> {
+        let explain = |error: &dyn std::fmt::Display| JsValue::from_str(&error.to_string());
+        let campaign = wars_levels::campaign().map_err(|error| explain(&error))?;
+        let ui = Ui::new(overlay)?;
+        let shop = career::shop(&campaign);
+        ui.fill_shop(shop.clone());
+        let progress = ui.load::<Progress>().unwrap_or_default();
+        ui.show_progress(&progress, career::house_cards(&campaign, &progress));
+        let free: FreePlay = load_quietly();
+        ui.show_free_play(&free.player(&shop), career::free_cards(&campaign));
+        Ok(Self {
+            ui,
+            campaign,
+            shop,
+            progress,
+            free,
+            mode: Mode::default(),
+            lessons: load_quietly(),
+            house: None,
+            finished: false,
+        })
+    }
+
+    pub fn house(&self, number: usize) -> &House {
+        &self.campaign.houses[number]
+    }
+
+    /// What you and the neighbour bring into a fight at this place in the campaign.
+    pub fn kits(&self, number: usize) -> [Kit; 2] {
+        let (campaign, shop) = (&self.campaign, &self.shop);
+        let house = &campaign.houses[number];
+        match self.mode {
+            Mode::Street => career::kits(campaign, shop, &self.progress, house, self.mode),
+            Mode::Free => career::kits(campaign, shop, &self.free.player(shop), house, self.mode),
+        }
+    }
+
+    /// Yours and then the neighbour's.
+    pub fn houses(&self, number: usize) -> [&House; 2] {
+        self.campaign.pair(number)
+    }
+
+    /// Covers the picture while this house is built. `None` shows the picture again.
+    pub fn show_loading(&self, number: Option<usize>) {
+        self.ui
+            .show_loading(number.map(|number| self.house(number).name.as_str()));
+    }
+
+    pub fn rules(&self) -> &Rules {
+        &self.campaign.rules
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.ui.settings()
+    }
+
+    /// Whether the world must stand still.
+    pub fn is_paused(&self) -> bool {
+        self.ui.is_paused()
+    }
+
+    /// Whether the player is in a fight, paused or not.
+    pub fn in_house(&self) -> bool {
+        self.house.is_some()
+    }
+
+    /// Passes the keys and the mouse on, or lets go of them while a menu is open.
+    pub fn steer(&self, controls: &mut Controls, kit: &Kit) {
+        if self.ui.is_playing() {
+            controls.turn(self.ui.take_look());
+            controls.read(|action| self.ui.held(action));
+            controls.choose(kit, |action| self.ui.take_pressed(action));
+        } else {
+            controls.release_all();
+        }
+    }
+
+    /// Whether the player wants to go back to their garden.
+    pub fn wants_home(&self) -> bool {
+        self.ui.take_pressed(GameAction::Garden)
+    }
+
+    /// Forgets the keys that were pressed while a fight was built.
+    pub fn forget_presses(&self) {
+        for action in GameAction::ALL {
+            self.ui.take_pressed(action);
+        }
+    }
+
+    /// Handles what the player chose since the last frame.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        let actions = self.ui.take_actions();
+        actions
+            .into_iter()
+            .filter_map(|action| self.react(action))
+            .collect()
+    }
+
+    fn react(&mut self, action: UiAction) -> Option<Request> {
+        match action {
+            UiAction::Play(mode) => {
+                self.mode = mode;
+                None
+            }
+            UiAction::StartHouse(id) => {
+                let number = self.campaign.houses.iter().position(|h| h.id == id)?;
+                Some(self.start(number))
+            }
+            UiAction::RestartHouse => {
+                let number = self.house?;
+                Some(self.start(number))
+            }
+            UiAction::LeaveHouse => {
+                self.house = None;
+                Some(Request::Leave)
+            }
+            UiAction::Buy(id) => {
+                // The button only works when it can be bought.
+                if self.shop.buy(&mut self.progress, &id).is_ok() {
+                    self.progress_changed();
+                }
+                None
+            }
+            UiAction::Pack(id) if self.mode == Mode::Free => {
+                let mut player = self.free.player(&self.shop);
+                if self.shop.pack(&mut player, &id).is_ok() {
+                    self.free.remember(&self.shop, &player);
+                    self.ui.save(&self.free);
+                    let cards = career::free_cards(&self.campaign);
+                    self.ui.show_free_play(&player, cards);
+                }
+                None
+            }
+            UiAction::Pack(id) => {
+                if self.shop.pack(&mut self.progress, &id).is_ok() {
+                    self.progress_changed();
+                }
+                None
+            }
+            UiAction::ResetProgress => {
+                self.progress = Progress::default();
+                self.learnt(&Lessons::default());
+                self.progress_changed();
+                None
+            }
+            UiAction::SettingsChanged => Some(Request::Settings),
+            UiAction::Pause | UiAction::Resume => None,
+        }
+    }
+
+    fn start(&mut self, number: usize) -> Request {
+        self.house = Some(number);
+        self.finished = false;
+        Request::Start(number)
+    }
+
+    /// Shows how the fight is going. Touches the page only where a visible value changed.
+    pub fn show(&mut self, playing: &mut Playing, controls: &Controls) {
+        if self.house.is_none() {
+            return;
+        }
+        if let Some(why) = playing.take_refusal() {
+            self.ui.refuse(why);
+        }
+        let intent = controls.intent();
+        let fight = &playing.fight;
+        let display = Display::new(fight, intent.tool, intent.yaw);
+        self.ui.update_fight(&display.view());
+        // Whoever pauses now sees the result at once. The pause menu would let them leave without it.
+        if let Some((winner, seconds)) = fight.winner()
+            && !self.finished
+            && (seconds > SEE_THE_END || self.ui.is_paused())
+        {
+            self.finish(winner, fight);
+        }
+    }
+
+    /// What the player has learnt so far.
+    pub fn lessons(&self) -> Lessons {
+        self.lessons.clone()
+    }
+
+    pub fn learnt(&mut self, lessons: &Lessons) {
+        self.lessons = lessons.clone();
+        self.ui.save(lessons);
+    }
+
+    pub fn show_guide(&self, view: &GuideView) {
+        self.ui.show_guide(view);
+    }
+
+    fn finish(&mut self, winner: Owner, fight: &Fight) {
+        let Some(number) = self.house else {
+            return;
+        };
+        self.finished = true;
+        let house = &self.campaign.houses[number];
+        let theirs = fight.damage(Owner::Neighbour);
+        let won = winner == Owner::You;
+        let mut report = HouseReport {
+            house: house.name.clone(),
+            ending: if won { Ending::Won } else { Ending::Lost },
+            theirs,
+            yours: fight.damage(Owner::You),
+            kept: 0,
+            prize: 0,
+            last: false,
+            news: Vec::new(),
+        };
+        if self.mode == Mode::Free {
+            self.ui.show_result(report);
+            return;
+        }
+        let left = fight.coins(Owner::You);
+        let before = self.progress.clone();
+        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
+        let news = self.shop.news(&before, &self.progress);
+        report.kept = pay.kept;
+        report.prize = pay.prize;
+        report.last = career::beat_everybody(&self.campaign, &self.progress)
+            && !career::beat_everybody(&self.campaign, &before);
+        report.news = news.map(|one| one.name.clone()).collect();
+        self.progress_changed();
+        self.ui.show_result(report);
+    }
+
+    fn progress_changed(&self) {
+        self.ui.save(&self.progress);
+        let cards = career::house_cards(&self.campaign, &self.progress);
+        self.ui.show_progress(&self.progress, cards);
+    }
+}
+
+/// For what is not worth a message when it is lost: the hints already seen, and the tools packed in
+/// free play.
+fn load_quietly<T: SaveDocument + Default>() -> T {
+    match save::load(&LocalStore) {
+        Ok(Loaded::Latest(document) | Loaded::Backup(document)) => document,
+        _ => T::default(),
+    }
+}

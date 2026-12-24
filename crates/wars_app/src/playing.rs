@@ -1,0 +1,108 @@
+//! The fight being played, with its sound, its hints and how it feels. It knows nothing about the
+//! browser.
+
+use wars_audio::{Director, Ear, Event as Heard, Fight as Ended, Scene};
+use wars_audio_events::{SoundLink, ear};
+use wars_core::Owner;
+use wars_feel::Feel;
+use wars_guide::{Guide, Lessons};
+use wars_levels::{House, Rules};
+use wars_sim::Sim;
+use wars_tools::Kit;
+use wars_ui::fight::Refusal;
+use wars_ui::guide::GuideView;
+
+use crate::{Fight, Intent, display, hands::Follow, neighbours};
+
+pub struct Playing {
+    pub fight: Fight,
+    pub feel: Feel,
+    pub guide: Guide,
+    pub hands: Follow,
+    sound: SoundLink,
+    refusal: Option<Refusal>,
+}
+
+impl Playing {
+    /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
+    /// and the neighbour bring. `seed` decides what
+    /// happens by chance, and `lessons` is what the player knows already.
+    #[must_use]
+    pub fn new(
+        sim: Sim,
+        houses: [&House; 2],
+        rules: &Rules,
+        kits: [Kit; 2],
+        seed: u64,
+        lessons: Lessons,
+    ) -> Self {
+        let mut sound = SoundLink::new(&sim, rules.win_share);
+        sound.person = neighbours::voice(&houses[Owner::Neighbour.index()].id);
+        Self {
+            feel: Feel::default(),
+            hands: Follow::default(),
+            guide: Guide::new(&sim, lessons),
+            sound,
+            refusal: None,
+            fight: Fight::new(sim, houses, rules, kits, seed),
+        }
+    }
+
+    /// Moves the fight on by one step. `director` hears what happens, if there is sound.
+    pub fn step(&mut self, intent: &Intent, director: Option<&mut Director>) {
+        let fight = &mut self.fight;
+        let before = fight.winner();
+        fight.step(intent);
+        self.feel.step(fight.sim(), &intent.walk());
+        self.hands.step(fight);
+        let used = fight.tool_events();
+        self.refusal = display::refusal(used).or(self.refusal);
+        self.guide.step(
+            fight.sim(),
+            fight.tools(),
+            used,
+            fight.coins(Owner::You),
+            intent.yaw,
+        );
+        let Some(director) = director else {
+            return;
+        };
+        let neighbour = fight.neighbour(1.0).at.to_array();
+        let events = fight.rival().events();
+        let tools = before.is_none().then(|| fight.tools());
+        self.sound
+            .step(fight.sim(), tools, events, neighbour, director);
+        if let (None, Some((winner, _))) = (before, fight.winner()) {
+            let voice = self.sound.person.voice();
+            director.event(Heard::Fight(match winner {
+                Owner::You => Ended::Won { neighbour, voice },
+                Owner::Neighbour => Ended::Lost { neighbour, voice },
+            }));
+        }
+    }
+
+    /// Brings the player back to their garden.
+    pub fn go_home(&mut self) {
+        if self.fight.go_home() {
+            self.feel.moved();
+        }
+    }
+
+    /// Why the last press did nothing, once.
+    pub fn take_refusal(&mut self) -> Option<Refusal> {
+        self.refusal.take()
+    }
+
+    /// What the guide shows to a player who looks along `yaw`.
+    #[must_use]
+    pub fn help(&self, yaw: f32) -> GuideView {
+        self.guide.view(self.fight.sim(), yaw)
+    }
+
+    /// Where the player listens from, and how the fight sounds in this frame.
+    #[must_use]
+    pub fn sound(&self, yaw: f32) -> (Ear, Scene) {
+        let sim = self.fight.sim();
+        (ear(sim.person().eye(), yaw), self.sound.scene(sim))
+    }
+}

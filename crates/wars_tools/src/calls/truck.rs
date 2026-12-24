@@ -1,0 +1,166 @@
+use glam::Vec3;
+use wars_core::Owner;
+
+use super::{
+    Visit,
+    vehicle::{STREET, Stage, Vehicle},
+};
+use crate::{
+    Context, Effect, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat,
+};
+
+/// Seconds from the call until it stops, from then until the water flows, and of water.
+const COMES: f32 = 8.0;
+const STARTS: f32 = 1.0;
+const POURS: f32 = 6.0;
+/// The attacked side is warned this long before the water flows, in seconds.
+const HEARD: f32 = 6.0;
+/// The mud reaches this far at the end, in metres.
+const RADIUS: f32 = 4.8;
+const FIRST: f32 = 0.6;
+/// Seconds between two looks at how far the mud has spread.
+const SPREADS: f32 = 0.5;
+/// The jet knocks people over within this distance of where it lands, in metres.
+const JET: f32 = 1.2;
+/// The nozzle is on the roof, at this height in metres.
+const NOZZLE: f32 = 3.0;
+/// The jet rises this far above a straight line, in metres. It has so many straight parts, and a
+/// wave of this height runs along it.
+const ARC: f32 = 1.5;
+const PARTS: u32 = 14;
+const WAVE: f32 = 0.07;
+/// Places to stop beside the marked one, in metres towards the fence.
+const TRIES: [f32; 4] = [0.0, 3.0, 6.0, 9.0];
+
+/// Turns the ground to mud, so that the house above it sinks.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WaterTruck {
+    owner: Owner,
+    vehicle: Vehicle,
+    /// Where the water lands.
+    at: Vec3,
+    id: u32,
+}
+
+impl WaterTruck {
+    /// Where the jet leaves the truck.
+    fn nozzle(&self) -> Vec3 {
+        self.vehicle.position() + Vec3::Y * NOZZLE
+    }
+
+    /// Share of the water that is out, while it flows.
+    fn pouring(&self) -> Option<f32> {
+        let share = -self.begins_in() / POURS;
+        (0.0..=1.0).contains(&share).then_some(share)
+    }
+
+    /// A place on the jet, from the nozzle at 0 to the ground at 1.
+    fn jet(&self, share: f32) -> Vec3 {
+        let straight = self.nozzle().lerp(self.at, share);
+        straight + Vec3::Y * 4.0 * ARC * share * (1.0 - share)
+    }
+}
+
+impl Visit for WaterTruck {
+    const ITEM: Item = Item::WaterTruck;
+
+    fn new(_caller: &Person, mark: Vec3, cx: &mut Context) -> Self {
+        let mark = mark.with_y(0.0);
+        let side = if mark.x < 0.0 { -1.0 } else { 1.0 };
+        let toward_fence = cx.owner.sign();
+        // It stops where the house is not in the way of the jet.
+        let options = TRIES.map(|aside| {
+            let z = mark.z + toward_fence * aside;
+            let z = if z * mark.z > 0.0 { z } else { 0.0 };
+            let stand = Vec3::new(side * STREET, 0.0, z);
+            let nozzle = stand + Vec3::Y * NOZZLE;
+            let lands = cx.world.ray(nozzle, mark - Vec3::Y * 0.1).unwrap_or(mark);
+            (stand, lands.with_y(0.0))
+        });
+        let (stand, at) = options
+            .into_iter()
+            .min_by(|a, b| a.1.distance(mark).total_cmp(&b.1.distance(mark)))
+            .unwrap_or((mark, mark));
+        Self {
+            owner: cx.owner,
+            vehicle: Vehicle::new(stand, -cx.owner.sign(), COMES),
+            at,
+            id: cx.new_id(),
+        }
+    }
+
+    fn step(&mut self, input: &Input, cx: &mut Context) -> bool {
+        let before = self.begins_in();
+        self.vehicle.drive();
+        let now = self.begins_in();
+        if before > HEARD && now <= HEARD {
+            cx.happens(Item::WaterTruck, Moment::Warns, self.vehicle.middle());
+        }
+        if before > 0.0 && now <= 0.0 {
+            cx.happens(Item::WaterTruck, Moment::Fires, self.nozzle());
+        }
+        if let Some(share) = self.pouring() {
+            let looks = |t: f32| (t / SPREADS) as u32;
+            if looks(-now) != looks(-now + STEP) {
+                let radius = FIRST + (RADIUS - FIRST) * share;
+                cx.effects.push(Effect::Splash {
+                    at: self.at,
+                    reach: radius,
+                });
+                cx.orders.push(Order::Mud {
+                    at: self.at,
+                    radius,
+                });
+                cx.happens(Item::WaterTruck, Moment::Works, self.at);
+            }
+            for (who, person) in input.both(cx.owner) {
+                if person.feet().distance(self.at) < JET {
+                    cx.orders.push(Order::KnockOver { who });
+                }
+            }
+        } else if now < -POURS && matches!(self.vehicle.stage, Stage::Working { .. }) {
+            self.vehicle.leave();
+            cx.happens(Item::WaterTruck, Moment::Ends, self.vehicle.middle());
+        }
+        !self.vehicle.gone()
+    }
+
+    fn begins_in(&self) -> f32 {
+        match self.vehicle.stage {
+            Stage::Coming { left } => left + STARTS,
+            Stage::Working { since } => STARTS - since,
+            Stage::Leaving { .. } => f32::NEG_INFINITY,
+        }
+    }
+
+    fn threat(&self) -> Option<Threat> {
+        let left = self.begins_in();
+        (left > 0.0 && left <= HEARD).then_some(Threat {
+            id: self.id,
+            item: Item::WaterTruck,
+            at: self.at,
+            radius: JET,
+            left,
+        })
+    }
+
+    fn show(&self, out: &mut Vec<Part>) {
+        let base = self.vehicle.position();
+        out.push(Part::new(Model::WaterTruck, base, self.vehicle.yaw()));
+        let Some(share) = self.pouring() else { return };
+        // Each part begins where the last one ends. A small wave runs along, so that it flows.
+        let joint = |i: u32| {
+            let wave = libm::sinf(i as f32 * 1.7 - share * POURS * 14.0);
+            self.jet(i as f32 / PARTS as f32) + Vec3::Y * WAVE * wave
+        };
+        out.extend((0..PARTS).map(|i| Part::between(Model::Water, joint(i), joint(i + 1))));
+    }
+
+    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+        Some(&mut self.vehicle)
+    }
+
+    fn solid(&self) -> Option<Solid> {
+        Some(self.vehicle.solid(Self::ITEM, self.owner))
+    }
+}

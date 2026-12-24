@@ -31,7 +31,7 @@ export const test = base.extend({
 
 /** The first house of the game, and where the browser keeps the progress. */
 export const FIRST = "Garden shed";
-export const PROGRESS = "fence-feud.progress";
+export const PROGRESS = "neighbor-wars.progress";
 
 /** What the game says about itself. */
 export const state = (page) => page.evaluate(() => window.gameState());

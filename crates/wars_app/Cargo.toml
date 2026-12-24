@@ -1,0 +1,56 @@
+[package]
+name = "wars_app"
+description = "The browser page: start-up, frame loop and the wiring between the game crates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+glow = { workspace = true }
+wars_art = { path = "../wars_art" }
+wars_audio = { path = "../wars_audio" }
+wars_audio_events = { path = "../wars_audio_events" }
+wars_core = { path = "../wars_core" }
+wars_feel = { path = "../wars_feel" }
+wars_gear = { path = "../wars_gear" }
+wars_guide = { path = "../wars_guide" }
+wars_homes = { path = "../wars_homes" }
+wars_levels = { path = "../wars_levels" }
+wars_render = { path = "../wars_render" }
+wars_rival = { path = "../wars_rival" }
+wars_sim = { path = "../wars_sim" }
+wars_tools = { path = "../wars_tools" }
+wars_ui = { path = "../wars_ui" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wars_audio_web = { path = "../wars_audio_web" }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "KeyboardEvent",
+    "MessageEvent",
+    "MouseEvent",
+    "Performance",
+    "PerformanceMark",
+    "WebGl2RenderingContext",
+    "WebGlContextAttributes",
+    "WebGlPowerPreference",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
+    "console",
+] }
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-# Fence Feud
+# Neighbor Wars
 
 A browser game written in Rust. Two neighbours live in two equal houses, and each destroys the other's house with things found at home. The first house with 70% of it down loses.
 
@@ -13,7 +13,7 @@ The rules are in [docs/plan.md](docs/plan.md).
 You need [Rust](https://rustup.rs). It installs the right version for this project by itself.
 
 ```sh
-cargo xtask web      # build into dist/feud_app
+cargo xtask web      # build into dist/wars_app
 cargo xtask serve    # then open http://127.0.0.1:8080
 ```
 
@@ -49,16 +49,16 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 
 | Folder | What it holds |
 |---|---|
-| `crates/feud_app` | The page: start-up, frame loop, one fight and all wiring |
-| `crates/feud_sim` | Houses that break, soil, people and things that fly |
-| `crates/feud_tools` | Rules of all tools, from rocks to bees, and of repairs |
-| `crates/feud_rival` | The neighbour played by the computer |
-| `crates/feud_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
-| `crates/feud_gear` | Coins, results, the shop, the five tools you take along, and saves |
-| `crates/feud_ui`, `crates/feud_guide` | Menus and display, and hints for new players |
-| `crates/feud_art`, `crates/feud_homes`, `crates/feud_render` | Models, the look of each house, and drawing |
-| `crates/feud_audio*` | Sounds and music made from code |
-| `crates/feud_feel`, `crates/feud_core` | Camera movements, and the fixed time step |
+| `crates/wars_app` | The page: start-up, frame loop, one fight and all wiring |
+| `crates/wars_sim` | Houses that break, soil, people and things that fly |
+| `crates/wars_tools` | Rules of all tools, from rocks to bees, and of repairs |
+| `crates/wars_rival` | The neighbour played by the computer |
+| `crates/wars_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
+| `crates/wars_gear` | Coins, results, the shop, the five tools you take along, and saves |
+| `crates/wars_ui`, `crates/wars_guide` | Menus and display, and hints for new players |
+| `crates/wars_art`, `crates/wars_homes`, `crates/wars_render` | Models, the look of each house, and drawing |
+| `crates/wars_audio*` | Sounds and music made from code |
+| `crates/wars_feel`, `crates/wars_core` | Camera movements, and the fixed time step |
 | `crates/*_viewer` | Pages to look at or listen to one part. Not in the game |
 | `xtask` | The `cargo xtask` commands |
 | `tests/web` | Browser and speed tests |
@@ -66,11 +66,11 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 
 ## Add a crate
 
-Create `crates/feud_<name>`. The workspace finds it without any edit to a root file.
+Create `crates/wars_<name>`. The workspace finds it without any edit to a root file.
 
 ```toml
 [package]
-name = "feud_<name>"
+name = "wars_<name>"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -83,6 +83,6 @@ workspace = true
 - Units are metres, seconds and radians. Y points up and the lawn is at `y = 0`.
 - Keep game rules free of browser and engine code, so they can be tested with `cargo test`.
 - A crate with a page needs `crate-type = ["cdylib"]` and a `web/index.html`. Build it with
-  `cargo xtask web feud_<name>`. CI builds every such page.
+  `cargo xtask web wars_<name>`. CI builds every such page.
 - Unsafe code is refused by default. A module that needs it, for example for WebGL, starts with
   `#![expect(unsafe_code, reason = "...")]`.

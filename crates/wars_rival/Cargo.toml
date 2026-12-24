@@ -1,0 +1,19 @@
+[package]
+name = "wars_rival"
+description = "The neighbour played by the computer: where they walk, what they attack, when they repair, hide or gloat."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+libm = "0.2.16"
+wars_core = { path = "../wars_core" }
+wars_tools = { path = "../wars_tools" }
+
+[dev-dependencies]
+wars_levels = { path = "../wars_levels" }
+wars_sim = { path = "../wars_sim" }
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Neighbor Wars display preview</title>
+    <meta name="claude:search" content="A playable preview of the on-screen display for Neighbor Wars, a cartoon browser game in which two neighbours destroy each other's houses. Walk in a toy garden, throw rocks over the fence, use a catapult and call a plane by phone. Shows the damage of both houses, coins, tools and warnings." />
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; background: #2f7d4f; overflow: hidden; }
+      #game { position: fixed; inset: 0; width: 100%; height: 100%; }
+      #ui { position: fixed; inset: 0; }
+      #note { position: fixed; bottom: 0; left: 50%; translate: -50% 0; margin: 0; padding: 2px 12px 4px; border-radius: 8px 8px 0 0; background: #2a2030; color: #fbefd5; font: 600 14px system-ui, sans-serif; white-space: nowrap; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+    <p id="note">Preview in a toy garden. WASD walks, the left mouse button throws, 1 rocks, 2 phone, E use</p>
+    <script type="module">
+      import init from "./wars_ui_viewer.js";
+      init().catch((error) => {
+        console.error(error);
+        document.getElementById("note").textContent = `The preview could not start. ${error?.message ?? error}`;
+      });
+    </script>
+  </body>
+</html>

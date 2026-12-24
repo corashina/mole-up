@@ -1,0 +1,16 @@
+[package]
+name = "wars_homes"
+description = "The look of each level: colours, roofs, rooms, garden things and time of day"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam = "0.34.4"
+wars_art = { path = "../wars_art" }
+wars_core = { path = "../wars_core" }
+wars_levels = { path = "../wars_levels" }
+
+[lints]
+workspace = true

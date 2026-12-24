@@ -115,213 +115,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
 
 [[package]]
-name = "feud_app"
-version = "0.1.0"
-dependencies = [
- "feud_art",
- "feud_audio",
- "feud_audio_events",
- "feud_audio_web",
- "feud_core",
- "feud_feel",
- "feud_gear",
- "feud_guide",
- "feud_homes",
- "feud_levels",
- "feud_render",
- "feud_rival",
- "feud_sim",
- "feud_tools",
- "feud_ui",
- "glow",
- "js-sys",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "feud_art"
-version = "0.1.0"
-dependencies = [
- "glam 0.34.4",
-]
-
-[[package]]
-name = "feud_art_viewer"
-version = "0.1.0"
-dependencies = [
- "feud_art",
- "feud_core",
- "feud_homes",
- "feud_levels",
- "feud_render",
- "feud_sim",
- "glam 0.34.4",
- "glow",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "feud_audio"
-version = "0.1.0"
-
-[[package]]
-name = "feud_audio_events"
-version = "0.1.0"
-dependencies = [
- "feud_audio",
- "feud_core",
- "feud_levels",
- "feud_rival",
- "feud_sim",
- "feud_tools",
-]
-
-[[package]]
-name = "feud_audio_viewer"
-version = "0.1.0"
-dependencies = [
- "feud_audio",
- "feud_audio_web",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "feud_audio_web"
-version = "0.1.0"
-dependencies = [
- "feud_audio",
- "js-sys",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "feud_core"
-version = "0.1.0"
-
-[[package]]
-name = "feud_feel"
-version = "0.1.0"
-dependencies = [
- "feud_levels",
- "feud_sim",
-]
-
-[[package]]
-name = "feud_gear"
-version = "0.1.0"
-dependencies = [
- "feud_levels",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feud_guide"
-version = "0.1.0"
-dependencies = [
- "feud_gear",
- "feud_levels",
- "feud_rival",
- "feud_sim",
- "feud_tools",
- "feud_ui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feud_homes"
-version = "0.1.0"
-dependencies = [
- "feud_art",
- "feud_core",
- "feud_levels",
- "glam 0.34.4",
-]
-
-[[package]]
-name = "feud_levels"
-version = "0.1.0"
-dependencies = [
- "feud_core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "feud_render"
-version = "0.1.0"
-dependencies = [
- "feud_art",
- "glam 0.34.4",
- "glow",
-]
-
-[[package]]
-name = "feud_rival"
-version = "0.1.0"
-dependencies = [
- "feud_core",
- "feud_levels",
- "feud_sim",
- "feud_tools",
- "libm",
-]
-
-[[package]]
-name = "feud_sim"
-version = "0.1.0"
-dependencies = [
- "feud_core",
- "feud_levels",
- "libm",
- "rapier3d",
-]
-
-[[package]]
-name = "feud_tools"
-version = "0.1.0"
-dependencies = [
- "feud_core",
- "feud_levels",
- "feud_sim",
- "glam 0.33.12",
- "libm",
-]
-
-[[package]]
-name = "feud_ui"
-version = "0.1.0"
-dependencies = [
- "feud_gear",
- "feud_levels",
- "feud_tools",
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
-name = "feud_ui_viewer"
-version = "0.1.0"
-dependencies = [
- "feud_gear",
- "feud_levels",
- "feud_tools",
- "feud_ui",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -926,6 +719,213 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "wars_app"
+version = "0.1.0"
+dependencies = [
+ "glow",
+ "js-sys",
+ "wars_art",
+ "wars_audio",
+ "wars_audio_events",
+ "wars_audio_web",
+ "wars_core",
+ "wars_feel",
+ "wars_gear",
+ "wars_guide",
+ "wars_homes",
+ "wars_levels",
+ "wars_render",
+ "wars_rival",
+ "wars_sim",
+ "wars_tools",
+ "wars_ui",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "wars_art"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+]
+
+[[package]]
+name = "wars_art_viewer"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "glow",
+ "wars_art",
+ "wars_core",
+ "wars_homes",
+ "wars_levels",
+ "wars_render",
+ "wars_sim",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "wars_audio"
+version = "0.1.0"
+
+[[package]]
+name = "wars_audio_events"
+version = "0.1.0"
+dependencies = [
+ "wars_audio",
+ "wars_core",
+ "wars_levels",
+ "wars_rival",
+ "wars_sim",
+ "wars_tools",
+]
+
+[[package]]
+name = "wars_audio_viewer"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wars_audio",
+ "wars_audio_web",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "wars_audio_web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wars_audio",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "wars_core"
+version = "0.1.0"
+
+[[package]]
+name = "wars_feel"
+version = "0.1.0"
+dependencies = [
+ "wars_levels",
+ "wars_sim",
+]
+
+[[package]]
+name = "wars_gear"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wars_levels",
+]
+
+[[package]]
+name = "wars_guide"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wars_gear",
+ "wars_levels",
+ "wars_rival",
+ "wars_sim",
+ "wars_tools",
+ "wars_ui",
+]
+
+[[package]]
+name = "wars_homes"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "wars_art",
+ "wars_core",
+ "wars_levels",
+]
+
+[[package]]
+name = "wars_levels"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wars_core",
+]
+
+[[package]]
+name = "wars_render"
+version = "0.1.0"
+dependencies = [
+ "glam 0.34.4",
+ "glow",
+ "wars_art",
+]
+
+[[package]]
+name = "wars_rival"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "wars_core",
+ "wars_levels",
+ "wars_sim",
+ "wars_tools",
+]
+
+[[package]]
+name = "wars_sim"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "rapier3d",
+ "wars_core",
+ "wars_levels",
+]
+
+[[package]]
+name = "wars_tools"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "wars_core",
+ "wars_levels",
+ "wars_sim",
+]
+
+[[package]]
+name = "wars_ui"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wars_gear",
+ "wars_levels",
+ "wars_tools",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "wars_ui_viewer"
+version = "0.1.0"
+dependencies = [
+ "wars_gear",
+ "wars_levels",
+ "wars_tools",
+ "wars_ui",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

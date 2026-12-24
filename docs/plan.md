@@ -1,8 +1,8 @@
-# Fence Feud: game design and development plan
+# Neighbor Wars: game design and development plan
 
 Status: Tomasz agreed to the main decisions on 23 December 2026. The details marked [C] wait for a look by Tomasz.
 
-This plan replaces the plan for "Mole Up", where the player was a mole. That game and its plan stay in the Git history at commit `91a4e18`.
+This plan replaces the plan for "Mole Up", where the player was a mole. That game and its plan stay in the Git history at commit `91a4e18`. The game was called "Fence Feud" until 24 December 2026, when Tomasz renamed it.
 
 Marks used here:
 - **[T]** Tomasz decided or agreed to it.
@@ -16,7 +16,7 @@ You and your neighbour can't stand each other. Destroy their house before they d
 
 | Topic | Decision | |
 |---|---|---|
-| Name | Fence Feud | [T] |
+| Name | Neighbor Wars | [T] |
 | Goal of the project | The game is fun. Everything else comes second | [T] |
 | Platform | Web browser on a PC, mouse and keyboard | [T] |
 | Language | Rust for the whole game | [T] |
@@ -159,7 +159,7 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 
 **Free play** is a second mode on the title screen **[T]**. Every house is open, and every tool is there with all its improvements. You choose any five for each fight, both shields come along, and calls cost nothing **[C]**. It earns no coins and unlocks nothing, so it never touches the real progress **[C]**.
 
-The goods and prices are in `crates/feud_levels/data/shop.json`. A new tool goes in there with the same name as in `feud_tools`.
+The goods and prices are in `crates/wars_levels/data/shop.json`. A new tool goes in there with the same name as in `wars_tools`.
 
 A test must prove that each neighbour can be beaten with the tools that a player can own by then.
 
@@ -208,25 +208,25 @@ The limits stay as they are in `tests/web/budgets.json`.
 
 | Crate | What happens to it |
 |---|---|
-| `feud_core` | Stays. Adds `Side`: you or the neighbour |
-| `feud_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
-| `feud_tools` (new) | Every tool, shield and repair, as rules without a browser |
-| `feud_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
-| `feud_gear` | Changes: shop, coins, saves, the five places |
-| `feud_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
-| `feud_homes`, `feud_art`, `feud_render` | Stay. New: machines, tools, hands, more detail |
-| `feud_feel` | Keeps camera and slow motion |
-| `feud_guide` | Keeps the way to show hints. All texts are new |
-| `feud_ui` | Changes: damage of both houses, coins, tools, phone, aiming |
+| `wars_core` | Stays. Adds `Side`: you or the neighbour |
+| `wars_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
+| `wars_tools` (new) | Every tool, shield and repair, as rules without a browser |
+| `wars_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
+| `wars_gear` | Changes: shop, coins, saves, the five places |
+| `wars_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
+| `wars_homes`, `wars_art`, `wars_render` | Stay. New: machines, tools, hands, more detail |
+| `wars_feel` | Keeps camera and slow motion |
+| `wars_guide` | Keeps the way to show hints. All texts are new |
+| `wars_ui` | Changes: damage of both houses, coins, tools, phone, aiming |
 | Audio crates | Keep house, impact and music. New tool sounds |
-| `feud_app` | Joins all parts |
+| `wars_app` | Joins all parts |
 
 **Rules between the parts**
-- `feud_sim` alone changes houses and soil. Tools send it requests: hit here with this size and power, dig here, flood here, hold this room.
-- The keyboard and the neighbour's decisions both become the same `Intent`. `feud_tools` does not know who sent it.
-- `feud_sim` and `feud_tools` report events. Sound, dust, interface and coins read them.
+- `wars_sim` alone changes houses and soil. Tools send it requests: hit here with this size and power, dig here, flood here, hold this room.
+- The keyboard and the neighbour's decisions both become the same `Intent`. `wars_tools` does not know who sent it.
+- `wars_sim` and `wars_tools` report events. Sound, dust, interface and coins read them.
 - The step is fixed, random numbers are seeded, and rules never read the clock.
-- Crate names start with `feud_`.
+- Crate names start with `wars_`.
 
 ## 10. What we remove
 
@@ -254,8 +254,8 @@ One fight against one neighbour, with rocks, the catapult and the plane **[T]**.
 | Two equal houses on one plot, a walking person, rocks, the end of a fight, removal of the old game | Engine and performance | Nothing |
 | Breaking by room, furniture that falls | Physics and destruction | Nothing |
 | House of 10 x 8 m with two floors, stairs and inner doors, as level data | Game designer | Nothing |
-| Aiming, catapult, plane, planks and supports in `feud_tools` | Gameplay | The plot and the rocks, to try it in the game |
-| The neighbour in `feud_rival` | Enemy AI | The plot. Can start with its own tests |
+| Aiming, catapult, plane, planks and supports in `wars_tools` | Gameplay | The plot and the rocks, to try it in the game |
+| The neighbour in `wars_rival` | Enemy AI | The plot. Can start with its own tests |
 | Catapult, plane, piano, hands and fence, and the more detailed look | Graphics | Nothing |
 | Damage of both houses, coins, phone and tool display | Interface | Nothing |
 | Sounds for throwing, the catapult, the plane and warnings | Audio | Nothing |

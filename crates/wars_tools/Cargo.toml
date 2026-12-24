@@ -1,0 +1,21 @@
+[package]
+name = "wars_tools"
+description = "Rules of the tools in a fight: catapult, plane by phone, rocks and repairs, without any browser code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The version that rapier3d uses, so a `Vec3` here is a `wars_sim::Vector`. Never with "std": see
+# rapier3d in wars_sim.
+glam = { version = "0.33.12", default-features = false, features = ["libm"] }
+libm = "0.2.16"
+wars_core = { path = "../wars_core" }
+
+[dev-dependencies]
+wars_levels = { path = "../wars_levels" }
+wars_sim = { path = "../wars_sim" }
+
+[lints]
+workspace = true
