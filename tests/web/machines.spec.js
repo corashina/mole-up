@@ -1,4 +1,4 @@
-import { expect, startFight, state, test, walkTo } from "./fixtures.js";
+import { expect, pressUse, setUp, startFight, state, test, walkTo } from "./fixtures.js";
 
 /** The stone that lies nearest to the player. Nothing once the player carries one. */
 const nearest = (state) => {
@@ -6,18 +6,12 @@ const nearest = (state) => {
   return state.carried > 0 ? null : state.lying.sort((a, b) => far(a) - far(b))[0];
 };
 
-/** Presses the key for as long as a finger does. */
-async function pressUse(page) {
-  await page.keyboard.down("KeyE");
-  await expect.poll(() => state(page)).toMatchObject({ act: true });
-  await page.waitForTimeout(100);
-  await page.keyboard.up("KeyE");
-}
-
 test("a catapult takes stones from the garden and fires them by itself", async ({ page }) => {
-  test.setTimeout(60_000);
-  await startFight(page);
+  test.setTimeout(90_000);
+  await startFight(page, { from: "back" });
   const place = page.locator(".place", { hasText: /\d\/4/ });
+  await expect(place).toHaveAttribute("data-state", "off");
+  await setUp(page, 0, -4);
   await expect(place).toHaveAttribute("data-state", "empty");
   await expect(place.locator(".ammo")).toHaveText("0/4");
 
@@ -35,11 +29,10 @@ test("a catapult takes stones from the garden and fires them by itself", async (
 });
 
 test("a laser works by itself once it is switched on", async ({ page }) => {
-  test.setTimeout(60_000);
-  await startFight(page, { tools: { laser: 1 } });
-  // The catapult stands in the straight way.
-  await walkTo(page, () => [-5.5, 0, 7], 0.4);
-  await walkTo(page, () => [-7.5, 0, 4.5], 1.6);
+  test.setTimeout(90_000);
+  await startFight(page, { tools: { laser: 1 }, from: "back" });
+  // The catapult can wait in the shed.
+  await setUp(page, 1, -5);
   await expect(page.locator(".prompt")).toContainText("Switch on the laser");
   await pressUse(page);
   await expect(page.locator(".prompt")).toBeHidden();

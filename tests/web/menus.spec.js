@@ -58,7 +58,9 @@ test("the displays leave the page alone while nothing changes", async ({ page })
   await page.waitForTimeout(500);
   const changes = await page.evaluate(async () => {
     let seen = 0;
-    const observer = new MutationObserver((records) => (seen += records.length));
+    // The seconds until the battle starts do change.
+    const counts = ({ target }) => (target.parentElement ?? target).closest(".get-ready");
+    const observer = new MutationObserver((records) => (seen += records.filter((r) => !counts(r)).length));
     observer.observe(document.getElementById("ui"), {
       attributes: true,
       characterData: true,

@@ -1,4 +1,4 @@
-import { FIRST, PROGRESS, drawNothing, expect, saveOf, startFight, state, test } from "./fixtures.js";
+import { FIRST, PROGRESS, drawNothing, expect, saveOf, setUp, startFight, state, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 const open = (page) => page.mouse.click(400, 300, { button: "right" });
@@ -47,10 +47,14 @@ test("the arsenal works with the keyboard alone", async ({ page }) => {
 });
 
 test("a machine that the player chooses gets an arrow that leads to it", async ({ page }) => {
-  await startFight(page);
+  await startFight(page, { from: "back" });
   await open(page);
   await button(page, /^Catapult/).click();
   const tip = page.locator(".tip");
+  await expect(tip).toContainText("It works in the front garden only");
+  await setUp(page, 0, -4);
+  await open(page);
+  await button(page, /^Catapult/).click();
   // First to the stones, unless one lay right at the start and came along already.
   await expect(async () => {
     const { carried } = await state(page);

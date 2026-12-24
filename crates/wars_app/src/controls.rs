@@ -72,6 +72,11 @@ impl Controls {
         controls
     }
 
+    /// Looks over the fence, where everything important is.
+    pub fn look_ahead(&mut self) {
+        (self.intent.yaw, self.intent.pitch) = (0.0, 0.0);
+    }
+
     /// Turns the view, in radians right and up.
     pub fn turn(&mut self, [right, up]: [f32; 2]) {
         let Intent { yaw, pitch, .. } = &mut self.intent;

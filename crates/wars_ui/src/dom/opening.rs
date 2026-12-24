@@ -88,22 +88,33 @@ impl Opening {
         if self.shown.as_ref() == Some(&words) {
             return Ok(());
         }
-        self.scene.set_hidden(!words.scene);
-        if words.scene {
+        let before = self.shown.take();
+        let before = before.as_ref();
+        if before.is_none_or(|shown| shown.scene != words.scene) {
+            self.scene.set_hidden(!words.scene);
             let key = text::binding(keys.binding(GameAction::Jump), layout);
             self.key.set_text_content(Some(&key));
         }
-        self.line.set_hidden(words.line.is_none());
-        if let Some((who, says)) = &words.line {
-            self.who.set_text_content(Some(who));
-            self.says.set_text_content(Some(says));
+        if before.is_none_or(|shown| shown.line != words.line) {
+            self.line.set_hidden(words.line.is_none());
+            if let Some((who, says)) = &words.line {
+                self.who.set_text_content(Some(who));
+                self.says.set_text_content(Some(says));
+            }
         }
-        self.sign.set_hidden(words.sign.is_none());
-        self.sign
-            .toggle_attribute_with_force("data-begins", words.begins)?;
+        if before.is_none_or(|shown| shown.sign.is_some() != words.sign.is_some()) {
+            self.sign.set_hidden(words.sign.is_none());
+        }
+        if before.is_none_or(|shown| shown.begins != words.begins) {
+            self.sign
+                .toggle_attribute_with_force("data-begins", words.begins)?;
+        }
         if let Some((title, rest)) = &words.sign {
+            let shown = before.and_then(|shown| shown.sign.as_ref());
             self.title.set_text_content(Some(title));
-            self.rest.set_text_content(Some(rest));
+            if shown.is_none_or(|(_, shown)| shown != rest) {
+                self.rest.set_text_content(Some(rest));
+            }
         }
         self.shown = Some(words);
         Ok(())

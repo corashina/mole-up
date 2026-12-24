@@ -2,6 +2,8 @@ import { expect, look, startFight, state, test } from "./fixtures.js";
 
 test("the mouse looks around and throws, and the keys move", async ({ page }) => {
   await startFight(page);
+  // The rock from the scene is still on its way.
+  await expect.poll(async () => (await state(page)).flying).toBe(0);
   const before = await state(page);
   expect(before.fire, "starting a fight does not throw").toBe(false);
   await look(page, 0.23, 0.115);

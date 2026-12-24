@@ -257,7 +257,8 @@ impl Facts {
         let waiting = tools.stowed(Owner::You);
         self.in_shed = waiting
             .filter_map(|item| tools.place(Owner::You, item))
-            .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)));
+            .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)))
+            .map(|at| at + Vector::Y);
         self.hole = nearest(JobKind::Hole);
         self.cracking = nearest(JobKind::Cracking);
     }

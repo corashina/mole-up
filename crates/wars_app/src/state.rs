@@ -67,10 +67,17 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
     let tools = fight.tools();
     let lying = tools.lying(Owner::You).iter();
     let lying: Vec<String> = lying.map(|one| place(one.at.to_array())).collect();
+    let shed = tools.stowed(Owner::You);
+    let shed: Vec<String> = shed
+        .filter_map(|item| tools.place(Owner::You, item))
+        .map(|at| place(at.to_array()))
+        .collect();
     let carried = Supply::ALL.map(|supply| tools.carries(Owner::You, supply));
     vec![
         ("opening", playing.in_scene().to_string()),
         ("truce", fight.truce().is_some().to_string()),
+        ("shed", format!("[{}]", shed.join(","))),
+        ("moves", tools.moves(Owner::You).is_some().to_string()),
         ("lying", format!("[{}]", lying.join(","))),
         ("carried", carried.iter().sum::<u32>().to_string()),
         ("stones", tools.catapult(Owner::You).loads.to_string()),

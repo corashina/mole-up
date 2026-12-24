@@ -1,16 +1,19 @@
-import { attack, drawNothing, expect, FIRST, look, startFight, state, test } from "./fixtures.js";
+import { attack, drawNothing, expect, FIRST, look, setUp, skipScene, startFight, state, test } from "./fixtures.js";
 
 const card = (page) => page.locator(".tip");
 
-test("a new player learns to walk and then to throw, and is not told twice", async ({ page }) => {
-  test.setTimeout(90_000);
-  await startFight(page);
+test("a new player learns to walk, to set up a machine and to throw, and is not told twice", async ({ page }) => {
+  test.setTimeout(120_000);
+  await startFight(page, { from: "back" });
   await expect(card(page)).toContainText("Walk with W A S D");
   await expect(card(page).locator(".way")).toBeHidden();
   await page.keyboard.down("KeyW");
   await look(page, 0.6, 0);
-  await expect(card(page)).toContainText("Throw a rock at their house");
+  await expect(card(page)).toContainText("Your machines are in the shed");
   await page.keyboard.up("KeyW");
+  await expect(card(page).locator(".way")).toContainText(/\d+ m/);
+  await setUp(page, 0, -4);
+  await expect(card(page)).toContainText("Throw a rock at their house");
   await expect(card(page)).toContainText("Hold Left mouse and let go.");
   await expect(card(page).locator(".way")).toContainText(/\d+ m/);
 
@@ -21,8 +24,10 @@ test("a new player learns to walk and then to throw, and is not told twice", asy
   await page.getByRole("button", { name: "Pick a house" }).click();
   await page.getByRole("button", { name: FIRST }).click();
   await page.getByRole("button", { name: "Start the fight" }).click();
-  await expect(card(page)).toBeVisible();
-  await expect(card(page)).not.toContainText(/Walk with|Throw a rock/);
+  await skipScene(page);
+  const { steps } = await state(page);
+  await expect.poll(async () => (await state(page)).steps).toBeGreaterThan(steps + 60);
+  await expect(card(page)).toBeHidden();
 });
 
 test("the card names the keys that the player chose, and the settings turn it off", async ({ page }) => {
@@ -36,6 +41,8 @@ test("the card names the keys that the player chose, and the settings turn it of
   await page.getByRole("button", { name: "Pick a house" }).click();
   await page.getByRole("button", { name: FIRST }).click();
   await page.getByRole("button", { name: "Start the fight" }).click();
+  await expect.poll(() => state(page)).toMatchObject({ opening: true });
+  await skipScene(page);
   await expect(card(page)).toContainText("Walk with T A S D");
 
   await page.keyboard.press("Escape");
@@ -69,7 +76,7 @@ test("messages never lie on top of each other", async ({ page }) => {
   for (const [width, height] of [[1280, 720], [1024, 768], [800, 600], [640, 480]]) {
     await page.setViewportSize({ width, height });
     const overlaps = await page.evaluate(() => {
-      const parts = ".score, .threat, .tip, .purse, .messages, .hands, .prompt";
+      const parts = ".score, .get-ready, .threat, .tip, .purse, .messages, .hands, .prompt";
       // Starts the movement of new messages again and holds it at its first moment, where a message
       // is farthest from its place.
       for (const message of document.querySelectorAll(".fight :is(.threat, .tip)")) {

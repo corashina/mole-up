@@ -209,6 +209,7 @@ impl Page {
                 && self.menus.wants_home()
             {
                 playing.go_home();
+                self.controls.look_ahead();
             }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }

@@ -236,6 +236,13 @@ export async function attack(page, enough = 1, seconds = 600) {
         window.dispatchEvent(new MouseEvent("mousemove", movement));
         await steps(2);
       };
+      // A fight begins behind the house, sometimes with a scene.
+      if (now().opening) {
+        await press("Space");
+      }
+      if (now().you[2] > 8) {
+        await press("KeyR");
+      }
       const goOn = () => now().winner === null && now().theirs < enough && now().steps < last;
       for (let turn = 0; goOn(); turn += 1) {
         if (now().down > 0) {
@@ -265,6 +272,47 @@ export async function attack(page, enough = 1, seconds = 600) {
     },
     [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS],
   );
+}
+
+/** Turns the player to this yaw. The game does not trust a mouse that jumps too far at once. */
+async function face(page, yaw) {
+  const turn = yaw - (await state(page)).yaw;
+  for (let part = 0; part < 4; part += 1) {
+    await look(page, turn / 4, 0);
+  }
+}
+
+/** Presses the key for as long as a finger does. */
+export async function pressUse(page) {
+  await page.keyboard.down("KeyE");
+  await expect.poll(() => state(page)).toMatchObject({ act: true });
+  await page.waitForTimeout(100);
+  await page.keyboard.up("KeyE");
+}
+
+/**
+ * Takes a machine from the shed behind the house and sets it up in the front garden. `number` counts
+ * the ones that still wait there, and `x` says where along the fence it will stand.
+ */
+export async function setUp(page, number, x) {
+  const { shed } = await state(page);
+  const [at] = shed[number];
+  // Along the wall to the shed. Its open side faces the house.
+  await walkTo(page, () => [0, 0, 17.3], 0.3);
+  await walkTo(page, `() => [${at}, 0, 17.4]`, 0.3);
+  // Whoever looks at the back door would open it.
+  await face(page, Math.PI);
+  await expect(page.locator(".prompt")).toContainText("Carry the");
+  await pressUse(page);
+  await expect.poll(() => state(page)).toMatchObject({ moves: true });
+  await walkTo(page, () => [-6.6, 0, 17.2], 0.3);
+  await walkTo(page, () => [-6.6, 0, 6.5], 0.3);
+  await walkTo(page, `() => [${x}, 0, 6]`, 0.3);
+  await face(page, 0);
+  await expect(page.locator(".prompt")).toContainText("Set it up here");
+  await pressUse(page);
+  await expect.poll(() => state(page)).toMatchObject({ moves: false });
+  expect((await state(page)).shed.length, "it stands in the front garden").toBe(shed.length - 1);
 }
 
 /**

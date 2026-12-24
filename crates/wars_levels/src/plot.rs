@@ -90,7 +90,7 @@ impl Plot {
     #[must_use]
     pub fn back(&self, owner: Owner) -> [f32; 2] {
         /// From the edge of the plot, in metres. The fence takes the first part of it.
-        const FROM_EDGE: f32 = 1.5;
+        const FROM_EDGE: f32 = 1.7;
         [
             owner.sign() * 3.6,
             owner.sign() * (self.half[1] - FROM_EDGE),
