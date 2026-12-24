@@ -66,6 +66,8 @@ pub struct View {
     mesh: SoilMesh,
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
+    /// What [`Sim::looks`] said when `places` were worked out.
+    looks: [u32; 2],
     things: Vec<Thing>,
     /// The same for what newer tools show.
     parts: Vec<Part>,
@@ -92,6 +94,7 @@ impl View {
             mesh: SoilMesh::default(),
             vertices: Vec::new(),
             places: Vec::new(),
+            looks: [0; 2],
             things: Vec::new(),
             parts: Vec::new(),
             furniture: Vec::new(),
@@ -107,6 +110,7 @@ impl View {
     /// then [`View::load_next`] do the work.
     pub fn load(&mut self, houses: [&House; 2]) {
         let ids = houses.map(|house| house.id.clone());
+        self.places.clear();
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
         if self.houses.as_ref() == Some(&ids) && self.homes_due.is_none() && self.houses_due == 0 {
             self.renderer.restart();
@@ -239,18 +243,7 @@ impl View {
             self.renderer.patch(piece);
         }
         let sim = fight.sim();
-        self.places.clear();
-        self.places.extend((0..sim.pieces().len()).map(|piece| {
-            place(
-                sim.piece_pose_between(piece, blend),
-                sim.piece_cracks(piece),
-                sim.piece_size(piece),
-            )
-        }));
-        self.places.extend(
-            (0..sim.furniture().len())
-                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0, 1.0)),
-        );
+        let moved = self.follow_pieces(sim, blend);
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.parts.clear();
@@ -297,7 +290,12 @@ impl View {
             yaw: look[0],
             pitch: look[1],
             dt: moment.seconds,
-            places: &self.places,
+            // Houses that are still being built need them all.
+            places: if moved || !self.ready() {
+                &self.places
+            } else {
+                &[]
+            },
             people: &[neighbour(self.neighbour, fight, blend)],
             things: &self.things,
             animals: &animals,
@@ -307,6 +305,43 @@ impl View {
             hands: moment.hands,
             rich: moment.rich,
         })
+    }
+
+    /// Works out where all pieces and all furniture are now. Returns whether anything looks
+    /// different from the last picture.
+    fn follow_pieces(&mut self, sim: &Sim, blend: f32) -> bool {
+        let looks = Owner::BOTH.map(|owner| sim.looks(owner));
+        let pieces = sim.pieces();
+        let all_new = self.places.is_empty();
+        let mut moved = all_new || looks != self.looks;
+        let mut put = |places: &mut Vec<Place>, number: usize, new: Place| {
+            if let Some(place) = places.get_mut(number) {
+                moved |= *place != new;
+                *place = new;
+            } else {
+                places.push(new);
+            }
+        };
+        for (i, piece) in pieces.iter().enumerate() {
+            let house = piece.owner.index();
+            // Most of a house stands still for most of the time.
+            let still = looks[house] == self.looks[house] && sim.piece_stands(i) && !piece.door;
+            if still && !all_new {
+                continue;
+            }
+            let new = place(
+                sim.piece_pose_between(i, blend),
+                sim.piece_cracks(i),
+                sim.piece_size(i),
+            );
+            put(&mut self.places, i, new);
+        }
+        for object in 0..sim.furniture().len() {
+            let new = place(sim.furniture_pose_between(object, blend), 0.0, 1.0);
+            put(&mut self.places, pieces.len() + object, new);
+        }
+        self.looks = looks;
+        moved
     }
 
     /// Whether everything has loaded. Until then the picture may lack shadows, garden or house.
