@@ -3,10 +3,11 @@
 
 pub use wars_core::Owner;
 use wars_core::Parcel;
-use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim};
+use wars_levels::Plot;
+use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike};
 use wars_tools::{
     Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
-    STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
+    STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
 };
 
 pub const YOU: Owner = Owner::You;
@@ -25,6 +26,15 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
         self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
+
+    fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
+        self.0.corner(side, near)
+    }
+
+    fn wood(&self, side: Owner, near: Vec3) -> Option<Wall> {
+        let (at, out) = self.0.wooden_wall(side, near)?;
+        Some(Wall { at, out })
     }
 }
 
@@ -57,25 +67,47 @@ pub struct Fight {
     pub given: u32,
     pub knocked: usize,
     pub cracked: bool,
+    /// What landed, and whether it hit a house.
+    pub hits: Vec<(MissileKind, bool)>,
     /// Balls and the like that the tools sent.
     pub launched: usize,
     pub seconds: f32,
 }
 
 impl Fight {
-    /// A brick cottage against the garden shed.
+    /// A brick cottage against the garden shed. A fridge stands behind the front wall of each.
     pub fn new(items: &[Item]) -> Self {
         let campaign = wars_levels::campaign().expect("levels load");
+        let mut sim = Sim::new(campaign.pair(0), &campaign.rules);
+        let fridge = |z: f32| Furniture::new([3.0, 0.95, z], 0.0, [0.35, 0.9, 0.35], 90.0);
+        sim.furnish(&[9.2, -9.2].map(fridge));
+        Self::with(sim, items)
+    }
+
+    /// The same as in the game: the house of the neighbour with this number, and all furniture.
+    pub fn at(level: usize, items: &[Item]) -> Self {
+        let campaign = wars_levels::campaign().expect("levels load");
+        let houses = campaign.pair(level);
+        let plot = Plot::new(houses, &campaign.rules);
+        let furniture = Owner::BOTH.into_iter().flat_map(|owner| {
+            let home = wars_homes::home(houses[owner.index()]);
+            wars_homes::furniture(&home, &plot, owner).collect::<Vec<_>>()
+        });
+        let furniture: Vec<_> = furniture
+            .map(|b| Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass))
+            .collect();
+        let mut sim = Sim::new(houses, &campaign.rules);
+        sim.furnish(&furniture);
+        Self::with(sim, items)
+    }
+
+    fn with(sim: Sim, items: &[Item]) -> Self {
         let person = |x, z| Person {
             eye: Vec3::new(x, 1.6, z),
             coins: 1000,
             ..Person::default()
         };
         let kit = Kit::new(items.iter().copied());
-        let mut sim = Sim::new(campaign.pair(0), &campaign.rules);
-        // A fridge behind the front wall of each house.
-        let fridge = |z: f32| Furniture::new([3.0, 0.95, z], 0.0, [0.35, 0.9, 0.35], 90.0);
-        sim.furnish(&[9.2, -9.2].map(fridge));
         Self {
             sim,
             tools: Tools::with_kits(Owner::BOTH.map(Yard::new), [kit; 2], 3),
@@ -85,6 +117,7 @@ impl Fight {
             given: 0,
             knocked: 0,
             cracked: false,
+            hits: Vec::new(),
             launched: 0,
             seconds: 0.0,
         }
@@ -125,6 +158,36 @@ impl Fight {
                     Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
                     Order::Drop { object } => self.sim.drop_furniture(object.into()),
                     Order::Give { from: THEM, coins } => self.given += coins,
+                    Order::Strike {
+                        load,
+                        owner,
+                        at,
+                        velocity,
+                    } => self.sim.strike(Strike {
+                        kind: kind(load),
+                        owner,
+                        at,
+                        velocity,
+                    }),
+                    Order::Soak {
+                        at,
+                        radius,
+                        seconds,
+                    } => self.sim.soak(at, radius, seconds),
+                    Order::Blow {
+                        owner,
+                        from,
+                        look,
+                        reach,
+                    } => self.sim.blow(owner, from, look, reach),
+                    Order::Burn { from, to, .. } => self.sim.burn(from, to),
+                    Order::Undermine {
+                        side,
+                        corner,
+                        from,
+                        to,
+                    } => self.sim.undermine(side, corner, from, to),
+                    Order::Bite { at, direction } => self.sim.bite(at, direction),
                     _ => {}
                 }
             }
@@ -150,6 +213,9 @@ impl Fight {
                 match *event {
                     Seen::Stopped { board, .. } => self.tools.bumped(board, Load::Rock),
                     Seen::Cracking { .. } => self.cracked = true,
+                    Seen::Hit { kind, material, .. } => {
+                        self.hits.push((kind, material.is_some()));
+                    }
                     _ => {}
                 }
             }
@@ -188,8 +254,13 @@ impl Fight {
 
     /// Puts a person behind their machine with their hands on it.
     pub fn hold(&mut self, who: Owner, item: Item) {
-        let machine = self.tools.body(who, item).expect("it is there");
-        let (at, stand) = (machine.at, machine.stand());
+        let (at, stand) = if item == Item::Catapult {
+            let machine = self.tools.catapult(who);
+            (machine.at, machine.stand())
+        } else {
+            let machine = self.tools.body(who, item).expect("it is there");
+            (machine.at, machine.stand())
+        };
         let eye = |at: Vec3| at + Vec3::Y * Person::EYES;
         let person = &mut self.people[who.index()];
         // Close enough to take hold of it, and then the place where the game puts them.

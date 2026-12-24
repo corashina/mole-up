@@ -297,6 +297,7 @@ mod tests {
             id: id.to_owned(),
             name: id.to_owned(),
             about: String::new(),
+            how: String::new(),
             kind,
             price,
             after,

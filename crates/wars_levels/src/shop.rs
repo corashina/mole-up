@@ -37,8 +37,10 @@ pub struct Goods {
     /// Stable id used in saved games, the same as in `wars_tools`. Never change one after release.
     pub id: String,
     pub name: String,
-    /// What it does, in one line.
+    /// What it does to the house, the neighbour or their machines.
     pub about: String,
+    /// What the player does to use it. It names no key, because players can change the keys.
+    pub how: String,
     pub kind: GoodsKind,
     /// 0 for what every player has from the start.
     pub price: u32,
@@ -125,8 +127,12 @@ pub(crate) fn shop_problems(campaign: &Campaign) -> Vec<String> {
         if goods[..i].iter().any(|other| other.id == one.id) {
             say("is in the shop twice");
         }
-        if one.about.chars().count() > 80 {
+        let long = |text: &str, most| text.chars().count() > most;
+        if long(&one.about, 110) || long(&one.how, 90) {
             say("says too much about itself");
+        }
+        if one.about.is_empty() || one.how.is_empty() {
+            say("does not explain itself");
         }
         if one.after.is_none() && !neighbours.iter().any(|n| n.favourite == one.id) {
             say("never comes into the shop");
