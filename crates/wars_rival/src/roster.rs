@@ -77,8 +77,8 @@ impl Character {
         Self {
             walk: 1.6,
             run: 3.2,
-            rest: (2.0, 0.9),
-            spread: 2.4,
+            rest: (1.4, 0.7),
+            spread: 2.0,
             learning: 0.55,
 
             likes_rocks: 0.5,
@@ -97,7 +97,7 @@ impl Character {
             stubborn: 5,
             machines_stare: 1,
 
-            admires_machine: 5.0,
+            admires_machine: 4.0,
             breaks: None,
             forgets: 0.0,
             fetches: false,

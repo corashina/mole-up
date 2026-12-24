@@ -22,11 +22,11 @@ const BODY: f32 = 0.6;
 /// Share of a house that one hit destroys, as `examples/duel.rs` measures it.
 fn breaks(load: Load) -> f32 {
     match load {
-        Load::Rock | Load::Potato => 0.005,
+        Load::Rock | Load::Potato => 0.006,
         Load::TennisBall => 0.0,
         Load::Stone | Load::Furniture(_) => 0.03,
         Load::Piano | Load::Bathtub => 0.09,
-        _ => 0.01,
+        _ => 0.013,
     }
 }
 

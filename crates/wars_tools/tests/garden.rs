@@ -362,7 +362,7 @@ fn the_lawnmower_rams_the_house_three_times() {
     );
     assert_eq!(fight.moments(Item::Lawnmower, Moment::Stopped), 1);
     assert!(fight.tools.body(YOU, Item::Lawnmower).expect("theirs").away);
-    fight.wait(17.0);
+    fight.wait(27.0);
     let starts = fight.moments(Item::Lawnmower, Moment::Fires);
     assert_eq!(starts, 2, "it goes again by itself");
 }
