@@ -96,6 +96,12 @@ impl Controls {
         }
     }
 
+    /// Takes this tool in the hand. What the player does not have turns into rocks in the next
+    /// [`Self::choose`].
+    pub fn take(&mut self, tool: Tool) {
+        self.intent.tool = tool;
+    }
+
     /// Lets go of everything. The view and the tool stay.
     pub fn release_all(&mut self) {
         self.read(|_| false);
@@ -147,6 +153,16 @@ mod tests {
         controls.choose(&Kit::default(), |_| false);
         controls.release_all();
         assert_eq!(controls.intent().tool, Tool::PLANE);
+    }
+
+    #[test]
+    fn a_tool_from_the_arsenal_stays_in_the_hand_if_the_player_has_it() {
+        let mut controls = Controls::default();
+        controls.take(Tool::PLANE);
+        controls.choose(&Kit::default(), |_| false);
+        assert_eq!(controls.intent().tool, Tool::PLANE);
+        controls.choose(&Kit::new([]), |_| false);
+        assert_eq!(controls.intent().tool, Tool::Rocks);
     }
 
     #[test]

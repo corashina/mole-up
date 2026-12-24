@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 /// Browsers sometimes report one huge movement that no hand made. A real flick stays below this.
 const LARGEST_JUMP_PIXELS: f32 = 500.0;
 
+/// For an action that is newer than the save, when the player uses its button for something else.
+const SPARE_KEYS: [&str; 4] = ["KeyQ", "Tab", "KeyF", "KeyG"];
+
 /// Something the player can do in a fight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameAction {
@@ -39,13 +42,15 @@ pub enum GameAction {
     Tool5,
     /// Take the sixth carried tool in the hand.
     Tool6,
+    /// Open the arsenal, or close it again.
+    Arsenal,
     /// Go back to the own garden, for a player who is stuck.
     Garden,
 }
 
 impl GameAction {
     /// Every action, in the order of the settings screen.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Forward,
         Self::Back,
         Self::Left,
@@ -59,6 +64,7 @@ impl GameAction {
         Self::Tool4,
         Self::Tool5,
         Self::Tool6,
+        Self::Arsenal,
         Self::Garden,
     ];
 
@@ -88,6 +94,7 @@ impl GameAction {
             Self::Tool4 => "tool4",
             Self::Tool5 => "tool5",
             Self::Tool6 => "tool6",
+            Self::Arsenal => "arsenal",
             Self::Garden => "garden",
         }
     }
@@ -151,6 +158,7 @@ impl Default for Controls {
             Binding::Key("Digit4"),
             Binding::Key("Digit5"),
             Binding::Key("Digit6"),
+            Binding::Mouse(2),
             Binding::Key("KeyR"),
         ])
     }
@@ -187,10 +195,16 @@ impl Controls {
         self.0.swap(a as usize, b as usize);
     }
 
+    /// Whether another action has the same binding.
+    fn is_shared(&self, action: GameAction) -> bool {
+        let same = |other: &GameAction| self.binding(*other) == self.binding(action);
+        GameAction::ALL.iter().filter(|other| same(other)).count() > 1
+    }
+
     fn has_duplicates(&self) -> bool {
         GameAction::ALL
             .into_iter()
-            .any(|action| self.action(self.binding(action)) != Some(action))
+            .any(|action| self.is_shared(action))
     }
 }
 
@@ -205,6 +219,16 @@ impl From<BTreeMap<String, String>> for Controls {
                 .and_then(|text| Binding::from_save(text));
             if let Some(binding) = binding {
                 controls.0[action as usize] = binding;
+            }
+        }
+        // An action that is newer than the save must not cost the player their own keys.
+        for action in GameAction::ALL {
+            let is_new = !saved.contains_key(action.save_name());
+            if is_new && controls.is_shared(action) {
+                let mut spare = SPARE_KEYS.map(Binding::Key).into_iter();
+                if let Some(key) = spare.find(|&key| controls.action(key).is_none()) {
+                    controls.0[action as usize] = key;
+                }
             }
         }
         if controls.has_duplicates() {
@@ -350,8 +374,18 @@ mod tests {
     }
 
     #[test]
+    fn a_new_action_leaves_the_players_own_keys_alone() {
+        let saved = r#"{"use":"Mouse2","jump":"KeyQ"}"#;
+        let controls: Controls = serde_json::from_str(saved).unwrap();
+        assert_eq!(controls.binding(GameAction::Use), Binding::Mouse(2));
+        assert_eq!(controls.binding(GameAction::Jump), Binding::Key("KeyQ"));
+        assert_eq!(controls.binding(GameAction::Arsenal), Binding::Key("Tab"));
+    }
+
+    #[test]
     fn saved_clash_resets_the_controls() {
-        let controls: Controls = serde_json::from_str(r#"{"interact":"KeyW"}"#).unwrap();
+        let saved = r#"{"interact":"KeyW","forward":"KeyW"}"#;
+        let controls: Controls = serde_json::from_str(saved).unwrap();
         assert_eq!(controls, Controls::default());
     }
 

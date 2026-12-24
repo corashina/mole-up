@@ -4,6 +4,7 @@
 //! isn't drawing frames. The game calls [`Ui::update_fight`] once a frame
 //! during a fight.
 
+mod arsenal;
 mod build;
 mod fight;
 mod guide;
@@ -15,9 +16,11 @@ mod tools;
 
 use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
-use crate::guide::GuideView;
+use crate::guide::{GuideView, Tip};
 use crate::navigation::{Area, Nav, next_focus};
-use crate::screens::{Command, HouseCard, HouseReport, Mode, Notice, Screen, Screens, UiAction};
+use crate::screens::{
+    Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
+};
 use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
@@ -41,7 +44,8 @@ use web_sys::{
 const STYLE: &str = concat!(
     include_str!("ui.css"),
     include_str!("guide.css"),
-    include_str!("fight.css")
+    include_str!("fight.css"),
+    include_str!("arsenal.css")
 );
 /// How long the reason why nothing happened stays.
 const REFUSAL_MS: f64 = 2600.0;
@@ -73,6 +77,8 @@ struct State {
     input: PlayInput,
     actions: Vec<UiAction>,
     refusal: Option<(Refusal, f64)>,
+    /// The way to something that the player asked for. It comes before any other hint.
+    lead: Option<Tip>,
     told: Vec<Notice>,
     mouse_locked: bool,
     mouse_locked_at: f64,
@@ -85,6 +91,7 @@ impl Ui {
     /// Fills the shelves of the shop. Call it once, before `show_progress`.
     pub fn fill_shop(&self, shop: Shop) {
         self.with(|state| {
+            state.content.free_shop = shop.clone().for_free_play();
             state.content.shop = shop;
             Ok(())
         });
@@ -125,6 +132,10 @@ impl Ui {
                 street: Player::default(),
                 free: Player::default(),
                 shop: Shop::default(),
+                free_shop: Shop::default(),
+                looks_for: None,
+                arsenal: Vec::new(),
+                planks: None,
                 just_bought: None,
                 report: None,
                 settings: Settings::default(),
@@ -137,6 +148,7 @@ impl Ui {
             input: PlayInput::default(),
             actions: Vec::new(),
             refusal: None,
+            lead: None,
             told: Vec::new(),
             mouse_locked: false,
             mouse_locked_at: f64::NEG_INFINITY,
@@ -203,6 +215,9 @@ impl Ui {
                 return Ok(());
             }
             let now = state.now();
+            state.content.arsenal.clear();
+            state.content.arsenal.extend(crate::fight::arsenal(view));
+            state.content.planks = view.planks;
             state.refusal = state.refusal.filter(|(_, until)| now < *until);
             let refusal = state.refusal.map(|(refusal, _)| refusal);
             state.fight.update(view, refusal, now)
@@ -217,13 +232,21 @@ impl Ui {
         });
     }
 
+    /// Leads the player to something that they chose in the arsenal, also if they want no hints.
+    pub fn lead(&self, tip: Option<Tip>) {
+        self.with(|state| {
+            state.lead = tip;
+            Ok(())
+        });
+    }
+
     /// Shows this frame's help for new players and its sounds in words, as far as the player wants
     /// them. Cheap when nothing changed.
     pub fn show_guide(&self, view: &GuideView) {
         self.with(|state| {
             let settings = &state.content.settings;
             let view = GuideView {
-                tip: view.tip.filter(|_| settings.hints),
+                tip: state.lead.or(view.tip.filter(|_| settings.hints)),
                 captions: view.captions.map(|line| line.filter(|_| settings.captions)),
             };
             let layout = &state.content.layout;
@@ -311,6 +334,7 @@ impl Ui {
         self.on(window, "mousedown", State::mouse_down)?;
         self.on(window, "mouseup", State::mouse_up)?;
         self.on(window, "mousemove", State::mouse_move)?;
+        self.on(&state.root, "mouseover", State::mouse_over)?;
         self.on(window, "contextmenu", State::context_menu)?;
         self.on(window, "blur", |state, _| state.pause())?;
         self.on(&state.root, "click", State::click)?;
@@ -398,6 +422,8 @@ impl State {
             Some(UiAction::StartHouse(_) | UiAction::RestartHouse) => {
                 self.fight.reset();
                 self.refusal = None;
+                self.lead = None;
+                self.content.arsenal.clear();
             }
             _ => {}
         }
@@ -425,6 +451,7 @@ impl State {
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
         self.content.mode = self.screens.mode();
+        self.content.looks_for = self.screens.looks_for().map(str::to_owned);
         self.content.listening = self.screens.listening();
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);
@@ -466,7 +493,10 @@ impl State {
             self.screens.remember_focus(index);
             element.focus()?;
         }
-        Ok(())
+        match &self.controls.strip {
+            Some(strip) => strip.explain(index),
+            None => Ok(()),
+        }
     }
 
     fn navigate(&mut self, nav: Nav) -> Result<(), JsValue> {
@@ -651,6 +681,12 @@ impl State {
         if self.screens.top() == Screen::Playing {
             return self.key_while_playing(event, &code);
         }
+        if self.screens.top() == Screen::Arsenal
+            && let Some(action) = self.bound_to(Binding::key(&code))
+            && self.key_in_arsenal(event, action)?
+        {
+            return Ok(());
+        }
         let nav = match code.as_str() {
             "ArrowUp" => Nav::Up,
             "ArrowDown" => Nav::Down,
@@ -705,10 +741,54 @@ impl State {
             return Ok(());
         };
         event.prevent_default();
-        if !event.repeat() {
-            self.input.press(action);
+        if event.repeat() {
+            return Ok(());
         }
-        Ok(())
+        self.press(action)
+    }
+
+    /// A key or button went down during a fight.
+    fn press(&mut self, action: GameAction) -> Result<(), JsValue> {
+        if action != GameAction::Arsenal {
+            self.input.press(action);
+            return Ok(());
+        }
+        // There is nothing in it while the houses are built.
+        if self.content.arsenal.is_empty() {
+            return Ok(());
+        }
+        self.run(Command::OpenArsenal)
+    }
+
+    /// The keys of the fight also work in the arsenal: one closes it, the numbers take a tool, and
+    /// the ones for walking move the focus. Returns whether this was one of them.
+    fn key_in_arsenal(
+        &mut self,
+        event: &KeyboardEvent,
+        action: GameAction,
+    ) -> Result<bool, JsValue> {
+        let nav = match action {
+            GameAction::Forward => Nav::Up,
+            GameAction::Back => Nav::Down,
+            GameAction::Left => Nav::Left,
+            GameAction::Right => Nav::Right,
+            _ if event.repeat() => return Ok(false),
+            GameAction::Arsenal => Nav::Back,
+            _ => {
+                let key = GameAction::TOOLS.iter().position(|tool| *tool == action);
+                let mut tools = self.content.arsenal.iter();
+                let Some(tool) = tools.find(|one| key.is_some() && one.key == key) else {
+                    return Ok(false);
+                };
+                let pick = Pick::Tool(tool.tool.tool);
+                event.prevent_default();
+                self.run(Command::Take(pick))?;
+                return Ok(true);
+            }
+        };
+        event.prevent_default();
+        self.navigate(nav)?;
+        Ok(true)
     }
 
     fn key_up(&mut self, event: &Event) -> Result<(), JsValue> {
@@ -740,8 +820,13 @@ impl State {
             }
             if let Some(action) = self.bound_to(binding) {
                 event.prevent_default();
-                self.input.press(action);
+                return self.press(action);
             }
+        } else if self.screens.top() == Screen::Arsenal
+            && (self.bound_to(binding) == Some(GameAction::Arsenal) || Self::is_beside(event))
+        {
+            event.prevent_default();
+            return self.run(Command::Back);
         } else if Self::control_at(event).is_none() {
             // A click beside the buttons must not take the focus away.
             event.prevent_default();
@@ -766,6 +851,23 @@ impl State {
                 .look(mouse.movement_x() as f32, mouse.movement_y() as f32);
         }
         Ok(())
+    }
+
+    /// The mouse chooses the tool that the arsenal explains.
+    fn mouse_over(&mut self, event: &Event) -> Result<(), JsValue> {
+        if self.controls.strip.is_none() {
+            return Ok(());
+        }
+        match Self::control_at(event) {
+            Some(index) if self.screens.focus() != Some(index) => self.focus(index),
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the mouse is on the fight behind the arsenal.
+    fn is_beside(event: &Event) -> bool {
+        let target = event.target().and_then(|t| t.dyn_into::<Element>().ok());
+        target.is_some_and(|element| !matches!(element.closest("section"), Ok(Some(_))))
     }
 
     /// The right button is a game button, so no menu may pop up.

@@ -39,6 +39,9 @@ pub struct Goods {
     pub name: String,
     /// What it does, in one line.
     pub about: String,
+    /// How the player uses it, in one line.
+    #[serde(default)]
+    pub how: String,
     pub kind: GoodsKind,
     /// 0 for what every player has from the start.
     pub price: u32,

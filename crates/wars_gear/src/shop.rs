@@ -10,6 +10,8 @@ pub struct Shop {
     places: usize,
     goods: Vec<Goods>,
     neighbours: Vec<Neighbour>,
+    /// Only machines need a place. See [`Shop::for_free_play`].
+    only_machines: bool,
 }
 
 /// What the shop has to say about one of its goods.
@@ -109,6 +111,17 @@ impl Shop {
             places: campaign.stock.places,
             goods: goods.filter(|one| known(&one.id)).cloned().collect(),
             neighbours: campaign.neighbours.clone(),
+            only_machines: false,
+        }
+    }
+
+    /// The same shop for free play. Only machines need a place there, because the garden has no
+    /// more room. Everything else always comes along.
+    #[must_use]
+    pub fn for_free_play(self) -> Self {
+        Self {
+            only_machines: true,
+            ..self
         }
     }
 
@@ -192,7 +205,7 @@ impl Shop {
         let level = offer.level + 1;
         progress.money -= price;
         // Or it would push out a tool that comes after it on the shelves.
-        if level == 1 && self.packed(progress).count() >= self.places {
+        if level == 1 && self.needs_place(goods) && self.packed(progress).count() >= self.places {
             progress.at_home.insert(id.to_owned());
         }
         progress.tools.insert(id.to_owned(), level);
@@ -209,16 +222,28 @@ impl Shop {
         })
     }
 
-    /// The shields that the player has. They always come along.
-    pub fn shields<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = &'a Goods> {
-        let shields = |one: &&Goods| one.kind == GoodsKind::Shield && level(one, progress) > 0;
-        self.goods.iter().filter(shields)
+    /// Whether one of the goods takes one of the places. Everything else always comes along.
+    #[must_use]
+    pub fn needs_place(&self, goods: &Goods) -> bool {
+        match goods.kind {
+            GoodsKind::Shield => false,
+            GoodsKind::Machine => true,
+            GoodsKind::Hand | GoodsKind::Call | GoodsKind::Animal => !self.only_machines,
+        }
+    }
+
+    /// What the player has and what needs no place, such as shields.
+    pub fn always<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = &'a Goods> {
+        self.goods
+            .iter()
+            .filter(|one| !self.needs_place(one) && level(one, progress) > 0)
     }
 
     /// The tools that the player has and that need a place, in the order of the shelves.
     pub fn tools<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = &'a Goods> {
-        let tools = |one: &&Goods| one.kind != GoodsKind::Shield && level(one, progress) > 0;
-        self.goods.iter().filter(tools)
+        self.goods
+            .iter()
+            .filter(|one| self.needs_place(one) && level(one, progress) > 0)
     }
 
     /// Takes a tool along, or leaves it at home if it was packed.
@@ -297,6 +322,7 @@ mod tests {
             id: id.to_owned(),
             name: id.to_owned(),
             about: String::new(),
+            how: String::new(),
             kind,
             price,
             after,
@@ -334,6 +360,7 @@ mod tests {
                 lives("cabin", "laser"),
                 lives("cottage", "dog"),
             ],
+            only_machines: false,
         }
     }
 
@@ -432,9 +459,21 @@ mod tests {
         }
         assert_eq!(packed(&shop, &progress), ["catapult", "plane"]);
         assert!(progress.at_home.contains("laser"));
-        let shields: Vec<_> = shop.shields(&progress).map(|one| &one.id).collect();
+        let shields: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
         assert_eq!(shields, ["mirror"], "a shield needs no place");
         assert_eq!(shop.pack(&mut progress, "mirror"), Err(PackError::NotATool));
+    }
+
+    #[test]
+    fn in_free_play_only_machines_need_a_place() {
+        let (shop, mut progress) = (shop().for_free_play(), player(1000, &["shed", "cabin"]));
+        for id in ["plane", "laser", "dog", "mirror"] {
+            shop.buy(&mut progress, id).unwrap();
+        }
+        assert_eq!(packed(&shop, &progress), ["catapult", "laser"]);
+        let always: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
+        assert_eq!(always, ["plane", "dog", "mirror"]);
+        assert_eq!(shop.pack(&mut progress, "dog"), Err(PackError::NotATool));
     }
 
     #[test]

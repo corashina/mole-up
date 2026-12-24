@@ -248,7 +248,7 @@ impl Page {
             self.menus.learnt(lessons);
         }
         let yaw = self.controls.intent().yaw;
-        self.menus.show_guide(&playing.help(yaw));
+        self.menus.show_guide(&playing.help(yaw), playing.way(yaw));
     }
 
     fn follow_menus(&mut self) {
@@ -260,6 +260,12 @@ impl Page {
                     self.loading = None;
                     self.menus.show_loading(None);
                     self.speaker.leave_house();
+                }
+                Request::Take(pick) => {
+                    let playing = self.playing.as_mut();
+                    if let Some(tool) = playing.and_then(|playing| playing.lead.choose(pick)) {
+                        self.controls.take(tool);
+                    }
                 }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }

@@ -16,7 +16,7 @@ use wars_gear::progress::HouseRecord;
 use wars_gear::{FreePlay, Progress, Shop};
 use wars_ui::dom::Ui;
 use wars_ui::guide::GuideView;
-use wars_ui::screens::{Ending, HouseCard, HouseReport, Mode};
+use wars_ui::screens::{Ending, HouseCard, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, UiAction};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
@@ -99,7 +99,8 @@ pub fn start() -> Result<(), JsValue> {
         .collect();
     ui.fill_shop(shop.clone());
     ui.show_progress(&progress, houses.clone());
-    let free = FreePlay::default().player(&shop);
+    let free_shop = shop.clone().for_free_play();
+    let free = FreePlay::default().player(&free_shop);
     let mut free_houses = houses.clone();
     for house in &mut free_houses {
         house.locked = false;
@@ -164,12 +165,18 @@ impl Preview {
                 }
                 UiAction::Play(mode) => self.mode = mode,
                 UiAction::Pack(id) if self.mode == Mode::Free => {
-                    let _ = self.shop.pack(&mut self.free, &id);
+                    let shop = self.shop.clone().for_free_play();
+                    let _ = shop.pack(&mut self.free, &id);
                     self.ui.show_free_play(&self.free, self.free_houses.clone());
                 }
                 UiAction::Pack(id) => {
                     let _ = self.shop.pack(&mut self.progress, &id);
                     self.ui.show_progress(&self.progress, self.houses.clone());
+                }
+                UiAction::Take(Pick::Tool(tool)) => {
+                    if let Some(world) = &mut self.world {
+                        world.take_out(tool.is_phone());
+                    }
                 }
                 _ => {}
             }

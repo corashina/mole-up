@@ -1,9 +1,11 @@
 //! Draws one menu screen. A screen is thrown away and drawn again whenever
 //! something on it changes, which only happens when the player presses a button.
 
+use super::arsenal;
 use super::build::{Control, Controls, add, add_text};
 use super::pictures;
 use crate::controls::GameAction;
+use crate::fight::ArsenalValues;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Mode, Notice, Question, Screen};
 use crate::settings::{Settings, Slider, Toggle};
 use crate::text::{self, KeyLayout, button, heading};
@@ -26,6 +28,13 @@ pub(super) struct Content {
     pub street: Player,
     pub free: Player,
     pub shop: Shop,
+    /// The same goods with the rules of free play.
+    pub free_shop: Shop,
+    /// Id of the tool that the player came to the shop for.
+    pub looks_for: Option<String>,
+    /// What the player has with them in this fight, and how many planks.
+    pub arsenal: Vec<ArsenalValues>,
+    pub planks: Option<u8>,
     /// Id of the tool that the player has bought with the last press.
     pub just_bought: Option<String>,
     pub report: Option<HouseReport>,
@@ -38,24 +47,37 @@ pub(super) struct Content {
 }
 
 impl Content {
-    fn is_free(&self) -> bool {
+    pub fn is_free(&self) -> bool {
         self.mode == Mode::Free
     }
 
     /// The player in the mode that is open.
-    fn player(&self) -> &Player {
+    pub fn player(&self) -> &Player {
         match self.mode {
             Mode::Street => &self.street,
             Mode::Free => &self.free,
         }
     }
 
-    fn progress(&self) -> &Progress {
+    pub fn progress(&self) -> &Progress {
         &self.player().progress
+    }
+
+    /// The shop with the rules of the mode that is open.
+    pub fn shop(&self) -> &Shop {
+        match self.mode {
+            Mode::Street => &self.shop,
+            Mode::Free => &self.free_shop,
+        }
+    }
+
+    /// What is printed on the key for an action.
+    pub fn key(&self, action: GameAction) -> String {
+        text::binding(self.settings.controls.binding(action), &self.layout)
     }
 }
 
-type Drawn = Result<(), JsValue>;
+pub(super) type Drawn = Result<(), JsValue>;
 
 /// Draws a screen into `parent` and fills in its controls.
 pub(super) fn draw(
@@ -67,9 +89,10 @@ pub(super) fn draw(
     match screen {
         Screen::Title => title(parent, controls),
         Screen::Houses => houses(parent, content, controls),
-        Screen::Meet(house) => meet(parent, house, content, controls),
+        Screen::Meet(house) => arsenal::meet(parent, house, content, controls),
         Screen::Shop => shop(parent, content, controls),
         Screen::Playing => Ok(()),
+        Screen::Arsenal => arsenal::during_a_fight(parent, content, controls),
         Screen::Pause => pause(parent, controls),
         Screen::Settings => settings(parent, content, controls),
         Screen::Confirm(question) => confirm(parent, question, content, controls),
@@ -145,98 +168,20 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     Ok(())
 }
 
-/// Before a fight: what is known about the neighbour, and the choice of tools.
-fn meet(parent: &Element, number: usize, content: &Content, controls: &mut Controls) -> Drawn {
-    let Some(house) = content.player().houses.get(number) else {
-        return Ok(());
-    };
-    let title = text::next_door(&house.who);
-    let class = if content.is_free() {
-        "board meet free"
-    } else {
-        "board meet"
-    };
-    let page = panel(parent, class, &title)?;
-    top_row(&page, &title, content)?;
-    let sheets = scroller(&page, "sheets")?;
-
-    let about = add(&sheets, "div", "sheet about")?;
-    pictures::house(&about, "house", house.size)?;
-    add_text(&about, "h2", "", &house.name)?;
-    if let Some((id, name)) = &house.favourite {
-        let line = add(&about, "p", "loves")?;
-        pictures::icon(&line, "icon", pictures::tool(id))?;
-        add_text(&line, "span", "", &text::favourite(name))?;
-    }
-    add_text(&about, "p", "", &text::hint(&house.hint))?;
-    if !content.is_free() {
-        add_text(&about, "p", "small", &text::prize(house.prize))?;
-    }
-
-    let bag = add(&sheets, "div", "sheet")?;
-    add_text(&bag, "h2", "", heading::TAKE_ALONG)?;
-    let (progress, shop) = (content.progress(), &content.shop);
-    let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
-    let taken = text::places(packed.len(), shop.places());
-    add_text(&bag, "p", "small", &taken)?.set_attribute("role", "status")?;
-    let list = add(&bag, "div", "bag")?;
-    for tool in shop.tools(progress) {
-        let comes = packed.contains(&tool.id.as_str());
-        let full = !comes && packed.len() >= shop.places();
-        let row = add(&list, "button", "packing")?;
-        row.set_attribute("type", "button")?;
-        row.set_attribute("aria-pressed", if comes { "true" } else { "false" })?;
-        pictures::icon(&row, "icon", pictures::tool(&tool.id))?;
-        add_text(&row, "span", "name", &tool.name)?;
-        let word = match (comes, full) {
-            (true, _) => heading::COMES,
-            (false, false) => heading::STAYS,
-            (false, true) => heading::NO_ROOM,
-        };
-        add_text(&row, "span", "word", word)?;
-        // Without the shop, this is the only place that says what a tool does.
-        if content.is_free() {
-            add_text(&row, "span", "about", &tool.about)?;
-        }
-        let control = if full {
-            Control::Blocked
-        } else {
-            Control::Press(Command::Pack(tool.id.clone()))
-        };
-        controls.attach(&row, control)?;
-    }
-    let always = add(&bag, "p", "always")?;
-    add_text(&always, "span", "", heading::ALWAYS)?;
-    let shields = shop.shields(progress);
-    let shields = shields.map(|one| (one.id.as_str(), one.name.as_str()));
-    for (id, name) in [("rocks", text::ROCKS)].into_iter().chain(shields) {
-        let one = add(&always, "span", "one")?;
-        pictures::icon(&one, "icon", pictures::tool(id))?;
-        add_text(&one, "span", "", name)?;
-    }
-
-    let bottom = add(&page, "footer", "row")?;
-    controls.button(&bottom, "sign", button::BACK, Command::Back)?;
-    if !content.is_free() {
-        controls.button(&bottom, "sign", button::SHOP, Command::OpenShop)?;
-    }
-    controls.first = controls.list.len();
-    let start = Command::Start(house.id.clone());
-    controls.button(&bottom, "sign main", button::FIGHT, start)?;
-    Ok(())
-}
-
 fn shop(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
     let page = panel(parent, "board shop", heading::SHOP)?;
     top_row(&page, heading::SHOP, content)?;
     let shelves = scroller(&page, "shelves")?;
     let mut locked = Vec::new();
     let pegs = add(&shelves, "div", "pegs")?;
-    let mut first = None;
+    let (mut first, mut wanted) = (None, None);
     for offer in content.shop.offers(content.progress()) {
         if let OfferState::Locked(lock) = offer.state {
             locked.push((offer.goods, lock));
             continue;
+        }
+        if content.looks_for.as_ref() == Some(&offer.goods.id) {
+            wanted = Some(controls.list.len());
         }
         if matches!(offer.state, OfferState::ForSale { .. }) {
             first = first.or(Some(controls.list.len()));
@@ -246,7 +191,7 @@ fn shop(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
     not_yet(&shelves, &locked)?;
     let bottom = add(&page, "footer", "row")?;
     // With nothing to buy, the way out comes first.
-    controls.first = first.unwrap_or(controls.list.len());
+    controls.first = wanted.or(first).unwrap_or(controls.list.len());
     controls.button(&bottom, "sign", button::BACK, Command::Back)?;
     Ok(())
 }
@@ -534,7 +479,7 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         (button::TRY_AGAIN, "sign main")
     };
     // Another choice of tools may help, but only somebody with many of them has a choice.
-    let choice = content.shop.tools(content.progress()).count() > content.shop.places();
+    let choice = content.shop().tools(content.progress()).count() > content.shop().places();
     let again = if choice {
         Command::MeetAgain
     } else {
@@ -554,7 +499,7 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
 }
 
 /// A screen's outermost element, announced by its heading.
-fn panel(parent: &Element, class: &str, label: &str) -> Result<Element, JsValue> {
+pub(super) fn panel(parent: &Element, class: &str, label: &str) -> Result<Element, JsValue> {
     let panel = add(parent, "section", class)?;
     panel.set_attribute("role", "dialog")?;
     panel.set_attribute("aria-label", label)?;
@@ -562,12 +507,12 @@ fn panel(parent: &Element, class: &str, label: &str) -> Result<Element, JsValue>
 }
 
 /// The part of a screen that scrolls when large text doesn't fit.
-fn scroller(parent: &Element, class: &str) -> Result<Element, JsValue> {
+pub(super) fn scroller(parent: &Element, class: &str) -> Result<Element, JsValue> {
     let outer = add(parent, "div", "scroller")?;
     add(&outer, "div", class)
 }
 
-fn top_row(page: &Element, title: &str, content: &Content) -> Drawn {
+pub(super) fn top_row(page: &Element, title: &str, content: &Content) -> Drawn {
     let top = add(page, "header", "row")?;
     add_text(&top, "h1", "", title)?;
     if content.is_free() {
