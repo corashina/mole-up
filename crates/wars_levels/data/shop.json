@@ -2,7 +2,7 @@
   "places": 10,
   "machines": 5,
   "goods": [
-    { "id": "catapult", "name": "Catapult", "kind": "machine", "price": 0, "after": 0,
+    { "id": "catapult", "name": "Catapult", "kind": "machine", "price": 120, "after": 0,
       "about": "Throws heavy stones in a high arc, over shields. Each one smashes a hole in a wall or roof.",
       "how": "Pick up stones in your garden and load it. It fires by itself until it is empty.",
       "improvements": [{ "price": 500, "wait": 0.85 }, { "price": 550, "wait": 0.85, "health": 3 }, { "price": 750, "wait": 0.75, "health": 3 }] },

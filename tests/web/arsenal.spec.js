@@ -4,7 +4,7 @@ const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("bu
 const open = (page) => page.mouse.click(400, 300, { button: "right" });
 
 test("the right mouse button opens the arsenal, and the fight waits", async ({ page }) => {
-  await startFight(page, { tools: { plane: 1 } });
+  await startFight(page, { tools: { catapult: 1, plane: 1 } });
   await open(page);
   const arsenal = page.locator(".over-fight");
   await expect(arsenal).toContainText("Your arsenal");

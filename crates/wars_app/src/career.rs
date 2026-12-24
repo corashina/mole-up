@@ -190,10 +190,11 @@ mod tests {
         let first = &campaign.houses[0];
         let mut progress = Progress::default();
         let yours = |progress: &Progress| kits(&campaign, &shop, progress, first, Mode::Street)[0];
-        assert_eq!(yours(&progress), Kit::new([Item::Catapult]));
+        assert_eq!(yours(&progress), Kit::new([]), "rocks need no place");
+        assert_eq!(family(&shop, &progress), []);
 
         progress.money = 10_000;
-        for id in ["plane", "catapult"] {
+        for id in ["plane", "catapult", "catapult"] {
             shop.buy(&mut progress, id).expect("for sale");
         }
         let kit = yours(&progress);
@@ -201,6 +202,29 @@ mod tests {
         assert!(kit.tuning(Item::Catapult).wait < 1.0);
         shop.pack(&mut progress, "catapult").expect("packed");
         assert!(!yours(&progress).has(Item::Catapult));
+    }
+
+    #[test]
+    fn grandpa_comes_along_once_he_is_bought_and_rests_less_when_improved() {
+        let campaign = campaign();
+        let shop = shop(&campaign);
+        let mut progress = Progress::default();
+        for house in &campaign.houses[..2] {
+            finish(&campaign, &mut progress, house, 0.7, 5000, true);
+        }
+        let helps = |progress: &Progress| {
+            let who = family(&shop, progress);
+            who.iter()
+                .map(|one| (one.who, one.rest))
+                .collect::<Vec<_>>()
+        };
+        shop.buy(&mut progress, "grandpa").expect("for sale");
+        assert_eq!(helps(&progress), [(Relative::Grandpa, 1.0)]);
+        shop.buy(&mut progress, "grandpa").expect("for sale");
+        assert!(helps(&progress)[0].1 < 1.0);
+        assert!(shop.buy(&mut progress, "son").is_err(), "he comes later");
+        let free = FreePlay::default().player(&shop.clone().for_free_play());
+        assert_eq!(family(&shop.clone().for_free_play(), &free).len(), 2);
     }
 
     #[test]

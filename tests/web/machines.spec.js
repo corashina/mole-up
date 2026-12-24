@@ -16,7 +16,7 @@ async function pressUse(page) {
 
 test("a catapult takes stones from the garden and fires them by itself", async ({ page }) => {
   test.setTimeout(60_000);
-  await startFight(page);
+  await startFight(page, { tools: { catapult: 1 } });
   const place = page.locator(".place", { hasText: /\d\/4/ });
   await expect(place).toHaveAttribute("data-state", "empty");
   await expect(place.locator(".ammo")).toHaveText("0/4");
