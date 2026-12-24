@@ -14,4 +14,4 @@ pub use auto_resolution::AutoResolution;
 pub use fixed_step::FixedStep;
 pub use parcel::Parcel;
 pub use weather::{Air, Climate, Weather};
-pub use world::{GRAVITY, Owner};
+pub use world::{GRAVITY, Owner, Who};

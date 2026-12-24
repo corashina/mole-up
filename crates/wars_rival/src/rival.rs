@@ -23,7 +23,8 @@ const WAIST: f32 = 1.2;
 const PEACE: f32 = 10.0;
 /// Seconds on the ground after a hit, and then without being hit again.
 const DOWN: f32 = 3.0;
-const SAFE: f32 = 3.0;
+/// A little less than in the simulation, which decides whether a hit counts.
+const SAFE: f32 = 2.9;
 /// The neighbour looks for the player in every sixth step.
 const LOOK_EVERY: u32 = 6;
 /// Seconds for which the neighbour believes the player is still where they were seen last.
@@ -279,6 +280,18 @@ impl Rival {
         self.path_goal = None;
         self.set_doing(Doing::Down);
         true
+    }
+
+    /// Puts them where their limp body lies. Without a `yaw` they look wherever they did.
+    pub fn move_to(&mut self, at: Vec3, yaw: Option<f32>) {
+        self.at = at.on_ground();
+        self.yaw = yaw.unwrap_or(self.yaw);
+        self.path_goal = None;
+        if self.doing == Doing::Down {
+            // They stay down for as long as their body does.
+            self.up_at = self.up_at.max(self.time() + STEP);
+            self.think_at = self.up_at;
+        }
     }
 
     /// Something of the player's came down on the neighbour's side: on the lawn, or at the house.

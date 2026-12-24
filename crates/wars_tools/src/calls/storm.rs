@@ -59,6 +59,9 @@ const HEIGHT: f32 = 7.5;
 const SPEED: f32 = 9.0;
 /// People closer than this fall over, in metres.
 const KNOCKS: f32 = 1.9;
+/// It throws them around itself and up at these speeds, in metres per second.
+const AROUND: f32 = 3.0;
+const LIFTS: f32 = 5.0;
 /// Seconds between two pieces that it tears out, and with how many joules.
 const TEARS_EVERY: f32 = 0.7;
 const TEARS: f32 = 1700.0;
@@ -142,7 +145,9 @@ impl Visit {
         });
         for (who, person) in input.both(cx.owner) {
             if person.feet().distance(at) < BOLT_REACH {
-                cx.orders.push(Order::KnockOver { who });
+                let who = who.into();
+                let push = away(at, person) * 2.5 + Vec3::Y * 3.5;
+                cx.orders.push(Order::KnockOver { who, push });
             }
         }
         cx.happens(Item::Storm, Moment::Fires, at);
@@ -159,7 +164,9 @@ impl Visit {
         });
         for (who, person) in input.both(cx.owner) {
             if (person.feet() - foot).with_y(0.0).length() < KNOCKS {
-                cx.orders.push(Order::KnockOver { who });
+                let who = who.into();
+                let push = away(foot, person).cross(-Vec3::Y) * AROUND + Vec3::Y * LIFTS;
+                cx.orders.push(Order::KnockOver { who, push });
             }
         }
         let torn = ((self.age - TOUCHES) / TEARS_EVERY) as u32;
@@ -239,6 +246,11 @@ impl Visit {
             tornado: (funnel > 0.0).then(|| (self.foot(), funnel)),
         }
     }
+}
+
+/// The way along the lawn from a place to a person.
+fn away(from: Vec3, person: &Person) -> Vec3 {
+    (person.feet() - from).with_y(0.0).normalize_or(Vec3::X)
 }
 
 /// The phone number of the weather service. One storm at a time comes for each caller.

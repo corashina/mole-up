@@ -147,7 +147,7 @@ impl Fight {
     }
 
     fn knocks(&self, who: Owner) -> usize {
-        let same = |order: &&Order| matches!(order, Order::KnockOver { who: one } if *one == who);
+        let same = |order: &&Order| matches!(order, Order::KnockOver { who: one, .. } if *one == who.into());
         self.orders.iter().filter(same).count()
     }
 

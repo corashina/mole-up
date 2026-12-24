@@ -4,9 +4,6 @@ use wars_core::{Air, Climate, Weather};
 use wars_sim::STEP;
 use wars_tools::{Storm, Tools};
 
-/// After the end of a fight, a storm goes away within so many seconds.
-const CLEARS: f32 = 3.0;
-
 pub struct Sky {
     climate: Climate,
     storms: Vec<Storm>,
@@ -24,17 +21,9 @@ impl Sky {
         }
     }
 
-    /// `over` is for how many seconds the fight has been over. The tools stand still then.
-    pub(crate) fn step(&mut self, tools: &Tools, over: f32) {
+    pub(crate) fn step(&mut self, tools: &Tools) {
         self.storms.clear();
-        let left = (1.0 - over / CLEARS).max(0.0);
-        self.storms.extend(tools.storms().map(|storm| Storm {
-            cloud: storm.cloud * left,
-            rain: storm.rain * left,
-            bolt: storm.bolt.filter(|_| over <= 0.0),
-            tornado: storm.tornado.map(|(at, there)| (at, there * left)),
-            ..storm
-        }));
+        self.storms.extend(tools.storms());
         let strength = self.storms.iter().map(|storm| storm.cloud);
         let strength = strength.fold(0.0, f32::max);
         // A bolt has just struck when no time has passed since then.

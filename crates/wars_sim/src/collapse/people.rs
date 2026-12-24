@@ -4,6 +4,7 @@ use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 
 use super::{Collapse, NOT_A_PIECE, loosen};
+use crate::doll::{Obstacle, Shove};
 
 /// People push rubble lighter than this away, in kilograms.
 const LIGHT: f32 = 60.0;
@@ -11,13 +12,16 @@ const LIGHT: f32 = 60.0;
 const HEAVY: f32 = 4.0;
 const FAST: f32 = 3.0;
 
+/// Limp bodies look for things to touch this far around them, in metres.
+const ROOM: f32 = 0.35;
+
 /// What a part of a body touches.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Touch {
     /// How far the body must move.
     pub push: Vector,
-    /// Falling rubble hit it.
-    pub fell_on: bool,
+    /// How falling rubble moved that hit it, in metres per second.
+    pub fell_on: Option<Vector>,
 }
 
 /// Where a ball that flies meets a house.
@@ -97,7 +101,7 @@ impl Collapse {
         };
         let touch = Touch {
             push,
-            fell_on: false,
+            fell_on: None,
         };
         let Some(handle) = self.world.colliders[collider].parent() else {
             return touch;
@@ -110,12 +114,68 @@ impl Collapse {
             .velocity_at_point(nearest.point)
             .dot(push.normalize_or_zero());
         let fell_on = body.mass() > HEAVY && towards > FAST;
+        let fell_on = fell_on.then(|| body.velocity_at_point(nearest.point));
         if body.mass() < LIGHT {
             loosen(body);
             let kick = -push.normalize_or_zero() * body.mass() * 0.25;
             body.apply_impulse_at_point(kick, nearest.point, true);
         }
         Touch { push, fell_on }
+    }
+
+    /// How heavy rubble moves that comes down on a ball of a body, if there is any. It moves nothing.
+    pub fn falls_on(&self, ball: Vector, radius: f32) -> Option<Vector> {
+        let (collider, nearest) =
+            self.ask_for_person(|all| all.project_point(ball, radius, false))?;
+        let away = ball - nearest.point;
+        if !nearest.is_inside && away.length() > radius {
+            return None;
+        }
+        let handle = self.world.colliders[collider].parent()?;
+        if handle == self.base || self.is_standing_furniture(handle) {
+            return None;
+        }
+        let body = &self.world.bodies[handle];
+        let way = body.velocity_at_point(nearest.point);
+        let out = if nearest.is_inside { -away } else { away };
+        let towards = way.dot(out.normalize_or(-Vector::Y));
+        (body.mass() > HEAVY && towards > FAST).then_some(way)
+    }
+
+    /// Everything that a limp body between two corners can touch, but not the ground.
+    pub fn obstacles(&self, (low, high): (Vector, Vector), found: &mut Vec<Obstacle>) {
+        let around = Vector::splat(ROOM);
+        let bounds = Aabb::new(low - around, high + around);
+        self.ask_for_person(|all| {
+            for (_, collider) in all.intersect_aabb_conservative(bounds) {
+                let Some(shape) = collider.shape().as_cuboid() else {
+                    continue;
+                };
+                let body = collider.parent().filter(|&handle| handle != self.base);
+                let body = body.filter(|&handle| !self.is_standing_furniture(handle));
+                let moves = body.map(|handle| &self.world.bodies[handle]);
+                found.push(Obstacle {
+                    pose: *collider.position(),
+                    half: shape.half_extents,
+                    edge: 0.0,
+                    velocity: moves.map_or(Vector::ZERO, |body| {
+                        if body.is_fixed() {
+                            return Vector::ZERO;
+                        }
+                        body.velocity_at_point(collider.position().translation)
+                    }),
+                    gives: body.filter(|&handle| self.world.bodies[handle].mass() < LIGHT),
+                });
+            }
+        });
+    }
+
+    /// Light rubble gives way to a body that falls on it. It gets no faster than `most`.
+    pub fn shove(&mut self, shove: &Shove, most: f32) {
+        let body = &mut self.world.bodies[shove.body];
+        loosen(body);
+        let room = (most - body.linvel().length()).max(0.0) * body.mass();
+        body.apply_impulse_at_point(shove.push.clamp_length_max(room), shove.at, true);
     }
 
     /// Height of the floor or rubble that a ray down from `from` meets first.

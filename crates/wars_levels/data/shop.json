@@ -1,5 +1,6 @@
 {
-  "places": 5,
+  "places": 10,
+  "machines": 5,
   "goods": [
     { "id": "catapult", "name": "Catapult", "kind": "machine", "price": 0, "after": 0,
       "about": "Throws heavy stones in a high arc, over shields. Each one smashes a hole in a wall or roof.",

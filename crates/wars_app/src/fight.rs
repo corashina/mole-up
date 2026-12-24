@@ -5,7 +5,7 @@ use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
-    Whirl,
+    Whirl, Who,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
@@ -197,7 +197,7 @@ impl Fight {
             self.use_tools(intent);
         } else {
             self.over += STEP;
-            self.tools.rest();
+            self.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
@@ -217,11 +217,14 @@ impl Fight {
                 }
                 Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 } => _ = self.rival.knock_over(),
                 _ => {}
             }
+        }
+        if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
+            self.rival.move_to(at, yaw);
         }
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
@@ -230,7 +233,7 @@ impl Fight {
             self.since_throw = 0.0;
         }
         self.dust.step(&self.sim, used);
-        self.sky.step(&self.tools, self.over);
+        self.sky.step(&self.tools);
         self.count();
     }
 
@@ -279,6 +282,21 @@ impl Fight {
         }
     }
 
+    /// The fight is over. Vehicles, animals and all else that is on its way moves on.
+    fn rest(&mut self) {
+        let eyes = [self.sim.person().eye(), self.rival.view().at + EYE];
+        let people = eyes.map(|eye| Person {
+            eye,
+            ..Person::default()
+        });
+        let world = Houses {
+            sim: &self.sim,
+            doors: self.doors,
+        };
+        self.tools.rest(&people, &world);
+        self.obey();
+    }
+
     /// Both people use their tools, and the simulation does what comes of it.
     fn use_tools(&mut self, intent: &Intent) {
         let you = Person {
@@ -304,7 +322,9 @@ impl Fight {
         };
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
-        self.sim.set_neighbour(Some(self.rival.view().at));
+        let rival = self.rival.view();
+        self.sim
+            .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
                 id,
@@ -313,6 +333,11 @@ impl Fight {
                 half: solid.half,
                 yaw: solid.yaw,
             }));
+        self.obey();
+    }
+
+    /// The simulation does what the tools want.
+    fn obey(&mut self) {
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {
@@ -348,7 +373,7 @@ impl Fight {
                     energy,
                     ..
                 } => self.sim.swing(at, direction, energy),
-                Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::KnockOver { who, push } => self.sim.knock_over(who, push),
                 Order::Strike {
                     load,
                     owner,

@@ -100,7 +100,9 @@ impl Crane {
         for (who, person) in input.both(cx.owner) {
             let nearest = from.clamp(person.feet(), person.eye);
             if nearest.distance(from) < RADIUS + 0.4 && self.spin > 0.2 {
-                cx.orders.push(Order::KnockOver { who });
+                let who = who.into();
+                let push = self.heading * 5.0 + Vec3::Y * 4.0;
+                cx.orders.push(Order::KnockOver { who, push });
             }
         }
         // The front of the ball touches the wall first.

@@ -2,7 +2,7 @@
 //!
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
-use wars_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector};
+use wars_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
 use wars_tools::{Event, Item, Moment};
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
@@ -87,7 +87,7 @@ impl Captions {
                 self.say(text, at, 1);
             }
             Seen::KnockedOver {
-                owner: Owner::Neighbour,
+                who: Who::Neighbour,
                 at,
             } => self.say("Neighbour: \u{201c}Oof!\u{201d}", at, 0),
             _ => {}

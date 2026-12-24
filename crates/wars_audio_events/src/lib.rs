@@ -217,9 +217,9 @@ impl SoundLink {
                         director.event(there.says(Line::Angry));
                     }
                 }
-                Event::KnockedOver { owner, at } => {
+                Event::KnockedOver { who, at } => {
                     director.event(Heard::Fight(Fight::KnockedOver {
-                        side: side(owner),
+                        side: side(who.side()),
                         at: at.into(),
                         voice: self.person.voice(),
                     }))
