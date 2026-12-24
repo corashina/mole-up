@@ -22,8 +22,6 @@ pub enum Kind {
     Dog,
     Gardener,
     PestController,
-    ResidentTall,
-    ResidentSmall,
     Camper,
     Pensioner,
     DogOwner,
@@ -57,7 +55,7 @@ pub enum Action {
     Walk,
     /// Heard something: leans, looks about.
     Alert,
-    /// Neighbours hammer, the dog digs, and residents wring their hands.
+    /// Neighbours hammer, and the dog digs.
     Work,
     /// Residents and guards fleeing, arms up.
     Panic,
@@ -240,8 +238,6 @@ pub fn build(kind: Kind) -> Character {
         Kind::Dog => (dog::mesh(), dog::joints()),
         Kind::Gardener => (people::gardener(), people::GARDENER.joints()),
         Kind::PestController => (people::pest_controller(), people::PEST.joints()),
-        Kind::ResidentTall => (people::resident_tall(), people::TALL.joints()),
-        Kind::ResidentSmall => (people::resident_small(), people::SMALL.joints()),
         Kind::Camper => (people::camper(), people::CAMPER.joints()),
         Kind::Pensioner => (people::pensioner(), people::PENSIONER.joints()),
         Kind::DogOwner => (people::dog_owner(), people::DOG_OWNER.joints()),
@@ -255,21 +251,17 @@ pub fn build(kind: Kind) -> Character {
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
     use Action::{
-        Aim, Alert, Dazed, Fall, Gloat, Hide, Idle, Operate, Panic, Phone, Point, Repair, Run,
-        Strike, Throw, WindUp, Work,
+        Aim, Alert, Dazed, Fall, Gloat, Hide, Idle, Operate, Panic, Phone, Repair, Run, Strike,
+        Throw, WindUp, Work,
     };
     let action = match (kind, action) {
-        // The dog and the residents cannot fight. They do what comes closest.
-        (Kind::Dog | Kind::ResidentTall | Kind::ResidentSmall, Run) => Panic,
-        (Kind::ResidentTall | Kind::ResidentSmall, Aim | Throw | Hide | Fall) => Alert,
-        (Kind::ResidentTall | Kind::ResidentSmall, WindUp | Strike | Point | Dazed) => Alert,
-        (Kind::ResidentTall | Kind::ResidentSmall, Phone | Repair | Operate) => Work,
-        (Kind::ResidentTall | Kind::ResidentSmall, Gloat) => Idle,
+        // The dog cannot fight. It does what comes closest.
+        (Kind::Dog, Run) => Panic,
         (Kind::Dog, Aim | Hide) => Alert,
         (Kind::Dog, Throw | Phone | Repair | Operate) => Work,
         (Kind::Dog, Gloat) => Idle,
         (Kind::Dog, Fall) => Dazed,
-        (Kind::Dog | Kind::ResidentTall | Kind::ResidentSmall, a) => a,
+        (Kind::Dog, a) => a,
         (_, WindUp) => Aim,
         (_, Strike) => Throw,
         (_, Work) => Repair,

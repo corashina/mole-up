@@ -27,12 +27,6 @@ impl FixedStep {
         }
     }
 
-    /// The length of one step, in seconds.
-    #[must_use]
-    pub fn step_seconds(&self) -> f64 {
-        self.step
-    }
-
     /// Adds the time since the last frame and returns how many steps to run now.
     pub fn advance(&mut self, frame_seconds: f64) -> u32 {
         // Browser clocks can stand still or jump, for example when a laptop wakes up.

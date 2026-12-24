@@ -22,7 +22,7 @@ pub struct Soil {
     changed: Vec<bool>,
 }
 
-/// A box in the ground without soil: a footing or a cellar room.
+/// A box in the ground without soil: a footing.
 pub type Hollow = (Vector, Vector);
 
 impl Soil {
@@ -314,13 +314,6 @@ impl Soil {
             found
         })
     }
-
-    /// Whether the straight line between two points is free of soil.
-    #[must_use]
-    pub fn clear_between(&self, a: Vector, b: Vector) -> bool {
-        let steps = ((b - a).length() / (CELL * 0.5)).ceil().max(1.0) as usize;
-        (0..=steps).all(|i| self.sample(a + (b - a) * (i as f32 / steps as f32)) <= 0.0)
-    }
 }
 
 #[cfg(test)]
@@ -366,17 +359,6 @@ mod tests {
             soil.dig(at, 1.0, |_| {});
             assert!(soil.sample(at) > 0.0, "{at}");
         }
-    }
-
-    #[test]
-    fn sight_is_blocked_by_soil_until_a_tunnel_is_dug() {
-        let mut soil = soil();
-        let (a, b) = (Vector::new(-2.0, -2.0, 0.0), Vector::new(2.0, -2.0, 0.0));
-        assert!(!soil.clear_between(a, b));
-        for i in 0..=8 {
-            soil.dig(a + (b - a) * (i as f32 / 8.0), 1.0, |_| {});
-        }
-        assert!(soil.clear_between(a, b));
     }
 
     #[test]

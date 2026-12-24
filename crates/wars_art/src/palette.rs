@@ -89,7 +89,6 @@ colours! {
     SOIL_SAND = 0xE3BC73;
     SOIL_MUD = 0x57392F;
     SOIL_GRAVEL = 0xA89F92;
-    SOIL_ROCK = 0x6E7391;
     ROOT = 0xD6A877;
     BONE = 0xF3E6C8;
     WORM = 0xEE8E93;
@@ -122,8 +121,6 @@ colours! {
     /// Danger: only warnings and alerts may use this as a main colour.
     HAZARD = 0xFF9F1C;
     ALERT = 0xFF4B3A;
-    /// The pest controller's smoke.
-    SMOKE = 0xB8C46A;
     /// Sonar and equipment glow.
     SONAR = 0x4CF0D2;
 

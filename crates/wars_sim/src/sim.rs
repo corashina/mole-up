@@ -573,12 +573,6 @@ impl Sim {
         })
     }
 
-    /// Whether neither soil nor house lies between two points.
-    #[must_use]
-    pub fn line_of_sight(&self, a: Vector, b: Vector) -> bool {
-        self.soil.clear_between(a, b) && !self.house.blocks_sight(a, b)
-    }
-
     /// Points where a house rests on soil. Digging below them brings it down.
     pub fn footings(&self, owner: Owner) -> impl Iterator<Item = Vector> + '_ {
         let pieces = self.pieces().iter().filter(move |p| p.owner == owner);

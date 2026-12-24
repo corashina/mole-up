@@ -4,8 +4,8 @@
   "payout": 1240,
   "blocks": [
     { "id": "house", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
-      "walls": "brick", "floors": "wood", "span": "x", "bays": 5,
-      "foundation": { "kind": "strip", "depth": 0.6 },
+      "walls": "brick", "floors": "wood", "span": "x",
+      "footing_depth": 0.6,
       "roof": { "shape": "gable", "height": 3.4, "material": "roof_tile" },
       "plan": [
         { "rooms": [

@@ -74,7 +74,6 @@ pub fn material(name: &str) -> PieceMaterial {
 fn kind(kind: PartKind) -> PieceKind {
     match kind {
         PartKind::Footing => PieceKind::Footing,
-        PartKind::Post => PieceKind::Post,
         PartKind::Floor => PieceKind::Floor,
         PartKind::Wall => PieceKind::Wall,
         PartKind::Roof => PieceKind::Roof,
