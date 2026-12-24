@@ -8,6 +8,7 @@
 
 mod blast;
 mod burn;
+mod burst;
 mod doors;
 mod furniture;
 mod hit;

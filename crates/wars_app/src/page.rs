@@ -441,6 +441,7 @@ impl Page {
             sway: feel.sway(self.menus.settings().reduce_shake),
             hands: hands.hands(fight, intent.tool),
             rich: self.resolution.extras(),
+            calm: self.menus.settings().reduce_flashing,
         };
         report(self.view.frame(fight, &moment));
     }

@@ -31,8 +31,10 @@ pub enum Missile {
     Bathtub,
     /// From the potato cannon.
     Potato,
-    /// A garden gnome.
+    /// A garden gnome, or anything else of clay.
     Gnome,
+    /// A little gnome out of a large one. Eight land within a second.
+    Shard,
     BowlingBall,
     FryingPan,
     TennisBall,
@@ -51,6 +53,8 @@ impl Missile {
             Self::Bathtub => (Sound::Bathtub, true),
             Self::Potato => (Sound::Splat, false),
             Self::Gnome => (Sound::GnomeSmashes, false),
+            // Only a click, because it goes off right after it.
+            Self::Shard => (Sound::RoofTile, false),
             Self::BowlingBall => (Sound::BallHits, false),
             Self::FryingPan => (Sound::PanHits, false),
             Self::TennisBall => (Sound::TennisBounces, false),
@@ -471,6 +475,7 @@ impl Director {
             }
             // A ball only bounces, and a firework bangs wherever it is.
             (Missile::TennisBall | Missile::Firework, _) => self.play_at(sound, at, 1.0, 1.0),
+            (Missile::Shard, _) => self.play_at(sound, at, gain, 1.15),
             (Missile::BowlingBall, None) => self.play_at(Sound::RockLawn, at, 1.0, 0.7),
             (_, None) => self.play_at(sound, at, 0.6 + 0.4 * force, 1.0),
             (_, Some(material)) => {
@@ -866,6 +871,44 @@ mod tests {
         assert_eq!(fall, [Sound::RoomFalls]);
     }
 
+    /// Bangs fill every voice that they may have, and the house still warns.
+    #[test]
+    fn creaks_are_heard_through_every_bang() {
+        let bangs: Vec<Sound> = Sound::ALL
+            .iter()
+            .copied()
+            .filter(|s| s.spec().priority == 1 && !s.spec().looping)
+            .collect();
+        let warnings = |loud: bool| {
+            let mut game = fight();
+            game.scene.stress = 0.8;
+            let mut heard = 0;
+            for i in 0..1200 {
+                if loud {
+                    for k in 0..4 {
+                        let sound = bangs[(i * 4 + k) % bangs.len()];
+                        let at = OVER_THERE;
+                        let (force, pitch) = (1.0, 1.0);
+                        let bang = Fight::Makes {
+                            sound,
+                            at,
+                            force,
+                            pitch,
+                        };
+                        game.director.event(bang.into());
+                    }
+                }
+                let creaks = [Sound::CreakUrgent, Sound::CreakLoud, Sound::Groan];
+                let played = plays(&game.frame());
+                heard += played.iter().filter(|p| creaks.contains(&p.0)).count();
+            }
+            heard
+        };
+        let (quiet, loud) = (warnings(false), warnings(true));
+        assert!(quiet >= 8, "{quiet} warnings in 20 seconds");
+        assert!(loud + 3 >= quiet, "{loud} of {quiet} warnings");
+    }
+
     #[test]
     fn the_music_follows_the_fight() {
         let mut game = fight();
@@ -1056,6 +1099,7 @@ mod tests {
         for missile in [
             Missile::Potato,
             Missile::Gnome,
+            Missile::Shard,
             Missile::BowlingBall,
             Missile::FryingPan,
             Missile::TennisBall,

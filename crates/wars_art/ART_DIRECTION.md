@@ -141,6 +141,14 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 
 ![Hands](../../docs/art/hands.jpg)
 
+## Blasts and clouds
+
+- `wars_app/src/blasts.rs` has one table entry for each thing that goes off and for each cloud that lingers. Each has a shape in colours of its own, so that it can be told apart from 12 to 20 m away.
+- An entry is a list of `Spray`s: a `Shape`, colours, sizes and speeds. A new `Shape` needs a branch in `SPRITE_FRAGMENT`.
+- Use few large puffs. A blast has up to 28 sprites, and one that comes in eights up to 12.
+- At most one flash in 0.4 s, however much goes off. "Less flashing" leaves all of them out, so nothing may depend on a flash.
+- Fire is orange, then soot. It harms houses and nobody else.
+
 ## Light and air
 
 ![Before and after](../../docs/art/light-before-after.jpg)
@@ -178,7 +186,7 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
 | Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at a quarter of the width |
-| Sprites (dust, dirt, sparks, pollen) | 256 |
+| Sprites | 512 in one draw call: 256 for dust and chips, 256 for blasts and what lingers |
 | Downloaded art files | none |
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.

@@ -1,7 +1,7 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{animals, fight, garden, house, machines, menu, neighbour, people};
+use crate::synth::{animals, blasts, fight, garden, house, machines, menu, neighbour, people};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -248,6 +248,35 @@ sounds! {
     Doorbell = "Doorbell", spec(-18.0, 1, 22.0, 2, 0.5, 0.0), machines::doorbell;
     /// The courier has a pizza.
     Courier = "Courier: pizza!", spec(-18.0, 1, 18.0, 1, 0.5, 0.02), people::courier;
+
+    /// A gnome comes apart in the air.
+    GnomePops = "Gnome comes apart", spec(-17.0, 2, 22.0, 1, 0.1, 0.05), blasts::pop;
+    /// A little gnome goes off. Eight come within a second, and the gap leaves some of them out.
+    LittleGnome = "Little gnome goes off", spec(-16.0, 2, 20.0, 1, 0.13, 0.14), blasts::little_gnome;
+    /// The bowling ball goes off.
+    PinsFall = "Bowling ball: strike!", spec(-10.5, 2, 32.0, 1, 0.3, 0.04), blasts::strike_out;
+    /// The frying pan has hit something.
+    Gong = "Frying pan: gong", spec(-15.0, 1, 24.0, 1, 0.3, 0.03), blasts::gong;
+    /// The flower pot bursts.
+    Pollen = "Pollen", spec(-17.0, 2, 18.0, 1, 0.3, 0.05), blasts::pollen;
+    /// A stone of the catapult shakes the ground.
+    GroundShakes = "Ground shakes", spec(-17.0, 1, 34.0, 1, 0.3, 0.05), blasts::thud;
+    /// A piano plays its last chord.
+    LastChord = "Piano: the last chord", spec(-14.0, 1, 36.0, 1, 0.5, 0.02), blasts::chord;
+    /// A bathtub empties at once.
+    Sploosh = "Bathtub: splosh", spec(-13.0, 1, 30.0, 1, 0.3, 0.05), blasts::splash;
+    /// A rotten potato.
+    Stink = "Rotten potato", spec(-17.0, 2, 18.0, 1, 0.3, 0.08), blasts::stink;
+    /// The mower's engine blows up.
+    Backfire = "Lawnmower blows up", spec(-11.0, 1, 28.0, 1, 0.3, 0.04), blasts::backfire;
+    /// All the foam of a washing machine.
+    Foam = "Washing machine: foam", spec(-16.0, 1, 20.0, 1, 0.3, 0.04), blasts::foam;
+    /// The magnet lets its lightning go.
+    Lightning = "Giant magnet: lightning", spec(-13.0, 2, 28.0, 1, 0.2, 0.05), blasts::lightning;
+    /// The bag of the vacuum cleaner bursts.
+    DustBag = "Dust bag bursts", spec(-14.0, 1, 22.0, 1, 0.3, 0.06), blasts::dust_bag;
+    /// Acid eats a wall. At a lower pitch it is gas that hangs in the air.
+    AcidFizzes = "Acid eats a wall", endless(-29.0, 7.0, 0), blasts::acid_fizzes;
 
     /// The neighbour is busy.
     NeighbourGrumble = "Neighbour: grumbles", spec(-24.0, 3, 14.0, 1, 1.0, 0.04), neighbour::grumble;

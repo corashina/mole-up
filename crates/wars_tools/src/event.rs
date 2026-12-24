@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{BurstKind, Owner};
 
 use crate::{Item, Load, Supply};
 
@@ -63,6 +63,14 @@ pub enum Order {
     },
     /// Take one piece of a wooden wall away.
     Bite { at: Vec3, direction: Vec3 },
+    /// Let something go off. What flies does that by itself.
+    Burst {
+        kind: BurstKind,
+        owner: Owner,
+        at: Vec3,
+    },
+    /// Eat the walls around a place a little. `seconds` is how long a laser would need for it.
+    Eat { at: Vec3, radius: f32, seconds: f32 },
 }
 
 /// Something that happened in the last step, for sound, dust, hints and the interface.

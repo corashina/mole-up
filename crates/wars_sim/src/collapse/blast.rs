@@ -74,7 +74,7 @@ impl Collapse {
         self.check_support = true;
     }
 
-    fn throw(&mut self, at: Vector, reach: f32, power: f32) {
+    pub(super) fn throw(&mut self, at: Vector, reach: f32, power: f32) {
         for (handle, body) in self.world.bodies.iter_mut() {
             let away = body.center_of_mass() - at;
             let near = 1.0 - away.length() / reach;

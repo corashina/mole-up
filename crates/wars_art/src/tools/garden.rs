@@ -147,34 +147,54 @@ pub fn gnome() -> Mesh {
     m
 }
 
-/// A piece of a gnome: painted outside, clay inside.
+/// A little gnome with a lit fuse in the tip of its hat. The origin is its middle. It is as wide as
+/// it can be and has no face, because it only shows in flight.
 #[inline(never)]
 pub fn shard() -> Mesh {
     let mut m = Mesh::new();
-    let bowl = |p: Vec3, k: f32| p - Vec3::Y * (p.length_squared() * 5.0 + k);
-    let rim: Vec<Vec3> = (0..6)
-        .map(|i| {
-            let (s, c) = (i as f32 * TAU / 6.0).sin_cos();
-            v(c, 0.0, s) * (0.034 + 0.026 * noise(41, i, 0))
-        })
-        .collect();
-    let clay = Surface::new(palette::SOIL_CLAY, Material::Grit);
+    let blue = shiny(palette::PIPE_WATER.mix(palette::WALL_NAVY, 0.3));
     let red = shiny(palette::DOOR_RED);
-    for i in 0..6 {
-        let (a, b) = (rim[i], rim[(i + 1) % 6]);
-        let (top, under) = (bowl(Vec3::ZERO, 0.0), bowl(Vec3::ZERO, 0.014));
-        let look = if i < 2 {
-            red.color(palette::EYE_WHITE)
-        } else {
-            red
-        };
-        m.panel([top, bowl(b, 0.0), bowl(a, 0.0), top], look);
-        m.panel([under, bowl(a, 0.014), bowl(b, 0.014), under], clay);
-        m.panel(
-            [bowl(a, 0.014), bowl(a, 0.0), bowl(b, 0.0), bowl(b, 0.014)],
-            clay,
-        );
-    }
+    let boot = palette::BOOT;
+    let coat: [Ring; 4] = [
+        [-0.095, 0.034, 0.034, 0.0, 0.0],
+        [-0.082, 0.050, 0.046, 0.0, 0.0],
+        [-0.045, 0.048, 0.044, 0.0, 0.0],
+        [0.005, 0.026, 0.026, 0.0, 0.0],
+    ];
+    m.loft(&coat, 6, blue, &|r, _| {
+        if r == 0 { boot } else { blue.color }
+    });
+    m.ball(
+        v(0.0, 0.004, 0.0),
+        v(0.033, 0.030, 0.033),
+        Quat::IDENTITY,
+        3,
+        shiny(palette::SKIN_PEACH),
+    );
+    // The beard is most of what one sees from the front.
+    m.limb(
+        &[
+            (v(0.0, 0.006, -0.018), 0.034),
+            (v(0.0, -0.030, -0.036), 0.026),
+            (v(0.0, -0.066, -0.044), 0.002),
+        ],
+        5,
+        shiny(palette::EYE_WHITE),
+    );
+    let hat: [Ring; 4] = [
+        [0.010, 0.030, 0.030, 0.0, 0.0],
+        [0.014, 0.050, 0.048, 0.0, 0.0],
+        [0.055, 0.024, 0.024, 0.0, 0.004],
+        [0.088, 0.003, 0.003, 0.006, 0.012],
+    ];
+    m.loft(&hat, 6, red, &|_, _| red.color);
+    m.ball(
+        v(0.010, 0.094, 0.016),
+        Vec3::splat(0.012),
+        Quat::IDENTITY,
+        3,
+        glow(palette::FIRE_HOT),
+    );
     m
 }
 

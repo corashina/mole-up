@@ -496,47 +496,114 @@ uniform mat4 u_view_proj;
 uniform vec3 u_right;
 uniform vec3 u_up;
 out vec2 v_uv;
+out float v_up;
 out vec4 v_color;
 flat out vec2 v_kind;
 void main() {
     vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
     float s = sin(a_look.y), k = cos(a_look.y);
-    vec2 r = mat2(k, s, -s, k) * c * a_center.w;
+    vec2 r = mat2(k, s, -s, k) * c;
     v_uv = c;
+    v_up = r.y;
     v_color = a_color;
     v_kind = a_look.xz;
-    gl_Position = u_view_proj * vec4(a_center.xyz + u_right * r.x + u_up * r.y, 1.0);
+    int kind = int(a_look.x + 0.5);
+    r *= a_center.w;
+    vec3 at = a_center.xyz + (kind == 9 ? vec3(r.x, 0.0, r.y) : u_right * r.x + u_up * r.y);
+    gl_Position = u_view_proj * vec4(at, 1.0);
+    if (kind == 4 || kind == 5 || kind == 8 || kind == 15) {
+        // A blast at a wall is round, so its front must not end where the wall begins.
+        vec4 front = u_view_proj * vec4(at + cross(u_right, u_up) * min(a_center.w * 0.5, 0.6), 1.0);
+        if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
+    }
 }";
 
+/// The numbers are those of [`crate::effects::Shape`].
 pub const SPRITE_FRAGMENT: &str = "#version 300 es
 precision highp float;
 in vec2 v_uv;
+in float v_up;
 in vec4 v_color;
 flat in vec2 v_kind;
 uniform sampler2D u_pattern;
 uniform vec3 u_light;
 out vec4 frag;
 void main() {
+    int kind = int(v_kind.x + 0.5);
     float r = length(v_uv);
-    float edge = texture(u_pattern, v_uv * 0.11 + v_kind.y).r;
+    float edge = texture(u_pattern, v_uv * (kind < 4 ? 0.11 : 0.2) + v_kind.y).r;
+    // About a pixel, for smooth outlines. `d` is the distance to an outline, below 0 inside.
+    float px = 1.5 * length(vec2(dFdx(v_uv.x), dFdy(v_uv.x)));
+    float d = 1.0;
     vec3 c = v_color.rgb * v_color.rgb;
-    float a;
-    if (v_kind.x < 0.5) {
-        a = (1.0 - smoothstep(0.35, 1.0, r + (edge - 0.5) * 0.9)) * v_color.a;
+    float a = v_color.a;
+    float x = abs(v_uv.x), y = v_uv.y;
+    if (kind == 0) {
+        a *= 1.0 - smoothstep(0.35, 1.0, r + (edge - 0.5) * 0.9);
         c *= u_light * (0.85 + 0.35 * (v_uv.y + edge - 0.5));
-    } else if (v_kind.x < 1.5) {
-        a = step(max(abs(v_uv.x) * 1.1, abs(v_uv.y)) + (edge - 0.5) * 0.7, 0.72) * v_color.a;
-        c *= u_light * (0.8 + 0.5 * step(0.0, v_uv.y + v_uv.x * 0.5));
-    } else {
-        float star = 1.0 - smoothstep(0.0, 0.35, abs(v_uv.x * v_uv.y) * 6.0 + r * 0.35);
-        a = star * v_color.a;
+    } else if (kind == 1) {
+        a *= step(max(x * 1.1, abs(y)) + (edge - 0.5) * 0.7, 0.72);
+        c *= u_light * (0.8 + 0.5 * step(0.0, y + v_uv.x * 0.5));
+    } else if (kind == 2) {
+        a *= 1.0 - smoothstep(0.0, 0.35, abs(v_uv.x * y) * 6.0 + r * 0.35);
         c *= 2.0;
-    }
-    if (v_kind.x > 2.5) {
+    } else if (kind == 3) {
         // Something tiny that shines: pollen in the sun or a firefly.
-        a = v_color.a * (exp(-r * r * 9.0) - 0.02) * step(r, 0.95);
-        c = v_color.rgb * v_color.rgb * 1.3;
+        a *= (exp(-r * r * 9.0) - 0.02) * step(r, 0.95);
+        c *= 1.3;
+    } else if (kind == 4) {
+        // Fire: holes eat it up from the edge.
+        float body = 1.0 - r - (edge - 0.5) * 1.5;
+        float gone = (1.0 - a) * 0.8 + 0.08;
+        a = smoothstep(gone, gone + 0.1, body) * (1.0 - smoothstep(0.9, 1.0, r));
+        c = mix(c * 0.8, min(c * 1.7 + vec3(0.18, 0.12, 0.0), 1.0), smoothstep(gone + 0.1, gone + 0.55, body));
+    } else if (kind == 5) {
+        a *= smoothstep(0.06, 0.28, 1.0 - r - (edge - 0.45) * 1.3) * (1.0 - smoothstep(0.8, 1.0, r));
+        c *= u_light * (0.72 + 0.34 * v_up + 0.5 * (edge - 0.5));
+    } else if (kind == 6) {
+        d = r - 0.9;
+        float shine = 1.0 - smoothstep(0.12, 0.2, length(v_uv - vec2(-0.36, 0.4)));
+        a *= max(0.22 + 0.7 * smoothstep(0.5, 0.85, r), shine) * clamp(0.5 - d / px, 0.0, 1.0);
+        c = mix(c * 1.1, vec3(1.0), shine);
+    } else if (kind == 7) {
+        float point = abs(fract(atan(v_uv.x, y) / 1.2566) - 0.5) * 2.0;
+        d = r - mix(0.42, 0.95, point * (0.6 + 0.4 * point));
+        c *= d > -0.13 ? 0.45 : 1.25;
+    } else if (kind == 8) {
+        float wide = 0.05 + 0.13 * a;
+        a *= 1.0 - smoothstep(wide * 0.5, wide, abs(r - 0.8));
+        c *= 1.2;
+    } else if (kind == 9) {
+        a *= 1.0 - smoothstep(0.06, 0.2, abs(r - 0.78 + (edge - 0.5) * 0.3));
+        c *= u_light * (0.7 + edge * 0.5);
+    } else if (kind == 10) {
+        d = r - 0.85;
+        c = mix(c * (0.8 + 0.35 * v_up), vec3(1.0), 1.0 - smoothstep(0.15, 0.25, length(v_uv - vec2(-0.3, 0.35))));
+    } else if (kind == 11) {
+        float bend = (abs(fract(y * 2.5 + v_kind.y * 7.0) - 0.5) - 0.25) * 0.5 * min(y * 5.0, 1.0);
+        float wide = 0.012 + 0.05 * (1.0 - y);
+        float off = abs(v_uv.x - bend) / wide;
+        a *= max(1.0 - smoothstep(0.8, 1.2, off), 0.45 * (1.0 - smoothstep(1.0, 4.0, off))) * step(0.0, y) * step(y, 0.97);
+        c = mix(vec3(1.0), c, smoothstep(0.5, 1.6, off));
+    } else if (kind == 12) {
+        d = max(x - 0.3, abs(y) - 0.9);
+        c *= u_light * (0.75 + 0.35 * step(0.0, v_uv.x));
+    } else if (kind == 13) {
+        float belly = 0.38 * sqrt(max(1.0 - (y + 0.35) * (y + 0.35) * 2.4, 0.0));
+        float head = sqrt(max(0.05 - (y - 0.68) * (y - 0.68), 0.0));
+        float neck = y > -0.3 && y < 0.7 ? 0.13 : 0.0;
+        d = max(x - max(belly, max(head, neck)), -y - 0.88);
+        // Two stripes around the neck.
+        if (abs(abs(y - 0.3) - 0.11) < 0.055) c = vec3(0.65, 0.05, 0.03);
+        c *= u_light * (0.72 + 0.35 * step(-0.08, v_uv.x));
+    } else if (kind == 14) {
+        d = x - 0.5 * (1.0 - y * y) * (0.8 - 0.3 * y);
+        c *= u_light * (0.85 + 0.2 * step(0.0, v_uv.x));
+    } else {
+        a *= max(exp(-r * r * 4.0) - 0.02, 0.0);
     }
+    // What has a hard outline.
+    if (kind == 7 || kind == 10 || kind >= 12 && kind <= 14) a *= clamp(0.5 - d / px, 0.0, 1.0);
     frag = vec4(sqrt(clamp(c, 0.0, 1.0)), a);
 }";
 

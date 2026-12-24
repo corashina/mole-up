@@ -4,7 +4,9 @@
 pub use wars_core::Owner;
 use wars_core::Parcel;
 use wars_levels::Plot;
-use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike};
+use wars_sim::{
+    Board, Burst, BurstKind, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike,
+};
 use wars_tools::{
     Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
     STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
@@ -69,6 +71,8 @@ pub struct Fight {
     pub cracked: bool,
     /// What landed, and whether it hit a house.
     pub hits: Vec<(MissileKind, bool)>,
+    /// What went off.
+    pub bursts: Vec<BurstKind>,
     /// Balls and the like that the tools sent.
     pub launched: usize,
     pub seconds: f32,
@@ -121,6 +125,7 @@ impl Fight {
             knocked: 0,
             cracked: false,
             hits: Vec::new(),
+            bursts: Vec::new(),
             launched: 0,
             seconds: 0.0,
         }
@@ -191,6 +196,12 @@ impl Fight {
                         to,
                     } => self.sim.undermine(side, corner, from, to),
                     Order::Bite { at, direction } => self.sim.bite(at, direction),
+                    Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                    Order::Eat {
+                        at,
+                        radius,
+                        seconds,
+                    } => self.sim.eat(at, radius, seconds),
                     _ => {}
                 }
             }
@@ -215,6 +226,10 @@ impl Fight {
             for event in self.sim.events() {
                 match *event {
                     Seen::Stopped { board, .. } => self.tools.bumped(board, Load::Rock),
+                    Seen::Burst { kind, at, .. } => {
+                        self.bursts.push(kind);
+                        self.tools.went_off(kind, at);
+                    }
                     Seen::Cracking { .. } => self.cracked = true,
                     Seen::Hit { kind, material, .. } => {
                         self.hits.push((kind, material.is_some()));

@@ -4,6 +4,7 @@
 mod animals;
 mod arms;
 mod calls;
+mod clouds;
 mod garden;
 mod house;
 
@@ -38,9 +39,11 @@ pub enum Hum {
     Magnet,
     Dog,
     Bees,
+    Acid,
+    Gas,
 }
 
-const HUMS: usize = Hum::Bees as usize + 1;
+const HUMS: usize = Hum::Gas as usize + 1;
 
 impl Hum {
     fn id(self, owner: Owner) -> usize {
@@ -170,6 +173,7 @@ impl Used {
             garden::hums(self, owner, cx);
             house::hums(self, owner, cx);
             animals::hums(self, &there, owner);
+            clouds::hums(self, owner, cx);
         }
     }
 

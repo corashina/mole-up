@@ -1,8 +1,10 @@
 //! Garden gnomes and the bowling ball, which leave the hand like a rock. What they do on the way is
-//! up to the simulation: a gnome breaks into shards, and a ball rolls.
+//! up to the simulation: a gnome comes apart in the air, and a ball rolls and then goes off.
 
-use super::{Pull, Wait};
-use crate::{Context, Gadget, Input, Item, Load, Moment, Order, Readiness};
+use super::{Pull, Wait, pass};
+use crate::{
+    Context, Gadget, Input, Item, Load, Moment, Order, Readiness, Threat, aim::landing_of,
+};
 
 /// It leaves the hand this far in front of the eye, in metres.
 const HAND: f32 = 0.4;
@@ -18,6 +20,8 @@ pub(crate) struct Throw {
     pub fill: f32,
     /// Seconds until the next one is in the hand.
     pause: f32,
+    /// Radius of the place where it comes down, for the warning, in metres.
+    wide: f32,
 }
 
 /// Heavy and clumsy: it does not fly as far as a rock.
@@ -26,7 +30,8 @@ pub(crate) const GNOMES: Throw = Throw {
     item: Item::Gnomes,
     speed: [5.0, 13.5],
     fill: 0.9,
-    pause: 3.0,
+    pause: 16.0,
+    wide: 2.4,
 };
 
 /// It rolls the rest of the way.
@@ -35,7 +40,8 @@ pub(crate) const BALL: Throw = Throw {
     item: Item::BowlingBall,
     speed: [4.0, 10.5],
     fill: 1.1,
-    pause: 6.0,
+    pause: 20.0,
+    wide: 1.2,
 };
 
 #[derive(Debug)]
@@ -43,6 +49,7 @@ pub(super) struct Thrower {
     what: &'static Throw,
     pull: Pull,
     wait: Wait,
+    danger: Option<Threat>,
 }
 
 impl Thrower {
@@ -51,12 +58,14 @@ impl Thrower {
             what,
             pull: Pull::default(),
             wait: Wait::default(),
+            danger: None,
         }
     }
 }
 
 impl Gadget for Thrower {
     fn step(&mut self, input: &Input, cx: &mut Context) {
+        pass(&mut self.danger);
         self.wait.pass();
         let Some(filled) = self.pull.release(input, self.wait.over()) else {
             return;
@@ -72,6 +81,14 @@ impl Gadget for Thrower {
             at,
             velocity: look * speed,
         });
+        let landing = landing_of(cx.world, at, look * speed, 0.0);
+        self.danger = Some(Threat {
+            id: cx.new_id(),
+            item: self.what.item,
+            at: landing.at,
+            radius: self.what.wide,
+            left: landing.seconds,
+        });
         cx.happens(self.what.item, Moment::Fires, at);
     }
 
@@ -81,6 +98,10 @@ impl Gadget for Thrower {
         } else {
             Readiness::Waiting(self.wait.share())
         }
+    }
+
+    fn threats(&self, out: &mut Vec<Threat>) {
+        out.extend(self.danger);
     }
 
     fn power(&self) -> Option<f32> {

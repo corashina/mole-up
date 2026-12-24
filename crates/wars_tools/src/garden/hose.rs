@@ -1,19 +1,20 @@
-//! The garden hose. Its water makes a wall soft for a time, so the next hit breaks more of it.
+//! The garden hose. Somebody has filled it with pickle juice, which eats holes into walls and makes
+//! them soft for a time, so that the next hit breaks more.
 
 use glam::Vec3;
 use wars_core::GRAVITY;
 
 use super::Tank;
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness, Refusal,
-    STEP, aim::landing_of,
+    Body, CloudKind, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness,
+    Refusal, STEP, aim::landing_of,
 };
 
 /// Metres per second. Aimed a little up, the water reaches a wall 14 m away.
 pub(crate) const SPEED: f32 = 13.0;
 /// The tank lasts for this long, and fills up again in this time, in seconds.
 const LASTS: f32 = 6.0;
-const FILLS: f32 = 12.0;
+const FILLS: f32 = 24.0;
 /// Seconds between two looks at where the water lands.
 const EVERY: f32 = 0.2;
 /// A wall gets wet this far around the water, in metres, and dries after this many seconds.
@@ -77,6 +78,10 @@ impl Gadget for Hose {
                 at: landing.at,
                 radius: RADIUS,
                 seconds: DRIES,
+            });
+            cx.effects.push(Effect::Leave {
+                kind: CloudKind::Acid,
+                at: landing.at,
             });
             cx.effects.push(Effect::Splash {
                 at: landing.at,

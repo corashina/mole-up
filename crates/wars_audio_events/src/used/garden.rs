@@ -59,10 +59,6 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
             cx.tell(announces(Sound::Fuse, at, seconds));
         }
         (Item::Fireworks, Moment::Fires) => cx.tell(makes(Sound::RocketFlies, at, 1.0)),
-        // The bang at a wall comes from the simulation too, and is only heard once.
-        (Item::Fireworks, Moment::Works | Moment::Stopped) => {
-            cx.tell(makes(Sound::RocketBangs, at, 1.0));
-        }
 
         (Item::Lawnmower, Moment::Warns) => {
             shout(owner, MOWER_COMES, cx);

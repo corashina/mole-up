@@ -5,6 +5,7 @@
 //! | `fight` | One fight: the simulation, the tools and the neighbour, step by step, and who wins |
 //! | `animals` | What animals do to the houses, and how they look |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
+//! | `blasts` | The look of everything that goes off, and of what lingers |
 //! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
@@ -21,6 +22,7 @@
 //! and `page`, need only a line or two for it.
 
 mod animals;
+mod blasts;
 pub mod career;
 mod controls;
 mod display;

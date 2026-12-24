@@ -6,7 +6,7 @@ use wars_audio::{Command, Director, LoopId, Sound, Voice};
 use wars_audio_events::{SoundLink, ear};
 use wars_core::{Owner, Parcel};
 use wars_rival::Event as Did;
-use wars_sim::{Board, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
+use wars_sim::{Board, Burst, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use wars_tools::{
     Aim, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Wall, Weapon, World, Yard, aim::aim,
 };
@@ -182,6 +182,7 @@ impl Fight {
                     to,
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
+                Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 _ => {}
             }
@@ -190,6 +191,9 @@ impl Fight {
         for event in self.sim.events() {
             if let wars_sim::Event::Stopped { board, .. } = event {
                 self.tools.bumped(*board, Load::Rock);
+            }
+            if let wars_sim::Event::Burst { kind, at, .. } = event {
+                self.tools.went_off(*kind, *at);
             }
         }
         let feet = self.people[1].eye.with_y(0.0);
@@ -774,19 +778,94 @@ fn a_pan_whirrs_out_and_back() {
 }
 
 #[test]
-fn a_ball_rolls_and_a_gnome_smashes() {
+fn a_ball_rolls_and_goes_off_and_a_gnome_comes_apart() {
     let mut fight = in_hand(Item::BowlingBall, Vector::new(0.0, 0.0, 4.0));
     fight.press(Owner::Neighbour, 0.8);
     fight.run(6.0);
     let (rolls, _) = fight.heard(Sound::BallRollsGrass).expect("it rolls");
     let hup = fight.first(Sound::NeighbourThrow).expect("a throw");
     assert!(hup < rolls);
+    let strike = fight.first(Sound::PinsFall).expect("it goes off");
+    assert!(strike > rolls && strike >= fight.stops(Sound::BallRollsGrass) - 0.1);
+    assert_eq!(fight.count(&[Sound::PinsFall], 0.0, 99.0), 1);
 
     let target = Vector::new(0.0, 2.5, 8.0);
     let mut fight = in_hand(Item::Gnomes, target);
     fight.press(Owner::Neighbour, 0.9);
     fight.run(4.0);
-    assert!(fight.first(Sound::GnomeSmashes).is_some());
+    let pop = fight.first(Sound::GnomePops).expect("it comes apart");
+    assert!(pop < fight.first(Sound::LittleGnome).expect("they go off"));
+}
+
+#[test]
+fn a_potato_bursts_and_its_gas_hisses_until_it_is_gone() {
+    let mut fight = Fight::with(0, Kit::new([Item::Gnomes]));
+    fight.run(4.0);
+    let target = middle(&fight.sim, Owner::Neighbour, 1.5);
+    let from = target.with_z(-3.0);
+    fight.sim.launch(Missile {
+        kind: MissileKind::Potato,
+        owner: Owner::You,
+        at: from,
+        velocity: (target - from).normalize() * 25.0,
+    });
+    fight.run(1.0);
+    let burst = fight.first(Sound::Stink).expect("it stinks");
+    assert!((burst - fight.first(Sound::Splat).expect("it lands")).abs() < 0.1);
+    assert_eq!(fight.count(&[Sound::Stink], 0.0, 99.0), 1);
+    let (gas, _) = fight.heard(Sound::AcidFizzes).expect("gas");
+    assert!((gas - burst).abs() < 0.1);
+    fight.run(12.0);
+    assert!(fight.tools.clouds().is_empty());
+    let hisses = fight.stops(Sound::AcidFizzes) - gas;
+    assert!((8.0..10.0).contains(&hisses), "{hisses} s");
+}
+
+/// They come down within a second, and all of them at once would only be noise.
+#[test]
+fn eight_little_gnomes_do_not_bang_eight_times_at_once() {
+    let mut fight = Fight::with(0, Kit::new([Item::Gnomes]));
+    fight.run(4.0);
+    for i in 0..8_u8 {
+        fight.sim.launch(Missile {
+            kind: MissileKind::Shard,
+            owner: Owner::You,
+            at: Vector::new(f32::from(i) - 4.0, 0.5 + 0.35 * f32::from(i), -4.0),
+            velocity: Vector::new(0.0, -4.0, -1.0),
+        });
+    }
+    let start = fight.now();
+    let mut bursts = 0;
+    for _ in 0..120 {
+        fight.step();
+        let went_off = |e: &&wars_sim::Event| matches!(e, wars_sim::Event::Burst { .. });
+        bursts += fight.sim.events().iter().filter(went_off).count();
+    }
+    assert_eq!(bursts, 8);
+    let bangs = |from: f64, to: f64| fight.count(&[Sound::LittleGnome], from, to);
+    let all = bangs(start, start + 9.0);
+    assert!((2..8).contains(&all), "{all} bangs");
+    // Each one lasts for a quarter of a second.
+    for i in 0..120 {
+        let from = start + f64::from(i) * f64::from(STEP);
+        let together = bangs(from, from + 0.25);
+        assert!(together <= 2, "{together} at the same time");
+    }
+    let clay = fight.count(&[Sound::RockWall, Sound::RockLawn], start, start + 9.0);
+    assert_eq!(clay, 0, "a little gnome is no rock");
+}
+
+#[test]
+fn acid_goes_on_eating_after_the_jet() {
+    let target = Vector::new(0.0, 1.5, 9.0);
+    let mut fight = in_hand(Item::Hose, target);
+    fight.press(Owner::Neighbour, 2.0);
+    let end = fight.now();
+    fight.run(8.0);
+    let fizz = fight.heard(Sound::AcidFizzes).expect("acid").0;
+    assert!(fizz < end);
+    let stops = fight.stops(Sound::AcidFizzes) - end;
+    assert!((4.0..6.0).contains(&stops), "{stops} s after the jet");
 }
 
 #[test]

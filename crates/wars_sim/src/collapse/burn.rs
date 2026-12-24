@@ -35,11 +35,18 @@ impl Collapse {
             }
         }
         for (piece, share) in hot {
-            self.heat(piece, share, direction, events);
+            self.heat(piece, share * STEP, direction, events);
         }
     }
 
-    fn heat(&mut self, piece: usize, share: f32, direction: Vector, events: &mut Vec<Event>) {
+    /// Heats one piece for as long as a beam would need `time` seconds.
+    pub(super) fn heat(
+        &mut self,
+        piece: usize,
+        time: f32,
+        direction: Vector,
+        events: &mut Vec<Event>,
+    ) {
         let links = self.links(piece).iter();
         let joints: Vec<usize> = links
             .filter(|link| link.stiffness > 0.0)
@@ -50,7 +57,7 @@ impl Collapse {
         for &joint in &joints {
             // The damage makes a piece look cracked, and it stays when the beam moves on.
             let damage = &mut self.bonds[joint].damage;
-            *damage += share * STEP / seconds;
+            *damage += time / seconds;
             cut &= *damage >= 1.0;
             *damage = damage.min(0.99);
         }

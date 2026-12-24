@@ -8,7 +8,7 @@ use wars_core::Owner;
 use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
 use wars_render::{
-    Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
+    Action, Animal, Burst, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
     PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use wars_rival::Doing;
@@ -47,6 +47,8 @@ pub struct Moment {
     pub hands: Option<Hands>,
     /// Whether there is time for light in the air and a glow.
     pub rich: bool,
+    /// The player wants no flashes.
+    pub calm: bool,
 }
 
 impl Moment {
@@ -233,7 +235,9 @@ impl View {
         let chunks = fight.take_changed_chunks(CHUNKS_PER_FRAME);
         self.draw_soil(fight.sim(), &chunks)?;
         for (burst, at, direction) in fight.dust_mut().take() {
-            self.renderer.burst(burst, at, direction);
+            if !(moment.calm && matches!(burst, Burst::Flash(..))) {
+                self.renderer.burst(burst, at, direction);
+            }
         }
         for piece in fight.take_patched() {
             self.renderer.patch(piece);

@@ -63,8 +63,25 @@ impl Collapse {
         }
         let useful = energy / (1.0 + energy / MOST);
         let (out, spare) = self.knocked_out(start, at, direction, useful);
+        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
+        for group in self.open(&out, spare, events) {
+            let body = self.pieces[group[0]].body;
+            let share = self.world.bodies[body].mass() / mass;
+            self.push_rubble(body, direction, energy * share * CARRIED);
+        }
+        true
+    }
+
+    /// Takes pieces out of the house, and cracks the edge of the hole with the `spare` joules.
+    /// Returns the pieces that stay together, for each chunk.
+    pub(super) fn open(
+        &mut self,
+        out: &[usize],
+        spare: f32,
+        events: &mut Vec<Event>,
+    ) -> Vec<Vec<usize>> {
         let mut is_out = vec![false; self.pieces.len()];
-        for &i in &out {
+        for &i in out {
             is_out[i] = true;
         }
         let mut broken = Vec::new();
@@ -92,15 +109,12 @@ impl Collapse {
             }
         }
         self.report_cracks(&broken, events);
-        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
-        for group in self.groups(|i| is_out[i]) {
-            self.let_go(&group, events);
-            let body = self.pieces[group[0]].body;
-            let share = self.world.bodies[body].mass() / mass;
-            self.push_rubble(body, direction, energy * share * CARRIED);
+        let groups = self.groups(|i| is_out[i]);
+        for group in &groups {
+            self.let_go(group, events);
         }
         self.check_support = true;
-        true
+        groups
     }
 
     /// Shoves a fallen piece.
@@ -150,7 +164,7 @@ impl Collapse {
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
-    fn knocked_out(
+    pub(super) fn knocked_out(
         &self,
         start: usize,
         at: Vector,
@@ -183,7 +197,7 @@ impl Collapse {
         }
     }
 
-    fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
+    pub(super) fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
         if body == self.base {
             return;
         }
