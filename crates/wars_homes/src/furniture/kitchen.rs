@@ -89,7 +89,7 @@ pub fn stove() -> Item {
         },
         move |_, j| cloth(stripe[(j % 2) as usize]),
     );
-    wall(s)
+    wall(("stove", 75.0), s)
 }
 
 /// Kitchen units with a sink, things on top and cupboards on the wall.
@@ -256,7 +256,7 @@ pub fn counter(w: f32, c: Rgb) -> Item {
             s = s.with(&cup.0, v(x + 0.06, y - 0.07, -0.18), 1.57);
         }
     }
-    wall(s)
+    wall(("kitchen counter", 120.0), s)
 }
 
 pub fn fridge(c: Rgb) -> Item {
@@ -325,7 +325,7 @@ pub fn fridge(c: Rgb) -> Item {
     for (x, c) in [(-0.22, p::DOOR_RED), (-0.13, p::GRASS_TIP)] {
         s = s.ball(v(x, 1.89, -0.04), 0.055, paint(c));
     }
-    wall(s)
+    wall(("fridge", 90.0), s)
 }
 
 /// Washing machine with a basket of clothes on top.
@@ -410,5 +410,5 @@ pub fn washer() -> Item {
             0.014,
             cloth(p::WALL_BUTTER),
         );
-    wall(s)
+    wall(("washing machine", 70.0), s)
 }

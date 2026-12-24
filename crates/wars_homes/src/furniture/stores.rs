@@ -42,6 +42,7 @@ pub fn barrel() -> Item {
     }
     // A tap.
     wall(
+        ("barrel", 60.0),
         s.rod(
             v(0.0, 0.2, 0.3),
             v(0.0, 0.2, 0.44),
@@ -167,7 +168,10 @@ pub fn crates() -> Item {
             v(0.05, 0.025, 0.03),
             shiny(p::DOOR_RED),
         );
-    wall(s.with(&parcel.0, v(0.38, 0.525, 0.0), -0.3))
+    wall(
+        ("crates", 45.0),
+        s.with(&parcel.0, v(0.38, 0.525, 0.0), -0.3),
+    )
 }
 
 pub fn sacks(c: Rgb) -> Item {
@@ -210,13 +214,10 @@ pub fn sacks(c: Rgb) -> Item {
         s.with(&one.0, v(x, 0.0, z), turn)
     };
     let s = sack(Shape::new(), -0.3, -0.06, 1.0, 0.2);
-    wall(sack(
-        sack(s, 0.32, -0.08, 1.12, -0.25),
-        0.04,
-        0.3,
-        0.8,
-        0.05,
-    ))
+    wall(
+        ("sacks", 50.0),
+        sack(sack(s, 0.32, -0.08, 1.12, -0.25), 0.04, 0.3, 0.8, 0.05),
+    )
 }
 
 /// Workbench with a vice, tools on a board and paint pots.
@@ -397,7 +398,7 @@ pub fn workbench(w: f32) -> Item {
             ),
         };
     }
-    wall(s)
+    wall(("workbench", 90.0), s)
 }
 
 pub fn mower() -> Item {
@@ -463,7 +464,7 @@ pub fn mower() -> Item {
             std::f32::consts::FRAC_PI_2,
         );
     }
-    middle(s)
+    middle(("lawnmower", 30.0), s)
 }
 
 /// Upright wheel that rolls along X.
@@ -530,7 +531,7 @@ pub fn hay() -> Item {
             shiny(p::METAL),
         );
     }
-    wall(s)
+    wall(("hay bales", 60.0), s)
 }
 
 pub fn bale() -> Shape {
@@ -694,5 +695,5 @@ pub fn car(c: Rgb) -> Item {
         )
         .raised(v(0.0, 0.46, 1.42), 0.42, 0.13, 0.03, chrome)
         .face(v(0.0, 0.33, 1.455), 0.34, 0.09, paint(p::PAPER));
-    middle(s)
+    middle(("car", 250.0), s)
 }

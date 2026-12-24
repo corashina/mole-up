@@ -1,6 +1,6 @@
 use super::*;
 
-const KINDS: [Kind; 11] = [
+const KINDS: [Kind; 13] = [
     Kind::Homeowner,
     Kind::Dog,
     Kind::Gardener,
@@ -12,6 +12,8 @@ const KINDS: [Kind; 11] = [
     Kind::TvFan,
     Kind::Farmer,
     Kind::Millionaire,
+    Kind::Grandpa,
+    Kind::Son,
 ];
 
 #[test]

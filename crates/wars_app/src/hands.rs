@@ -1,6 +1,6 @@
 //! What your own hands do in the picture.
 
-use wars_core::Owner;
+use wars_core::{Owner, Who};
 use wars_render::{Hands, Hold, ThingKind};
 use wars_sim::{STEP, Vector};
 use wars_tools::{Event, Item, JobKind, Moment, Readiness, Tool, Use};
@@ -43,14 +43,16 @@ impl Follow {
     /// Follows one step of the fight.
     pub fn step(&mut self, fight: &Fight) {
         self.thrown += STEP;
+        // Your family uses the same tools.
+        let yours = |item| fight.tools().user(Owner::You, item) == Some(Who::You);
         let threw = |event: &Event| match *event {
-            Event::Threw { owner, .. } => owner == Owner::You,
+            Event::Threw { who, .. } => who == Who::You,
             Event::Used {
                 owner,
-                item: Item::Gnomes | Item::BowlingBall | Item::FryingPan,
+                item: item @ (Item::Gnomes | Item::BowlingBall | Item::FryingPan),
                 moment: Moment::Fires,
                 ..
-            } => owner == Owner::You,
+            } => owner == Owner::You && yours(item),
             _ => false,
         };
         if fight.tool_events().iter().any(threw) {
@@ -69,7 +71,7 @@ impl Follow {
                     Item::Vacuum => Moment::Warns,
                     _ => Moment::Fires,
                 };
-                self.runs = (moment == starts).then_some(item);
+                self.runs = (moment == starts && yours(item)).then_some(item);
             }
         }
         self.worked = match fight.tools().work(Owner::You) {
@@ -94,7 +96,7 @@ impl Follow {
             Tool::Rocks => false,
         };
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
-        let hold = if tools.holds(you).is_some() {
+        let hold = if tools.holds(you).is_some() || tools.hauls(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {
             Hold::Hammer {

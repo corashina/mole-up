@@ -68,7 +68,7 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
         Lesson::Stones => (
             "Stones for the catapult",
             &[Say(
-                "It breaks more than a rock. Walk over the stones in your garden to pick them up.",
+                "Walk over stones in the garden, or bring something heavy from your house.",
             )],
         ),
         Lesson::Load => (

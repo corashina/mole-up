@@ -21,6 +21,7 @@ const PIECES_PER_STEP: usize = 12;
 impl Collapse {
     /// Turns what has come down into low rubble, a few pieces in each step.
     pub(super) fn crumble(&mut self, events: &mut Vec<Event>) {
+        self.shrink_wrecks();
         for piece in &mut self.pieces {
             if piece.size > piece.lump {
                 let step = (1.0 - piece.lump) * STEP / SHRINKS;

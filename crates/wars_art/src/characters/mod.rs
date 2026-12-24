@@ -29,6 +29,8 @@ pub enum Kind {
     TvFan,
     Farmer,
     Millionaire,
+    Grandpa,
+    Son,
 }
 
 impl Kind {
@@ -45,6 +47,9 @@ impl Kind {
         Self::Millionaire,
         Self::PestController,
     ];
+
+    /// Your own family. They stand in your garden and know every move of a fight too.
+    pub const FAMILY: [Self; 2] = [Self::Grandpa, Self::Son];
 }
 
 /// What a character is doing. `t` is seconds since it began. Poses loop, but
@@ -245,6 +250,8 @@ pub fn build(kind: Kind) -> Character {
         Kind::TvFan => (people::tv_fan(), people::TV_FAN.joints()),
         Kind::Farmer => (people::farmer(), people::FARMER.joints()),
         Kind::Millionaire => (people::millionaire(), people::MILLIONAIRE.joints()),
+        Kind::Grandpa => (people::grandpa(), people::GRANDPA.joints()),
+        Kind::Son => (people::son(), people::SON.joints()),
     };
     Character { kind, mesh, joints }
 }

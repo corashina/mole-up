@@ -13,7 +13,7 @@
 use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
-pub use wars_core::Parcel;
+pub use wars_core::{Parcel, Who};
 
 pub mod aim;
 mod animals;
@@ -24,6 +24,7 @@ mod catapult;
 mod event;
 mod gadget;
 mod garden;
+mod haul;
 mod house;
 mod intent;
 mod kit;
@@ -42,6 +43,7 @@ pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
 pub use glam::Vec3;
+pub use haul::{Cargo, Haul, Pile, in_arms};
 pub use intent::{Intent, Person, Tool};
 pub use kit::{
     Control, Item, Kit, MACHINES, MOST_ITEMS, PLACES, SHIELDS, Tuning, USUAL_ITEMS, Way,

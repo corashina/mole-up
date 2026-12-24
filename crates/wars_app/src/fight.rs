@@ -61,7 +61,7 @@ fn load(kind: MissileKind) -> Load {
 }
 
 fn threw(event: &Used) -> bool {
-    matches!(event, Used::Threw { owner, .. } if *owner == Owner::Neighbour)
+    matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
 }
 
 /// What the tools may ask about the houses.
@@ -81,6 +81,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
         self.sim.parcel(self.sim.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vector, look: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.sim.parcel(self.sim.furniture_ahead(eye, look, reach)?)
     }
 
     fn door(&self, owner: Owner) -> Vector {
@@ -237,7 +241,10 @@ impl Fight {
     /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
-        let walk = intent.walk();
+        let mut walk = intent.walk();
+        let pace = self.tools.pace(Owner::You);
+        walk.forward *= pace;
+        walk.right *= pace;
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
         let Some(stand) = self.tools.stand(Owner::You) else {
             return walk;
@@ -393,7 +400,9 @@ impl Fight {
                     look,
                     reach,
                 } => self.sim.blow(owner, from, look, reach),
-                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => {
+                    self.sim.hold_furniture(object.into(), at, yaw);
+                }
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;

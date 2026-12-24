@@ -5,8 +5,8 @@ use std::borrow::Cow;
 use wars_tools::{Item, Supply, Way};
 
 use crate::fight::{
-    Condition, HouseValues, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, ThreatValues, Tool,
-    ToolValues,
+    Condition, HouseValues, Named, PhoneLine, PhoneValues, Prompt, Readiness, Refusal,
+    ThreatValues, Tool, ToolValues,
 };
 
 /// Over the machines and shields.
@@ -19,6 +19,11 @@ pub const CALLS: &str = "Calls";
 pub const OFF: &str = "Off";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
+/// What the player has in both arms.
+pub fn haul(Named { name, kilograms }: Named) -> String {
+    format!("{name}, {kilograms} kg")
+}
+
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
 /// Next to the key that opens the arsenal.
@@ -145,6 +150,13 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
+        Prompt::Take(thing) => {
+            return format!("Take the {}", haul(thing)).into();
+        }
+        Prompt::PutInto(item) => {
+            return format!("Put it in the {}", item.name().to_lowercase()).into();
+        }
+        Prompt::DropOrThrow => "Put it down, or click to throw it",
         Prompt::OpenDoor => "Open the door",
         Prompt::CloseDoor => "Close the door",
     };
@@ -215,8 +227,13 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NothingToLoad(item) => match item.supply() {
             Some(Supply::Potatoes) => "Pick up potatoes in your garden first.",
             Some(Supply::Rockets) => "Pick up rockets in your garden first.",
-            _ => "Pick up stones in your garden first.",
+            _ => "Pick up stones in your garden first, or bring something from your house.",
         },
+        Refusal::TooBig(Item::Cannon) => {
+            "Too big for the cannon. It takes small things up to 30 kg."
+        }
+        Refusal::TooBig(_) => "Too heavy for the slingshot. It takes things up to 110 kg.",
+        Refusal::Full(_) => "It is full. Wait until it has fired.",
         Refusal::PlaneOnItsWay => "One piano at a time, please.",
         Refusal::NothingToSuck => "Point it at furniture in your own house or garden.",
         Refusal::NoMetal => "Nothing there sticks to a magnet.",

@@ -305,7 +305,7 @@ fn fight(
                 Order::KnockOver { who, push } => {
                     sim.knock_over(WHO[who.side().index()], push);
                 }
-                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => sim.hold_furniture(object.into(), at, yaw),
                 Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,

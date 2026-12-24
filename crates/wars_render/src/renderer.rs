@@ -102,7 +102,7 @@ pub struct Place {
     pub position: [f32; 3],
     /// x, y, z, w.
     pub rotation: [f32; 4],
-    /// How cracked it looks, from 0 to 1.
+    /// How cracked it looks, from 0 to 1. Below 0 it glows instead, most of all at -1.
     pub crack: f32,
     /// Share of its full size, around the middle.
     pub size: f32,

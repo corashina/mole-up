@@ -1,7 +1,7 @@
 //! What the game says about itself, for tests and bug reports. Reading it never changes the game.
 
 use wars_core::Owner;
-use wars_tools::Supply;
+use wars_tools::{Cargo, Item, Supply};
 use wasm_bindgen::prelude::*;
 
 use crate::Playing;
@@ -67,11 +67,32 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
     let tools = fight.tools();
     let lying = tools.lying(Owner::You).iter();
     let lying: Vec<String> = lying.map(|one| place(one.at.to_array())).collect();
+    // What the player could take, with its name and place.
+    let things = sim.furniture().enumerate().filter_map(|(object, one)| {
+        let at = sim.furniture_pose(object).translation;
+        let yours = Owner::of_side(at.z) == Owner::You && sim.furniture_usable(object);
+        yours.then(|| format!(r#"["{}",{}]"#, one.name, place(at.to_array())))
+    });
+    let things: Vec<String> = things.collect();
+    let haul = tools.hauls(Owner::You).map(|haul| {
+        let Cargo::Thing(thing) = haul.cargo;
+        let known = sim.furniture().nth(thing.object.into());
+        format!(r#""{}""#, known.map_or("thing", |one| one.name))
+    });
     let carried = Supply::ALL.map(|supply| tools.carries(Owner::You, supply));
     vec![
         ("lying", format!("[{}]", lying.join(","))),
         ("carried", carried.iter().sum::<u32>().to_string()),
         ("stones", tools.catapult(Owner::You).loads.to_string()),
+        ("things", format!("[{}]", things.join(","))),
+        ("haul", haul.unwrap_or_else(|| "null".to_owned())),
+        (
+            "waiting",
+            tools
+                .waiting(Owner::You, Item::Catapult)
+                .count()
+                .to_string(),
+        ),
         ("you", place(sim.person().feet.to_array())),
         ("neighbour", place(fight.neighbour(1.0).at.to_array())),
         ("yours", format!("{:.4}", fight.damage(Owner::You))),

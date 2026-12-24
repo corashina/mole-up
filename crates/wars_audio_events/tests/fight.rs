@@ -164,7 +164,9 @@ impl Fight {
                     energy,
                     ..
                 } => self.sim.swing(at, direction, energy),
-                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => {
+                    self.sim.hold_furniture(object.into(), at, yaw);
+                }
                 Order::Undermine {
                     side,
                     corner,

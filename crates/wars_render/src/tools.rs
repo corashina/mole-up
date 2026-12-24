@@ -40,6 +40,19 @@ const EDGE: f32 = 100.0;
 /// A plane begins to fade into the haze at the first distance and is gone at the second, in metres.
 const HAZE: [f32; 2] = [120.0, 240.0];
 
+/// How far the arm of a catapult is back. It gives a little more before it shoots.
+fn pulled(c: &Catapult, ready: f32) -> f32 {
+    ready * (0.72 + 0.28 * c.power)
+}
+
+/// The middle of something that lies in the pot of a catapult with its arm down, and that is twice
+/// `half` high.
+#[must_use]
+pub fn in_pot(c: &Catapult, half: f32) -> Vec3 {
+    let place = front(c.position.into(), c.yaw);
+    catapult::stone(pulled(c, 1.0), place) + Vec3::Y * (half - catapult::STONE_RESTS)
+}
+
 /// Something stiff that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thing {
@@ -331,7 +344,7 @@ impl Shed {
                 * Mat4::from_translation(Vec3::Z * back)
                 * Mat4::from_rotation_z(shiver);
             let ready = catapult::wound(c.since, RELOAD);
-            let wound = ready * (0.72 + 0.28 * c.power);
+            let wound = pulled(c, ready);
             out.push(Drawn {
                 shape: Shape::Catapult,
                 joints: catapult::pose(wound, -back, *broken, place),

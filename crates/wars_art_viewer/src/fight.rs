@@ -2,7 +2,7 @@
 
 use crate::level;
 use crate::rows;
-use crate::scenes::{self, ARMS, Scene};
+use crate::scenes::{self, ARMS, FAMILY, Scene};
 use glam::{Quat, Vec3};
 use wars_art::palette;
 use wars_core::{GRAVITY, Owner};
@@ -40,7 +40,7 @@ pub struct Fight {
     calls: u32,
     /// What the neighbour does, and since when.
     action: (Action, f32),
-    /// Which of the ten neighbours it is.
+    /// Which neighbour it is, or who of your family.
     who: Kind,
     /// The same for the animals, if somebody told them.
     beasts: Option<(AnimalAction, f32)>,
@@ -169,9 +169,10 @@ impl Fight {
         }
     }
 
-    /// Another neighbour comes out. They count from 0 in the order of the houses.
+    /// Somebody else comes out. The neighbours count from 0 in the order of the houses, and your
+    /// family comes after them.
     pub fn invite(&mut self, number: usize) {
-        self.who = Kind::NEIGHBOURS[number % Kind::NEIGHBOURS.len()];
+        self.who = everybody()[number % everybody().len()];
     }
 
     /// Digs away the ground below a house, or only below the outer walls of its right front room.
@@ -378,13 +379,23 @@ impl Fight {
             position: [x, 0.0, z],
             yaw: 0.0,
         };
-        // All ten stand in a bow, so that the outer ones are not too far away for a fine model.
+        // All stand in a bow, so that the outer ones are not too far away for a fine model.
         let people: Vec<Person> = if scene.name == "lineup" {
-            let place = |i: usize| (i as f32 - 4.5) * 0.92;
-            Kind::NEIGHBOURS
-                .iter()
+            let place = |i: usize| (i as f32 - 5.5) * 0.92;
+            everybody()
+                .into_iter()
                 .enumerate()
-                .map(|(i, &kind)| person(kind, 3.0 + place(i), 1.0 + 0.05 * place(i).powi(2)))
+                .map(|(i, kind)| person(kind, 3.0 + place(i), 1.0 + 0.05 * place(i).powi(2)))
+                .collect()
+        } else if scene.name == "family" {
+            // From behind, as you see them in a fight, with the two neighbours who are most like them.
+            [Kind::Son, Kind::TvFan, Kind::Grandpa, Kind::Pensioner]
+                .into_iter()
+                .enumerate()
+                .map(|(i, kind)| Person {
+                    yaw: std::f32::consts::PI,
+                    ..person(kind, FAMILY.x + (i as f32 - 1.5) * 1.05, FAMILY.z)
+                })
                 .collect()
         } else {
             vec![person(self.who, 0.8, -3.6)]
@@ -449,6 +460,11 @@ impl Fight {
             }),
         })
     }
+}
+
+/// All who fight: the ten neighbours, and then your family.
+fn everybody() -> Vec<Kind> {
+    [&Kind::NEIGHBOURS[..], &Kind::FAMILY].concat()
 }
 
 /// Molehills, seen from [`ARMS`]. The mole looks out of the first.
