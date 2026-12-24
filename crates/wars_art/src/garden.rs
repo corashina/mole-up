@@ -627,12 +627,12 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
         }
         // Beside the plot they stand behind the street, where trucks and cranes drive.
         let near = (30.0 - half).max(9.0) / 32.0;
-        let places = (0..20).map(|i| ground(a, near + i as f32 * 0.015));
+        let mut places = (0..20).map(|i| ground(a, near + i as f32 * 0.015));
         let clear = |at: &Vec3| !(hx - 3.5..hx + STREET).contains(&at.x.abs());
         let at = places
             .clone()
             .find(clear)
-            .or(places.last())
+            .or(places.next_back())
             .unwrap_or_default();
         let turn =
             Quat::from_rotation_y((-at.x).atan2(-at.z) + 0.5 * (noise(9, i as i32, 0) - 0.5));
