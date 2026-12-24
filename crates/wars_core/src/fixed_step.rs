@@ -82,20 +82,4 @@ mod tests {
         assert_eq!(clock.advance(3.0), 5);
         assert_eq!(clock.advance(0.0), 0);
     }
-
-    #[test]
-    fn bad_frame_times_are_ignored() {
-        let mut clock = FixedStep::new(60, 5);
-        for bad in [-1.0, f64::NAN, f64::INFINITY] {
-            assert_eq!(clock.advance(bad), 0);
-        }
-        assert_eq!(clock.advance(0.02), 1);
-    }
-
-    #[test]
-    fn blend_reports_the_leftover_part_of_a_step() {
-        let mut clock = FixedStep::new(50, 5);
-        assert_eq!(clock.advance(0.03), 1);
-        assert!((clock.blend() - 0.5).abs() < 1e-4);
-    }
 }

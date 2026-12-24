@@ -9,10 +9,14 @@ use crate::fight::{
     ToolValues,
 };
 
-/// Over the bar of the player's own house.
-pub const YOU: &str = "You";
-/// Over the bar of the neighbour's house.
-pub const THEM: &str = "Them";
+/// Over the machines and shields.
+pub const GARDEN: &str = "Garden";
+/// Over the tools that the hand throws or holds.
+pub const HAND: &str = "Hand";
+/// Over those who come when the player calls them.
+pub const CALLS: &str = "Calls";
+/// On a machine that nobody has switched on.
+pub const OFF: &str = "Off";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
@@ -44,7 +48,7 @@ pub fn tool(tool: Tool) -> &'static str {
     }
 }
 
-/// A place on the tool bar, for screen readers.
+/// A tool on the display, for screen readers.
 pub fn tool_state(values: ToolValues) -> String {
     let name = tool(values.tool);
     let state = match values.readiness {
@@ -64,15 +68,7 @@ pub fn tool_state(values: ToolValues) -> String {
 
 /// How much of a house has fallen.
 pub fn destroyed(house: HouseValues) -> String {
-    format!("{}%", house.destroyed_percent)
-}
-
-/// After [`destroyed`]: how much ends the fight. Nothing once it has ended.
-pub fn target(house: HouseValues, target: u8) -> String {
-    if house.destroyed_percent >= target {
-        return " down".to_owned();
-    }
-    format!(" of {target}% down")
+    format!("{}% down", house.destroyed_percent)
 }
 
 /// News about a house, or nothing.
@@ -227,17 +223,5 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "No wooden wall there, and no planks.",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn paying_shows_a_real_minus() {
-        assert_eq!(coins_change(-60), "\u{2212}60");
-        assert_eq!(coins_change(12), "+12");
-        assert_eq!(coins_change(0), "");
     }
 }

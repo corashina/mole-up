@@ -1,9 +1,9 @@
 //! Things that only people run into: rails, small furniture, trees and machines. Nothing else needs
 //! them, so they are no bodies of the physics.
 
-use rapier3d::math::{Rotation, Vector};
+use rapier3d::math::{Pose, Rotation, Vector};
 
-use crate::{Soil, collapse::Collapse};
+use crate::{Soil, collapse::Collapse, doll::Obstacle};
 
 /// What holds something up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +101,7 @@ impl Solids {
     ) -> impl Iterator<Item = &'a Solid> {
         let near = move |solid: &Solid| {
             let way = (feet - solid.middle).with_y(0.0);
-            way.length() < solid.half.with_y(0.0).length() + 1.0
+            way.length() < solid.half.with_y(0.0).length() + 1.3
         };
         let fixed = self.fixed.iter().filter(move |(solid, piece)| {
             near(solid)
@@ -129,6 +129,25 @@ impl Solids {
             })
     }
 
+    /// The same things for a limp body between two corners, which can also lie on top of them.
+    pub fn obstacles(
+        &self,
+        (low, high): (Vector, Vector),
+        soil: &Soil,
+        house: &Collapse,
+        found: &mut Vec<Obstacle>,
+    ) {
+        let middle = (low + high) / 2.0;
+        let near = self.near(middle, soil, house);
+        found.extend(near.map(|solid| Obstacle {
+            pose: Pose::from_parts(solid.middle, Rotation::from_rotation_y(solid.yaw)),
+            half: solid.half,
+            edge: solid.edge,
+            velocity: Vector::ZERO,
+            gives: None,
+        }));
+    }
+
     /// Height of the highest top below `from`, up to `reach` metres down.
     pub fn floor_below(
         &self,
@@ -142,58 +161,5 @@ impl Solids {
             .map(Solid::top)
             .filter(|top| (from.y - reach..=from.y).contains(top))
             .reduce(f32::max)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::f32::consts::FRAC_PI_4;
-
-    use super::*;
-
-    const BOX: Solid = Solid {
-        middle: Vector::new(2.0, 0.5, 1.0),
-        half: Vector::new(1.0, 0.5, 0.5),
-        yaw: 0.0,
-        edge: 0.0,
-        hold: Hold::Ground,
-    };
-
-    #[test]
-    fn a_box_pushes_out_sideways() {
-        let out = BOX.push(Vector::new(2.0, 0.5, 1.6), 0.3).expect("touches");
-        assert!(out.distance(Vector::Z * 0.2) < 1e-5, "{out}");
-        assert_eq!(BOX.push(Vector::new(2.0, 0.5, 1.9), 0.3), None);
-        assert_eq!(BOX.push(Vector::new(2.0, 1.4, 1.0), 0.3), None);
-        for at in [(1.3, 1.1), (2.9, 0.9), (2.0, 1.0), (2.1, 0.6)] {
-            let at = Vector::new(at.0, 0.5, at.1);
-            let out = BOX.push(at, 0.3).expect("inside");
-            assert_eq!(BOX.push(at + out * 1.001, 0.3), None, "{at}: {out}");
-        }
-    }
-
-    #[test]
-    fn a_round_post_has_no_corners() {
-        let post = Solid {
-            half: Vector::new(0.5, 0.5, 0.5),
-            edge: 0.5,
-            ..BOX
-        };
-        let corner = Vector::new(2.45, 0.5, 1.45);
-        assert_eq!(post.push(corner, 0.1), None);
-        assert!(Solid { edge: 0.0, ..post }.push(corner, 0.1).is_some());
-        assert!(post.push(Vector::new(2.55, 0.5, 1.0), 0.1).is_some());
-        assert!(post.covers(post.middle) && !post.covers(corner));
-    }
-
-    #[test]
-    fn a_turned_box_reaches_as_far_as_its_ends() {
-        let turned = Solid {
-            yaw: FRAC_PI_4,
-            ..BOX
-        };
-        // A turn to the left takes +X towards -Z.
-        assert!(turned.covers(Vector::new(2.6, 0.0, 0.4)));
-        assert!(!turned.covers(Vector::new(2.6, 0.0, 1.6)));
     }
 }

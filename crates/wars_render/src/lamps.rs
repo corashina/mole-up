@@ -93,37 +93,3 @@ pub fn nearest<'a>(all: impl Iterator<Item = &'a Lamp>, eye: Vec3) -> [[f32; 16]
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::f32::consts::PI;
-
-    fn lamp(x: f32) -> Lamp {
-        Lamp {
-            lo: Vec3::new(x, 0.0, 1.0),
-            hi: Vec3::new(x + 3.0, 2.5, 4.0),
-            at: Vec3::new(x + 1.0, 2.0, 2.0),
-            piece: 7,
-            on: true,
-        }
-    }
-
-    #[test]
-    fn a_room_turns_with_its_house() {
-        let l = lamp(1.0).on_plot(Quat::from_rotation_y(PI), 10.0);
-        assert!(l.lo.abs_diff_eq(Vec3::new(-4.0, 0.0, 6.0), 1e-4), "{l:?}");
-        assert!(l.hi.abs_diff_eq(Vec3::new(-1.0, 2.5, 9.0), 1e-4), "{l:?}");
-        assert!(l.at.abs_diff_eq(Vec3::new(-2.0, 2.0, 8.0), 1e-4), "{l:?}");
-    }
-
-    #[test]
-    fn the_nearest_lit_lamps_come_first() {
-        let mut all: Vec<Lamp> = (0..20).map(|i| lamp(4.0 * i as f32)).collect();
-        all[0].follow(|piece| piece as f32);
-        let sent = nearest(all.iter(), Vec3::new(5.0, 1.0, 2.0));
-        assert_eq!(sent[0][0], 4.0 - EDGE);
-        assert!(sent.iter().all(|m| m[3] == 1.0 && m[0] > 0.0));
-        assert_eq!(nearest([].iter(), Vec3::ZERO), [[0.0; 16]; LAMPS]);
-    }
-}

@@ -84,7 +84,11 @@ impl Rocket {
             });
         }
         if near {
-            cx.orders.push(Order::KnockOver { who: target });
+            let flat = Vec3::new(self.velocity.x, 0.0, self.velocity.z);
+            cx.orders.push(Order::KnockOver {
+                who: target.into(),
+                push: flat.normalize_or_zero() * 3.4 + Vec3::Y * 4.0,
+            });
         }
         self.at = wall.unwrap_or(end);
         let goes_off = wall.is_some() || near || over(self.left);

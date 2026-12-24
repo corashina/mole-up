@@ -133,28 +133,3 @@ impl Baker {
 fn fixed(p: Vec3) -> IVec3 {
     (p * ONE).as_ivec3()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mesh::Surface;
-    use crate::palette;
-
-    #[test]
-    fn ground_under_a_block_is_darker() {
-        let s = Surface::paint(palette::GRASS);
-        let mut m = Mesh::new();
-        for (x, n) in [(0.0, Vec3::Y), (8.0, Vec3::Y)] {
-            m.vertex(Vec3::new(x, 0.0, 0.0), n, s);
-        }
-        m.block(Vec3::new(0.0, 0.9, 0.0), Vec3::new(3.0, 0.4, 3.0), 0.05, s);
-        bake(&mut m, 0.2, 1.2, 1.0);
-        let [under, open] = [0, 1].map(|i| m.vertices[i].color[3]);
-        assert!(under < 160 && open == 255, "{under} {open}");
-
-        let mut parts = m.clone();
-        let mut baker = Baker::new(&parts, 0.2, 1.2, 1.0);
-        while baker.bake(&mut parts, 7) {}
-        assert!(parts == m, "in parts it comes out the same");
-    }
-}

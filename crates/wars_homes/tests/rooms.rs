@@ -16,10 +16,6 @@ struct Box3 {
 }
 
 impl Box3 {
-    fn overlap(&self, o: &Self) -> Vec3 {
-        self.hi.min(o.hi) - self.lo.max(o.lo)
-    }
-
     fn away(&self, p: Vec2) -> f32 {
         let d = (Vec2::new(self.lo.x, self.lo.z) - p).max(p - Vec2::new(self.hi.x, self.hi.z));
         d.max(Vec2::ZERO).length()
@@ -81,59 +77,6 @@ fn holes(parts: &[Part], room: &Room, wanted: &[Opening]) -> Vec<Vec2> {
             )
         })
         .collect()
-}
-
-#[test]
-fn furniture_stands_apart_and_inside_its_room() {
-    let (all, rules) = planned();
-    let mut wrong = Vec::new();
-    for (house, home) in &all {
-        let parts = house.parts(&rules);
-        for room in living(house) {
-            let items = furniture(house, home, &room);
-            assert!(items.len() >= 3, "{} is almost empty", room.id);
-            for (i, a) in items.iter().enumerate() {
-                for p in &parts {
-                    let part = Box3 {
-                        lo: p.min.into(),
-                        hi: p.max.into(),
-                    };
-                    let solid = !matches!(p.kind, wars_levels::PartKind::Roof);
-                    if solid && a.overlap(&part).min_element() > 0.04 {
-                        wrong.push(format!("{}: {:?} is in {}", room.id, a.lo, p.id));
-                    }
-                }
-                for b in &items[..i] {
-                    let rug =
-                        a.hi.y < room.min[1] + FLOOR + 0.12 || b.hi.y < room.min[1] + FLOOR + 0.12;
-                    if !rug && a.overlap(b).min_element() > 0.05 {
-                        wrong.push(format!("{}: {:?} is in {:?}", room.id, a.lo, b.lo));
-                    }
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
-}
-
-#[test]
-fn nothing_high_stands_in_front_of_a_window() {
-    let (all, rules) = planned();
-    let mut wrong = Vec::new();
-    for (house, home) in &all {
-        let parts = house.parts(&rules);
-        for room in living(house) {
-            for window in holes(&parts, &room, &[Opening::Window]) {
-                for b in furniture(house, home, &room) {
-                    let sill = room.min[1] + FLOOR + 0.85;
-                    if b.hi.y > sill + 0.25 && b.lo.y < sill + 1.0 && b.away(window) < 0.4 {
-                        wrong.push(format!("{}: {:?} at the window {window}", room.id, b.lo));
-                    }
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
 #[test]

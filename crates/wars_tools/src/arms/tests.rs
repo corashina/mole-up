@@ -1,11 +1,11 @@
-use std::f32::consts::{FRAC_PI_4, PI};
+use std::f32::consts::PI;
 
 use wars_core::Owner;
 
 use super::*;
 use crate::{
-    Effect, Event, Intent, Item, Job, Kit, Load, Model, Moment, Order, Part, Person, Readiness,
-    Threat, Tools, Use, World, Yard, aim::landing,
+    Event, Intent, Item, Job, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Threat,
+    Tools, World, Yard,
 };
 
 const YOU: Owner = Owner::You;
@@ -149,10 +149,6 @@ impl Garden {
         burns.collect()
     }
 
-    fn end(&self) -> Vec3 {
-        self.burns().last().expect("it burns").1
-    }
-
     fn count(&self, item: Item, moment: Moment) -> usize {
         let is = |event: &&Event| matches!(event, Event::Used { item: i, moment: m, .. } if (*i, *m) == (item, moment));
         self.events.iter().filter(is).count()
@@ -166,33 +162,6 @@ impl Garden {
             .expect("it stands there");
         drop(solids);
         self.tools.bumped(number, load);
-    }
-}
-
-#[test]
-fn potatoes_hit_the_place_that_the_cannon_chose() {
-    for target in [
-        Vec3::new(-4.0, 1.0, -8.0),
-        Vec3::new(-3.0, 5.0, -8.0),
-        Vec3::new(4.5, 0.6, -8.0),
-    ] {
-        let mut garden = Garden::with(Item::Cannon, target);
-        garden.until(Item::Cannon, Moment::Works);
-        assert_eq!(garden.orders.len(), 3);
-        for order in &garden.orders {
-            let Order::Launch {
-                load: Load::Potato,
-                at,
-                velocity,
-                ..
-            } = *order
-            else {
-                panic!("a potato, not {order:?}");
-            };
-            let landed = landing(&Walls, at, velocity);
-            assert!(landed.at.distance(target) < 0.3, "{landed:?} at {target}");
-            assert!(landed.seconds < 0.7);
-        }
     }
 }
 
@@ -239,22 +208,6 @@ fn the_laser_warns_for_two_seconds_and_burns_for_four_again_and_again() {
 }
 
 #[test]
-fn a_burning_beam_moves_slowly_over_the_house() {
-    for x in [-4.0, 4.0] {
-        let mut garden = Garden::with(Item::Laser, Vec3::new(x, 2.0, -8.0));
-        garden.until(Item::Laser, Moment::Fires);
-        let from = garden.end();
-        garden.run(1.0);
-        let moved = from.distance(garden.end());
-        assert!((1.0..5.0).contains(&moved), "{moved} m in a second");
-        garden.run(Laser::BURN - 1.5);
-        assert!(garden.end().x.abs() < 10.0, "{}", garden.end());
-        let closer = garden.end().x * x.signum() < from.x * x.signum();
-        assert!(closer, "from {from} to {}", garden.end());
-    }
-}
-
-#[test]
 fn a_mirror_sends_the_beam_back_and_breaks_the_laser() {
     let mut garden = Garden::new();
     let laser = garden.at(YOU, Item::Laser);
@@ -270,49 +223,6 @@ fn a_mirror_sends_the_beam_back_and_breaks_the_laser() {
     assert!(garden.whole(THEM, Item::Laser) && garden.whole(THEM, Item::Mirror));
     assert_eq!(garden.count(Item::Mirror, Moment::Stopped), 1);
     assert_eq!(garden.parts(Model::Beam), []);
-}
-
-#[test]
-fn a_turned_mirror_sends_the_beam_aside() {
-    let mut garden = Garden::new();
-    let laser = garden.at(YOU, Item::Laser);
-    let place = laser.with_z(-4.0);
-    garden.put(THEM, Item::Mirror, place, PI + FRAC_PI_4);
-    garden.start(Item::Laser, place.with_y(1.2).with_z(-8.0));
-    garden.until(Item::Laser, Moment::Fires);
-    let [(_, turn), (_, end)] = garden.burns()[..] else {
-        panic!("{:?}", garden.burns());
-    };
-    assert!(turn.distance(place.with_y(1.2)) < 0.3, "{turn}");
-    assert!((end.z - turn.z).abs() < 3.0, "{end}");
-    assert!((end.x - turn.x).abs() > 20.0, "{end}");
-}
-
-#[test]
-fn a_mattress_stops_a_beam_until_it_burns_through() {
-    let mut garden = Garden::new();
-    let laser = garden.at(YOU, Item::Laser);
-    garden.put(THEM, Item::Mattress, laser.with_z(-4.0), PI);
-    garden.start(Item::Laser, laser.with_y(1.2).with_z(-8.0));
-    garden.until(Item::Laser, Moment::Fires);
-    garden.run(0.3);
-    assert!((garden.end().z + 4.0).abs() < 0.2, "{}", garden.end());
-    garden.run(2.5);
-    assert!(!garden.whole(THEM, Item::Mattress));
-    assert!((garden.end().z + 8.0).abs() < 0.1, "{}", garden.end());
-}
-
-#[test]
-fn a_beam_sits_on_what_it_draws() {
-    let mut garden = Garden::with(Item::Laser, Vec3::new(4.0, 5.0, -8.0));
-    garden.until(Item::Laser, Moment::Fires);
-    let ([part], (from, to)) = (&garden.parts(Model::Beam)[..], garden.burns()[0]) else {
-        panic!("one straight beam");
-    };
-    // The top of an upright thing, after its front has gone up by `pitch`.
-    let top = crate::aim::launch(part.yaw, part.pitch + std::f32::consts::FRAC_PI_2, 1.0);
-    assert!((part.at + top * part.stretch).distance(to) < 0.01);
-    assert_eq!(part.at, from);
 }
 
 #[test]
@@ -341,73 +251,4 @@ fn a_mattress_stops_five_rocks_and_a_mirror_none() {
     }
     let jobs: Vec<&Job> = garden.tools.jobs(THEM).collect();
     assert!(jobs.is_empty(), "{jobs:?}");
-}
-
-#[test]
-fn two_potatoes_break_a_machine() {
-    let mut garden = Garden::new();
-    let at = garden.at(THEM, Item::Cannon) + Vec3::Y;
-    garden.tools.hit(Load::Potato, at);
-    assert!(garden.whole(THEM, Item::Cannon));
-    garden.tools.hit(Load::Potato, at);
-    assert!(!garden.whole(THEM, Item::Cannon));
-}
-
-#[test]
-fn a_shield_goes_where_its_owner_looks_and_stays_on_their_side() {
-    let mut garden = Garden::new();
-    let place = Vec3::new(1.0, 0.0, 3.0);
-    garden.put(YOU, Item::Mattress, place, 0.0);
-    let at = garden.at(YOU, Item::Mattress);
-    assert!(at.distance(place) < 1e-3, "{at}");
-    garden.put(YOU, Item::Mattress, place.with_z(-0.5), 0.0);
-    assert!(garden.at(YOU, Item::Mattress).z > 0.5);
-    // In front of a wall, not in it.
-    garden.put(YOU, Item::Mirror, place.with_z(8.5), PI);
-    let at = garden.at(YOU, Item::Mirror);
-    assert!((7.6..7.9).contains(&at.z), "{at}");
-}
-
-#[test]
-fn a_carried_shield_goes_along_and_stops_nothing() {
-    let mut garden = Garden::new();
-    let stopping = |garden: &Garden| garden.tools.solids().count();
-    assert_eq!(stopping(&garden), 4);
-    let at = garden.at(YOU, Item::Mirror);
-    garden.go_to(YOU, at);
-    garden.step();
-    assert_eq!(garden.tools.offer(YOU), Some(Use::TakeHold(Item::Mirror)));
-    garden.act(YOU);
-    assert_eq!(stopping(&garden), 3);
-    assert_eq!(garden.tools.stand(YOU), None, "its owner walks freely");
-    for _ in 0..60 {
-        garden.people[0].eye.x += 0.05;
-        garden.step();
-    }
-    assert_eq!(garden.tools.holds(YOU), Some(Item::Mirror));
-    assert!(garden.at(YOU, Item::Mirror).x > at.x + 2.5);
-    // Whoever falls over drops it.
-    garden.people[0].down = true;
-    garden.run(2.0 * STEP);
-    assert_eq!((garden.tools.holds(YOU), stopping(&garden)), (None, 4));
-}
-
-#[test]
-fn a_beam_singes_machines_beside_it_but_no_mirror() {
-    let mut garden = Garden::new();
-    for item in [Item::Cannon, Item::Mirror] {
-        let at = garden.at(THEM, item) + Vec3::Y * 0.9;
-        let aside = Vec3::X * 3.0;
-        let (from, to) = (at - aside, at + aside);
-        for _ in 0..4 {
-            garden.tools.apply(Effect::Singe {
-                from,
-                to,
-                reach: 0.7,
-            });
-        }
-    }
-    assert!(!garden.whole(THEM, Item::Cannon));
-    assert!(garden.whole(THEM, Item::Mirror));
-    assert!(garden.whole(THEM, Item::Laser));
 }

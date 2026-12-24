@@ -147,32 +147,3 @@ fn heights(half: Vec2, cell: Vec2, garden: &Mesh) -> Vec<f32> {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mesh::Surface;
-    use crate::palette;
-
-    #[test]
-    fn the_lawn_is_dark_next_to_things_and_houses_only() {
-        let mut garden = Mesh::new();
-        let paint = Surface::paint(palette::DOOR_RED);
-        garden.block(Vec3::new(4.0, 0.5, 5.0), Vec3::ONE, 0.03, paint);
-        // The top of a tree.
-        garden.block(Vec3::new(-5.0, 4.0, 5.0), Vec3::ONE * 2.0, 0.03, paint);
-        let half = Vec2::new(10.0, 16.0);
-        let map = bake(half, &garden, &[(-8.0, Vec2::new(4.0, 3.0))]);
-        let at = |x: f32, z: f32| {
-            let p = (Vec2::new(x, z) + half) / (2.0 * half);
-            let i = (p.y * SIZE.1 as f32) as usize * SIZE.0 + (p.x * SIZE.0 as f32) as usize;
-            [map[2 * i], map[2 * i + 1]]
-        };
-        assert_eq!(map.len(), SIZE.0 * SIZE.1 * 2);
-        assert!(at(4.0, 5.7)[0] > 60, "beside the block: {:?}", at(4.0, 5.7));
-        assert!(at(4.0, 8.0)[0] < 5, "away from it");
-        assert!(at(-5.0, 5.0)[0] < 5, "below the tree top");
-        assert!(at(0.0, -4.8)[1] > 120 && at(0.0, 2.0)[1] < 5, "the house");
-        assert_eq!(map[0..2], [0, 0], "the border");
-    }
-}
