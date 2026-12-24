@@ -358,7 +358,10 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
 
 fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
     let seen = fight.neighbour(blend);
+    let carries = fight.tools().moves(Owner::Neighbour).is_some();
     let action = match seen.doing {
+        // Both arms up, under the machine.
+        _ if carries => Action::Panic,
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,

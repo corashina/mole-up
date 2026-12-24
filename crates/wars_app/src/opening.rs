@@ -13,7 +13,12 @@ use wars_tools::Weapon;
 const QUARREL: f32 = 2.8;
 const THROW: f32 = 6.0;
 const HOME: f32 = 8.4;
-const END: f32 = 10.2;
+const END: f32 = 11.2;
+/// The camera stands still for so long before it flies there.
+const LOOKS: f32 = 0.9;
+/// Where it does, and the middle of your shed.
+const BEHIND: Vector = Vector::new(9.0, 4.6, 20.4);
+const SHED: Vector = Vector::new(-4.0, 0.6, 19.0);
 /// The neighbour lifts the arm this long before the throw.
 const AIMS: f32 = 1.3;
 /// Seconds that the rock flies.
@@ -181,23 +186,16 @@ impl Opening {
         if calm {
             return self.last;
         }
-        let share = part(HOME, END);
+        // Behind the house the shed is in sight, and stays so on the way down to the player.
+        let share = part(HOME + LOOKS, END);
         let share = share * share * (3.0 - 2.0 * share);
-        // Around the side of your house, high enough for the bushes.
-        let over = Vector::new(13.0, 10.0, 9.0);
-        let eye = side
-            .lerp(over, share)
-            .lerp(over.lerp(self.last.eye, share), share);
-        let from = Shot::at(side, self.window).look;
-        let turn = (self.last.look[0] - from[0]).rem_euclid(TAU);
-        // The long way round, over the garden behind the house, would make people dizzy.
-        let turn = if turn > PI { turn - TAU } else { turn };
-        let dip = (share * PI).sin() * 0.45;
+        let from = Shot::at(BEHIND, SHED);
+        let turn = (self.last.look[0] - from.look[0] + PI).rem_euclid(TAU) - PI;
         Shot {
-            eye,
+            eye: from.eye.lerp(self.last.eye, share),
             look: [
-                from[0] + turn * share,
-                from[1] + (self.last.look[1] - from[1]) * share - dip,
+                from.look[0] + turn * share,
+                from.look[1] + (self.last.look[1] - from.look[1]) * share,
             ],
         }
     }

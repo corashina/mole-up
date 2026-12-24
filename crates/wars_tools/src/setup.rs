@@ -5,13 +5,15 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Cargo, Event, Item, PLACES, Person, Refusal, Tools, Use, Way, World, aim::launch,
+    Body, Cargo, Event, Haul, Item, PLACES, Person, Refusal, Tools, Use, Way, World, aim::launch,
     arms::put_down, tools::Yard,
 };
 
-/// Whoever carries a machine has it this far in front of them, in metres, and this far from a wall
-/// that is closer.
-pub const AHEAD: f32 = 1.5;
+/// People carry a machine over their head, because it would hide the way from them otherwise. Its
+/// lowest part is this high above their feet, in metres.
+const OVERHEAD: f32 = Person::EYES + 0.5;
+/// They put it down this far in front of them, in metres, and this far from a wall that is closer.
+pub const AHEAD: f32 = 2.2;
 const FROM_WALL: f32 = 0.7;
 /// The front garden: machines work between these distances from the fence, in metres.
 const FRONT: [f32; 2] = [1.2, 7.4];
@@ -59,8 +61,8 @@ fn behind_fence(owner: Owner, at: Vec3) -> Vec3 {
     at.with_z(owner.sign() * (at.z * owner.sign()).max(FRONT[0]))
 }
 
-/// Where a machine is while this person carries it.
-fn in_arms(owner: Owner, person: &Person) -> Vec3 {
+/// Where a machine will stand that this person puts down now.
+fn in_front(owner: Owner, person: &Person) -> Vec3 {
     behind_fence(owner, person.feet() + launch(person.intent.yaw, 0.0, AHEAD))
 }
 
@@ -173,7 +175,7 @@ impl Tools {
 
     /// What the use key does for somebody who carries a machine.
     pub(crate) fn offer_to_set_up(&self, owner: Owner, item: Item, person: &Person) -> Use {
-        let at = in_arms(owner, person);
+        let at = in_front(owner, person);
         Use::SetUp(item, self.spot(owner, item, at, person.intent.yaw))
     }
 
@@ -185,7 +187,8 @@ impl Tools {
 
     /// The machine goes along in front of whoever carries it.
     pub(crate) fn move_machine(&mut self, owner: Owner, item: Item, person: &Person) {
-        self.put(owner, item, in_arms(owner, person), person.intent.yaw);
+        let at = person.feet() + Vec3::Y * OVERHEAD;
+        self.put(owner, item, at, person.intent.yaw);
     }
 
     /// Puts the machine down in front of this person, unless it would be of no use there.
@@ -196,18 +199,25 @@ impl Tools {
             Spot::Crowded => self.refuse(owner, Refusal::NoRoomThere),
             Spot::Turned => self.refuse(owner, Refusal::FacesAway),
             Spot::Ready | Spot::Away => {
-                self.put(owner, item, at, person.intent.yaw);
-                if let Some(haul) = &mut self.hands[owner.index()].hauls {
-                    haul.yaw = person.intent.yaw;
-                }
-                self.drop_haul(owner);
+                self.hands[owner.index()].hauls = None;
+                self.events.push(Event::PutDown { owner, at });
+                self.leave_machine(owner, item, at, person.intent.yaw);
             }
         }
     }
 
-    /// The machine stays where it is. In the front garden it is ready then.
-    pub(crate) fn leave_machine(&mut self, owner: Owner, item: Item, yaw: f32) {
-        let at = self.place(owner, item).unwrap_or_default();
+    /// Whoever carried the machine lost it, and it lies in front of them.
+    pub(crate) fn lose_machine(&mut self, owner: Owner, item: Item, haul: &Haul) {
+        let floor = self
+            .place(owner, item)
+            .map_or(0.0, |over| over.y - OVERHEAD);
+        let at = behind_fence(owner, haul.at.with_y(floor));
+        self.leave_machine(owner, item, at, haul.yaw);
+    }
+
+    /// The machine stands here from now on. In the front garden it is ready then.
+    fn leave_machine(&mut self, owner: Owner, item: Item, at: Vec3, yaw: f32) {
+        self.put(owner, item, at, yaw);
         if self.spot(owner, item, at, yaw) == Spot::Ready {
             self.waiting[owner.index()].remove(item);
             // Machines turn by themselves from here on.
@@ -295,6 +305,8 @@ mod tests {
         act(&mut tools, &mut people, YOU);
         assert_eq!(tools.moves(YOU), None);
         assert!(tools.waits(YOU, Item::Catapult));
+        let there = tools.place(YOU, Item::Catapult).expect("it is there");
+        people[0] = at(there + Vec3::Z, YOU);
         act(&mut tools, &mut people, YOU);
 
         people[0] = at(Vec3::new(-4.0, 0.0, 6.0), YOU);

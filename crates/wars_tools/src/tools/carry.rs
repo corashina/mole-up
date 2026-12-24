@@ -136,7 +136,7 @@ impl Tools {
             Cargo::Thing(thing) => self.orders.push(Order::Drop {
                 object: thing.object,
             }),
-            Cargo::Machine(item) => self.leave_machine(owner, item, haul.yaw),
+            Cargo::Machine(item) => self.lose_machine(owner, item, &haul),
         }
         self.events.push(Event::PutDown { owner, at: haul.at });
     }

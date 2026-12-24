@@ -141,6 +141,9 @@ pub(crate) struct Slot {
     used: bool,
 }
 
+/// From the eye to a machine in the shed. Whoever walks past along the wall can take it.
+const LIFT_REACH: f32 = 2.9;
+
 /// What one person is doing.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Hands {
@@ -1167,7 +1170,7 @@ impl Tools {
             .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, self.use_of(owner, item)?)));
         let lift = self
             .liftable(owner)
-            .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, Use::Carry(item))));
+            .filter_map(|(item, at)| Some((within(at, LIFT_REACH)?, Use::Carry(item))));
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(owner) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));

@@ -384,6 +384,8 @@ pub enum Hold {
     Hammer { beat: f32 },
     /// Holds a machine that the player aims.
     Machine,
+    /// Carries a machine over the head.
+    Overhead,
     /// Something else on the palm, to be thrown like a rock.
     Thing { kind: ThingKind, pull: f32 },
     /// A tool for both hands, such as [`ThingKind::LeafBlower`]. It shakes while it works, with
@@ -559,6 +561,11 @@ impl Hand {
                 v(0.25, -0.24, -0.47),
                 (0.20, 0.10, -0.75),
                 [1.15, 1.2, 0.5, 1.3, 1.3, 0.7],
+            ),
+            Hold::Overhead => Self::new(
+                v(0.37, 0.17, -0.50),
+                (1.25, 0.10, -0.25),
+                [0.15, 0.2, 0.1, 0.2, 0.3, 0.1],
             ),
             _ => Self::new(
                 v(0.285, -0.300, -0.40),
