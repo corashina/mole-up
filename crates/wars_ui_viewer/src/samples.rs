@@ -12,7 +12,11 @@ use wars_ui::screens::Ending;
 
 const ROCKS: ToolView = tool(Tool::Rocks, ToolState::Ready);
 const PHONE: ToolView = tool(Tool::PLANE, ToolState::Ready);
-const CATAPULT: ToolView = tool(Tool::Item(Item::Catapult), ToolState::Ready);
+const SLINGSHOT: ToolView = tool(Tool::Item(Item::Slingshot), ToolState::Ready);
+const CATAPULT: ToolView = ToolView {
+    ammo: Some([3, 4]),
+    ..tool(Tool::Item(Item::Catapult), ToolState::Ready)
+};
 
 const fn tool(tool: Tool, state: ToolState) -> ToolView {
     ToolView {
@@ -58,6 +62,7 @@ impl Sample {
         let start = FightView {
             coins: 40,
             planks: Some(3),
+            carried: [2, 0, 0],
             tools: const { &[held(ROCKS), PHONE, CATAPULT] },
             ..FightView::default()
         };
@@ -115,11 +120,29 @@ impl Sample {
                 ..middle
             },
             "full-power" => FightView {
-                tools: const { &[ROCKS, PHONE, held(CATAPULT)] },
+                tools: const { &[ROCKS, PHONE, held(SLINGSHOT)] },
                 aim: Aim::Power(1.0),
                 prompt: Some((Prompt::LetGo, 0.0)),
                 ..middle
             },
+            "empty" => {
+                refusal = Some(Refusal::NothingToLoad(Item::Catapult));
+                FightView {
+                    tools: const {
+                        &[
+                            held(ROCKS),
+                            ToolView {
+                                ammo: Some([0, 4]),
+                                ..tool(Tool::Item(Item::Catapult), ToolState::Empty)
+                            },
+                            tool(Tool::Item(Item::Laser), ToolState::Off),
+                        ]
+                    },
+                    carried: [0; 3],
+                    prompt: Some((Prompt::Load(Item::Catapult), 0.0)),
+                    ..middle
+                }
+            }
             "phone" => FightView {
                 aim: Aim::Mark { allowed: true },
                 ..calling

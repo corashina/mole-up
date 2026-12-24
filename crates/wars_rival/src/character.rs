@@ -45,10 +45,13 @@ pub struct Character {
     pub nerves: u32,
     /// Shots at one spot before they try another.
     pub stubborn: u32,
+    /// Shots that their machines send to one place before they choose another. Everybody else's
+    /// machines choose a new place each time.
+    pub machines_stare: u32,
 
     // Weak points that not everybody has.
-    /// Stays this long beside a machine after a shot to watch it, and steps aside for nothing while
-    /// there. 0 for a neighbour who doesn't.
+    /// Stays this long beside a machine after loading it to watch it, and steps aside for nothing
+    /// while there. 0 for a neighbour who doesn't.
     pub admires_machine: f32,
     /// Lies down on the lawn after so many attacks, for so many seconds, and looks out for nothing.
     pub breaks: Option<(u32, f32)>,
@@ -90,6 +93,7 @@ impl Character {
             gloat: 2.5,
             nerves: 2,
             stubborn: 5,
+            machines_stare: 1,
             admires_machine: 0.0,
             breaks: None,
             forgets: 0.0,

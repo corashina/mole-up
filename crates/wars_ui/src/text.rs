@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use wars_gear::shop::{Lock, Offer};
 use wars_levels::{GoodsKind, Improvement};
 
+pub mod arsenal;
 pub mod fight;
 
 /// Name of the game.
@@ -49,11 +50,6 @@ pub mod heading {
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
     pub const SHOP: &str = "The toolshed sale";
     pub const NOT_YET: &str = "Not for sale yet";
-    pub const TAKE_ALONG: &str = "What you take along";
-    pub const ALWAYS: &str = "Always there";
-    pub const COMES: &str = "Comes along";
-    pub const STAYS: &str = "Stays at home";
-    pub const NO_ROOM: &str = "No room";
     pub const COINS: &str = "Coins";
     pub const THEIR_HOUSE: &str = "Their house";
     pub const YOUR_HOUSE: &str = "Your house";
@@ -202,6 +198,7 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Tool4 => "Tool 4",
         GameAction::Tool5 => "Tool 5",
         GameAction::Tool6 => "Tool 6",
+        GameAction::Arsenal => "Open the arsenal",
         GameAction::Garden => "Back to the garden",
     }
 }
@@ -257,11 +254,6 @@ pub fn hint(hint: &str) -> String {
 /// What beating the neighbour pays.
 pub fn prize(coins: u32) -> String {
     format!("Beat them for {coins} coins, and keep what the damage earns")
-}
-
-/// How many of the places are taken.
-pub fn places(taken: usize, places: usize) -> String {
-    format!("{taken} of {places} places taken")
 }
 
 /// How good the player's tool is.

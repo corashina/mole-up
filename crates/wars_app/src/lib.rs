@@ -8,8 +8,10 @@
 //! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
+//! | `lead` | The way to what the player chose in the arsenal |
 //! | `loading` | Builds a fight in small parts, behind a sign |
 //! | `view`, `things` | Hands a fight to the renderer |
+//! | `obstacles` | What people run into besides walls and furniture |
 //! | `neighbours` | The body and the voice of whoever lives in a house |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
@@ -25,10 +27,12 @@ mod display;
 mod dust;
 mod fight;
 mod hands;
+mod lead;
 mod loading;
 #[cfg(target_arch = "wasm32")]
 mod menus;
 mod neighbours;
+pub mod obstacles;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod playing;

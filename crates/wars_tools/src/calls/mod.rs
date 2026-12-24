@@ -1,7 +1,8 @@
 //! Who else comes when you phone: a water truck, a crane with a wrecking ball, and a pizza courier.
 //!
 //! Truck and crane drive up outside the side fence of the attacked garden, in plain sight. Whoever
-//! is attacked can throw things at them until the driver has had enough and leaves.
+//! is attacked can throw things at them until the driver has had enough and leaves. They never drive
+//! into each other: see [`vehicle`].
 
 mod crane;
 mod pizza;
@@ -15,7 +16,7 @@ use glam::Vec3;
 pub(crate) use crane::Crane;
 pub(crate) use pizza::Pizza;
 pub(crate) use truck::WaterTruck;
-use vehicle::Vehicle;
+pub(crate) use vehicle::Vehicle;
 
 use crate::{
     Body, Context, Gadget, Input, Item, Load, Moment, Part, Person, Readiness, Refusal, Solid,
@@ -40,7 +41,11 @@ pub(crate) trait Visit: Debug + Send + Sync + Sized {
     fn show(&self, out: &mut Vec<Part>);
 
     /// What the other side can throw things at.
-    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+    fn vehicle(&self) -> Option<&Vehicle> {
+        None
+    }
+
+    fn vehicle_mut(&mut self) -> Option<&mut Vehicle> {
         None
     }
 
@@ -87,13 +92,14 @@ impl<V: Visit> Line<V> {
 
     /// Lets the driver feel what has hit the vehicle.
     fn feel(&mut self, cx: &mut Context) {
-        let vehicle = self.visit.as_mut().and_then(V::vehicle);
+        let vehicle = self.visit.as_mut().and_then(V::vehicle_mut);
         let Some(vehicle) = vehicle else {
             return self.bumps.clear();
         };
         for load in self.bumps.drain(..) {
             let at = vehicle.middle();
             if vehicle.bumped(load) {
+                vehicle.leave(cx.traffic);
                 cx.happens(V::ITEM, Moment::Stopped, at);
             }
         }
@@ -131,6 +137,10 @@ impl<V: Visit> Gadget for Line<V> {
 
     fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
         self.visit.as_ref()?.solid()
+    }
+
+    fn vehicle(&self) -> Option<Vehicle> {
+        self.visit.as_ref()?.vehicle().copied()
     }
 
     fn bumped(&mut self, load: Load, _body: Option<&mut Body>) {

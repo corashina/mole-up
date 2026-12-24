@@ -1,9 +1,12 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
-use wars_tools::{Item, JobKind, Readiness, Refusal as Refused, Threat as Coming, Tool, Use};
+use wars_tools::{
+    Item, JobKind, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool, Use,
+};
 use wars_ui::fight::{
-    Aim, FightView, HouseView, MAX_THREATS, MAX_TOOLS, Prompt, Refusal, Threat, ToolState, ToolView,
+    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Prompt, Refusal, Threat, ToolState,
+    ToolView,
 };
 use wars_ui::guide::Way;
 
@@ -12,7 +15,7 @@ use crate::Fight;
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
 pub struct Display {
-    tools: [ToolView; MAX_TOOLS],
+    tools: [ToolView; MAX_ARSENAL],
     /// How many of them there are.
     count: usize,
     view: FightView<'static>,
@@ -39,9 +42,9 @@ impl Display {
         let feet = sim.person().feet.to_array();
         let threats = most_urgent(tools.threats(you))
             .map(|threat| threat.map(|threat| threat_view(&threat, feet, yaw)));
-        let (bar, count) = tool_bar(fight, held);
+        let (tools_now, count) = arsenal(fight, held);
         Self {
-            tools: bar,
+            tools: tools_now,
             count,
             view: FightView {
                 yours: house(you),
@@ -49,9 +52,14 @@ impl Display {
                 target: fight.win_share(),
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
+                carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
                 tools: &[],
                 aim,
-                prompt: tools.offer(you).map(|offer| (prompt(offer), work)),
+                prompt: match fight.opens_door() {
+                    Some(true) => Some((Prompt::OpenDoor, 0.0)),
+                    Some(false) => Some((Prompt::CloseDoor, 0.0)),
+                    None => tools.offer(you).map(|offer| (prompt(offer), work)),
+                },
                 threats,
                 down_s: sim.down(you),
             },
@@ -67,20 +75,20 @@ impl Display {
     }
 }
 
-/// The tools on the tool bar, and how many there are.
-fn tool_bar(fight: &Fight, held: Tool) -> ([ToolView; MAX_TOOLS], usize) {
+/// Everything that the player has with them, and how many things that are.
+fn arsenal(fight: &Fight, held: Tool) -> ([ToolView; MAX_ARSENAL], usize) {
     let (tools, you) = (fight.tools(), Owner::You);
     let rocks = ToolView {
         in_use: held == Tool::Rocks && tools.holds(you).is_none(),
         ..ToolView::new(Tool::Rocks)
     };
-    let mut bar = [rocks; MAX_TOOLS];
+    let mut all = [rocks; MAX_ARSENAL];
     let mut count = 1;
     for item in tools.kit(you).items() {
-        bar[count] = tool_view(fight, held, item);
+        all[count] = tool_view(fight, held, item);
         count += 1;
     }
-    (bar, count)
+    (all, count)
 }
 
 fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
@@ -92,18 +100,23 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
             Readiness::Waiting(left) => ToolState::Waiting { left },
             Readiness::OnItsWay(seconds) => ToolState::OnItsWay { seconds },
             Readiness::Broken => ToolState::Broken,
+            Readiness::Empty => ToolState::Empty,
+            Readiness::Off => ToolState::Off,
         },
         in_use: match tools.holds(you) {
             Some(machine) => machine == item,
             None => held == Tool::Item(item),
         },
         price: tools.price(you, item),
+        ammo: tools.ammo(you, item).map(|two| two.map(|n| n as u8)),
     }
 }
 
 fn prompt(offer: Use) -> Prompt {
     match offer {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
+        Use::Load(item) => Prompt::Load(item),
+        Use::SwitchOn(item) => Prompt::SwitchOn(item),
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
@@ -169,6 +182,7 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::NothingToMark => Refusal::CannotMarkThere,
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
+            Refused::NothingToLoad(item) => Refusal::NothingToLoad(item),
             Refused::LineBusy => Refusal::LineBusy,
             Refused::NothingToSuck => Refusal::NothingToSuck,
             Refused::NoMetal => Refusal::NoMetal,

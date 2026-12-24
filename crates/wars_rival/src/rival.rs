@@ -4,8 +4,8 @@ use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
 use wars_tools::{
-    Aim, Intent, Item, Job, JobKind, Laser, Person, Readiness, STEP, Threat, Tool, Use, Vec3, Way,
-    Weapon, World, aim::aim,
+    Aim, Control, Intent, Item, Job, JobKind, MOST_CARRIED, Person, Readiness, STEP, Supply,
+    Threat, Tool, Use, Vec3, Way, Weapon, World, aim::aim,
 };
 
 use crate::animals::{ANIMALS, Outing, can_scare};
@@ -49,10 +49,12 @@ const SHAKEN: f32 = 20.0;
 const PRIDE: f32 = 0.05;
 const PRIDE_TIME: f32 = 3.0;
 const PRIDE_PAUSE: f32 = 25.0;
-/// A cannon or a laser has turned to where they look after this many seconds.
-const SETTLE: f32 = 0.5;
-/// How fast they move the laser along a wall, in radians per second.
-const SWEEP: f32 = 0.16;
+/// Seconds that they crouch to pick something up for a machine, and share of the usual pause after
+/// that.
+const PICK_UP: f32 = 0.4;
+const NEXT_ONE: f32 = 0.15;
+/// They reach what lies this close to where they stand, in metres.
+const REACH: f32 = 0.9;
 /// They leave a shield where it is for this many seconds.
 const SHIELD_PAUSE: f32 = 45.0;
 /// They run after something that landed at most this long ago, and not again for `FETCH_PAUSE`.
@@ -96,6 +98,8 @@ struct Task {
     /// They will walk away from this repair.
     forgets: bool,
     shot: Option<Shot>,
+    /// When the machine got what it needs.
+    served: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -381,6 +385,9 @@ impl Rival {
             ) {
                 rest *= 0.5;
             }
+            if matches!(task.wish, Wish::Gather(_)) {
+                rest *= NEXT_ONE;
+            }
             self.think_at = now + rest * (0.7 + 0.6 * self.rng.unit());
         }
         intent
@@ -535,12 +542,14 @@ impl Rival {
         let mut tools = self.usable(scene);
         tools.extend(outings.iter().map(|one| one.item));
         let broken_machine = machine.and_then(|_| self.best_machine(scene));
+        let errands = self.errands(scene);
         let facts = Facts {
             may_attack: now >= PEACE,
             has_targets: !scene.targets.is_empty(),
             sees_foe: foe.is_some(),
             foe_is_fair: !scene.foe.safe && now >= self.next_foe_rock,
             tools: &tools,
+            errands: &errands,
             shield: self.misplaced_shield(scene),
             cracking_room: room.is_some(),
             broken_machine: broken_machine.map(|item| self.who.likes(item)),
@@ -569,6 +578,7 @@ impl Rival {
             acting: None,
             forgets: false,
             shot: None,
+            served: None,
         };
         match wish {
             Wish::RockAtHouse => {
@@ -584,12 +594,11 @@ impl Rival {
                 (task.stand, task.target) = (outing.stand, outing.target);
             }
             Wish::Use(item) if item.way() == Way::Machine => {
-                let metal =
-                    (item == Item::Magnet).then(|| metal_machine(scene, self.owner.other()));
-                task.target = match metal.flatten() {
-                    Some(at) => at,
-                    None => self.pick_target(scene)?,
-                };
+                task.target = self.pick_target(scene)?;
+                task.stand = self.machine_spot(scene, item)?;
+            }
+            Wish::Gather(supply) => task.stand = self.nearest_supply(scene, supply)?,
+            Wish::Load(item) | Wish::SwitchOn(item) => {
                 task.stand = self.machine_spot(scene, item)?;
             }
             Wish::Use(item) if item.way() == Way::Hand => {
@@ -770,18 +779,63 @@ impl Rival {
             let paid = item.way() != Way::Phone
                 || scene.coins >= tools.price(owner, *item) && self.time() >= self.next_call;
             let ready = tools.readiness(owner, *item) == Readiness::Ready;
-            // Somebody who stares at one spot does not see the mirror there.
-            let sent_back = *item == Item::Laser
-                && self.who.stubborn <= Character::pensioner().stubborn
-                && mirror_stands(scene, owner.other());
             let elsewhere = ANIMALS.contains(item);
-            paid && ready
-                && !sent_back
-                && !elsewhere
-                && self.rested(*item)
-                && weapon(*item).is_some()
+            paid && ready && !elsewhere && self.rested(*item) && weapon(*item).is_some()
         };
         kit().filter(ready).collect()
+    }
+
+    /// What their machines need: something to shoot, or somebody to switch them on.
+    fn errands(&self, scene: &Scene) -> Vec<(Wish, f32)> {
+        let (tools, owner) = (scene.tools, self.owner);
+        let carried: u32 = Supply::ALL.iter().map(|s| tools.carries(owner, *s)).sum();
+        let mut found = Vec::new();
+        for item in tools.kit(owner).items() {
+            let like = self.who.likes(item);
+            let away = tools.body(owner, item).is_some_and(|body| body.away);
+            let works = tools.readiness(owner, item) != Readiness::Broken && !away;
+            if like <= 0.0 || !works {
+                continue;
+            }
+            match item.control() {
+                Control::Automatic if !tools.is_on(owner, item) => {
+                    found.push((Wish::SwitchOn(item), like + 0.4));
+                }
+                Control::Loaded(supply) => {
+                    let Some([loads, most]) = tools.ammo(owner, item) else {
+                        continue;
+                    };
+                    let has = tools.carries(owner, supply);
+                    // They set out when it is nearly empty, and then make the way worth it.
+                    let more = (loads <= 1 || has > 0)
+                        && carried < MOST_CARRIED
+                        && loads + has < most
+                        && self.nearest_supply(scene, supply).is_some();
+                    // The emptier it is, the more it matters.
+                    let empty = 1.0 - loads as f32 / most as f32;
+                    if more {
+                        found.push((Wish::Gather(supply), like - 0.2 + 0.4 * empty));
+                    }
+                    // Not every single stone is worth the way.
+                    if has > 0 && loads < most && (!more || loads == 0 && has > 1) {
+                        found.push((Wish::Load(item), like + 0.3 * empty));
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// Where to stand to pick up the closest thing of this kind.
+    fn nearest_supply(&self, scene: &Scene, supply: Supply) -> Option<Vec3> {
+        let lying = scene.tools.lying(self.owner).iter();
+        let spots = lying.filter(|one| one.supply == supply).filter_map(|one| {
+            let spot = self.nav.nearest_open_point(one.at)?;
+            (spot.ground_distance(one.at) < REACH).then_some(spot)
+        });
+        let far = |spot: &Vec3| spot.ground_distance(self.at);
+        spots.min_by(|a, b| far(a).total_cmp(&far(b)))
     }
 
     /// Whether enough time passed since they used this rare tool.
@@ -794,7 +848,7 @@ impl Rival {
     fn best_machine(&self, scene: &Scene) -> Option<Item> {
         let machines = scene.tools.kit(self.owner).items();
         machines
-            .filter(|item| item.way() == Way::Machine && weapon(*item).is_some())
+            .filter(|item| item.way() == Way::Machine)
             .filter(|item| self.who.likes(*item) > 0.0)
             .max_by(|a, b| self.who.likes(*a).total_cmp(&self.who.likes(*b)))
     }
@@ -870,7 +924,7 @@ impl Rival {
     /// Runs from anything they noticed. Returns whether they are running.
     fn dodge(&mut self, scene: &Scene) -> bool {
         let blind = self.task.is_some_and(|t| match t.wish {
-            Wish::Use(item) => item.way() == Way::Machine && self.who.admires_machine > 0.0,
+            Wish::Load(_) | Wish::SwitchOn(_) => self.who.admires_machine > 0.0,
             Wish::Rest => true,
             _ => false,
         });
@@ -944,6 +998,11 @@ impl Rival {
                 Some(weapon) => self.shoot(weapon, task, scene, intent, arrived),
                 None => false,
             },
+            Wish::Gather(_) => {
+                self.set_doing(Doing::Fetching);
+                since < PICK_UP
+            }
+            Wish::Load(item) | Wish::SwitchOn(item) => self.serve(item, task, scene, intent, since),
             Wish::Shield(item) => self.carry_shield(item, task, scene, intent, since),
             Wish::SaveRoom | Wish::FixMachine | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
@@ -1000,6 +1059,35 @@ impl Rival {
         }
     }
 
+    /// Loads a machine or switches it on, and may stay to watch it.
+    fn serve(
+        &mut self,
+        item: Item,
+        task: &mut Task,
+        scene: &Scene,
+        intent: &mut Intent,
+        since: f32,
+    ) -> bool {
+        let now = self.time();
+        self.set_doing(Doing::Loading);
+        if let Some(served) = task.served {
+            return now - served < self.who.admires_machine;
+        }
+        let key = match task.wish {
+            Wish::Load(_) => Use::Load(item),
+            _ => Use::SwitchOn(item),
+        };
+        let machine = scene.tools.body(self.owner, item).map(|body| body.at);
+        self.turn_to(machine.unwrap_or(scene.tools.catapult(self.owner).at));
+        if self.acted {
+            task.served = Some(now);
+            self.attacks += 1;
+            return true;
+        }
+        intent.act = scene.tools.offer(self.owner) == Some(key);
+        since < MOMENT
+    }
+
     /// Turns to the target, holds the button for as long as the distance needs, and lets go.
     fn shoot(
         &mut self,
@@ -1026,21 +1114,8 @@ impl Rival {
             Some(shot) => shot,
             None => {
                 let target = self.with_miss(task);
-                let at = match machine {
-                    Some(Item::Catapult) => scene.tools.catapult(self.owner).at,
-                    Some(item) => match scene.tools.body(self.owner, item) {
-                        Some(body) => body.at,
-                        None => return false,
-                    },
-                    None => self.at,
-                };
-                let from = match weapon {
-                    Weapon::Catapult
-                    | Weapon::Slingshot
-                    | Weapon::Fireworks
-                    | Weapon::Lawnmower => weapon.muzzle(at),
-                    _ => self.at + EYES,
-                };
+                let body = machine.and_then(|item| scene.tools.body(self.owner, item));
+                let from = body.map_or(self.at + EYES, |body| weapon.muzzle(body.at));
                 let target = low(weapon, target);
                 let Some(aim) = aim(weapon, from, target) else {
                     // Out of reach, so aim somewhere else next time.
@@ -1067,10 +1142,6 @@ impl Rival {
         if aimed && shot.aimed.is_none() {
             shot.aimed = Some(now);
         }
-        let turns = matches!(weapon, Weapon::Cannon | Weapon::Laser);
-        let settled = shot
-            .aimed
-            .is_some_and(|since| !turns || now - since >= SETTLE);
         // The phone stays at the ear for a moment, so the player can see it.
         let hold = if weapon == Weapon::Phone {
             1.0
@@ -1080,7 +1151,7 @@ impl Rival {
         let hold = ((hold / STEP).round() as u32).max(1);
         let ready = weapon != Weapon::Phone || scene.tools.can_mark(self.owner);
         match (shot.pressed, shot.released) {
-            (None, _) if aimed && settled && ready => {
+            (None, _) if aimed && ready => {
                 intent.fire = true;
                 shot.pressed = Some(self.steps);
                 self.attacks += 1;
@@ -1100,19 +1171,7 @@ impl Rival {
                     shot.released = Some(self.steps);
                 }
             }
-            (Some(_), Some(released)) => {
-                let since = (self.steps - released) as f32 * STEP;
-                if weapon == Weapon::Laser && since < Laser::WARM + Laser::BURN {
-                    // Along the wall, towards the middle of the house.
-                    if since > Laser::WARM {
-                        let side = (task.target.x * self.owner.sign()).signum();
-                        shot.aim.yaw += side * SWEEP * STEP;
-                    }
-                    task.shot = Some(shot);
-                    return true;
-                }
-                return machine.is_some() && since < self.who.admires_machine;
-            }
+            (Some(_), Some(_)) => return false,
         }
         task.shot = Some(shot);
         true
@@ -1215,31 +1274,23 @@ fn same(a: &Job, b: &Job) -> bool {
     (a.id, a.kind) == (b.id, b.kind)
 }
 
-/// Seconds in which they leave a tool alone after they used it, however ready it is. Nobody wants
-/// to sit on the lawn all the time, and moles below two corners soon end a fight.
+/// Seconds in which they leave a tool alone after they used it, however ready it is. Moles below two
+/// corners soon end a fight.
 fn pause(item: Item) -> f32 {
     match item {
-        Item::TennisMachine => 90.0,
         Item::Moles => 240.0,
         _ => 0.0,
     }
 }
 
-/// How to aim a tool. `None` for a tool that the neighbour has not learnt yet.
+/// How to aim a tool. `None` for a machine that aims by itself, and for a tool that the neighbour
+/// has not learnt yet.
 fn weapon(item: Item) -> Option<Weapon> {
-    const KNOWN: [Weapon; 12] = [
-        Weapon::Catapult,
+    const KNOWN: [Weapon; 4] = [
         Weapon::Gnomes,
         Weapon::BowlingBall,
         Weapon::Slingshot,
-        Weapon::Fireworks,
-        Weapon::Lawnmower,
         Weapon::Hose,
-        Weapon::Cannon,
-        Weapon::Laser,
-        Weapon::TennisMachine,
-        Weapon::Washer,
-        Weapon::Magnet,
     ];
     // They point at a place with the hand, just as with the phone.
     if item.marks() {
@@ -1251,24 +1302,9 @@ fn weapon(item: Item) -> Option<Weapon> {
 /// What rolls or drives goes for the foot of the wall below a target.
 fn low(weapon: Weapon, target: Vec3) -> Vec3 {
     match weapon {
-        Weapon::BowlingBall | Weapon::Lawnmower => target.with_y(target.y.min(0.8)),
+        Weapon::BowlingBall => target.with_y(target.y.min(0.8)),
         _ => target,
     }
-}
-
-fn mirror_stands(scene: &Scene, owner: Owner) -> bool {
-    let mut solids = scene.tools.solids();
-    solids.any(|(_, solid)| solid.item == Item::Mirror && solid.owner == owner)
-}
-
-/// A metal machine of this person that still works.
-fn metal_machine(scene: &Scene, foe: Owner) -> Option<Vec3> {
-    let bodies =
-        scene.tools.kit(foe).items().filter(|item| {
-            item.is_metal() && scene.tools.readiness(foe, *item) != Readiness::Broken
-        });
-    let mut bodies = bodies.filter_map(|item| scene.tools.body(foe, item));
-    bodies.find(|body| !body.away).map(|body| body.at)
 }
 
 /// The middles of the machines in the other garden that still work.

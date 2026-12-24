@@ -94,6 +94,7 @@ impl Loading {
                     (Stage::Plan(sim), Progress::More)
                 } else {
                     sim.furnish(&view.furniture());
+                    sim.stand(view.solids());
                     (Stage::Show(sim), Progress::More)
                 }
             }

@@ -139,7 +139,6 @@ sounds! {
     /// A machine loses its power.
     PowerDown = "Power goes away", spec(-20.0, 1, 18.0, 1, 0.2, 0.02), machines::power_down;
     /// The laser is cool again.
-    LaserReady = "Laser is ready", spec(-23.0, 1, 14.0, 2, 0.2, 0.0), machines::laser_ready;
     /// A mirror sends the beam back.
     LaserReturns = "Mirror sends the beam back", spec(-16.0, 1, 24.0, 2, 0.3, 0.02), machines::laser_returns;
     /// Somebody lifts a mattress or puts it down.
@@ -293,6 +292,11 @@ sounds! {
     OfMillionaire = "Millionaire", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::millionaire;
     /// What the pest controller says.
     OfPestController = "Pest controller", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::pest_controller;
+
+    /// A handle is pressed, and a door turns.
+    DoorOpens = "Door opens", spec(-23.0, 2, 10.0, 1, 0.1, 0.06), house::door_opens;
+    /// A door falls shut.
+    DoorShuts = "Door shuts", spec(-21.0, 2, 12.0, 1, 0.1, 0.06), house::door_shuts;
 
     /// First warning: the house shifts a little.
     CreakSoft = "Creak, mild", spec(-23.0, 3, 14.0, 2, 0.4, 0.06), |r| house::creak(r, 0.1);

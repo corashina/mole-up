@@ -71,14 +71,14 @@ impl Character {
         .without_machine_love()
     }
 
-    /// 3. Weak point: watches each stone fly and never leaves the catapult for that time.
+    /// 3. Weak point: watches the catapult after loading it, and never steps aside for that time.
     #[must_use]
     pub fn pensioner() -> Self {
         Self {
             walk: 1.6,
             run: 3.2,
-            rest: (2.0, 0.9),
-            spread: 2.4,
+            rest: (1.4, 0.7),
+            spread: 2.0,
             learning: 0.55,
 
             likes_rocks: 0.5,
@@ -95,8 +95,9 @@ impl Character {
             gloat: 2.5,
             nerves: 2,
             stubborn: 5,
+            machines_stare: 1,
 
-            admires_machine: 2.5,
+            admires_machine: 4.0,
             breaks: None,
             forgets: 0.0,
             fetches: false,
@@ -187,14 +188,14 @@ impl Character {
         .without_machine_love()
     }
 
-    /// 7. Hits exactly what they stare at. Weak point: always the same spot, so planks, a mattress
-    ///    or a mirror at that place stop nearly everything.
+    /// 7. Hits exactly what they stare at. Weak point: always the same spot, also for the machines,
+    ///    so planks, a mattress or a mirror at that place stop nearly everything.
     #[must_use]
     pub fn tv_fan() -> Self {
         Self {
             walk: 1.6,
             run: 3.4,
-            rest: (1.4, 0.8),
+            rest: (3.0, 1.6),
             spread: 1.6,
             learning: 0.35,
             likes_rocks: 0.45,
@@ -205,10 +206,11 @@ impl Character {
                 ("plane", 0.75),
             ],
             cunning: 0.45,
-            call_pause: 50.0,
+            call_pause: 95.0,
             alertness: 0.7,
             reaction: 0.45,
             stubborn: 14,
+            machines_stare: 8,
             ..Self::pensioner()
         }
         .without_machine_love()
@@ -251,20 +253,20 @@ impl Character {
         Self {
             walk: 1.8,
             run: 3.6,
-            rest: (0.7, 0.4),
-            spread: 1.2,
+            rest: (3.2, 1.6),
+            spread: 1.8,
             learning: 0.45,
             likes_rocks: 0.0,
             likes: &[
                 ("crane", 0.95),
                 ("plane", 1.0),
                 ("catapult", 0.8),
-                ("slingshot", 0.7),
+                ("slingshot", 0.45),
                 ("magnet", 0.6),
             ],
             cunning: 0.65,
             spite: 0.2,
-            call_pause: 34.0,
+            call_pause: 60.0,
             repair_pause: Some(10.0),
             alertness: 0.85,
             reaction: 0.3,
@@ -279,8 +281,8 @@ impl Character {
         Self {
             walk: 2.4,
             run: 4.2,
-            rest: (2.2, 1.1),
-            spread: 1.6,
+            rest: (4.0, 2.0),
+            spread: 2.0,
             learning: 0.45,
             likes_rocks: 0.6,
             likes: &[
@@ -295,7 +297,7 @@ impl Character {
             cunning: 0.45,
             spite: 0.25,
             player_pause: 8.0,
-            call_pause: 80.0,
+            call_pause: 130.0,
             repair_pause: Some(14.0),
             alertness: 0.9,
             reaction: 0.3,

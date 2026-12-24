@@ -17,6 +17,7 @@ pub fn thing(part: &Part) -> Thing {
             Model::WreckingBall => ThingKind::WreckingBall,
             Model::Courier => ThingKind::Courier,
             Model::LyingStone => ThingKind::Stone,
+            Model::Potato => ThingKind::Potato,
             Model::LyingPiano => ThingKind::Piano,
             Model::LyingBathtub => ThingKind::Bathtub,
             Model::Slingshot => ThingKind::Slingshot,

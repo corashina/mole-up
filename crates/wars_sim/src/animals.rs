@@ -9,8 +9,13 @@ use crate::{Piece, RoomStatus, Sim};
 /// A mole digs a hole of this radius, this far below a footing, in metres.
 const HOLE: f32 = 0.9;
 const BELOW: f32 = 0.4;
-/// A goat's bite takes about as much as a hard throw, in joules.
-const BITE: f32 = 300.0;
+/// The room at the corner loses its hold once they have dug this far along its walls, in metres.
+/// How wide the room is does not matter.
+const ENOUGH: f32 = 2.0;
+/// A corner belongs to a room this close to it, in metres.
+const AT_CORNER: f32 = 0.3;
+/// A goat takes a wooden wall apart faster than somebody who throws rocks. In joules.
+const BITE: f32 = 450.0;
 /// Goats reach pieces with a middle lower than this, in metres.
 const NECK: f32 = 1.9;
 
@@ -46,15 +51,17 @@ impl Sim {
     }
 
     /// Digs the ground away below the footings that are between `from` and `to` metres from
-    /// `corner`, seen from above.
+    /// `corner`, seen from above. Once that is far enough, the room at the corner gives way.
     pub fn undermine(&mut self, owner: Owner, corner: Vector, from: f32, to: f32) {
         let feet: Vec<Vector> = self
             .footings(owner)
             .filter(|foot| (from..to).contains(&(*foot - corner).with_y(0.0).length()))
             .collect();
-        self.house.undermine(owner, corner);
         for foot in feet {
             self.dig_at(foot - Vector::Y * BELOW, HOLE);
+        }
+        if to >= ENOUGH {
+            self.house.undermine(corner, AT_CORNER);
         }
     }
 

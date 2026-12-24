@@ -3,7 +3,7 @@
 use wars_app::{Fight, Intent};
 use wars_levels::campaign;
 use wars_sim::{Event, MissileKind, Owner, STEP, Sim, Vector};
-use wars_tools::{Item, Kit, Tool, Weapon, aim::aim};
+use wars_tools::{Item, Kit, Supply, Tool, Weapon, aim::aim};
 
 const YOU: Owner = Owner::You;
 const THEM: Owner = Owner::Neighbour;
@@ -49,12 +49,11 @@ impl Garden {
         }
     }
 
-    /// Walks up to a machine and takes hold of it, as a player does.
-    fn take_hold(&mut self, item: Item) {
-        let at = self.fight.tools().body(YOU, item).expect("it is there").at;
+    /// Walks until a place is no more than `near` metres away.
+    fn walk_to(&mut self, at: Vector, near: f32) {
         for _ in 0..1200 {
             let way = at - self.fight.sim().person().feet;
-            if way.with_y(0.0).length() < 1.6 {
+            if way.with_y(0.0).length() < near {
                 break;
             }
             self.intent.yaw = way.x.atan2(-way.z);
@@ -62,9 +61,19 @@ impl Garden {
             self.step();
         }
         self.intent.forward = 0.0;
+    }
+
+    /// Walks up to a machine and presses the use key, as a player does.
+    fn press_key(&mut self, item: Item) {
+        let at = self.fight.tools().body(YOU, item).expect("it is there").at;
+        self.walk_to(at, 1.6);
         self.intent.act = true;
         self.step();
         self.intent.act = false;
+    }
+
+    fn take_hold(&mut self, item: Item) {
+        self.press_key(item);
         self.wait(1.5);
         assert_eq!(self.fight.tools().holds(YOU), Some(item));
     }
@@ -142,13 +151,24 @@ fn a_slingshot_shoots_a_flower_pot() {
 
 #[test]
 fn most_rockets_hit_the_house() {
-    let hits = use_once(Weapon::Fireworks, MissileKind::Rocket);
+    let mut garden = Garden::new(Item::Fireworks);
+    garden.step();
+    // A bundle lies in the grass, and one is enough.
+    let bundle = garden.fight.tools().lying(YOU)[0];
+    garden.walk_to(bundle.at, 0.5);
+    assert_eq!(garden.fight.tools().carries(YOU, Supply::Rockets), 1);
+    garden.press_key(Item::Fireworks);
+    garden.wait(8.0);
+    let hits = garden.count(MissileKind::Rocket);
     assert!((3..=6).contains(&hits), "{hits}");
 }
 
 #[test]
 fn a_lawnmower_rams_the_house() {
-    let hits = use_once(Weapon::Lawnmower, MissileKind::Mower);
+    let mut garden = Garden::new(Item::Lawnmower);
+    garden.press_key(Item::Lawnmower);
+    garden.wait(6.0);
+    let hits = garden.count(MissileKind::Mower);
     assert!((1..=3).contains(&hits), "{hits}");
 }
 

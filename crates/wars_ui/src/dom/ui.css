@@ -169,25 +169,6 @@
 .wars-ui .all-yours { padding: .2em .8em .25em; background: var(--chosen); color: var(--ink); border-radius: var(--radius-small); font-weight: 600; }
 .wars-ui .coins .icon { width: 1.5em; height: 1.5em; }
 
-/* Before a fight */
-.wars-ui .meet { width: min(62em, 100%); }
-.wars-ui .meet.free { width: min(84em, 100%); }
-.wars-ui .free .bag { grid-template-columns: repeat(auto-fill, minmax(min(20em, 100%), 1fr)); }
-.wars-ui .meet .about { align-items: center; text-align: center; gap: .6em; }
-.wars-ui .meet .about .house { width: 11em; height: 9em; }
-.wars-ui .meet .loves { display: flex; align-items: center; gap: .5em; padding: .2em .8em .25em .5em; background: var(--yellow); border: var(--line); border-radius: .5em .9em .4em .8em; font-weight: 800; }
-.wars-ui .bag { display: grid; gap: .4em; }
-.wars-ui .packing { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7em; padding: .25em .7em .3em .5em; background: none; border: .14em dashed var(--ink); border-radius: .5em .9em .4em .8em; }
-.wars-ui .packing .name { text-align: left; font-weight: 800; }
-.wars-ui .packing .about { grid-column: 2 / -1; align-self: start; margin-top: -.6em; text-align: left; font-size: .88em; }
-.wars-ui .packing .word { font-size: .92em; }
-.wars-ui .packing[aria-pressed=true] { background: var(--yellow); border-style: solid; }
-.wars-ui .packing[aria-pressed=true] .word::after { content: " \2713"; font-weight: 900; }
-.wars-ui .packing[aria-disabled] { background: var(--paper-dim); }
-.wars-ui .always { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .9em; margin-top: .5em; font-size: .92em; }
-.wars-ui .always .one { display: flex; align-items: center; gap: .35em; font-weight: 800; }
-.wars-ui .always .icon { width: 1.7em; height: 1.7em; }
-
 /* The shop: one card for each tool, with its button at the bottom */
 .wars-ui .shelves { display: grid; gap: 1.2em; }
 .wars-ui .pegs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21em, 100%), 1fr)); gap: 1em; }
@@ -261,11 +242,6 @@
 
 .wars-ui .result .news { align-self: start; padding: .25em .7em .3em; background: var(--chosen); border-radius: var(--radius-small); font-weight: 600; }
 
-/* Free play has many tools, and little to say about the house. */
-@container (min-width: 60em) {
-  .wars-ui .free .sheets { grid-template-columns: 17em minmax(0, 1fr); }
-}
-
 @container (max-height: 33em) {
   .wars-ui .title { gap: .5em; padding-top: 0; }
   .wars-ui .title .signpost { gap: .5em; font-size: 1.1em; }
@@ -274,7 +250,6 @@
 /* Large text in a low window: the words matter more than the picture. */
 @container (max-height: 26em) {
   .wars-ui .title .signpost { gap: .4em; font-size: 1em; }
-  .wars-ui .meet .about .house { display: none; }
   .wars-ui .result { gap: .5em; padding: .9em 1.4em; }
   .wars-ui .result .picture { display: none; }
   .wars-ui .result .words { gap: .4em; }

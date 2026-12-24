@@ -229,16 +229,6 @@ pub fn power_down(_rng: &mut Rng) -> Vec<f32> {
     b
 }
 
-/// The laser is cool again: two polite blips.
-pub fn laser_ready(_rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(0.32);
-    slide(&mut b, 0.0, 0.11, (1046.0, 1046.0), &[1.0, 0.2], |_| 0.8);
-    slide(&mut b, 0.14, 0.16, (1568.0, 1568.0), &[1.0, 0.2], |k| {
-        1.0 - k
-    });
-    b
-}
-
 /// The mirror sends the beam back: a glassy "zzwing!"
 pub fn laser_returns(_rng: &mut Rng) -> Vec<f32> {
     let mut b = silence(0.8);

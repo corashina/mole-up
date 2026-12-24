@@ -37,7 +37,7 @@ pub struct Piece {
     pub room: usize,
     /// Rooms on the other side, if it is part of a wall between rooms.
     pub shared: Vec<usize>,
-    /// The leaf of a door. It stands open, so people walk through its place.
+    /// The leaf of a door.
     pub door: bool,
     /// Kilograms.
     pub mass: f32,

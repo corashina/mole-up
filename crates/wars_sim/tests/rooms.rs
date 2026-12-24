@@ -153,9 +153,9 @@ fn stones_at_one_place_bring_a_house_down_in_steps() {
     }
 }
 
-/// Wide rooms keep ground beyond the reach of the moles, and may hang from the room above.
+/// Also wide rooms, which keep ground beyond the reach of the moles.
 #[test]
-fn moles_bring_a_room_down_at_most_corners_of_every_house() {
+fn moles_bring_a_room_down_at_every_corner_of_every_house() {
     for id in HOUSES {
         let corners = [(-9.0, -9.0), (-9.0, 9.0), (9.0, -9.0), (9.0, 9.0)];
         let falls = |(x, z): &(f32, f32)| {
@@ -170,7 +170,7 @@ fn moles_bring_a_room_down_at_most_corners_of_every_house() {
                 .any(|(_, e)| matches!(e, Event::RoomFell { .. }))
         };
         let down = corners.iter().filter(|corner| falls(corner)).count();
-        assert!(down >= 2, "{id}: {down} of 4 corners");
+        assert_eq!(down, 4, "{id}: {down} of 4 corners");
     }
 }
 
@@ -283,6 +283,7 @@ fn furnish(sim: &mut Sim) -> [usize; 2] {
             pose: Pose::from_translation(middle.with_y(room.min.y + 0.21 + half.y)),
             half,
             mass: 70.0,
+            hangs: None,
         }
     });
     sim.furnish(&cupboards);

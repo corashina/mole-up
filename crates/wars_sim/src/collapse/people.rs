@@ -34,8 +34,7 @@ pub struct Wall {
 const SIGHT: f32 = 0.05;
 
 impl Collapse {
-    /// Runs a question about all pieces, but without soil, furniture, and doors that still stand,
-    /// because those are open.
+    /// Runs a question about all pieces, but without soil and furniture.
     fn ask<T>(&self, question: impl FnOnce(QueryPipeline<'_>) -> T) -> T {
         self.ask_about(|_| true, question)
     }
@@ -46,12 +45,29 @@ impl Collapse {
         wanted: impl Fn(usize) -> bool,
         question: impl FnOnce(QueryPipeline<'_>) -> T,
     ) -> T {
+        let pieces = self.pieces.len();
+        self.ask_colliders(|number| number < pieces && wanted(number), question)
+    }
+
+    /// The same about what is in the way of people, so also about furniture. Lamps and pictures are
+    /// in nobody's way until they fall. The game lists low lamps among the solid things.
+    fn ask_for_person<T>(&self, question: impl FnOnce(QueryPipeline<'_>) -> T) -> T {
+        let pieces = self.pieces.len();
+        let wanted = |number: usize| {
+            let object = number.checked_sub(pieces);
+            !object.is_some_and(|object| self.hangs_still(object))
+        };
+        self.ask_colliders(wanted, question)
+    }
+
+    /// `wanted` gets the number of a piece, or that of a piece of furniture after all of those.
+    fn ask_colliders<T>(
+        &self,
+        wanted: impl Fn(usize) -> bool,
+        question: impl FnOnce(QueryPipeline<'_>) -> T,
+    ) -> T {
         let solid = |_: ColliderHandle, c: &Collider| {
-            let number = c.user_data as usize;
-            match self.structure.pieces.get(number) {
-                Some(piece) => !(piece.door && self.standing(number)) && wanted(number),
-                None => c.user_data == NOT_A_PIECE,
-            }
+            c.user_data == NOT_A_PIECE || wanted(c.user_data as usize)
         };
         let filter = QueryFilter::default()
             .exclude_collider(self.soil)
@@ -64,9 +80,9 @@ impl Collapse {
         )
     }
 
-    /// Pushes a ball of a body out of walls. Light rubble gives way.
+    /// Pushes a ball of a body out of walls and furniture. Light rubble gives way.
     pub fn push_person(&mut self, ball: Vector, radius: f32) -> Touch {
-        let found = self.ask(|pieces| pieces.project_point(ball, radius, false));
+        let found = self.ask_for_person(|all| all.project_point(ball, radius, false));
         let Some((collider, nearest)) = found else {
             return Touch::default();
         };
@@ -86,7 +102,7 @@ impl Collapse {
         let Some(handle) = self.world.colliders[collider].parent() else {
             return touch;
         };
-        if handle == self.base {
+        if handle == self.base || self.is_standing_furniture(handle) {
             return touch;
         }
         let body = &mut self.world.bodies[handle];
@@ -109,16 +125,30 @@ impl Collapse {
         hit.map(|(_, way)| from.y - way)
     }
 
+    /// The same for the feet of a person, who can also stand on furniture.
+    pub fn floor_for_person(&self, from: Vector, reach: f32) -> Option<f32> {
+        let ray = Ray::new(from, -Vector::Y);
+        let hit = self.ask_for_person(|all| all.cast_ray(&ray, reach, true));
+        hit.map(|(_, way)| from.y - way)
+    }
+
     /// Whether anything is less than `reach` above a point.
     pub fn ceiling_above(&self, from: Vector, reach: f32) -> bool {
         let ray = Ray::new(from, Vector::Y);
-        self.ask(|pieces| pieces.cast_ray(&ray, reach, true))
+        self.ask_for_person(|all| all.cast_ray(&ray, reach, true))
             .is_some()
     }
 
-    /// The first piece that a ball meets on its way.
+    /// The piece closest to a place.
+    pub fn piece_close_to(&self, at: Vector, reach: f32) -> Option<usize> {
+        let (collider, _) = self.ask(|pieces| pieces.project_point(at, reach, true))?;
+        let piece = self.world.colliders[collider].user_data;
+        (piece != NOT_A_PIECE).then_some(piece as usize)
+    }
+
+    /// The first piece that a ball meets on its way. It flies over low rubble.
     pub fn sweep(&self, from: Vector, way: Vector, radius: f32) -> Option<Wall> {
-        self.sweep_about(|_| true, from, way, radius)
+        self.sweep_about(|piece| !self.crumbled(piece), from, way, radius)
     }
 
     /// The first piece that still stands where it was built. Rubble does not count.
@@ -151,9 +181,24 @@ impl Collapse {
         })
     }
 
-    /// The piece closest to a place that something steers into.
+    /// The piece closest to a place that something steers into. Low rubble does not count.
     pub fn touching(&self, at: Vector, reach: f32) -> Option<usize> {
-        let (collider, nearest) = self.ask(|pieces| pieces.project_point(at, reach, true))?;
+        self.touching_about(|piece| !self.crumbled(piece), at, reach)
+    }
+
+    /// The closest piece that has fallen, whole or crumbled.
+    pub fn touching_rubble(&self, at: Vector, reach: f32) -> Option<usize> {
+        self.touching_about(|piece| !self.standing(piece), at, reach)
+    }
+
+    fn touching_about(
+        &self,
+        wanted: impl Fn(usize) -> bool,
+        at: Vector,
+        reach: f32,
+    ) -> Option<usize> {
+        let (collider, nearest) =
+            self.ask_about(wanted, |pieces| pieces.project_point(at, reach, true))?;
         let piece = self.world.colliders[collider].user_data;
         let near = nearest.is_inside || nearest.point.distance(at) < reach;
         (near && piece != NOT_A_PIECE).then_some(piece as usize)

@@ -8,18 +8,22 @@ use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
+use wars_art::palette::Rgb;
 use wars_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
+use wars_art::yard;
 
 use crate::build::Build;
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
+use crate::finish::{Air, Finish};
+use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, YARD, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
 use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
+use crate::trim::{self, Filling};
 
 use crate::zones::Zones;
 
@@ -100,6 +104,8 @@ pub struct Place {
     pub rotation: [f32; 4],
     /// How cracked it looks, from 0 to 1.
     pub crack: f32,
+    /// Share of its full size, around the middle.
+    pub size: f32,
 }
 
 /// A person, or the dog.
@@ -144,6 +150,8 @@ pub struct Frame<'a> {
     pub marks: &'a [Mark],
     /// The player's own hands, on top of the picture.
     pub hands: Option<Hands>,
+    /// Light in the air and a glow on top, for a PC that has time to spare.
+    pub rich: bool,
 }
 
 impl Default for Frame<'_> {
@@ -162,6 +170,7 @@ impl Default for Frame<'_> {
             animals: &[],
             marks: &[],
             hands: None,
+            rich: false,
         }
     }
 }
@@ -186,6 +195,7 @@ struct Later {
     piece: Program,
     piece_shadow: Program,
     sprite: Program,
+    finish: Finish,
 }
 
 /// One kind of person.
@@ -223,6 +233,11 @@ struct House {
     open: bool,
     /// No piece has moved enough for a gap.
     tight: bool,
+    /// Which pieces are doors, and whether one of them stands open now.
+    doors: Vec<bool>,
+    ajar: bool,
+    /// The share of the pieces that are where they were built.
+    stands: f32,
     /// Middle and radius of a ball around the whole house on the plot.
     ball: (Vec3, f32),
     poses: Poses,
@@ -232,6 +247,8 @@ struct House {
     /// How many of them are pieces.
     pieces: usize,
     texels: Vec<f32>,
+    /// What `texels` was made from. Empty at first.
+    places: Vec<Place>,
     /// Nailed planks took the place of these pieces.
     patched: Vec<bool>,
     /// `texels` when the last shadow was drawn.
@@ -269,6 +286,8 @@ pub struct Renderer {
     garden: Option<Garden>,
     /// The shapes of the garden until then.
     garden_due: Option<(Mesh, Baker)>,
+    /// The shade that the garden and the houses lay on the lawn is still to come.
+    yard_due: bool,
     /// Whether the things in the garden lie where the soil of a new level leaves them.
     garden_settled: bool,
     /// All close-up detail is there.
@@ -287,6 +306,10 @@ pub struct Renderer {
     effects: Effects,
     shadows: Shadows,
     shadow_view: Mat4,
+    /// Half the size of the plot.
+    half: Vec2,
+    /// Moves leaves and clouds, in seconds.
+    time: f32,
     stats: Stats,
 }
 
@@ -301,7 +324,7 @@ impl Renderer {
             &shader::solid_vertex(Placing::Joints),
             &shader::solid_fragment(),
         )?;
-        let sky = Program::start(&gl, shader::SKY_VERTEX, shader::SKY_FRAGMENT)?;
+        let sky = Program::start(&gl, shader::SKY_VERTEX, &shader::sky_fragment())?;
         Ok(Self {
             fixed: Fixed::new(&gl)?,
             ground: Ground::new(&gl)?,
@@ -314,6 +337,7 @@ impl Renderer {
             turf: None,
             garden: None,
             garden_due: None,
+            yard_due: false,
             garden_settled: true,
             detailed: false,
             props: Props::default(),
@@ -326,6 +350,8 @@ impl Renderer {
             effects: Effects::default(),
             shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
+            half: Vec2::ONE,
+            time: 0.0,
             stats: Stats::default(),
         })
     }
@@ -341,6 +367,7 @@ impl Renderer {
         self.remove_houses();
         let (half, fence) = (level.half, level.fence_height);
         self.sites = level.sites;
+        self.half = half.into();
         self.shadow_view = shadow_view(&self.sites, half.0);
         let lots = self.sites.each_ref().map(Site::lot);
         self.turf = Some(Turf::new(half, &lots));
@@ -359,6 +386,7 @@ impl Renderer {
         self.props = Props::new(&garden.feet);
         let baker = Baker::new(&garden.mesh, 0.25, 1.2, 0.7);
         self.garden_due = Some((garden.mesh, baker));
+        self.yard_due = true;
         self.garden_settled = false;
         self.effects = Effects::default();
         self.shadows.changed = true;
@@ -372,7 +400,8 @@ impl Renderer {
         self.garden_settled = false;
         self.cast = Cast::default();
         for house in &mut self.houses {
-            (house.open, house.tight) = (false, true);
+            (house.open, house.tight, house.ajar) = (false, true, false);
+            house.stands = 1.0;
             house.patched.fill(false);
         }
         self.effects = Effects::default();
@@ -437,6 +466,16 @@ impl Renderer {
         let Some((mut mesh, mut baker)) = self.garden_due.take() else {
             return Ok(false);
         };
+        if std::mem::take(&mut self.yard_due) {
+            let houses = self
+                .sites
+                .each_ref()
+                .map(|s| (s.middle, Vec2::from(s.house) * 0.5));
+            let shade = yard::bake(self.half, &mesh, &houses);
+            self.fixed.set_yard(gl, &shade);
+            self.garden_due = Some((mesh, baker));
+            return Ok(true);
+        }
         if baker.bake(&mut mesh, VERTICES_AT_ONCE) {
             self.garden_due = Some((mesh, baker));
             return Ok(true);
@@ -501,6 +540,8 @@ impl Renderer {
     pub fn frame(&mut self, frame: &Frame) -> Result<(), String> {
         self.stats = Stats::default();
         self.effects.update(frame.dt);
+        // Every wave starts again after an hour, before the numbers get too coarse for a shader.
+        self.time = (self.time + frame.dt) % 3600.0;
         if !frame.places.is_empty() {
             let (mut moved, mut left) = (false, frame.places);
             let mut next = |count: usize| {
@@ -557,9 +598,34 @@ impl Renderer {
         if self.later.is_some() {
             self.draw_shadows(&people, &tools, frame.dt);
         }
-        self.draw_picture(frame, &people, &tools);
+        let rich = frame.rich && self.ready();
+        self.fixed.detail.sharpen(&self.gl, frame.rich);
+        if let Some(later) = &mut self.later {
+            if rich {
+                later.finish.begin(&self.gl, frame.size)?;
+            } else {
+                later.finish.free(&self.gl);
+            }
+        }
+        let camera = self.draw_picture(frame, &people, &tools);
         if let Some(hands) = &frame.hands {
             self.draw_hands(frame, hands);
+        }
+        if let (Some(later), true) = (&self.later, rich) {
+            let eye = Vec3::from(frame.eye);
+            let sites = || self.sites.iter();
+            self.stats.draws += later.finish.end(
+                &self.gl,
+                self.fixed.empty,
+                &Air {
+                    camera: &camera,
+                    shadow_view: &self.shadow_view,
+                    eye,
+                    mood: &self.sites[1].home.light.mood,
+                    inside: sites().any(|site| site.home.holds(site.inside(eye))),
+                    under: under(eye),
+                },
+            );
         }
         // Prepare the next part only now, so that this picture did not wait for it.
         self.prepare()
@@ -576,12 +642,13 @@ impl Renderer {
     /// One step of the loading work.
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
-        self.detailed = self.fixed.detail.make(gl, 2);
+        // Both every time, so no short cut.
+        self.detailed = self.fixed.detail.make(gl, 2) & self.fixed.sheet.make(gl, 64);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
                     |p| Program::start(gl, &shader::shadow_vertex(p), shader::SHADOW_FRAGMENT);
-                Stage::Link(vec![
+                let mut pending = vec![
                     shadow(Placing::Joints)?,
                     Program::start(
                         gl,
@@ -590,20 +657,23 @@ impl Renderer {
                     )?,
                     shadow(Placing::Pieces)?,
                     Program::start(gl, shader::SPRITE_VERTEX, shader::SPRITE_FRAGMENT)?,
-                ])
+                ];
+                pending.extend(Finish::start(gl)?);
+                Stage::Link(pending)
             }
             Stage::Link(pending) => {
                 let done: Vec<Program> = pending
                     .into_iter()
                     .map(|p| p.finish(gl))
                     .collect::<Result<_, _>>()?;
-                let [shadow, piece, piece_shadow, sprite] =
+                let [shadow, piece, piece_shadow, sprite, air, blur, join] =
                     done.try_into().map_err(|_| "a shader is missing")?;
                 self.later = Some(Later {
                     shadow,
                     piece,
                     piece_shadow,
                     sprite,
+                    finish: Finish::new([air, blur, join]),
                 });
                 Stage::Ready
             }
@@ -700,7 +770,8 @@ impl Renderer {
         }
     }
 
-    fn draw_picture(&mut self, frame: &Frame, people: &[Posed], tools: &[Drawn]) {
+    /// Returns the camera.
+    fn draw_picture(&mut self, frame: &Frame, people: &[Posed], tools: &[Drawn]) -> Mat4 {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
         let turn = look(frame);
@@ -712,8 +783,9 @@ impl Renderer {
         let lamps = lamps::nearest(self.houses.iter().flat_map(|h| &h.lamps), eye);
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
-        let under = ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0);
+        let under = under(eye);
         let light = &self.sites[1].home.light;
+        let light_of_day = light.sky_top;
         let (garden, tunnel) = (light.mood, Mood::tunnel());
         let sky = [light.sky_top, light.sky_horizon].map(|c| c.linear());
         let mood = Mood {
@@ -722,12 +794,19 @@ impl Renderer {
             ..garden
         };
         let deep = tunnel.sky;
+        let dark = night(light_of_day);
+        let half = self.half;
+        // What is near stays clear in daylight. A tunnel is dim from the eye on.
+        let air = [9.0 * (1.0 - under), 0.16 * (1.0 - under), self.time, dark];
+        let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
         let light = |p: &Program| {
             let samplers = [
                 ("u_pattern", 0),
                 ("u_shadow", 1),
                 ("u_poses", 2),
                 ("u_detail", 3),
+                ("u_yard", YARD as i32),
+                ("u_sheet", SHEET as i32),
             ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
@@ -743,6 +822,16 @@ impl Renderer {
             p.set(gl, "u_deep", &[deep[0], deep[1], deep[2], 1.0]);
             p.set(gl, "u_marks", &marks);
             p.set(gl, "u_rooms", lamps.as_flattened());
+            p.set(gl, "u_air", &air);
+            p.set(gl, "u_zenith", &sky[0]);
+            p.set(gl, "u_horizon", &sky[1]);
+            p.set(gl, "u_plot", &[half.x, half.y, stands[0], stands[1]]);
+            p.set(
+                gl,
+                "u_near",
+                &[if frame.rich { 5.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+            );
+            p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
         };
 
         self.fixed
@@ -755,13 +844,15 @@ impl Renderer {
                 }
                 let eye = site.inside(eye);
                 let inside = site.home.holds(eye);
-                let rooms = if inside || house.open {
+                let rooms = if inside || house.open || house.ajar {
                     &house.rooms[..]
                 } else {
                     &[]
                 };
                 // From inside one sees through the windows.
-                let solid = house.skin.seen(house.tight && !inside, !inside);
+                let solid = house
+                    .skin
+                    .seen(house.tight && !house.ajar && !inside, !inside);
                 house.poses.bind(gl);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
@@ -774,6 +865,8 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
+                let wind = [air[2], 1.0, half.x, half.y];
+                later.piece.set(gl, "u_wind", &wind);
                 for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
                     garden.model.draw_range(gl, range);
@@ -810,7 +903,8 @@ impl Renderer {
             }
         }
 
-        self.sky.bind(gl, &[]);
+        self.sky.bind(gl, &[("u_sheet", SHEET as i32)]);
+        self.sky.set(gl, "u_air", &air);
         self.sky
             .set(gl, "u_inverse_view_proj", &camera.inverse().to_cols_array());
         self.sky.set(gl, "u_sun_dir", &mood.sun_dir.to_array());
@@ -834,6 +928,7 @@ impl Renderer {
             }
         }
 
+        self.effects.float(eye, dark, self.time, under == 0.0);
         let sprites = self.effects.sprites(eye);
         if let (Some(later), false) = (&self.later, sprites.is_empty()) {
             let [day, night] = [garden, tunnel].map(|m| {
@@ -853,6 +948,7 @@ impl Renderer {
             self.fixed.draw_sprites(gl, sprites);
             self.stats.draws += 1;
         }
+        camera
     }
 
     /// Comes last. The program keeps its light from [`Self::draw_picture`].
@@ -868,6 +964,18 @@ impl Renderer {
             }
         }
     }
+}
+
+/// How far the eye is below the lawn: 0 in daylight, 1 in the gloom of a hole.
+fn under(eye: Vec3) -> f32 {
+    ((-0.25 - eye.y) / 0.9).clamp(0.0, 1.0)
+}
+
+/// 0 by day, 1 under a dark sky with stars.
+fn night(sky: Rgb) -> f32 {
+    let Rgb(r, g, b) = sky;
+    let bright = (0.30 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b)) / 255.0;
+    ((0.36 - bright) / 0.15).clamp(0.0, 1.0)
 }
 
 /// Turns the eye, which looks along -Z.
@@ -966,8 +1074,15 @@ impl House {
             rooms,
             open: false,
             tight: true,
+            doors: pieces
+                .iter()
+                .map(|piece| trim::filling(piece) == Some(Filling::Door))
+                .collect(),
+            ajar: false,
+            stands: 1.0,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
+            places: Vec::new(),
             cast: vec![0.0; poses.len()],
             patched: vec![false; pieces.len()],
             poses,
@@ -995,6 +1110,7 @@ impl House {
                 position: rest.at.to_array(),
                 rotation: (turn * rest.turn).to_array(),
                 crack: 0.0,
+                size: 1.0,
             })
             .collect();
         let (own, furniture) = standing.split_at(pieces.len());
@@ -1005,8 +1121,18 @@ impl House {
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
     fn move_to(&mut self, gl: &glow::Context, pieces: &[Place], furniture: &[Place]) -> bool {
         let (mut moved, mut changed) = (false, false);
+        self.ajar = false;
         let places = (0..).zip(pieces).chain((self.pieces..).zip(furniture));
         for (number, place) in places {
+            let patched = self.patched.get(number) == Some(&true);
+            let crack = if patched { PATCHED } else { place.crack };
+            let place = &Place { crack, ..*place };
+            // Most pieces stand still in most frames. Their last shadow is still right too.
+            match self.places.get_mut(number) {
+                Some(last) if last == place => continue,
+                Some(last) => *last = *place,
+                None => self.places.push(*place),
+            }
             let rest = &self.rest[number];
             let texels = 8 * number..8 * (number + 1);
             let cast = &self.cast[texels.clone()];
@@ -1017,20 +1143,30 @@ impl House {
             // The bend of the house fades while a piece moves away, so that it lands where the
             // simulation has it.
             let bent = rest.bent * (1.0 - place_at.distance(rest.at)).max(0.0);
-            let shift = place_at + bent - rotation * rest.drawn;
+            let shift = place_at + bent - rotation * rest.drawn * place.size;
             let [x, y, z] = shift.to_array();
-            let [i, j, k, w] = rotation.to_array();
-            let patched = self.patched.get(number) == Some(&true);
-            let crack = if patched { PATCHED } else { place.crack };
+            // The shader reads the size from the length.
+            let [i, j, k, w] = (rotation * place.size.sqrt()).to_array();
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
             let away = place_at.distance(rest.at);
-            self.open |= away > 0.05;
-            self.tight &= away < GAP;
+            let level = (place_at.y - rest.at.y).abs() < GAP;
+            if away > GAP && level && self.doors.get(number) == Some(&true) {
+                // It only turns, and somebody may close it again.
+                self.ajar = true;
+            } else {
+                self.open |= away > 0.05;
+                self.tight &= away < GAP;
+            }
             out.copy_from_slice(&new);
         }
         if changed {
+            // The simulation has the same order: first the pieces, then the furniture.
+            let built =
+                |(place, rest): (&Place, &Rest)| Vec3::from(place.position).distance(rest.at) < 0.5;
+            let stand = pieces.iter().zip(&self.rest).filter(|&p| built(p)).count();
+            self.stands = stand as f32 / pieces.len().max(1) as f32;
             let place = |i: usize| pieces.get(i).or(furniture.get(i.wrapping_sub(self.pieces)));
             let moved = |i: usize| {
                 place(i).map_or(0.0, |p| Vec3::from(p.position).distance(self.rest[i].at))

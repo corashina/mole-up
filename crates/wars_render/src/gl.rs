@@ -8,7 +8,12 @@ use glow::HasContext;
 use wars_art::effects::{MAX_SPRITES, Sprite};
 use wars_art::mesh::{Material, Mesh, Vertex};
 use wars_art::shader::{POSE_WIDTH, SHADOW_SIZE};
-use wars_art::{detail, texture};
+use wars_art::{detail, texture, yard};
+
+/// Texture slot for the shade of the lawn.
+pub const YARD: u32 = 4;
+/// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
+pub const SHEET: u32 = 7;
 
 pub struct Program {
     pub id: glow::Program,
@@ -274,7 +279,10 @@ impl ShadowMap {
 /// The surface pattern and the shadow maps, with everything else that never changes.
 pub struct Fixed {
     pub pattern: glow::Texture,
+    /// The shade that things and houses lay on the lawn.
+    yard: glow::Texture,
     pub detail: Detail,
+    pub sheet: Sheet,
     /// What the picture reads.
     shadows: ShadowMap,
     /// Only what stands still. Copying it is far cheaper than drawing it again.
@@ -308,6 +316,19 @@ impl Fixed {
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
             let detail = Detail::new(gl)?;
+            let sheet = Sheet::new(gl)?;
+
+            let yard = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + YARD);
+            gl.bind_texture(TEXTURE_2D, Some(yard));
+            gl.tex_storage_2d(TEXTURE_2D, 1, RG8, yard::SIZE.0 as i32, yard::SIZE.1 as i32);
+            for (key, value) in [
+                (TEXTURE_MIN_FILTER, LINEAR),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
+            }
 
             gl.active_texture(TEXTURE1);
             let shadows = ShadowMap::new(gl)?;
@@ -328,12 +349,36 @@ impl Fixed {
             gl.bind_vertex_array(None);
             Ok(Self {
                 pattern,
+                yard,
                 detail,
+                sheet,
                 shadows,
                 still_shadows,
                 empty: gl.create_vertex_array()?,
                 sprites,
             })
+        }
+    }
+
+    /// Takes the shade of a new lawn from [`yard::bake`].
+    pub fn set_yard(&self, gl: &glow::Context, texels: &[u8]) {
+        let (w, h) = yard::SIZE;
+        assert_eq!(texels.len(), w * h * 2);
+        // SAFETY: the length was just checked against the texture's size.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + YARD);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.yard));
+            gl.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                w as i32,
+                h as i32,
+                glow::RG,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(texels)),
+            );
         }
     }
 
@@ -396,6 +441,8 @@ impl Fixed {
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
             self.detail.bind(gl);
+            gl.active_texture(glow::TEXTURE0 + YARD);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.yard));
             gl.active_texture(glow::TEXTURE1);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
             gl.active_texture(glow::TEXTURE0);
@@ -418,7 +465,12 @@ impl Fixed {
         unsafe {
             gl.enable(glow::BLEND);
             gl.blend_color(0.0, 0.0, 0.0, strength);
-            gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
+            gl.blend_func_separate(
+                glow::CONSTANT_ALPHA,
+                glow::ONE_MINUS_CONSTANT_ALPHA,
+                glow::ZERO,
+                glow::ONE,
+            );
             gl.depth_mask(false);
         }
     }
@@ -447,7 +499,13 @@ impl Fixed {
         // SAFETY: the buffer holds MAX_SPRITES.
         unsafe {
             gl.enable(glow::BLEND);
-            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            // The alpha of the picture is a distance and stays.
+            gl.blend_func_separate(
+                glow::SRC_ALPHA,
+                glow::ONE_MINUS_SRC_ALPHA,
+                glow::ZERO,
+                glow::ONE,
+            );
             gl.depth_mask(false);
             gl.disable(glow::CULL_FACE);
             gl.bind_vertex_array(Some(self.sprites.0));
@@ -459,11 +517,74 @@ impl Fixed {
     }
 }
 
+/// The clouds and cracks of [`texture::Sheet`], made in parts because all of it at once takes a
+/// tenth of a second.
+pub struct Sheet {
+    source: texture::Sheet,
+    texture: glow::Texture,
+    rows: usize,
+}
+
+impl Sheet {
+    fn new(gl: &glow::Context) -> Result<Self, String> {
+        let n = texture::SHEET as i32;
+        // SAFETY: the context is alive.
+        let texture = unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + SHEET);
+            gl.bind_texture(TEXTURE_2D, Some(texture));
+            gl.tex_storage_2d(TEXTURE_2D, n.ilog2() as i32 + 1, RG8, n, n);
+            gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
+            texture
+        };
+        Ok(Self {
+            source: texture::Sheet::default(),
+            texture,
+            rows: 0,
+        })
+    }
+
+    /// Makes the next `count` rows. True once all are there.
+    pub fn make(&mut self, gl: &glow::Context, count: usize) -> bool {
+        let n = texture::SHEET;
+        if self.rows < n {
+            let end = (self.rows + count).min(n);
+            let texels = self.source.rows(self.rows..end);
+            // SAFETY: the rows are inside the texture, and `texels` has two bytes for each texel.
+            unsafe {
+                gl.active_texture(glow::TEXTURE0 + SHEET);
+                gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+                gl.tex_sub_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    0,
+                    self.rows as i32,
+                    n as i32,
+                    (end - self.rows) as i32,
+                    glow::RG,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(&texels)),
+                );
+                if end == n {
+                    gl.generate_mipmap(glow::TEXTURE_2D);
+                }
+            }
+            self.rows = end;
+        }
+        self.rows == n
+    }
+}
+
 /// The layers of [`detail`]. They start plain and are made one by one, because all of them at once
 /// take a tenth of a second.
 pub struct Detail {
     texture: glow::Texture,
     made: usize,
+    /// Whether the graphics card can keep surfaces sharp that are seen at a slant.
+    slants: bool,
+    /// It does so now.
+    sharp: bool,
 }
 
 impl Detail {
@@ -476,7 +597,7 @@ impl Detail {
         let n = detail::SIZE as i32;
         let levels = detail::SIZE.ilog2() as i32 + 1;
         // SAFETY: the context is alive and used only on this thread.
-        let texture = unsafe {
+        let (texture, slants) = unsafe {
             use glow::*;
             let texture = gl.create_texture()?;
             gl.active_texture(TEXTURE0 + Self::SLOT);
@@ -484,16 +605,17 @@ impl Detail {
             gl.tex_storage_3d(TEXTURE_2D_ARRAY, levels, RGBA8, n, n, detail::LAYERS as i32);
             let set = |name, value| gl.tex_parameter_i32(TEXTURE_2D_ARRAY, name, value);
             set(TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
-            // Floors and walls stay sharp when seen at a slant.
-            if gl
+            let slants = gl
                 .supported_extensions()
-                .contains("EXT_texture_filter_anisotropic")
-            {
-                set(TEXTURE_MAX_ANISOTROPY_EXT, 4);
-            }
-            texture
+                .contains("EXT_texture_filter_anisotropic");
+            (texture, slants)
         };
-        let new = Self { texture, made: 0 };
+        let new = Self {
+            texture,
+            made: 0,
+            slants,
+            sharp: false,
+        };
         let plain = detail::PLAIN.repeat(detail::SIZE * detail::SIZE);
         for layer in 0..detail::LAYERS {
             new.set(gl, layer, &plain);
@@ -546,6 +668,22 @@ impl Detail {
         }
         self.made = end;
         end == detail::LAYERS
+    }
+
+    /// Floors and walls stay sharp when seen at a slant. This is a sixth of the drawing time on a
+    /// PC without a graphics card, so such a PC does without most of it.
+    pub fn sharpen(&mut self, gl: &glow::Context, sharp: bool) {
+        if self.slants && self.sharp != sharp {
+            self.sharp = sharp;
+            let reads = if sharp { 8 } else { 2 };
+            // SAFETY: the texture came from this context, which has the extension.
+            unsafe {
+                gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+                gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(self.texture));
+                let name = glow::TEXTURE_MAX_ANISOTROPY_EXT;
+                gl.tex_parameter_i32(glow::TEXTURE_2D_ARRAY, name, reads);
+            }
+        }
     }
 
     pub fn bind(&self, gl: &glow::Context) {

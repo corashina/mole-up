@@ -12,7 +12,10 @@ fn furnished(campaign: &Campaign, house: &House) -> Sim {
     let furniture: Vec<Furniture> = Owner::BOTH
         .into_iter()
         .flat_map(|owner| wars_homes::furniture(&home, &plot, owner))
-        .map(|b| Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass))
+        .map(|b| Furniture {
+            hangs: b.hangs.map(|at| at.to_array().into()),
+            ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
+        })
         .collect();
     let mut sim = Sim::new(houses, &campaign.rules);
     sim.furnish(&furniture);
@@ -77,13 +80,16 @@ fn loose_furniture_does_not_burst_out_of_its_place() {
         let count = furnished(&campaign, house).furniture().len() / 2;
         assert!(count >= 5, "{} has {count} objects", house.id);
         let mut sim = furnished(&campaign, house);
-        let middles: Vec<Vector> = sim.furniture().map(|o| o.pose.translation).collect();
+        // Lamps and pictures fall to the floor.
+        let stands = |object: &Furniture| object.hangs.is_none();
+        let standing = sim.furniture().filter(stands);
+        let middles: Vec<Vector> = standing.map(|o| o.pose.translation).collect();
         for at in middles {
             // Enough to set it free, but too little to throw it.
             sim.hit(at, Vector::NEG_Y, 1.0);
         }
         wait(&mut sim, 2);
-        for (object, moved) in moves(&sim) {
+        for (object, moved) in moves(&sim).into_iter().filter(|(o, _)| stands(o)) {
             assert!(
                 moved.length() < 0.4,
                 "{}: {object:?} moved {moved}",

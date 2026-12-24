@@ -58,6 +58,8 @@ pub struct Catapult {
     /// Seconds since the last stone left. Below 0 while it creaks before a shot, and large if it
     /// has not shot yet.
     pub since: f32,
+    /// There is a stone for the next shot.
+    pub loaded: bool,
     pub broken: bool,
 }
 
@@ -310,7 +312,7 @@ impl Shed {
                 joints: catapult::pose(wound, -back, *broken, place),
                 ball: (place.transform_point3(Vec3::Y * 0.9), 2.2),
             });
-            if ready > 0.97 && !c.broken {
+            if ready > 0.97 && c.loaded && !c.broken {
                 let at = catapult::stone(wound, place);
                 out.push(stiff(ThingKind::Stone, Mat4::from_translation(at)));
             }
@@ -467,6 +469,7 @@ mod tests {
         yaw: 0.0,
         power: 0.0,
         since: 100.0,
+        loaded: true,
         broken: false,
     };
 
@@ -479,15 +482,17 @@ mod tests {
     #[test]
     fn the_stone_lies_in_a_loaded_catapult_only() {
         let mut shed = Shed::default();
-        for (since, broken, want) in [
-            (100.0, false, 1),
-            (-0.5, false, 1),
-            (0.1, false, 0),
-            (4.0, false, 0),
-            (100.0, true, 0),
+        for (since, loaded, broken, want) in [
+            (100.0, true, false, 1),
+            (-0.5, true, false, 1),
+            (0.1, true, false, 0),
+            (4.0, true, false, 0),
+            (100.0, false, false, 0),
+            (100.0, true, true, 0),
         ] {
             let c = Catapult {
                 since,
+                loaded,
                 broken,
                 ..CATAPULT
             };

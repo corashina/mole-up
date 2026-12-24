@@ -149,7 +149,7 @@ impl Collapse {
         true
     }
 
-    fn let_go_of_rubble(&mut self, i: usize) {
+    pub(super) fn let_go_of_rubble(&mut self, i: usize) {
         for l in self.first_link[i]..self.first_link[i + 1] {
             if self.links[l].stiffness > 0.0 {
                 self.break_bond(self.links[l].bond);
@@ -168,11 +168,12 @@ impl Collapse {
         let sag = around.iter().map(|a| a.0).sum::<f32>() / n;
         let sunk = around.iter().map(|a| a.1).sum::<f32>() / n;
 
+        self.resize(i, 1.0);
+        self.pieces[i].size = 1.0;
         let collider = self.pieces[i].collider;
         self.world
             .colliders
             .set_parent(collider, Some(self.base), &mut self.world.bodies);
-        self.world.colliders[collider].set_position_wrt_parent(self.structure.pieces[i].slab.pose);
         let piece = &mut self.pieces[i];
         piece.body = self.base;
         piece.group = 0;
@@ -180,6 +181,9 @@ impl Collapse {
         piece.sag = sag;
         piece.rest_sag = sag - sunk;
         piece.patched = true;
+        self.hang(i);
+        let place = self.place_of(i);
+        self.world.colliders[collider].set_position_wrt_parent(place);
     }
 
     /// Joins a piece to everything around it that stands, without any load on the joints so far.

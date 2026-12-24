@@ -3,8 +3,8 @@
 use wars_core::Owner;
 use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
 use wars_tools::{
-    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Job, JobKind, Load, Order, Person,
-    STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
+    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load, Order,
+    Person, STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
 };
 
 struct Houses<'a>(&'a Sim);
@@ -167,20 +167,16 @@ impl Fight {
         }
     }
 
-    /// Takes hold of the catapult if need be, and shoots at a place.
+    /// Lets a catapult throw one stone at a place.
     fn shoot(&mut self, who: Owner, target: Vec3) {
-        if !self.tools.on_catapult(who) {
-            self.want(who).act = true;
+        self.tools.make_ready(who, Item::Catapult);
+        self.tools.fix_target(who.other(), Some(target));
+        while self.tools.threats(who.other()).next().is_none() {
             self.run(STEP);
-            self.want(who).act = false;
         }
-        let muzzle = self.tools.catapult(who).muzzle();
-        let Aim { yaw, hold, .. } = aim(Weapon::Catapult, muzzle, target).expect("in reach");
-        let want = self.want(who);
-        (want.yaw, want.fire) = (yaw, true);
-        self.run(hold);
-        self.want(who).fire = false;
-        self.run(STEP);
+        // Out of reach, so there is only this one.
+        self.tools
+            .fix_target(who.other(), Some(Vec3::Z * -99.0 * who.sign()));
     }
 
     fn call(&mut self, target: Vec3) {

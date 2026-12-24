@@ -2,7 +2,7 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
+    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness, STEP,
     Solid, Threat, aim::launch, over,
 };
 
@@ -19,14 +19,14 @@ const HALF: Vec3 = Vec3::new(0.4, 0.5, 0.4);
 /// Seconds that it rattles at a wall, and between two knocks. The knocks get harder, in joules.
 const RATTLES: f32 = 5.0;
 const EVERY: f32 = 0.5;
-const KNOCK: [f32; 2] = [1_000.0, 5_000.0];
+const KNOCK: [f32; 2] = [2_500.0, 8_500.0];
 /// It knocks at places this far beside its middle, in metres.
 const ASIDE: f32 = 0.9;
 /// Whoever stands this close to where it lands sits down, in metres.
 const LANDS_ON: f32 = 0.9;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
-const DRIES: f32 = 20.0;
+const DRIES: f32 = 42.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
@@ -39,7 +39,8 @@ enum State {
     Drying(f32),
 }
 
-/// Hops to the other house and rattles at the wall until that cracks.
+/// Hops to the other house by itself and rattles at the wall until that cracks. Then it comes home,
+/// dries, and goes again.
 #[derive(Debug)]
 pub(crate) struct Washer {
     state: State,
@@ -144,13 +145,18 @@ impl Gadget for Washer {
         let Some(body) = cx.body.as_deref_mut() else {
             return;
         };
-        if input.used && self.state == State::Home {
-            body.turn(input.person.intent.yaw, SIDE);
-        }
         let place = *body;
         match self.state {
-            State::Home if input.pressed => self.start(&place, cx),
-            State::Drying(_) if input.pressed => cx.refuse(Refusal::Loading),
+            State::Home if place.runs() && !cx.pulled => {
+                if let Some(goal) = cx.target(place.at, Reach::Low)
+                    && let Some(body) = cx.body.as_deref_mut()
+                {
+                    let way = goal - place.at;
+                    body.turn(libm::atan2f(way.x, -way.z), SIDE);
+                    let place = *body;
+                    self.start(&place, cx);
+                }
+            }
             State::Home => {}
             State::Hopping(left, since) if since + STEP >= HOP => self.land(input, cx, left),
             State::Hopping(left, since) => self.state = State::Hopping(left, since + STEP),

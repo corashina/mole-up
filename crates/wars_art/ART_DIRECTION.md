@@ -42,6 +42,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
+- Furniture, lamps and pictures have bodies of their own and stay whole. What is fixed to a piece shrinks with it when the piece crumbles into rubble.
 - Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show copies without small things (`wars_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `wars_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
 - Garden things stay clear of the paths and of the places for the tools. `cargo test -p wars_homes` checks this.
 - A house without a look of its own gets a plain one.
@@ -140,6 +141,25 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 
 ![Hands](../../docs/art/hands.jpg)
 
+## Light and air
+
+![Before and after](../../docs/art/light-before-after.jpg)
+
+| Part | Where | On a slow PC |
+|---|---|---|
+| Colour and contrast, haze that starts at 9 m and glows towards the sun | `shader.rs`, solid and sky | yes |
+| Light from the sunny lawn on what is low, sun through leaves and grass | `shader.rs`, solid | yes |
+| Shade on the lawn around houses and things, baked at load. That of a house fades as the house falls | `yard.rs` | yes |
+| Sky and clouds in glass, metal and enamel | `shader.rs`, solid | yes |
+| Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
+| Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
+| Pollen by day, fireflies by night | `effects.rs` | yes |
+| Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
+| God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
+
+- What a slow PC leaves out goes in one step, `AutoResolution::extras`, before the picture gets less sharp. So nothing that the player needs may depend on it.
+- [What each part costs, and how to measure it](../../docs/graphics-quality.md).
+
 ## Light in a house
 
 - The highest lamp of a room lights that room only. A box around the room keeps the light off the other side of the wall. The lamp goes out when the piece that holds it falls.
@@ -157,8 +177,8 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail; one 1024 shadow map and a kept copy of its still parts |
-| Sprites (dust, dirt, sparks) | 256 |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at a quarter of the width |
+| Sprites (dust, dirt, sparks, pollen) | 256 |
 | Downloaded art files | none |
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
@@ -181,4 +201,4 @@ The last row is worse than a real fight: the button in the viewer digs away the 
 - Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
 - Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`.
 
-Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
+Not allowed: full-screen passes other than the one in `finish.rs`, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.

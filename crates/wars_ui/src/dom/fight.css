@@ -48,17 +48,18 @@
    up to it. The places are light, because the pictures have dark lines. */
 .wars-ui .hands { grid-area: hands; align-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
 .wars-ui .tool-bar { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: .3em; }
+.wars-ui .all-tools { display: flex; align-items: center; gap: .4em; padding: .2em .6em .2em .35em; font-size: .85em; font-weight: 600; }
 .wars-ui .place { position: relative; display: grid; place-items: center; width: 2.7em; height: 2.7em; background: var(--paper-dim); border-radius: var(--radius-small); overflow: hidden; }
 .wars-ui .place .icon { width: 1.8em; height: 1.8em; margin: .25em 0 0 .25em; }
 .wars-ui .place .cover { position: absolute; inset: 0; background: var(--panel); transform: scaleY(0); transform-origin: bottom; }
 .wars-ui .place kbd { position: absolute; top: 0; left: .3em; font: inherit; font-size: .78em; font-weight: 700; }
 .wars-ui .place .seconds { position: absolute; inset: auto 0 0; background: var(--yellow); text-align: center; font-size: .85em; line-height: 1.2; font-weight: 700; }
 .wars-ui .place .seconds:empty { display: none; }
-/* What is loaded, such as 3/5 */
-.wars-ui .place .ammo { position: absolute; right: .25em; bottom: 0; font-size: .75em; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* What is loaded, such as 3/5. The light ground keeps it readable over the cover. */
+.wars-ui .place .ammo { position: absolute; right: 0; bottom: 0; padding: 0 .25em; background: var(--paper-dim); border-top-left-radius: var(--radius-small); font-size: .75em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wars-ui .place .ammo:empty { display: none; }
 .wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .14em var(--on-panel); }
-.wars-ui .place:is([data-state=broken], [data-state=poor]) .icon { opacity: .35; }
+.wars-ui .place:is([data-state=broken], [data-state=poor], [data-state=empty], [data-state=off]) .icon { opacity: .35; }
 .wars-ui .place .hammer { display: none; }
 .wars-ui .place[data-state=broken] .hammer { display: block; position: absolute; right: .1em; bottom: .1em; width: 1.3em; height: 1.3em; opacity: 1; }
 .wars-ui .phone { max-width: 100%; padding: .35em .7em .45em; }

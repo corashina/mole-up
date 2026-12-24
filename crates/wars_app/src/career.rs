@@ -52,7 +52,7 @@ pub fn free_cards(campaign: &Campaign) -> Vec<HouseCard> {
 }
 
 /// What you and the neighbour of this house bring into the fight. In free play your calls cost
-/// nothing, because the fight starts without coins.
+/// nothing, because the fight starts without coins, and only machines need a place.
 #[must_use]
 pub fn kits(
     campaign: &Campaign,
@@ -61,7 +61,7 @@ pub fn kits(
     house: &House,
     mode: Mode,
 ) -> [Kit; 2] {
-    let goods = shop.packed(progress).chain(shop.shields(progress));
+    let goods = shop.packed(progress).chain(shop.always(progress));
     let yours = goods.filter_map(|one| {
         let mut tuning = tuning(shop.improvement(progress, &one.id));
         if mode == Mode::Free {
@@ -73,7 +73,11 @@ pub fn kits(
     let brings = neighbour.into_iter().flat_map(|one| &one.brings);
     // The data names tools that are still to come.
     let theirs = brings.filter_map(|id| Item::from_id(id));
-    [Kit::tuned(yours), Kit::new(theirs)]
+    let yours = match mode {
+        Mode::Street => Kit::tuned(yours),
+        Mode::Free => Kit::everything(yours),
+    };
+    [yours, Kit::new(theirs)]
 }
 
 fn tuning(better: Improvement) -> Tuning {
@@ -220,7 +224,7 @@ mod tests {
     #[test]
     fn free_play_opens_every_house_and_brings_every_tool() {
         let campaign = campaign();
-        let shop = shop(&campaign);
+        let shop = shop(&campaign).for_free_play();
         assert!(free_cards(&campaign).iter().all(|card| !card.locked));
         for house in &campaign.houses {
             for item in Item::ALL {
@@ -230,6 +234,7 @@ mod tests {
                 let player = free.player(&shop);
                 let [yours, theirs] = kits(&campaign, &shop, &player, house, Mode::Free);
                 assert!(yours.has(*item), "{}", item.name());
+                assert!(yours.has(Item::Bees) && yours.has(Item::Plane));
                 assert_eq!(yours.tuning(*item).price(*item), 0);
                 let [_, usual] = kits(&campaign, &shop, &player, house, Mode::Street);
                 assert_eq!(theirs, usual, "the neighbour gets no help");

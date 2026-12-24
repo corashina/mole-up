@@ -3,6 +3,7 @@
 use crate::mesh::Rng;
 use crate::palette::{self, Rgb};
 use crate::soil::Soil;
+use crate::texture::hash;
 use glam::Vec3;
 
 /// Most sprites alive at once. New bursts replace the oldest sprites.
@@ -17,7 +18,7 @@ pub struct Sprite {
     pub center: [f32; 4],
     /// sRGB colour and opacity.
     pub color: [u8; 4],
-    /// Shape (0 soft puff, 1 hard chip, 2 spark), spin, random seed.
+    /// Shape (0 soft puff, 1 hard chip, 2 spark, 3 tiny light), spin, random seed.
     pub look: [f32; 3],
 }
 
@@ -58,7 +59,12 @@ pub struct Effects {
     next: usize,
     rng: Rng,
     sprites: Vec<Sprite>,
+    /// What always floats in the air around the eye.
+    motes: Vec<Sprite>,
 }
+
+/// Pollen by day or fireflies at night.
+const MOTES: u32 = 44;
 
 impl Default for Effects {
     fn default() -> Self {
@@ -67,6 +73,7 @@ impl Default for Effects {
             next: 0,
             rng: Rng::new(7),
             sprites: Vec::with_capacity(MAX_SPRITES),
+            motes: Vec::with_capacity(MOTES as usize),
         }
     }
 }
@@ -137,6 +144,43 @@ impl Effects {
         }
     }
 
+    /// Puts pollen, or fireflies if `night` is 1, into the air around the eye. Without `any`, the
+    /// air is empty. Their places follow from the time alone, so they cost no memory between frames.
+    pub fn float(&mut self, eye: Vec3, night: f32, time: f32, any: bool) {
+        /// Metres around the eye that hold them all. Whoever leaves on one side enters on the other.
+        const BOX: Vec3 = Vec3::new(13.0, 4.5, 13.0);
+        self.motes.clear();
+        for i in 0..if any { MOTES } else { 0 } {
+            let [a, b, c, d] = [1, 2, 3, 4].map(|k| hash(i, k, 77));
+            let firefly = d < night;
+            let (speed, sway) = if firefly { (0.25, 0.7) } else { (0.12, 0.25) };
+            let turn = time * (0.4 + 0.5 * a) + b * 60.0;
+            let at = Vec3::new(a, b, c) * BOX
+                + Vec3::new(time * speed, turn.sin() * 0.3, time * speed * (c - 0.5))
+                + Vec3::new((turn * 0.7).cos(), 0.0, (turn * 0.9).sin()) * sway;
+            let from_eye = (at - eye + BOX * 0.5).rem_euclid(BOX) - BOX * 0.5;
+            let p = eye + from_eye;
+            // Fades in at the border and stays out of the face.
+            let border = 1.0 - (from_eye.abs() / (BOX * 0.5)).max_element();
+            let away = from_eye.length();
+            let shown = (border * 5.0).min(1.0) * ((away - 0.5) * 1.5).clamp(0.0, 1.0);
+            let (color, size, strength) = if firefly {
+                let blink = (time * (1.2 + a) + c * 30.0).sin() * 0.5 + 0.5;
+                ([214, 255, 110], 0.075, blink * blink)
+            } else {
+                ([255, 240, 200], 0.016 + 0.012 * d, 0.55)
+            };
+            let strength = shown * strength * (p.y * 4.0).clamp(0.0, 1.0);
+            if strength > 0.02 {
+                self.motes.push(Sprite {
+                    center: [p.x, p.y, p.z, size],
+                    color: [color[0], color[1], color[2], (strength * 255.0) as u8],
+                    look: [3.0, 0.0, 0.0],
+                });
+            }
+        }
+    }
+
     /// Instance data for this frame, farthest first so that puffs blend well.
     pub fn sprites(&mut self, eye: Vec3) -> &[Sprite] {
         self.sprites.clear();
@@ -157,6 +201,9 @@ impl Effects {
                 look: [p.kind as f32, p.spin * p.age + p.seed * 6.0, p.seed],
             });
         }
+        // Dust from a hit matters more.
+        let room = MAX_SPRITES - self.sprites.len();
+        self.sprites.extend(self.motes.iter().take(room));
         let far =
             |s: &Sprite| Vec3::new(s.center[0], s.center[1], s.center[2]).distance_squared(eye);
         self.sprites

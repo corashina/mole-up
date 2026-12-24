@@ -4,7 +4,7 @@ use glam::Vec3;
 use wars_core::GRAVITY;
 
 use crate::{
-    Cannon, Item, catapult, garden,
+    Item, garden,
     intent::direction,
     tools::{Rock, World},
 };
@@ -18,27 +18,13 @@ const WATERS: f32 = 1.5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weapon {
     Rocks,
-    Catapult,
     Phone,
     Gnomes,
     /// It rolls into the wall below the target.
     BowlingBall,
     FryingPan,
     Slingshot,
-    Fireworks,
-    /// It drives into the wall below the target.
-    Lawnmower,
     Hose,
-    /// It shoots where its owner looks, so aim from the eye.
-    Cannon,
-    /// The same.
-    Laser,
-    /// It finds the other person by itself.
-    TennisMachine,
-    /// It hops the way that its owner looks.
-    Washer,
-    /// It pulls at the place that its owner looks at.
-    Magnet,
 }
 
 impl Weapon {
@@ -47,20 +33,12 @@ impl Weapon {
     pub fn item(self) -> Option<Item> {
         match self {
             Self::Rocks => None,
-            Self::Catapult => Some(Item::Catapult),
             Self::Phone => Some(Item::Plane),
             Self::Gnomes => Some(Item::Gnomes),
             Self::BowlingBall => Some(Item::BowlingBall),
             Self::FryingPan => Some(Item::FryingPan),
             Self::Slingshot => Some(Item::Slingshot),
-            Self::Fireworks => Some(Item::Fireworks),
-            Self::Lawnmower => Some(Item::Lawnmower),
             Self::Hose => Some(Item::Hose),
-            Self::Cannon => Some(Item::Cannon),
-            Self::Laser => Some(Item::Laser),
-            Self::TennisMachine => Some(Item::TennisMachine),
-            Self::Washer => Some(Item::Washer),
-            Self::Magnet => Some(Item::Magnet),
         }
     }
 
@@ -69,9 +47,6 @@ impl Weapon {
     pub fn muzzle(self, machine: Vec3) -> Vec3 {
         let up = match self {
             Self::Slingshot => garden::SLINGSHOT_MUZZLE,
-            Self::Fireworks => garden::FIREWORKS_MUZZLE,
-            Self::Lawnmower => 0.3,
-            Self::Catapult => 1.6,
             _ => 0.0,
         };
         machine + Vec3::Y * up
@@ -88,7 +63,7 @@ pub struct Aim {
 }
 
 /// How to reach `target`, or `None` when it is too far or too near. `from` is the eye, or
-/// [`crate::Catapult::muzzle`]. What stands in the way does not count: ask [`landing`].
+/// [`Weapon::muzzle`]. What stands in the way does not count: ask [`landing`].
 #[must_use]
 pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     let way = target - from;
@@ -115,46 +90,8 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
             let share = (way.length() + 1.0 - near) / (most - near);
             (share <= 1.0).then(|| straight(share.max(0.0) * garden::PAN_FILL))
         }
-        Weapon::Fireworks => {
-            let reach = garden::ROCKET_SPEED * garden::ROCKET_LASTS;
-            (way.length() < reach).then(|| straight(0.0))
-        }
-        Weapon::Lawnmower => (way.y < LOW).then_some(Aim {
-            yaw,
-            pitch: 0.0,
-            hold: 0.0,
-        }),
-        Weapon::Phone
-        | Weapon::Laser
-        | Weapon::Cannon
-        | Weapon::TennisMachine
-        | Weapon::Washer
-        | Weapon::Magnet => Some(Aim {
-            yaw,
-            pitch: libm::atan2f(way.y, far),
-            hold: if weapon == Weapon::Cannon {
-                Cannon::burst()
-            } else {
-                0.0
-            },
-        }),
+        Weapon::Phone => Some(straight(0.0)),
         Weapon::Rocks => thrown(Rock::SPEED[1], Rock::FILL),
-        Weapon::Catapult => {
-            let (sin, cos) = libm::sincosf(catapult::ANGLE);
-            let below = far * sin / cos - way.y;
-            if below <= 0.0 {
-                return None;
-            }
-            let speed = libm::sqrtf(GRAVITY * far * far / (2.0 * cos * cos * below));
-            let [slow, fast] = catapult::SPEED;
-            // Half of what one step of the button adds.
-            let slack = 0.1;
-            (slow - slack..=fast + slack).contains(&speed).then(|| Aim {
-                yaw,
-                pitch: catapult::ANGLE,
-                hold: ((speed - slow) / (fast - slow)).clamp(0.0, 1.0) * catapult::FILL,
-            })
-        }
     }
 }
 

@@ -9,7 +9,7 @@ use wars_levels::{House, Room, Side};
 
 use crate::furniture::Item;
 use crate::shape::{Shape, v, wood};
-use crate::shell::{fitting, inside, standing, turned};
+use crate::shell::{fitting, hanging, standing};
 
 const FLOOR: f32 = 0.2;
 /// The top storey has a thin ceiling of its own.
@@ -79,7 +79,7 @@ impl Den {
         let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
         self.fittings.push(if hangs {
             let hold = foot + back * (deep + 0.04) + Vec3::Y * 1.5;
-            inside(turned(&item.mesh, foot, yaw), hold)
+            hanging(&item.mesh, foot, yaw, hold)
         } else {
             standing(&item.mesh, foot, yaw)
         });
@@ -96,8 +96,16 @@ impl Den {
     /// Hanging from the floor or the ceiling above.
     pub fn ceiling(mut self, x: f32, z: f32, item: Item) -> Self {
         let foot = v(x, self.floor + self.high, z);
-        let mesh = turned(&item.mesh, foot, 0.0);
-        self.fittings.push(inside(mesh, foot + Vec3::Y * 0.05));
+        let hold = foot + Vec3::Y * 0.05;
+        // Lamps hang above everybody's head, or over a table.
+        let low = item
+            .mesh
+            .bounds()
+            .is_some_and(|(lo, _)| self.high + lo.y < 1.2);
+        self.fittings.push(Fitting {
+            blocks: low,
+            ..hanging(&item.mesh, foot, 0.0, hold)
+        });
         self
     }
 }
@@ -185,6 +193,7 @@ pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
     }
     for f in &mut all {
         f.inside = true;
+        f.blocks = true;
     }
     all
 }

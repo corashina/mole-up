@@ -1,8 +1,8 @@
 use glam::Vec3;
 
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Person, Readiness,
-    Refusal, STEP, Threat,
+    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Person, Readiness, STEP,
+    Threat,
     aim::{flat_throw, launch},
     over, turned,
 };
@@ -10,7 +10,7 @@ use crate::{
 /// Seconds that it hums before the first ball, between two balls, and to fill it again.
 const HUMS: f32 = 1.5;
 const EVERY: f32 = 0.4;
-const FILLS: f32 = 16.0;
+const FILLS: f32 = 42.0;
 /// Balls in one load, and how many each step of the improvement from the shop adds.
 const BALLS: u32 = 30;
 const MORE: u32 = 4;
@@ -64,13 +64,20 @@ fn muzzle(body: &Body) -> Vec3 {
     body.at + Vec3::Y * up + launch(body.yaw, 0.0, ahead)
 }
 
+fn chest(person: &Person) -> Vec3 {
+    person.feet() + Vec3::Y * 0.9
+}
+
+fn in_reach(body: &Body, foe: &Person) -> bool {
+    flat_throw(muzzle(body), chest(foe), SPEED).is_some()
+}
+
 impl TennisMachine {
     /// Turns a little towards a person.
     fn follow(&mut self, body: &mut Body, foe: &Person) {
         self.at = foe.feet();
-        let chest = foe.feet() + Vec3::Y * 0.9;
         // Whoever is out of reach is safe.
-        let Some(aim) = flat_throw(muzzle(body), chest, SPEED) else {
+        let Some(aim) = flat_throw(muzzle(body), chest(foe), SPEED) else {
             return;
         };
         let yaw = turned(body.owner, aim.yaw, SIDE);
@@ -102,14 +109,11 @@ impl Gadget for TennisMachine {
             return;
         }
         match self.state {
-            State::Ready if input.used => {
-                body.turn(input.person.intent.yaw, SIDE);
-                if input.pressed {
-                    self.state = State::Humming(HUMS);
-                    self.id = cx.new_id();
-                    self.at = input.foe.feet();
-                    cx.happens(Item::TennisMachine, Moment::Warns, body.middle());
-                }
+            State::Ready if body.on && in_reach(&body, input.foe) => {
+                self.state = State::Humming(HUMS);
+                self.id = cx.new_id();
+                self.at = input.foe.feet();
+                cx.happens(Item::TennisMachine, Moment::Warns, body.middle());
             }
             State::Ready => {}
             State::Humming(left) => {
@@ -140,9 +144,6 @@ impl Gadget for TennisMachine {
                     State::Filling(left - STEP)
                 };
             }
-        }
-        if input.pressed && matches!(self.state, State::Filling(_)) {
-            cx.refuse(Refusal::Loading);
         }
         if let Some(place) = cx.body.as_deref_mut() {
             *place = body;

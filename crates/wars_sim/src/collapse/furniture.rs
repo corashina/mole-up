@@ -1,5 +1,6 @@
-//! Large furniture. Each object is one box that stands still until its floor goes, and then falls by
-//! itself. It is not part of the house: it holds nothing up and does not count as damage.
+//! Furniture, lamps and pictures. Each object is one box that stays in its place until its floor, wall
+//! or ceiling goes, and then falls by itself. Nothing breaks it. It is not part of the house: it holds
+//! nothing up and does not count as damage.
 
 use rapier3d::prelude::*;
 use wars_core::GRAVITY;
@@ -25,6 +26,8 @@ pub struct Furniture {
     pub half: Vector,
     /// Kilograms.
     pub mass: f32,
+    /// The point in a wall or ceiling where it hangs. Other things stand on the floor.
+    pub hangs: Option<Vector>,
 }
 
 impl Furniture {
@@ -36,6 +39,7 @@ impl Furniture {
             pose: Pose::from_parts(middle.into(), turn),
             half: half.into(),
             mass,
+            hangs: None,
         }
     }
 }
@@ -43,8 +47,8 @@ impl Furniture {
 pub(super) struct Object {
     pub(super) furniture: Furniture,
     pub(super) body: RigidBodyHandle,
-    /// Pieces of floor below it.
-    floor: Vec<usize>,
+    /// Pieces of floor below it, or the piece that it hangs on.
+    holders: Vec<usize>,
     pub(super) stands: bool,
 }
 
@@ -77,15 +81,29 @@ impl Collapse {
                 speed: 0.0,
                 resting_place: Vector::ZERO,
                 still: 0,
+                age: 0,
                 kick: KICK,
             });
             self.objects.push(Object {
-                floor: self.floor_of(&furniture),
+                holders: furniture.hangs.map_or_else(
+                    || self.floor_of(&furniture),
+                    |at| self.standing_at(at).into_iter().collect(),
+                ),
                 furniture,
                 body,
                 stands: true,
             });
         }
+    }
+
+    /// The piece that a point in a wall or ceiling is in or closest to.
+    fn standing_at(&self, at: Vector) -> Option<usize> {
+        let gap = |i: usize| {
+            let piece = &self.structure.pieces[i];
+            let inside = piece.slab.pose.inverse_transform_point(at).abs();
+            (inside - piece.half).max(Vector::ZERO).length()
+        };
+        (0..self.structure.pieces.len()).min_by(|&a, &b| gap(a).total_cmp(&gap(b)))
     }
 
     fn floor_of(&self, object: &Furniture) -> Vec<usize> {
@@ -104,11 +122,11 @@ impl Collapse {
         (0..self.structure.pieces.len()).filter(below).collect()
     }
 
-    /// Lets furniture go when a part of the floor below it has gone. It stays if the rest is enough.
+    /// Lets furniture go when a part of what holds it has gone. It stays if the rest is enough.
     pub(super) fn tip_furniture(&mut self) {
         for object in &mut self.objects {
             let gone = |&i: &usize| self.pieces[i].body != self.base;
-            if object.stands && object.floor.iter().any(gone) {
+            if object.stands && object.holders.iter().any(gone) {
                 object.stands = false;
                 self.world.bodies[object.body].set_body_type(RigidBodyType::Dynamic, true);
             }
@@ -221,10 +239,17 @@ impl Collapse {
         !self.world.bodies[self.objects[object].body].is_enabled()
     }
 
+    /// Whether an object is a lamp or a picture that still hangs in its place.
+    pub(super) fn hangs_still(&self, object: usize) -> bool {
+        let object = &self.objects[object];
+        object.stands && object.furniture.hangs.is_some()
+    }
+
     /// The object whose middle is closest to a place, up to `reach` metres away. What somebody holds
-    /// does not count.
+    /// does not count, and neither do lamps and pictures in their place.
     pub(crate) fn furniture_near(&self, at: Vector, reach: f32) -> Option<usize> {
-        let free = (0..self.objects.len()).filter(|&i| !self.holds_furniture(i));
+        let free = |i: &usize| !self.holds_furniture(*i) && !self.hangs_still(*i);
+        let free = (0..self.objects.len()).filter(free);
         let far = free.map(|i| (i, self.furniture_pose(i).translation.distance(at)));
         far.filter(|(_, far)| *far <= reach)
             .min_by(|a, b| a.1.total_cmp(&b.1))

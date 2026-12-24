@@ -8,11 +8,14 @@
 
 mod blast;
 mod burn;
+mod doors;
 mod furniture;
 mod hit;
+mod load;
 mod people;
 mod repair;
 mod rooms;
+mod rubble;
 #[cfg(test)]
 mod tests;
 mod wet;
@@ -137,6 +140,8 @@ struct PieceState {
     footing: f32,
     /// Share of the footing lost because the soil gave way.
     sunk: f32,
+    /// The turn of the door that it is part of, once somebody opened it.
+    swing: Option<Pose>,
     /// Visual offset left over from sagging when the piece let go. Fades out.
     settle: f32,
     /// Seconds for which a fallen piece still counts as lying on something.
@@ -147,6 +152,10 @@ struct PieceState {
     patched: bool,
     /// Square metres of footing that a post below it stands for.
     post: f32,
+    /// Share of its full size that its body has: 1 until it crumbles. `size` follows it slowly, for
+    /// the eye.
+    lump: f32,
+    size: f32,
 }
 
 /// One side of a contact that pushes hard.
@@ -198,6 +207,8 @@ struct Before {
     /// Where its middle was when it last really moved, and how many steps ago that was.
     resting_place: Vector,
     still: u16,
+    /// How many steps ago it let go of the house.
+    age: u16,
     /// Speed it may have beyond what its fall gave it: [`KICK`], or more just after a blast.
     kick: f32,
 }
@@ -313,6 +324,8 @@ pub struct Collapse {
     /// Links of piece `i` are `links[first_link[i]..first_link[i + 1]]`.
     links: Vec<Link>,
     first_link: Vec<usize>,
+    /// For each house, by `Owner::index`. Kept between steps, to save memory work.
+    loads: [load::Loads; 2],
     /// These differ for each house, by `Owner::index`.
     soil_stiffness: [f32; 2],
     soil_bearing: [f32; 2],
@@ -324,6 +337,7 @@ pub struct Collapse {
     pub damage_share: [f32; 2],
     check_support: bool,
     objects: Vec<furniture::Object>,
+    doors: Vec<doors::Door>,
     /// What furniture sounds like when it lands.
     furniture_material: Option<usize>,
     pub rooms: Vec<RoomState>,
@@ -332,6 +346,8 @@ pub struct Collapse {
     /// Seconds for which a piece stays soft from water. Empty when everything is dry.
     wet: Vec<f32>,
     room_turn: u32,
+    /// Seconds for which an undermined room does not take others along, by `Owner::index`.
+    braced: [f32; 2],
     /// Too many bodies are moving to add more.
     crowded: bool,
     /// Every body before the last physics step, by [`index`].
@@ -410,11 +426,14 @@ impl Collapse {
                     rest_sag: 0.0,
                     footing: p.foot_area,
                     sunk: 0.0,
+                    swing: None,
                     settle: 0.0,
                     touch: 0.0,
                     group: 0,
                     patched: false,
                     post: 0.0,
+                    lump: 1.0,
+                    size: 1.0,
                 }
             })
             .collect();
@@ -485,6 +504,7 @@ impl Collapse {
         }
         let room_of = structure.pieces.iter().map(|p| p.room).collect();
         let mut house = Self {
+            doors: doors::find(&structure),
             structure,
             world,
             soil: ground,
@@ -494,6 +514,7 @@ impl Collapse {
             bonds,
             links,
             first_link,
+            loads: Default::default(),
             soil_stiffness: pressure.map(|p| p / REST_SAG),
             soil_bearing: pressure.map(|p| p * BEARING),
             weight,
@@ -508,12 +529,14 @@ impl Collapse {
             room_of,
             wet: Vec::new(),
             room_turn: 0,
+            braced: [0.0; 2],
             crowded: false,
             before: vec![Before {
                 pose: Pose::IDENTITY,
                 speed: 0.0,
                 resting_place: Vector::ZERO,
                 still: 0,
+                age: 0,
                 kick: KICK,
             }],
             turn: 0,
@@ -614,38 +637,6 @@ impl Collapse {
         }
     }
 
-    /// Improves the sag of every piece, by Gauss-Seidel sweeps with over-relaxation.
-    fn solve(&mut self, sweeps: usize) {
-        let n = self.pieces.len();
-        for sweep in 0..sweeps {
-            for k in 0..n {
-                let i = if sweep % 2 == 0 { k } else { n - 1 - k };
-                let piece = &self.pieces[i];
-                let soil_stiffness = self.soil_stiffness[self.house(i)];
-                let ground = if piece.body == self.base {
-                    (piece.footing + piece.post) * soil_stiffness
-                } else if piece.group <= CHUNK_PIECES {
-                    continue;
-                } else if piece.touch > 0.0 {
-                    0.05 * soil_stiffness
-                } else {
-                    0.0
-                };
-                let weight = if piece.patched { repair::WEIGHT } else { 1.0 };
-                let mut force = self.structure.pieces[i].mass * GRAVITY * weight;
-                let mut stiffness = ground;
-                for link in self.links(i) {
-                    force += link.stiffness * self.pieces[link.other].sag;
-                    stiffness += link.stiffness;
-                }
-                if stiffness > 0.0 {
-                    let piece = &mut self.pieces[i];
-                    piece.sag += ((force / stiffness).min(2.0 * SINK) - piece.sag) * 1.5;
-                }
-            }
-        }
-    }
-
     /// One step: loads, breaks, falling and landing.
     pub fn step(&mut self, soil: &Soil, events: &mut Vec<Event>) {
         self.dry();
@@ -675,6 +666,7 @@ impl Collapse {
             let before = &mut self.before[index(handle)];
             before.pose = *body.position();
             before.speed = body.linvel().length();
+            before.age = before.age.saturating_add(1);
         }
         let hits = Hits(Mutex::new(Vec::new()));
         self.world.step_with_events(&(), &hits);
@@ -682,6 +674,7 @@ impl Collapse {
         self.calm_rubble(soil);
         self.settle_rubble();
         self.land(&hits, events);
+        self.crumble(events);
         for p in &mut self.pieces {
             p.settle *= 0.93;
             // Bodies at rest report no contacts, but they still lie on what they lay on.
@@ -837,6 +830,8 @@ impl Collapse {
     fn wear_bonds(&mut self) -> Vec<usize> {
         let mut chunk_breaks = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
+        let braced = self.braced_rooms();
+        let braced = |i: usize| braced.get(self.room_of[i]) == Some(&true);
         for (i, (state, bond)) in self.bonds.iter_mut().zip(&self.structure.bonds).enumerate() {
             let (a, b) = (&self.pieces[bond.a], &self.pieces[bond.b]);
             let standing = a.body == self.base;
@@ -857,7 +852,10 @@ impl Collapse {
             let limit = state.strength * (across + along * bond.stacked.abs());
             let stress = force.abs() / limit * if standing { 1.0 } else { CHUNK_WEAKNESS };
             state.strain = stress.min(1.0) * 0.6 + state.damage * 0.4;
-            if stress > WEAR_FROM {
+            if stress > WEAR_FROM && standing && braced(bond.a) && braced(bond.b) {
+                // It gives a little and carries its new load from then on.
+                state.rest += force - force.signum() * limit * WEAR_FROM;
+            } else if stress > WEAR_FROM {
                 state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
                 if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
                     chunk_breaks -= usize::from(!standing);
@@ -1007,6 +1005,7 @@ impl Collapse {
 
     /// Turns pieces that hang together into one falling body.
     fn let_go(&mut self, group: &[usize], events: &mut Vec<Event>) {
+        self.braced[self.house(group[0])] = 0.0;
         let mass: f32 = group.iter().map(|&i| self.structure.pieces[i].mass).sum();
         let n = group.len() as f32;
         let sunk = |i: usize| self.pieces[i].sag - self.pieces[i].rest_sag;
@@ -1047,6 +1046,7 @@ impl Collapse {
             speed: 0.0,
             resting_place: Vector::ZERO,
             still: 0,
+            age: 0,
             kick: KICK,
         };
         let before = from.map_or(fresh, |from| Before {
@@ -1056,15 +1056,16 @@ impl Collapse {
         self.before.push(before);
         let (mut centre, mut mass) = (Vector::ZERO, 0.0);
         for &i in group {
+            let place = self.place_of(i);
             let piece = &self.structure.pieces[i];
             let collider = self.pieces[i].collider;
             self.world
                 .colliders
                 .set_parent(collider, Some(handle), &mut self.world.bodies);
-            self.world.colliders[collider].set_position_wrt_parent(piece.slab.pose);
+            self.world.colliders[collider].set_position_wrt_parent(place);
             self.pieces[i].body = handle;
             self.pieces[i].group = group.len();
-            centre += piece.centre() * piece.mass;
+            centre += place.translation * piece.mass;
             mass += piece.mass;
         }
         let centre = pose.transform_point(centre / mass);
@@ -1243,12 +1244,12 @@ impl Collapse {
 
     /// Where a piece is now.
     pub fn position(&self, i: usize) -> Pose {
-        let (state, rest) = (&self.pieces[i], &self.structure.pieces[i].slab.pose);
+        let (state, rest) = (&self.pieces[i], self.place_of(i));
         if self.standing(i) {
             let sunk = Vector::Y * (state.rest_sag - state.sag);
             return Pose::from_parts(rest.translation + sunk, rest.rotation);
         }
-        let mut pose = *self.world.bodies[state.body].position() * *rest;
+        let mut pose = *self.world.bodies[state.body].position() * rest;
         pose.translation -=
             self.world.bodies[state.body].position().rotation * Vector::Y * state.settle;
         pose
@@ -1258,7 +1259,7 @@ impl Collapse {
     pub fn position_between(&self, i: usize, blend: f32) -> Pose {
         let now = self.position(i);
         if self.standing(i) {
-            return now;
+            return self.leaf_between(i, blend).unwrap_or(now);
         }
         let handle = self.pieces[i].body;
         let body = self.world.bodies[handle].position();

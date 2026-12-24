@@ -1,6 +1,6 @@
 //! Choosing what to do next, by scoring everything that is possible.
 
-use wars_tools::{Item, Way};
+use wars_tools::{Item, Supply, Way};
 
 use crate::Character;
 use crate::math::Rng;
@@ -11,6 +11,11 @@ pub(crate) enum Wish {
     RockAtFoe,
     /// Attack with a tool.
     Use(Item),
+    /// Pick up what a machine needs, from the lawn.
+    Gather(Supply),
+    /// Put it into the machine, which then fires by itself.
+    Load(Item),
+    SwitchOn(Item),
     /// Carry a shield to where it helps.
     Shield(Item),
     /// Hold up a room before it falls.
@@ -42,6 +47,8 @@ pub(crate) struct Facts<'a> {
     pub foe_is_fair: bool,
     /// Tools that work now and can be paid.
     pub tools: &'a [Item],
+    /// What their machines need now, and how much they want to do it.
+    pub errands: &'a [(Wish, f32)],
     /// A shield that stands in the wrong place.
     pub shield: Option<Item>,
     pub cracking_room: bool,
@@ -99,7 +106,7 @@ pub(crate) fn choose(
             0.5 + 0.2 * f.losing,
         ),
         (Wish::FetchPlanks, repairs && f.hole && !f.planks, 0.45),
-        (Wish::Hide, f.shaken, 1.1),
+        (Wish::Hide, f.shaken, 1.5),
         (Wish::Gloat, f.proud, 1.3),
         (Wish::Rest, f.tired, 2.0),
         (Wish::Fetch, f.toy, 1.4),
@@ -121,13 +128,19 @@ pub(crate) fn choose(
         };
         (Wish::Use(item), attack && like > 0.0, like + hurry)
     });
+    let errands = f.errands.iter().map(|&(wish, score)| {
+        let possible = f.may_attack || matches!(wish, Wish::Gather(_));
+        (wish, possible, score)
+    });
     options
         .into_iter()
+        .chain(errands)
         .chain(tools)
         .chain(shield)
         .filter(|&(_, possible, _)| possible)
         .map(|(wish, _, score)| {
-            let bored = if last == Some(wish) { BORED } else { 0.0 };
+            let again = last == Some(wish) && !matches!(wish, Wish::Gather(_));
+            let bored = if again { BORED } else { 0.0 };
             (wish, score - bored + WHIM * rng.unit())
         })
         .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -143,7 +156,8 @@ mod tests {
         has_targets: true,
         sees_foe: true,
         foe_is_fair: true,
-        tools: &[Item::Catapult, Item::Plane],
+        tools: &[Item::Gnomes, Item::Plane],
+        errands: &[],
         shield: None,
         cracking_room: false,
         broken_machine: None,
@@ -183,6 +197,22 @@ mod tests {
     }
 
     #[test]
+    fn before_the_first_attack_they_only_gather() {
+        let errands = [
+            (Wish::Load(Item::Catapult), 1.2),
+            (Wish::Gather(Supply::Stones), 1.0),
+        ];
+        let facts = Facts {
+            may_attack: false,
+            errands: &errands,
+            ..Facts::default()
+        };
+        let all = choices(facts, &Character::pensioner());
+        let gather = Some(Wish::Gather(Supply::Stones));
+        assert!(all.iter().all(|wish| *wish == gather));
+    }
+
+    #[test]
     fn someone_who_never_repairs_never_repairs() {
         let who = Character {
             repair_pause: None,
@@ -198,10 +228,13 @@ mod tests {
 
     #[test]
     fn everybody_prefers_the_favourite_tool() {
-        let who = Character::millionaire();
+        let who = Character {
+            likes: &[("plane", 1.0), ("gnomes", 0.7)],
+            ..Character::millionaire()
+        };
         let all = choices(CALM, &who);
         let count = |wish| all.iter().filter(|c| **c == Some(wish)).count();
-        assert!(count(Wish::Use(Item::Plane)) > 2 * count(Wish::Use(Item::Catapult)));
+        assert!(count(Wish::Use(Item::Plane)) > 2 * count(Wish::Use(Item::Gnomes)));
         assert_eq!(count(Wish::RockAtHouse) + count(Wish::RockAtFoe), 0);
     }
 }

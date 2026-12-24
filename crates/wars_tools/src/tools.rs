@@ -2,14 +2,18 @@ use glam::Vec3;
 use wars_core::{Owner, Parcel};
 
 use crate::{
-    Animal, Body, Catapult, CatapultState, Context, Effect, Event, Gadget, HOLD_REACH, Input, Item,
-    Job, JobKind, Kit, Load, Loot, MOST_PLANKS, Model, Order, PLACES, Part, Person, Plane,
-    Readiness, Refusal, SHIELDS, STEP, Solid, Threat, Tool, Tuning, Use, Way,
+    Animal, Body, Catapult, CatapultState, Context, Control, Effect, Event, Gadget, HOLD_REACH,
+    Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MOST_PLANKS, Model, Order, PLACES, Part,
+    Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Solid, Supply, Threat, Tool, Tuning,
+    Use, Way,
     aim::{self, Landing},
-    catapult::{self, Done, LET_GO_REACH},
+    auto::Dice,
+    calls::Vehicle,
+    catapult::{Done, LET_GO_REACH},
     gadget, over,
     repair::{Progress, Work},
     scramble,
+    supply::Stock,
 };
 
 /// How far away a place can be marked for the plane, in metres.
@@ -110,6 +114,12 @@ impl Yard {
             shields: [[-1.2, 1.4], [4.8, 1.4]].map(place),
         }
     }
+
+    /// Every place where something stands.
+    pub(crate) fn things(&self) -> impl Iterator<Item = Vec3> {
+        let two = [self.catapult, self.planks].into_iter();
+        two.chain(self.machines).chain(self.shields)
+    }
 }
 
 /// One of the newer tools, with its machine if it has one.
@@ -191,6 +201,9 @@ pub struct Tools {
     loot: Vec<Loot>,
     /// Seconds until each side has a pile of planks again.
     no_pile: [f32; 2],
+    /// What lies in both gardens for the machines.
+    stocks: [Stock; 2],
+    dice: Dice,
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -237,6 +250,12 @@ impl Tools {
             places: [Vec::new(), Vec::new()],
             loot: Vec::new(),
             no_pile: [0.0; 2],
+            stocks: Owner::BOTH.map(|owner| {
+                let kit = &kits[owner.index()];
+                let needs = |supply| kit.items().any(|item| item.supply() == Some(supply));
+                Stock::new(owner, Supply::ALL.map(needs))
+            }),
+            dice: Dice::new(seed),
             kits,
             yards,
             hands: [Hands {
@@ -276,6 +295,7 @@ impl Tools {
         for owner in Owner::BOTH {
             self.run_catapult(owner, world);
             let person = &people[owner.index()];
+            self.gather(owner, person, world);
             self.use_key(owner, person);
             self.fire(owner, person, world);
         }
@@ -286,10 +306,12 @@ impl Tools {
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
+        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
+        let traffic: Vec<_> = vehicles.collect();
         let bodies: Vec<_> = self.bodies().copied().collect();
         self.find_loot();
         for slot in 0..self.slots.len() {
-            self.run(slot, people, world, (&solids, &bodies));
+            self.run(slot, people, world, (&solids, &traffic, &bodies));
         }
         self.apply_effects();
         for owner in Owner::BOTH {
@@ -336,7 +358,7 @@ impl Tools {
         index: usize,
         people: &[Person; 2],
         world: &impl World,
-        (solids, bodies): (&[(u32, Solid)], &[Body]),
+        (solids, traffic, bodies): (&[(u32, Solid)], &[Vehicle], &[Body]),
     ) {
         let slot = &mut self.slots[index];
         let owner = slot.owner;
@@ -363,8 +385,10 @@ impl Tools {
             owner,
             world,
             solids,
+            traffic,
             bodies,
             body: slot.body.as_mut(),
+            pulled: slot.pulled.is_some(),
             tuning: slot.tuning,
             foe_plane: self.planes[owner.other().index()]
                 .as_ref()
@@ -373,6 +397,7 @@ impl Tools {
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
+            dice: &mut self.dice,
             orders: &mut self.orders,
             events: &mut self.events,
             effects: &mut self.effects,
@@ -502,8 +527,16 @@ impl Tools {
     /// Tells the tools that something landed.
     pub fn hit(&mut self, load: Load, at: Vec3) {
         self.harm(at, load.reach(), load.harm());
+        for stock in &mut self.stocks {
+            stock.landed(load, at);
+        }
         for slot in &mut self.slots {
-            slot.gadget.landed(load, at);
+            // A stone goes to the catapult, if there is one.
+            let stays =
+                load == Load::Stone && self.stocks[slot.owner.index()].wants(Supply::Stones);
+            if !(stays && slot.item == Item::Slingshot) {
+                slot.gadget.landed(load, at);
+            }
         }
     }
 
@@ -561,11 +594,9 @@ impl Tools {
                 self.events.push(Event::MachineHit { owner, at: place });
                 continue;
             }
-            machine.state = CatapultState::Broken;
-            machine.power = 0.0;
+            machine.breaks();
             self.stones.retain(|s| s.owner != owner || !s.waits);
             self.events.push(Event::MachineBroke { owner, at: place });
-            self.let_go_of(owner, Item::Catapult);
         }
         for i in 0..self.slots.len() {
             let slot = &mut self.slots[i];
@@ -603,10 +634,59 @@ impl Tools {
         &self.catapults[owner.index()]
     }
 
-    /// Whether this person holds on to the catapult.
+    /// What is in a machine and how much fits, or `None` if it needs nothing.
     #[must_use]
-    pub fn on_catapult(&self, owner: Owner) -> bool {
-        self.holds(owner) == Some(Item::Catapult)
+    pub fn ammo(&self, owner: Owner, item: Item) -> Option<[u32; 2]> {
+        item.supply()?;
+        let loads = match item {
+            Item::Catapult => self.catapult(owner).loads,
+            _ => self.body(owner, item)?.loads,
+        };
+        Some([loads, item.most_loads()])
+    }
+
+    /// How much of something this person carries to a machine.
+    #[must_use]
+    pub fn carries(&self, owner: Owner, supply: Supply) -> u32 {
+        self.stocks[owner.index()].carried[supply.index()]
+    }
+
+    /// Everything that lies in a garden for its machines.
+    #[must_use]
+    pub fn lying(&self, owner: Owner) -> &[Lying] {
+        &self.stocks[owner.index()].lying
+    }
+
+    /// Whether an automatic machine was switched on.
+    #[must_use]
+    pub fn is_on(&self, owner: Owner, item: Item) -> bool {
+        self.body(owner, item).is_some_and(|body| body.on)
+    }
+
+    /// Makes every machine that aims by itself shoot at one place of the house of `foe`, instead of
+    /// at random places. For tests and measurements.
+    pub fn fix_target(&mut self, foe: Owner, place: Option<Vec3>) {
+        self.dice.fixed[foe.index()] = place;
+    }
+
+    /// Makes the machines of this person send so many shots to one place before they choose another.
+    /// They choose a new one each time if nobody asks for more.
+    pub fn stare(&mut self, owner: Owner, shots: u32) {
+        self.dice.stares[owner.other().index()] = shots;
+    }
+
+    /// Fills a machine to the brim or switches it on, without anybody beside it. For tests and
+    /// measurements.
+    pub fn make_ready(&mut self, owner: Owner, item: Item) {
+        if item == Item::Catapult {
+            self.catapults[owner.index()].loads = item.most_loads();
+        }
+        let mut slots = self.slots.iter_mut();
+        let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+        if let Some(body) = slot.and_then(|slot| slot.body.as_mut()) {
+            body.loads = item.most_loads();
+            body.on = true;
+        }
     }
 
     /// The machine that this person holds on to.
@@ -631,7 +711,6 @@ impl Tools {
     #[must_use]
     pub fn stand(&self, owner: Owner) -> Option<Vec3> {
         match self.holds(owner)? {
-            Item::Catapult => Some(self.catapult(owner).stand()),
             item if item.way() == Way::Shield => None,
             item => self.body(owner, item).map(Body::stand),
         }
@@ -645,6 +724,9 @@ impl Tools {
                 .filter(|owner| self.has_pile(*owner))
                 .map(|owner| Part::new(Model::Planks, self.pile(owner), crate::ahead(owner) + 0.3)),
         );
+        for stock in &self.stocks {
+            stock.show(out);
+        }
         for slot in &self.slots {
             slot.gadget.show(slot.body.as_ref(), out);
         }
@@ -656,6 +738,7 @@ impl Tools {
         if item == Item::Catapult {
             let machine = self.catapult(owner);
             return match machine.state {
+                CatapultState::Ready if machine.loads == 0 => Readiness::Empty,
                 CatapultState::Ready => Readiness::Ready,
                 CatapultState::Broken => Readiness::Broken,
                 _ => Readiness::Waiting(machine.wait()),
@@ -671,8 +754,18 @@ impl Tools {
         }
         match self.slot(owner, item) {
             None => Readiness::Ready,
-            Some(slot) if slot.body.is_some_and(|body| body.broken()) => Readiness::Broken,
-            Some(slot) => slot.gadget.readiness(),
+            Some(slot) => {
+                let ready = slot.gadget.readiness();
+                let Some(body) = &slot.body else { return ready };
+                match item.control() {
+                    _ if body.broken() => Readiness::Broken,
+                    Control::Loaded(_) if body.loads == 0 && ready == Readiness::Ready => {
+                        Readiness::Empty
+                    }
+                    Control::Automatic if !body.on => Readiness::Off,
+                    _ => ready,
+                }
+            }
         }
     }
 
@@ -727,12 +820,7 @@ impl Tools {
         if let Some(slot) = slots.find(|slot| slot.owner == owner && slot.used) {
             return slot.gadget.power();
         }
-        let full = if hands.holds == Some(Item::Catapult) {
-            catapult::FILL
-        } else {
-            Rock::FILL
-        };
-        hands.filled.map(|t| (t / full).min(1.0))
+        hands.filled.map(|t| (t / Rock::FILL).min(1.0))
     }
 
     #[must_use]
@@ -808,10 +896,6 @@ impl Tools {
         };
         hands.filled = None;
         self.events.push(Event::LetGo { owner, item });
-        let machine = &mut self.catapults[owner.index()];
-        if item == Item::Catapult && machine.state == CatapultState::Ready {
-            machine.power = 0.0;
-        }
     }
 
     fn let_go_of(&mut self, owner: Owner, item: Item) {
@@ -846,6 +930,111 @@ impl Tools {
             }
             Some(Done::Loaded) => self.events.push(Event::CatapultLoaded { owner, at }),
             None => {}
+        }
+        self.wind_up(owner, world);
+    }
+
+    /// The catapult looks for a place on the other house, turns there and pulls its arm, for as
+    /// long as there are stones.
+    fn wind_up(&mut self, owner: Owner, world: &impl World) {
+        let machine = &mut self.catapults[owner.index()];
+        if machine.state != CatapultState::Ready || machine.loads == 0 {
+            return;
+        }
+        if !machine.aims() {
+            // Half of the stones go for the walls.
+            let reach = if self.dice.roll() < 0.5 {
+                Reach::Above
+            } else {
+                Reach::Straight
+            };
+            let from = machine.muzzle();
+            let place = self.dice.place(world, owner.other(), from, reach);
+            if !place.is_some_and(|place| machine.aim_at(place)) {
+                return;
+            }
+        }
+        if !machine.turn() {
+            return;
+        }
+        machine.loads -= 1;
+        machine.state = CatapultState::WindingUp {
+            left: Catapult::WIND_UP,
+        };
+        let (at, landing) = (
+            machine.middle(),
+            aim::landing_of(world, machine.muzzle(), machine.velocity(), STONE),
+        );
+        let id = self.new_id();
+        self.stones.push(Stone {
+            owner,
+            id,
+            landing,
+            left: Catapult::WIND_UP + landing.seconds,
+            waits: true,
+        });
+        self.events.push(Event::WindUp { owner, at });
+    }
+
+    /// Lets new things for the machines turn up, and picks up what lies beside a person.
+    fn gather(&mut self, owner: Owner, person: &Person, world: &impl World) {
+        let stock = &mut self.stocks[owner.index()];
+        let dice = &mut self.dice;
+        stock.grow(&self.yards[owner.index()], world, || dice.roll());
+        if person.down {
+            return;
+        }
+        if let Some(Lying { supply, at, .. }) = stock.pick_up(person.feet()) {
+            self.events.push(Event::PickedUp { owner, supply, at });
+        }
+    }
+
+    /// Puts everything that fits into a machine.
+    fn load(&mut self, owner: Owner, item: Item) {
+        let Some(supply) = item.supply() else { return };
+        let carried = &mut self.stocks[owner.index()].carried[supply.index()];
+        if *carried == 0 {
+            return self.refuse(owner, Refusal::NothingToLoad(item));
+        }
+        let mut slots = self.slots.iter_mut();
+        let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+        let (loads, at) = match (item, slot.and_then(|slot| slot.body.as_mut())) {
+            (Item::Catapult, _) => {
+                let machine = &mut self.catapults[owner.index()];
+                let at = machine.middle();
+                (&mut machine.loads, at)
+            }
+            (_, Some(body)) => {
+                let at = body.middle();
+                (&mut body.loads, at)
+            }
+            (_, None) => return,
+        };
+        let more = (*carried).min(item.most_loads().saturating_sub(*loads));
+        *carried -= more;
+        *loads += more;
+        self.events.push(Event::Filled { owner, item, at });
+    }
+
+    fn switch_on(&mut self, owner: Owner, item: Item) {
+        let mut slots = self.slots.iter_mut();
+        let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+        if let Some(body) = slot.and_then(|slot| slot.body.as_mut()) {
+            body.on = true;
+            let at = body.middle();
+            self.events.push(Event::SwitchedOn { owner, item, at });
+        }
+    }
+
+    /// What the use key does at a machine that stands there and works.
+    fn use_of(&self, owner: Owner, item: Item) -> Option<Use> {
+        match item.control() {
+            Control::Aimed => Some(Use::TakeHold(item)),
+            Control::Loaded(_) => {
+                let [loads, most] = self.ammo(owner, item)?;
+                (loads < most).then_some(Use::Load(item))
+            }
+            Control::Automatic => (!self.is_on(owner, item)).then_some(Use::SwitchOn(item)),
         }
     }
 
@@ -899,7 +1088,7 @@ impl Tools {
             .filter_map(|job| Some((job.within(person)?, Use::Repair(*job))));
         let hold = self
             .holdable(owner)
-            .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, Use::TakeHold(item))));
+            .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, self.use_of(owner, item)?)));
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(owner) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
@@ -908,6 +1097,8 @@ impl Tools {
         let turn = |what: &Use| match what {
             Use::Repair(job) if job.kind == JobKind::Cracking => 0,
             Use::Repair(job) if begun.is_some_and(|work| work.is_on(job)) => 1,
+            // With empty arms this only says what is missing.
+            Use::Load(item) if item.supply().is_none_or(|s| self.carries(owner, s) == 0) => 3,
             _ => 2,
         };
         jobs.chain(hold)
@@ -936,6 +1127,8 @@ impl Tools {
                     self.events.push(Event::TookHold { owner, item });
                 }
                 Some(Use::LetGo(_)) => self.let_go(owner),
+                Some(Use::Load(item)) => self.load(owner, item),
+                Some(Use::SwitchOn(item)) => self.switch_on(owner, item),
                 Some(Use::TakePlanks) => {
                     self.hands[i].planks = MOST_PLANKS;
                     self.events.push(Event::TookPlanks { owner });
@@ -992,7 +1185,7 @@ impl Tools {
     fn fire(&mut self, owner: Owner, person: &Person, world: &impl World) {
         let intent = person.intent;
         if self.hands[owner.index()].tool != intent.tool {
-            // Nobody can hold the catapult and something else.
+            // Nobody can hold a machine and something else.
             self.let_go(owner);
             self.hands[owner.index()].filled = None;
         }
@@ -1006,7 +1199,6 @@ impl Tools {
         }
         let pressed = intent.fire && !hands.fired;
         match (hands.holds, intent.tool) {
-            (Some(Item::Catapult), _) => self.pull_catapult(owner, person, world),
             (None, Tool::Rocks) => self.throw_rock(owner, person),
             (None, Tool::PLANE) if pressed && self.kit(owner).has(Item::Plane) => {
                 self.call(owner, person, world);
@@ -1039,45 +1231,6 @@ impl Tools {
             velocity: look * speed,
         });
         self.events.push(Event::Threw { owner, at });
-    }
-
-    fn pull_catapult(&mut self, owner: Owner, person: &Person, world: &impl World) {
-        let hands = &mut self.hands[owner.index()];
-        let machine = &mut self.catapults[owner.index()];
-        if machine.state != CatapultState::Ready {
-            hands.filled = None;
-            let pressed = person.intent.fire && !hands.fired;
-            if pressed {
-                self.refuse(owner, Refusal::Loading);
-            }
-            return;
-        }
-        machine.turn(person.intent.yaw);
-        if person.intent.fire {
-            let filled = hands.filled.unwrap_or(0.0) + STEP;
-            hands.filled = Some(filled);
-            machine.power = (filled / catapult::FILL).min(1.0);
-            return;
-        }
-        if hands.filled.take().is_none() {
-            return;
-        }
-        machine.state = CatapultState::WindingUp {
-            left: Catapult::WIND_UP,
-        };
-        let (at, landing) = (
-            machine.middle(),
-            aim::landing_of(world, machine.muzzle(), machine.velocity(), STONE),
-        );
-        let id = self.new_id();
-        self.stones.push(Stone {
-            owner,
-            id,
-            landing,
-            left: Catapult::WIND_UP + landing.seconds,
-            waits: true,
-        });
-        self.events.push(Event::WindUp { owner, at });
     }
 
     fn call(&mut self, owner: Owner, person: &Person, world: &impl World) {

@@ -15,7 +15,7 @@ export const test = base.extend({
     async ({ page }, use) => {
       const problems = [];
       page.on("pageerror", (error) => problems.push(String(error)));
-      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
+      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}, ${request.failure()?.errorText}`));
       page.on("console", (message) => {
         // Chromium reports wrong WebGL calls as warnings.
         if (message.type() === "error" || /GL_INVALID|WebGL: INVALID/.test(message.text())) {
@@ -248,5 +248,43 @@ export async function attack(page, enough = 1, seconds = 600) {
       }
     },
     [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS],
+  );
+}
+
+/**
+ * Walks in the player's garden to the place that `find` picks from the state, until the feet are no
+ * more than `near` metres away. Picks it again all the time, because things come and go.
+ */
+export async function walkTo(page, find, near) {
+  await page.evaluate(
+    async ([find, near]) => {
+      const pick = new Function("state", `return (${find})(state)`);
+      const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
+      const held = new Set();
+      const hold = (code, down) => {
+        if (down !== held.has(code)) {
+          held[down ? "add" : "delete"](code);
+          send(down ? "keydown" : "keyup", code);
+        }
+      };
+      for (;;) {
+        const state = window.gameState();
+        const goal = pick(state);
+        const [x, z] = goal ? [goal[0] - state.you[0], goal[2] - state.you[2]] : [0, 0];
+        if (!goal || Math.hypot(x, z) < near) {
+          break;
+        }
+        // To the right and ahead, as the player looks.
+        const [sin, cos] = [Math.sin(state.yaw), Math.cos(state.yaw)];
+        const [right, ahead] = [x * cos + z * sin, x * sin - z * cos];
+        hold("KeyD", right > 0.15);
+        hold("KeyA", right < -0.15);
+        hold("KeyW", ahead > 0.15);
+        hold("KeyS", ahead < -0.15);
+        await new Promise((resolve) => setTimeout(resolve, 4));
+      }
+      [...held].forEach((code) => hold(code, false));
+    },
+    [find.toString(), near],
   );
 }

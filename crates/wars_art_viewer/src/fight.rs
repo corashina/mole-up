@@ -24,6 +24,8 @@ const SHOT: (f32, f32) = (0.96, 14.0);
 const PLANE: f32 = 25.0;
 
 pub struct Fight {
+    /// With light in the air and a glow.
+    pub rich: bool,
     renderer: Renderer,
     sim: Sim,
     materials: Vec<PieceMaterial>,
@@ -73,7 +75,10 @@ impl Fight {
             .iter()
             .zip(&sites)
             .flat_map(|(owner, site)| wars_homes::furniture(&site.home, &plot, *owner))
-            .map(|b| Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass))
+            .map(|b| Furniture {
+                hangs: b.hangs.map(|at| at.to_array().into()),
+                ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
+            })
             .collect();
         sim.furnish(&furniture);
         renderer.set_level(Level {
@@ -100,6 +105,7 @@ impl Fight {
         let theirs = yours.split_off(count);
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
+            rich: true,
             materials: sim.materials().map(level::material).collect(),
             renderer,
             sim,
@@ -237,6 +243,9 @@ impl Fight {
                 Event::Impact { at, energy, .. } if energy > 60.0 => {
                     (Burst::Crash((energy / 4000.0).sqrt().clamp(0.15, 1.0)), at)
                 }
+                Event::Crumbled { at, count, .. } => {
+                    (Burst::Crash((0.1 + 0.03 * count as f32).min(0.4)), at)
+                }
                 _ => continue,
             };
             self.renderer.burst(what, at.to_array(), [0.0, 1.0, 0.0]);
@@ -356,10 +365,10 @@ impl Fight {
         let blend = self.left / STEP;
         let pieces = (0..self.sim.pieces().len()).map(|i| {
             let pose = self.sim.piece_pose_between(i, blend);
-            level::place(pose, self.sim.piece_cracks(i))
+            level::place(pose, self.sim.piece_cracks(i), self.sim.piece_size(i))
         });
         let furniture = (0..self.sim.furniture().len())
-            .map(|i| level::place(self.sim.furniture_pose_between(i, blend), 0.0));
+            .map(|i| level::place(self.sim.furniture_pose_between(i, blend), 0.0, 1.0));
         let places: Vec<Place> = pieces.chain(furniture).collect();
         let person = |kind, x: f32, z: f32| Person {
             kind,
@@ -384,6 +393,7 @@ impl Fight {
             yaw: 0.0,
             power: 0.5,
             since: self.since,
+            loaded: true,
             broken: self.broken,
         };
         let theirs = Catapult {
@@ -430,6 +440,7 @@ impl Fight {
             planes: &planes,
             animals: if scene.name == "animals" { &herd } else { &[] },
             marks: &self.marks(),
+            rich: self.rich,
             hands: scene.inside.then_some(Hands {
                 hold,
                 ..Hands::default()

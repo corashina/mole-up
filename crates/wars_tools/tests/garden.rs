@@ -106,6 +106,12 @@ impl Fight {
         }
     }
 
+    /// Loads a machine or switches it on, and gives it a place to shoot at.
+    fn start(&mut self, who: Owner, item: Item, target: Vec3) {
+        self.tools.fix_target(who.other(), Some(target));
+        self.tools.make_ready(who, item);
+    }
+
     /// Aims a weapon at a place and shoots.
     fn shoot(&mut self, who: Owner, weapon: Weapon, target: Vec3) {
         let item = weapon.item().expect("an item");
@@ -284,8 +290,8 @@ fn what_lies_on_the_other_side_stays_there() {
 fn six_rockets_fly_after_a_warning() {
     let mut fight = Fight::new(&[Item::Fireworks], &[]);
     fight.people[1].eye.x = 4.5;
-    fight.take(YOU, Item::Fireworks);
-    fight.shoot(YOU, Weapon::Fireworks, WALL);
+    fight.start(YOU, Item::Fireworks, WALL);
+    fight.step();
     let threat = fight.tools.threats(THEM).next().expect("a warning");
     fight.wait(1.4);
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 0);
@@ -296,15 +302,18 @@ fn six_rockets_fly_after_a_warning() {
         hits.iter()
             .all(|(_, at)| at.distance(WALL) < threat.radius + 1.0)
     );
-    fight.shoot(YOU, Weapon::Fireworks, WALL);
     fight.wait(3.0);
-    assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 6, "loading");
+    assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 6, "it waits");
+    fight.wait(150.0);
+    let all = 6 * Item::Fireworks.most_loads() as usize;
+    assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), all);
+    let empty = fight.tools.readiness(YOU, Item::Fireworks);
+    assert_eq!(empty, Readiness::Empty);
 }
 
 #[test]
 fn a_rocket_makes_a_plane_drop_its_load_early() {
     let mut fight = Fight::new(&[Item::Fireworks], &[Item::Plane]);
-    fight.take(YOU, Item::Fireworks);
     // The neighbour calls a plane for your roof.
     let roof = Vec3::new(0.0, 5.9, 9.0);
     let eye = fight.people[1].eye;
@@ -318,24 +327,9 @@ fn a_rocket_makes_a_plane_drop_its_load_early() {
     };
     fight.step();
     let goal = fight.tools.plane(THEM).expect("it comes").at;
-    // The match is lit just after the plane has come into sight.
-    while fight
-        .tools
-        .plane(THEM)
-        .is_some_and(|plane| plane.left > 3.8)
-    {
-        fight.step();
-    }
-    let look = Intent {
-        yaw: 0.0,
-        pitch: 1.1,
-        fire: true,
-        ..Intent::default()
-    };
-    *fight.intent(YOU) = look;
-    fight.step();
-    fight.intent(YOU).fire = false;
-    fight.wait(6.0);
+    fight.start(YOU, Item::Fireworks, WALL);
+    fight.wait(0.5);
+    fight.wait(12.0);
     assert!(fight.moments(Item::Fireworks, Moment::Stopped) >= 1);
     let (load, at, _) = fight.launched()[0];
     assert!(matches!(load, Load::Piano | Load::Bathtub));
@@ -347,8 +341,8 @@ fn a_rocket_makes_a_plane_drop_its_load_early() {
 fn the_lawnmower_rams_the_house_three_times() {
     let mut fight = Fight::new(&[Item::Lawnmower], &[]);
     fight.people[1].eye.x = 4.5;
-    fight.take(YOU, Item::Lawnmower);
-    fight.shoot(YOU, Weapon::Lawnmower, WALL);
+    fight.start(YOU, Item::Lawnmower, WALL);
+    fight.step();
     assert_eq!(fight.moments(Item::Lawnmower, Moment::Warns), 1);
     let mut warned = 0.0;
     while fight.strikes(Load::Mower).is_empty() {
@@ -368,14 +362,9 @@ fn the_lawnmower_rams_the_house_three_times() {
     );
     assert_eq!(fight.moments(Item::Lawnmower, Moment::Stopped), 1);
     assert!(fight.tools.body(YOU, Item::Lawnmower).expect("theirs").away);
-    fight.wait(17.0);
-    assert!(
-        !fight
-            .tools
-            .body(YOU, Item::Lawnmower)
-            .expect("a new one")
-            .away
-    );
+    fight.wait(27.0);
+    let starts = fight.moments(Item::Lawnmower, Moment::Fires);
+    assert_eq!(starts, 2, "it goes again by itself");
 }
 
 #[test]
@@ -385,8 +374,7 @@ fn a_rock_turns_the_lawnmower_around() {
         eye: p.eye + Vec3::X * 4.8,
         ..p
     });
-    fight.take(YOU, Item::Lawnmower);
-    fight.shoot(YOU, Weapon::Lawnmower, WALL);
+    fight.start(YOU, Item::Lawnmower, WALL);
     fight.wait(3.0);
     let mower = fight.parts(Model::Lawnmower)[0];
     fight.tools.hit(Load::Rock, mower.at);
@@ -402,8 +390,7 @@ fn a_rock_turns_the_lawnmower_around() {
 fn the_lawnmower_breaks_a_machine_in_its_way() {
     let mut fight = Fight::new(&[Item::Lawnmower], &[Item::Slingshot]);
     let machine = fight.tools.body(THEM, Item::Slingshot).expect("there").at;
-    fight.take(YOU, Item::Lawnmower);
-    fight.shoot(YOU, Weapon::Lawnmower, machine);
+    fight.start(YOU, Item::Lawnmower, machine);
     fight.wait(8.0);
     let hits = fight.strikes(Load::Mower);
     assert!(
@@ -449,9 +436,10 @@ fn water_reaches_the_wall_and_runs_out() {
 #[test]
 fn the_leaf_blower_sends_rockets_and_pans_back() {
     let mut fight = Fight::new(&[Item::LeafBlower], &[Item::Fireworks, Item::FryingPan]);
-    fight.take(THEM, Item::Fireworks);
     let you = fight.people[0].eye;
-    fight.shoot(THEM, Weapon::Fireworks, you - Vec3::Y * 0.3);
+    fight.start(THEM, Item::Fireworks, you - Vec3::Y * 0.3);
+    let box_of_rockets = fight.tools.body(THEM, Item::Fireworks).expect("there");
+    fight.people[1].eye = box_of_rockets.stand() + Vec3::Y * 1.6;
     fight.take(YOU, Item::LeafBlower);
     // Between the box that the rockets come from and the house.
     let way = Vec3::new(3.5, 0.0, -8.0) - you;

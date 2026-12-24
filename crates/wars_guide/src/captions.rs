@@ -123,10 +123,6 @@ impl Captions {
                 owner: THEM, at, ..
             } => self.say("A plane hums", at, 2),
             Event::Hammered { owner: THEM, at } => self.say("Hammering next door", at, 0),
-            Event::CatapultLoaded {
-                owner: Owner::You,
-                at,
-            } => self.say("Your catapult is loaded", at, 1),
             Event::MachineBroke { owner, at } => self.say(
                 of(owner, "Your catapult breaks", "Their catapult breaks"),
                 at,

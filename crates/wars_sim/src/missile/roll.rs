@@ -77,7 +77,7 @@ impl Flying {
         }
 
         let here = self.missile.at;
-        if let Some(rubble) = house.touching(here, radius).filter(|&i| !house.standing(i)) {
+        if let Some(rubble) = house.touching_rubble(here, radius) {
             // It pushes rubble aside, also heavy pieces.
             let energy = self.missile.kind.mass() * speed * speed / 2.0 * AT_RUBBLE;
             house.push_piece(rubble, ahead, energy);

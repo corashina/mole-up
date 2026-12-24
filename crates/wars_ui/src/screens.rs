@@ -6,6 +6,7 @@
 use crate::controls::{Binding, GameAction};
 use crate::settings::{Settings, Slider, Toggle};
 use wars_gear::save::{Loaded, SaveError};
+use wars_tools::Tool;
 
 /// One screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub enum Screen {
     Shop,
     /// In a fight, with only the display showing.
     Playing,
+    /// Everything that the player has with them, over the fight, which waits.
+    Arsenal,
     /// The pause menu.
     Pause,
     /// Volumes, comfort and controls.
@@ -104,6 +107,15 @@ impl From<&SaveError> for Notice {
     }
 }
 
+/// Something in the arsenal that the player wants to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    /// A tool for the hand, or something that stands in the garden.
+    Tool(Tool),
+    /// The pile of planks.
+    Planks,
+}
+
 /// What the interface asks the game to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UiAction {
@@ -117,6 +129,8 @@ pub enum UiAction {
     Buy(String),
     /// Take the tool with this id along, or leave it at home, and call `Ui::show_progress`.
     Pack(String),
+    /// Take this in the hand, or show the way to it if it stands in the garden.
+    Take(Pick),
     /// Unload the current house.
     LeaveHouse,
     /// The world must stand still.
@@ -136,6 +150,10 @@ pub enum Command {
     Back,
     OpenHouses(Mode),
     OpenShop,
+    /// Open the shop at the tool with this id.
+    OpenShopAt(String),
+    OpenArsenal,
+    Take(Pick),
     OpenSettings,
     /// Get ready for a house, by its place in the list.
     Meet(usize),
@@ -172,6 +190,8 @@ pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
     last_met: usize,
+    /// Id of the tool that the player looks for in the shop.
+    looks_for: Option<String>,
     mode: Mode,
 }
 
@@ -186,6 +206,7 @@ impl Default for Screens {
             stack: vec![title],
             listening: None,
             last_met: 0,
+            looks_for: None,
             mode: Mode::default(),
         }
     }
@@ -208,6 +229,11 @@ impl Screens {
     /// The mode that the player chose last.
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// Id of the tool that the player looks for in the shop, if they came for one.
+    pub fn looks_for(&self) -> Option<&str> {
+        self.looks_for.as_deref()
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -281,7 +307,26 @@ impl Screens {
                 self.open(Screen::Houses, button);
                 return Some(UiAction::Play(mode));
             }
-            Command::OpenShop => self.open(Screen::Shop, button),
+            Command::OpenShop => {
+                self.looks_for = None;
+                self.open(Screen::Shop, button);
+            }
+            Command::OpenShopAt(id) => {
+                self.looks_for = Some(id);
+                self.open(Screen::Shop, button);
+            }
+            Command::OpenArsenal => {
+                if self.top() == Screen::Playing {
+                    self.push(Screen::Arsenal);
+                    return Some(UiAction::Pause);
+                }
+            }
+            Command::Take(pick) => {
+                if self.top() == Screen::Arsenal {
+                    self.pop();
+                    return Some(UiAction::Take(pick));
+                }
+            }
             Command::OpenSettings => self.open(Screen::Settings, button),
             Command::Meet(house) => {
                 self.last_met = house;
@@ -343,7 +388,7 @@ impl Screens {
                 self.push(Screen::Pause);
                 Some(UiAction::Pause)
             }
-            Screen::Pause => {
+            Screen::Pause | Screen::Arsenal => {
                 self.pop();
                 Some(UiAction::Resume)
             }
@@ -519,6 +564,27 @@ mod tests {
         assert!(player.screens.is_paused());
         assert_eq!(player.does(Command::Back), Some(UiAction::Resume));
         assert!(!player.screens.is_paused());
+    }
+
+    #[test]
+    fn the_fight_waits_while_the_player_looks_through_the_arsenal() {
+        let mut player = in_house();
+        assert_eq!(player.does(Command::OpenArsenal), Some(UiAction::Pause));
+        assert_eq!(player.screens.top(), Screen::Arsenal);
+        assert!(player.screens.is_paused());
+        let pick = Pick::Tool(Tool::Rocks);
+        assert_eq!(player.does(Command::Take(pick)), Some(UiAction::Take(pick)));
+        assert_eq!(player.screens.top(), Screen::Playing);
+        player.does(Command::OpenArsenal);
+        assert_eq!(player.does(Command::Back), Some(UiAction::Resume));
+        assert_eq!(player.screens.top(), Screen::Playing);
+    }
+
+    #[test]
+    fn there_is_no_arsenal_outside_of_a_fight() {
+        let mut player = at_title();
+        assert_eq!(player.does(Command::OpenArsenal), None);
+        assert_eq!(player.screens.top(), Screen::Title);
     }
 
     #[test]

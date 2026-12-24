@@ -1,11 +1,13 @@
 //! GLSL ES 3.00 sources and the light settings that go with them.
 //!
 //! One program draws every solid thing. It costs six texture reads per pixel (stains, detail and
-//! four filtered shadow) and has no post-processing.
+//! four filtered shadow), one more near the eye and two more for a lawn. Everything that a player needs to see is here.
+//! What only makes the picture richer is in [`crate::finish`].
 
 use crate::detail;
 use crate::mesh::Material;
 use crate::palette::{self, Rgb};
+use crate::texture;
 use glam::Vec3;
 
 /// Joints a single draw can use. Rigid models use joint 0 only.
@@ -20,7 +22,8 @@ mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
-/// thousands move in one draw call. The fourth number tells how cracked it is.
+/// thousands move in one draw call. The fourth number tells how cracked it is, and the square of
+/// the quaternion's length how large.
 const PIECES: &str = "uniform highp sampler2D u_poses;
 ivec2 texel() {
     int i = int(a_info.y + 0.5) + 256 * int(a_info.w + 0.5);
@@ -32,10 +35,11 @@ mat4 joint() {
     vec4 p = texelFetch(u_poses, at, 0);
     vec4 q = texelFetch(u_poses, at + ivec2(1, 0), 0);
     vec3 d = q.xyz * 2.0, a = q.xyz * d, b = q.xxy * d.yzz, c = q.www * d;
+    float size = dot(q, q);
     return mat4(
-        vec4(1.0 - a.y - a.z, b.x + c.z, b.y - c.y, 0.0),
-        vec4(b.x - c.z, 1.0 - a.x - a.z, b.z + c.x, 0.0),
-        vec4(b.y + c.y, b.z - c.x, 1.0 - a.x - a.y, 0.0),
+        vec4(size - a.y - a.z, b.x + c.z, b.y - c.y, 0.0),
+        vec4(b.x - c.z, size - a.x - a.z, b.z + c.x, 0.0),
+        vec4(b.y + c.y, b.z - c.x, size - a.x - a.y, 0.0),
         vec4(p.xyz, 1.0));
 }";
 
@@ -75,6 +79,18 @@ fn with_placing(source: &str, p: Placing) -> String {
 /// Side length of the one shadow map, in texels.
 pub const SHADOW_SIZE: u32 = 1024;
 
+/// Ends each picture shader: a little more colour and contrast, and noise too weak to see, without
+/// which a clear sky has stripes.
+const GRADE: &str = "vec3 grade(vec3 c) {
+    c = max(mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.14), 0.0);
+    c = sqrt(min(c, 1.0));
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+    return c + (fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) - 0.5) / 255.0;
+}";
+
+/// Metres that the alpha of a picture can hold, see [`crate::finish`].
+pub const REACH: f32 = 64.0;
+
 const SOLID_VERTEX: &str = "#version 300 es
 precision highp float;
 layout(location=0) in vec3 a_pos;
@@ -85,6 +101,8 @@ uniform mat4 u_view_proj;
 uniform mat4 u_shadow_proj;
 // One room in each: the low corner with a 1, the high corner, the lamp.
 uniform mat4 u_rooms[12];
+// Seconds, strength, and half the size of the plot.
+uniform vec4 u_wind;
 //JOINT
 out vec3 v_world;
 out vec3 v_local;
@@ -103,6 +121,14 @@ flat out vec3 v_up;
 void main() {
     mat4 m = joint();
     vec4 w = m * vec4(a_pos, 1.0);
+    // Leaves and blades of grass move, more so high up. The land beyond the fence stands still.
+    if (u_wind.y > 0.0 && w.y > 0.02 && all(lessThan(abs(w.xz), u_wind.zw))) {
+        float leaves = abs(a_info.x - 13.0) < 0.5 ? 0.014 * min(w.y, 4.0)
+            : abs(a_info.x - 3.0) < 0.5 ? 0.11 * min(w.y, 0.25) : 0.0;
+        float t = u_wind.x * 1.7 + dot(w.xz, vec2(0.55, 0.35));
+        float gust = 0.6 + 0.4 * sin(u_wind.x * 0.37 + w.x * 0.11);
+        w.xz += u_wind.y * leaves * gust * vec2(sin(t) + 0.5 * sin(t * 2.7 + w.y * 3.0), cos(t * 0.8));
+    }
     v_world = w.xyz;
     v_normal = mat3(m) * a_normal.xyz;
     // Patterns stick to the model, turned so that wood grain runs along Y.
@@ -151,7 +177,20 @@ pub fn solid_fragment() -> String {
 const vec4 LAYERS[{n}] = vec4[{n}]({layers});
 const float GLOSS[{n}] = float[{n}]({gloss});"
     );
-    SOLID_FRAGMENT.replace("//LAYERS", &code)
+    SOLID_FRAGMENT
+        .replace("//LAYERS", &code)
+        .replace("//GRADE", GRADE)
+        .replace(
+            "CELLS_PER_METRE",
+            &format!("{:.5}", 2.2 / texture::CELLS as f32),
+        )
+        .replace(
+            "CELL_EDGE_METRES",
+            &format!("{:.5}", texture::CELL_EDGE / 2.2),
+        )
+        .replace("SHINY_NUMBER", &(Material::Shiny as u8).to_string())
+        .replace("SOFT_NUMBER", &(Material::Soft as u8).to_string())
+        .replace("REACH_METRES", &format!("{REACH:.1}"))
 }
 
 /// How much a surface shines, 0 to 1.
@@ -171,6 +210,7 @@ precision highp float;
 precision mediump sampler2DShadow;
 precision mediump sampler2DArray;
 //LAYERS
+//GRADE
 in vec3 v_world;
 in vec3 v_local;
 in vec3 v_normal;
@@ -183,6 +223,8 @@ flat in int v_side;
 flat in vec3 v_across;
 flat in vec3 v_up;
 uniform sampler2D u_pattern;
+// Clouds and cracks, see [`crate::texture::Sheet`].
+uniform sampler2D u_sheet;
 uniform sampler2DArray u_detail;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_eye;
@@ -196,31 +238,19 @@ uniform vec4 u_lamp;
 uniform vec4 u_deep;
 // Where something is about to land, one in each column: x, z, radius, strength.
 uniform mat4 u_marks;
+// Haze starts so far away, how much the sun colours it, and seconds.
+uniform vec4 u_air;
+uniform vec3 u_zenith;
+uniform vec3 u_horizon;
+// Baked shade of the lawn: red at things in the garden, green at the houses.
+uniform sampler2D u_yard;
+// Half the size of the plot, and how much of your and the neighbour's house still stands.
+uniform vec4 u_plot;
+// Metres from the eye that have the finest detail. 0 on a slow PC.
+uniform vec4 u_near;
 out vec4 frag;
 
-const int GRIT = 2, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
-
-vec2 cell_point(vec2 i) {
-    vec2 h = fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5);
-    return i + 0.15 + 0.7 * h;
-}
-
-// Distance to the border between the two nearest random points.
-float cell_edge(vec2 p) {
-    vec2 i = floor(p), best = vec2(0.0);
-    float near = 9.0, edge = 9.0;
-    for (int k = 0; k < 9; k++) {
-        vec2 q = cell_point(i + vec2(float(k % 3), float(k / 3)) - 1.0) - p;
-        float d = dot(q, q);
-        if (d < near) { near = d; best = q; }
-    }
-    for (int k = 0; k < 9; k++) {
-        vec2 q = cell_point(i + vec2(float(k % 3), float(k / 3)) - 1.0) - p;
-        vec2 gap = q - best;
-        if (dot(gap, gap) > 1e-4) edge = min(edge, dot(0.5 * (q + best), normalize(gap)));
-    }
-    return edge;
-}
+const int GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
 
 void main() {
     vec3 base = v_color.rgb * v_color.rgb;
@@ -259,17 +289,39 @@ void main() {
             base *= 1.0 + look.w * (stain - 0.42) * 1.5;
         } else if (kind == GRASS || kind == LEAVES) {
             base *= mix(vec3(0.84, 0.94, 1.0), vec3(1.16, 1.06, 0.78), look.w);
+            // Large lush and dry places, so that a meadow is not one colour.
+            float dry = textureLod(u_pattern, v_world.xz * 0.043, 0.0).r;
+            base *= mix(vec3(0.74, 0.90, 0.82), vec3(1.10, 1.02, 0.86), smoothstep(0.25, 0.75, dry));
+        }
+        // A fine grain, so that a wall right in front of the eye is not smooth.
+        if (dist < u_near.x) {
+            float grain = texture(u_pattern, p * 3.1).g;
+            float much = kind == 0 ? 0.10 : kind == SHINY ? 0.0 : 0.30;
+            base *= 1.0 + (grain - 0.5) * much * (1.0 - smoothstep(u_near.x * 0.3, u_near.x, dist));
         }
         if (v_crack > 0.02) {
             // Cracks run between random cells, thin at first, then longer and wider.
             float width = 0.003 + 0.007 * v_crack;
-            float line = smoothstep(width + fwidth(p.x) + fwidth(p.y), width * 0.5, cell_edge(p * 2.2) / 2.2);
+            float line = smoothstep(width + fwidth(p.x) + fwidth(p.y), width * 0.5, texture(u_sheet, p * CELLS_PER_METRE).g * CELL_EDGE_METRES);
             float reach = smoothstep(0.88 - 0.31 * v_crack, 0.95 - 0.31 * v_crack, texture(u_pattern, p * 0.33 + 0.6).r * 0.6 + 0.35);
             base *= 1.0 - 0.88 * line * reach;
         }
         // Lean the normal against the slope.
         n = normalize(n - (look.x * 4.0 - 2.0) * v_across - (look.y * 4.0 - 2.0) * v_up);
         float shiny = GLOSS[kind];
+
+        // Things stand on the ground, not over it: the lawn is darker around them, and so is
+        // the foot of a wall.
+        if (v_world.y < 0.6 && v_world.y > -0.4) {
+            float flat_ = smoothstep(0.3, 0.8, v_normal.y);
+            if (flat_ > 0.0) {
+                vec2 near = textureLod(u_yard, v_world.xz / u_plot.xy * 0.5 + 0.5, 0.0).rg;
+                float shade = max(near.r, near.g * (v_world.z > 0.0 ? u_plot.z : u_plot.w));
+                open *= 1.0 - 0.75 * shade * flat_ * (1.0 - smoothstep(0.05, 0.4, v_world.y));
+            }
+            float foot = clamp(1.0 - 2.4 * v_world.y, 0.0, 1.0);
+            open *= 1.0 - 0.38 * (1.0 - flat_) * min(foot * foot, 1.0);
+        }
 
         float lit = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -289,6 +341,13 @@ void main() {
         float warm = smoothstep(0.0, 0.3, u_sun.r - u_sun.b);
         light += u_sun * vec3(0.30, 0.09, 0.05) * warm * smoothstep(0.35, 0.0, abs(d - 0.05)) * lit;
         light += mix(mix(u_ground, u_sky, n.y * 0.5 + 0.5), u_deep.rgb * (n.y * 0.25 + 0.75), deep) * low;
+        // The sunny lawn lights what is low and does not face the sky.
+        light += u_sun * u_ground * (0.42 - 0.40 * n.y) * exp(-0.45 * max(v_world.y, 0.0)) * open * (1.0 - deep);
+        // The sun shines through leaves and grass.
+        if (kind == LEAVES || kind == GRASS || kind == SOFT) {
+            float through = max(dot(-v, u_sun_dir), 0.0);
+            light += u_sun * vec3(0.34, 0.36, 0.10) * through * through * through * mix(0.25, 1.0, lit) * open;
+        }
 
         // The lamp of the room. Its shade keeps the light off the ceiling.
         if (v_lamp.w > 0.01) {
@@ -312,6 +371,17 @@ void main() {
         glint += shiny * (u_sun * lit * key * pow(max(dot(n, h), 0.0), tight) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
         base = base * light + glint * 0.6;
+        // Glass, metal and enamel show the sky, its clouds and the meadow.
+        if (kind == SHINY) {
+            vec3 r = reflect(-v, n);
+            float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
+            vec3 seen = mix(u_horizon, u_zenith, smoothstep(0.0, 0.6, r.y));
+            seen += (0.35 * u_sun + 0.2 * u_sky) * smoothstep(0.50, 0.62, cloud) * smoothstep(0.02, 0.2, r.y);
+            seen = mix(u_ground * 0.45, seen, smoothstep(-0.06, 0.03, r.y));
+            float bent = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+            float share = (0.26 + 0.60 * bent * bent * bent) * mix(0.4, 1.0, open) * (1.0 - 0.75 * min(v_lamp.w, 1.0)) * (1.0 - deep);
+            base = mix(base, seen, share);
+        }
 
         float top = smoothstep(0.1, 0.4, v_normal.y);
         for (int i = 0; i < 4 && u_marks[i].w > 0.0; i++) {
@@ -323,9 +393,13 @@ void main() {
         }
     }
 
-    base = mix(u_fog.rgb, base, exp(-dist * u_fog.w));
+    // Haze, brighter towards the sun. What is near stays clear.
+    float sunward = max(dot(-v, u_sun_dir), 0.0);
+    vec3 haze = u_fog.rgb + u_sun * u_air.y * sunward * sunward * sunward * sunward;
+    base = mix(haze, base, exp(-max(dist - u_air.x, 0.0) * u_fog.w));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
-    frag = vec4(sqrt(clamp(base, 0.0, 1.0)), 1.0);
+    // The distance is for the light in the air. A canvas ignores it.
+    frag = vec4(grade(base), sqrt(min(dist / REACH_METRES, 1.0)));
 }";
 
 const SHADOW_VERTEX: &str = "#version 300 es
@@ -355,24 +429,60 @@ void main() {
     gl_Position = vec4(p, 1.0, 1.0);
 }";
 
-pub const SKY_FRAGMENT: &str = "#version 300 es
+/// The sky with painted clouds, and stars at night.
+pub fn sky_fragment() -> String {
+    SKY_FRAGMENT.replace("//GRADE", GRADE)
+}
+
+const SKY_FRAGMENT: &str = "#version 300 es
 precision highp float;
+//GRADE
 in vec3 v_dir;
+// How thick the clouds are, see [`crate::texture::Sheet`].
+uniform sampler2D u_sheet;
 uniform vec3 u_sun_dir;
 uniform vec3 u_top;
 uniform vec3 u_horizon;
 uniform vec3 u_sun;
+// As for solid things. The last number is how dark the night is.
+uniform vec4 u_air;
 out vec4 frag;
+
 void main() {
     vec3 d = normalize(v_dir);
-    vec3 c = mix(u_horizon, u_top, smoothstep(-0.12, 0.42, d.y));
+    vec3 c = mix(u_horizon, u_top, smoothstep(-0.10, 0.55, d.y));
     float band = clamp(d.y * 2.6 + 0.25, 0.0, 1.0);
+    float day = min(dot(u_horizon, vec3(0.476)), 1.0);
     // A pale band, as strong as the daylight allows.
-    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0 * min(dot(u_horizon, vec3(0.476)), 1.0);
+    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0 * day;
     float s = max(dot(d, u_sun_dir), 0.0);
     c += u_sun * vec3(0.21, 0.165, 0.118) * pow(s, 8.0);
-    c = mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.9965, 0.998, s));
-    frag = vec4(sqrt(clamp(c, 0.0, 1.0)), 1.0);
+    if (u_air.w > 0.0 && d.y > 0.0) {
+        vec3 g = d * 90.0;
+        vec3 cell = floor(g);
+        float h = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
+        float r = length(fract(g) - 0.5);
+        float twinkle = 0.7 + 0.3 * sin(u_air.z * 2.0 + h * 900.0);
+        c += u_air.w * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
+    }
+    // The disc of the sun or moon.
+    vec3 disc = mix(vec3(1.0, 0.93, 0.72), vec3(0.93, 0.95, 1.0), u_air.w);
+    c += disc * (0.10 * pow(s, 90.0) + 0.25 * pow(s, 900.0));
+    c = mix(c, disc, smoothstep(0.9965, 0.9975, s));
+    if (d.y > 0.015) {
+        vec2 p = (d.xz / (d.y + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19;
+        float thick = texture(u_sheet, p).r;
+        // The sun finds a gap.
+        float cover = smoothstep(0.50, 0.585, thick) * (1.0 - 0.85 * smoothstep(0.90, 0.99, s));
+        // Thicker towards the sun means shade on this side.
+        float shade = clamp((texture(u_sheet, p + u_sun_dir.xz * 0.03).r - thick) * 5.0 + 0.42 + (thick - 0.55) * 1.6, 0.0, 1.0);
+        vec3 bright = min(u_sun * 0.42 + c * 0.35 + 0.16 * day, vec3(1.15));
+        vec3 dark = mix(c, u_top * 0.55 + u_horizon * 0.42, 0.75);
+        vec3 body = mix(bright, dark, shade);
+        body += u_sun * 0.25 * pow(s, 6.0) * (1.0 - cover * 0.5);
+        c = mix(c, body, cover * smoothstep(0.015, 0.14, d.y) * 0.94);
+    }
+    frag = vec4(grade(c), 1.0);
 }";
 
 /// Dust, dirt and sparks. Four vertices as a strip, one instance per sprite,
@@ -421,6 +531,11 @@ void main() {
         float star = 1.0 - smoothstep(0.0, 0.35, abs(v_uv.x * v_uv.y) * 6.0 + r * 0.35);
         a = star * v_color.a;
         c *= 2.0;
+    }
+    if (v_kind.x > 2.5) {
+        // Something tiny that shines: pollen in the sun or a firefly.
+        a = v_color.a * (exp(-r * r * 9.0) - 0.02) * step(r, 0.95);
+        c = v_color.rgb * v_color.rgb * 1.3;
     }
     frag = vec4(sqrt(clamp(c, 0.0, 1.0)), a);
 }";

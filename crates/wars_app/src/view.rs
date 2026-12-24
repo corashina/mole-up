@@ -2,6 +2,7 @@
 
 use std::f32::consts::PI;
 
+use wars_art::garden::Lot;
 use wars_art::home::{Body, Home};
 use wars_core::Owner;
 use wars_feel::Sway;
@@ -11,13 +12,13 @@ use wars_render::{
     PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use wars_rival::Doing;
-use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Vector};
+use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{
     Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
 
 use crate::things::{flies, thing};
-use crate::{Fight, animals, neighbours};
+use crate::{Fight, animals, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -44,6 +45,8 @@ pub struct Moment {
     pub seconds: f32,
     pub sway: Sway,
     pub hands: Option<Hands>,
+    /// Whether there is time for light in the air and a glow.
+    pub rich: bool,
 }
 
 impl Moment {
@@ -68,6 +71,8 @@ pub struct View {
     parts: Vec<Part>,
     /// Furniture of both houses that falls by itself, where it stands at the start.
     furniture: Vec<Body>,
+    /// What else is in your way in your house and garden.
+    solids: Vec<Solid>,
     /// The two houses whose models the renderer has, by their ids.
     houses: Option<[String; 2]>,
     /// The looks of the houses, until the renderer has all of them.
@@ -90,6 +95,7 @@ impl View {
             things: Vec::new(),
             parts: Vec::new(),
             furniture: Vec::new(),
+            solids: Vec::new(),
             houses: None,
             homes_due: None,
             houses_due: 0,
@@ -129,18 +135,25 @@ impl View {
             self.furniture
                 .extend(wars_homes::furniture(home, &plot, owner));
         }
+        // Only you walk through a house, and the fence keeps you on your side.
+        let you = Owner::You;
+        let (own, home) = (houses[you.index()], &homes[you.index()]);
+        self.solids = wars_homes::solids(home, own, &plot, you)
+            .iter()
+            .map(solid)
+            .collect();
         let mut homes = homes.into_iter();
         self.renderer.set_level(Level {
             half: (x, z),
             fence_height: plot.fence_height,
             sites: Owner::BOTH.map(|owner| {
-                let house = houses[owner.index()];
-                let [west, back, east, front] = house.outline();
+                let home = homes.next().expect("each house has a look");
+                let Lot { house, middle, .. } =
+                    wars_homes::lot(&home, houses[owner.index()], &plot, owner);
                 Site {
-                    // The garden leaves room for a house around the middle.
-                    house: (2.0 * east.max(-west), 2.0 * front.max(-back)),
-                    middle: plot.middle[owner.index()] * owner.sign(),
-                    home: homes.next().expect("each house has a look"),
+                    house,
+                    middle,
+                    home,
                 }
             }),
         });
@@ -151,6 +164,12 @@ impl View {
     #[must_use]
     pub fn furniture(&self) -> Vec<Furniture> {
         self.furniture.iter().map(boxed).collect()
+    }
+
+    /// What else is in your way, for [`wars_sim::Sim::stand`].
+    #[must_use]
+    pub fn solids(&self) -> &[Solid] {
+        &self.solids
     }
 
     /// Loads the next part of a fight: some of the soil, a part of a house or of the gardens, or
@@ -225,11 +244,12 @@ impl View {
             place(
                 sim.piece_pose_between(piece, blend),
                 sim.piece_cracks(piece),
+                sim.piece_size(piece),
             )
         }));
         self.places.extend(
             (0..sim.furniture().len())
-                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0)),
+                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0, 1.0)),
         );
         self.things.clear();
         self.things.extend(things(fight, blend));
@@ -285,6 +305,7 @@ impl View {
             planes: &planes,
             marks: &marks,
             hands: moment.hands,
+            rich: moment.rich,
         })
     }
 
@@ -308,7 +329,7 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     own.map(|piece| {
         let Place {
             position, rotation, ..
-        } = place(piece.slab.pose, 0.0);
+        } = place(piece.slab.pose, 0.0, 1.0);
         let corners = piece.slab.mesh();
         Piece {
             vertices: corners
@@ -337,17 +358,7 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         Doing::Using(
             Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
         ) => Action::Aim,
-        Doing::Using(
-            Weapon::Catapult
-            | Weapon::Cannon
-            | Weapon::Laser
-            | Weapon::Slingshot
-            | Weapon::Fireworks
-            | Weapon::Lawnmower
-            | Weapon::TennisMachine
-            | Weapon::Washer
-            | Weapon::Magnet,
-        ) => Action::Operate,
+        Doing::Using(Weapon::Slingshot) | Doing::Loading => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
@@ -438,6 +449,7 @@ fn catapult(machine: &Machine) -> Catapult {
             CatapultState::Loading { left } => machine.load - left,
             CatapultState::Ready | CatapultState::Broken => LONG_AGO,
         },
+        loaded: machine.loads > 0 || matches!(machine.state, CatapultState::WindingUp { .. }),
         broken: machine.state == CatapultState::Broken,
     }
 }
@@ -450,14 +462,18 @@ fn turned(yaw: f32) -> [f32; 4] {
 
 fn boxed(body: &Body) -> Furniture {
     let (middle, half) = (body.middle.to_array(), body.half.to_array());
-    Furniture::new(middle, body.yaw, half, body.mass)
+    Furniture {
+        hangs: body.hangs.map(|at| at.to_array().into()),
+        ..Furniture::new(middle, body.yaw, half, body.mass)
+    }
 }
 
-fn place(pose: Pose, crack: f32) -> Place {
+fn place(pose: Pose, crack: f32, size: f32) -> Place {
     Place {
         position: pose.translation.to_array(),
         rotation: pose.rotation.to_array(),
         crack,
+        size,
     }
 }
 

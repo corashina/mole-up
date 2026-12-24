@@ -1,7 +1,7 @@
 use glam::Vec3;
 use wars_core::Owner;
 
-use crate::{Item, Load};
+use crate::{Item, Load, Supply};
 
 /// A request to the simulation or to the purse. The caller carries it out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,6 +80,23 @@ pub enum Event {
     LetGo {
         owner: Owner,
         item: Item,
+    },
+    /// A person has picked up something for a machine.
+    PickedUp {
+        owner: Owner,
+        supply: Supply,
+        at: Vec3,
+    },
+    /// A person has put it into the machine.
+    Filled {
+        owner: Owner,
+        item: Item,
+        at: Vec3,
+    },
+    SwitchedOn {
+        owner: Owner,
+        item: Item,
+        at: Vec3,
     },
     /// The catapult creaks. The stone leaves in [`crate::Catapult::WIND_UP`] seconds.
     WindUp {
@@ -188,6 +205,8 @@ pub enum Refusal {
     AnimalsRest,
     /// Goats eat nothing but wood, and there is none.
     NoWood,
+    /// The machine is empty, and so are the arms of this person.
+    NothingToLoad(Item),
 }
 
 /// Something large that is about to land.
