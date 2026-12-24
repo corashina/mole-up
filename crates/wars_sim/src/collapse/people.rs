@@ -49,15 +49,15 @@ impl Collapse {
         self.ask_colliders(|number| number < pieces && wanted(number), question)
     }
 
-    /// The same about what is in the way of people, so also about furniture. Lamps and pictures in
-    /// their place are not.
+    /// The same about what is in the way of people, so also about furniture. Lamps and pictures are
+    /// in nobody's way until they fall. The game lists low lamps among the solid things.
     fn ask_for_person<T>(&self, question: impl FnOnce(QueryPipeline<'_>) -> T) -> T {
         let pieces = self.pieces.len();
-        let in_place = |number: usize| {
+        let wanted = |number: usize| {
             let object = number.checked_sub(pieces);
-            object.is_some_and(|object| self.hangs_in_place(object))
+            !object.is_some_and(|object| self.hangs_still(object))
         };
-        self.ask_colliders(|number| !in_place(number), question)
+        self.ask_colliders(wanted, question)
     }
 
     /// `wanted` gets the number of a piece, or that of a piece of furniture after all of those.

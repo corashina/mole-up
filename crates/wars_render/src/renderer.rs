@@ -1147,8 +1147,6 @@ impl House {
             let [x, y, z] = shift.to_array();
             // The shader reads the size from the length.
             let [i, j, k, w] = (rotation * place.size.sqrt()).to_array();
-            let patched = self.patched.get(number) == Some(&true);
-            let crack = if patched { PATCHED } else { place.crack };
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;

@@ -1,8 +1,8 @@
 //! What each level looks like: colours, roof shapes, rooms with furniture, garden things and time
 //! of day. It holds no rules. Furniture and garden things are decoration, so they pay nothing and
-//! never count as damage. Furniture, lamps and pictures fall by themselves: `wars_art::home::Home::bodies`
-//! lists them for the simulation, and [`solids`] lists what else is in the way of people. `wars_render`
-//! draws the result.
+//! never count as damage. Large furniture, lamps and pictures fall by themselves:
+//! `wars_art::home::Home::bodies` lists them for the simulation, and [`solids`] lists what else is in
+//! the way of people. `wars_render` draws the result.
 
 pub mod furniture;
 mod looks;

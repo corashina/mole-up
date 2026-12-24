@@ -42,7 +42,10 @@ impl Walk {
         let mut sim = Sim::new(houses, &campaign.rules);
         let home = wars_homes::home(house);
         let furniture: Vec<Furniture> = wars_homes::furniture(&home, &plot, YOU)
-            .map(|b| Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass))
+            .map(|b| Furniture {
+                hangs: b.hangs.map(|at| at.to_array().into()),
+                ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
+            })
             .collect();
         sim.furnish(&furniture);
         let solids = wars_homes::solids(&home, house, &plot, YOU);
