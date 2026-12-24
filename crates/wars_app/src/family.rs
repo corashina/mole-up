@@ -48,6 +48,7 @@ pub(crate) fn body(who: Relative) -> Kind {
 /// One of the family, for the picture.
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
+    pub who: Who,
     pub kind: Kind,
     pub seen: Seen,
     pub since_throw: f32,
@@ -254,9 +255,10 @@ impl Family {
 
     /// The same for the picture, `blend` of the way from the step before to the last one.
     pub fn shown(&self, blend: f32) -> impl Iterator<Item = Shown> {
-        self.members.iter().map(move |one| {
+        self.members.iter().enumerate().map(move |(number, one)| {
             let now = one.rival.view();
             Shown {
+                who: Who::family(number),
                 kind: body(one.who),
                 seen: Seen {
                     at: one.before.at.lerp(now.at, blend),

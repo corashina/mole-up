@@ -7,7 +7,7 @@ use wars_art::mesh::Mesh;
 use wars_art::shader::MAX_JOINTS;
 use wars_art::things::{self, ThingKind};
 use wars_art::tools::hands::{self, Hand, Hold};
-use wars_art::tools::{catapult, drops, phone, plane, repair};
+use wars_art::tools::{catapult, drops, phone, plane, repair, storm};
 use wars_art::{ao, coarse};
 
 use crate::cast::Cast;
@@ -39,6 +39,19 @@ const MARKS: usize = 4;
 const EDGE: f32 = 100.0;
 /// A plane begins to fade into the haze at the first distance and is gone at the second, in metres.
 const HAZE: [f32; 2] = [120.0, 240.0];
+
+/// How far the arm of a catapult is back. It gives a little more before it shoots.
+fn pulled(c: &Catapult, ready: f32) -> f32 {
+    ready * (0.72 + 0.28 * c.power)
+}
+
+/// The middle of something that lies in the pot of a catapult with its arm down, and that is twice
+/// `half` high.
+#[must_use]
+pub fn in_pot(c: &Catapult, half: f32) -> Vec3 {
+    let place = front(c.position.into(), c.yaw);
+    catapult::stone(pulled(c, 1.0), place) + Vec3::Y * (half - catapult::STONE_RESTS)
+}
 
 /// Something stiff that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,16 +144,18 @@ pub enum Shape {
     Phone,
     Plank,
     Hammer,
+    Storm,
 }
 
 impl Shape {
-    const TOOLS: [Self; 6] = [
+    const TOOLS: [Self; 7] = [
         Self::Catapult,
         Self::Plane,
         Self::Hands,
         Self::Phone,
         Self::Plank,
         Self::Hammer,
+        Self::Storm,
     ];
 
     fn all() -> impl Iterator<Item = Self> {
@@ -159,6 +174,8 @@ impl Shape {
             Self::Phone => phone::build(),
             Self::Plank => repair::plank(),
             Self::Hammer => repair::hammer(),
+            // Its parts overlap in the model, and shade would leave blots.
+            Self::Storm => return storm::build(),
         };
         ao::bake(&mut mesh, 0.1, 0.8, 0.7);
         mesh
@@ -272,7 +289,8 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
+        // The clouds of a storm have taken the sun already.
+        if shape == Shape::Storm || matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.rough)
@@ -331,7 +349,7 @@ impl Shed {
                 * Mat4::from_translation(Vec3::Z * back)
                 * Mat4::from_rotation_z(shiver);
             let ready = catapult::wound(c.since, RELOAD);
-            let wound = ready * (0.72 + 0.28 * c.power);
+            let wound = pulled(c, ready);
             out.push(Drawn {
                 shape: Shape::Catapult,
                 joints: catapult::pose(wound, -back, *broken, place),

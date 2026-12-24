@@ -10,3 +10,4 @@ pub mod menu;
 pub mod neighbour;
 pub mod people;
 mod voice;
+pub mod weather;

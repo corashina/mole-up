@@ -40,7 +40,7 @@ mod structure;
 
 pub use board::Board;
 pub use builder::SimBuilder;
-pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
+pub use collapse::{Furniture, Hole, RoomState, RoomStatus, Whirl};
 pub use doll::{Blow, Build, Doll, Limb};
 pub use event::{Event, Strain};
 pub use flood::Flood;

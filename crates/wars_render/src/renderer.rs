@@ -3,13 +3,14 @@
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use wars_art::ao::Baker;
-use wars_art::characters::{self, Action, Character, Kind};
+use wars_art::characters::{self, Action, Character, Kind, Limp};
 use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
 use wars_art::palette::Rgb;
 use wars_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
+use wars_art::weather::{FALL_FRAGMENT, fall_vertex};
 use wars_art::yard;
 
 use crate::build::Build;
@@ -19,12 +20,14 @@ use crate::finish::{Air, Finish};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, YARD, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
+use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
-use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
+use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, held, marks};
 use crate::trim::{self, Filling};
 
+use crate::weather::{self, Fall, Shelter, Storm};
 use crate::zones::Zones;
 
 /// Metres from which people are drawn with fewer triangles.
@@ -102,7 +105,7 @@ pub struct Place {
     pub position: [f32; 3],
     /// x, y, z, w.
     pub rotation: [f32; 4],
-    /// How cracked it looks, from 0 to 1.
+    /// How cracked it looks, from 0 to 1. Below 0 it glows instead, most of all at -1.
     pub crack: f32,
     /// Share of its full size, around the middle.
     pub size: f32,
@@ -119,6 +122,8 @@ pub struct Person {
     pub position: [f32; 3],
     /// At 0 they face +Z, at a quarter turn (+PI / 2) they face +X.
     pub yaw: f32,
+    /// Their body while somebody else moves it. Then only this counts, and not the action.
+    pub limp: Option<Limp>,
 }
 
 /// Everything that changes from one frame to the next.
@@ -152,6 +157,9 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
+    pub air: wars_core::Air,
+    /// Storms over one house each. Keep the same order from frame to frame.
+    pub storms: &'a [Storm],
 }
 
 impl Default for Frame<'_> {
@@ -171,6 +179,8 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
+            air: wars_core::Air::default(),
+            storms: &[],
         }
     }
 }
@@ -195,6 +205,7 @@ struct Later {
     piece: Program,
     piece_shadow: Program,
     sprite: Program,
+    fall: Program,
     finish: Finish,
 }
 
@@ -228,6 +239,7 @@ struct House {
     model: Model,
     skin: Skin,
     lamps: Vec<Lamp>,
+    shelter: Shelter,
     rooms: Vec<Furnished>,
     /// A piece has moved, so the rooms may show and rubble may lie anywhere.
     open: bool,
@@ -303,13 +315,16 @@ pub struct Renderer {
     /// All of them are there.
     tooled: bool,
     cast: Cast<Kind, Action>,
+    bodies: Bodies,
     effects: Effects,
     shadows: Shadows,
     shadow_view: Mat4,
     /// Half the size of the plot.
     half: Vec2,
-    /// Moves leaves and clouds, in seconds.
+    /// Moves leaves and clouds, in seconds. It goes faster in the wind.
     time: f32,
+    /// Moves rain and storms, in seconds.
+    clock: f32,
     stats: Stats,
 }
 
@@ -347,11 +362,13 @@ impl Renderer {
             shed: Shed::default(),
             tooled: false,
             cast: Cast::default(),
+            bodies: Bodies::default(),
             effects: Effects::default(),
             shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
             half: Vec2::ONE,
             time: 0.0,
+            clock: 0.0,
             stats: Stats::default(),
         })
     }
@@ -399,6 +416,7 @@ impl Renderer {
         self.props.reset();
         self.garden_settled = false;
         self.cast = Cast::default();
+        self.bodies = Bodies::default();
         for house in &mut self.houses {
             (house.open, house.tight, house.ajar) = (false, true, false);
             house.stands = 1.0;
@@ -541,7 +559,8 @@ impl Renderer {
         self.stats = Stats::default();
         self.effects.update(frame.dt);
         // Every wave starts again after an hour, before the numbers get too coarse for a shader.
-        self.time = (self.time + frame.dt) % 3600.0;
+        self.time = (self.time + frame.dt * weather::hurry(&frame.air)) % 3600.0;
+        self.clock = (self.clock + frame.dt) % 3600.0;
         if !frame.places.is_empty() {
             let (mut moved, mut left) = (false, frame.places);
             let mut next = |count: usize| {
@@ -571,7 +590,9 @@ impl Renderer {
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         tools.extend(self.shed.animals(frame.animals, frame.dt));
+        tools.extend(frame.storms.iter().map(|s| s.drawn(self.clock)));
         self.cast.follow(frame.people, frame.dt);
+        self.bodies.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
             .people
             .iter()
@@ -583,7 +604,8 @@ impl Renderer {
                     .position(|a| a.character.kind == p.kind)?;
                 let character = &self.models[model].character;
                 let joints = self.cast.pose(i, p, character);
-                if let Some(thing) = p.action.holds(p.seconds)
+                let joints = self.bodies.pose(i, character, joints);
+                if let Some(thing) = p.action.holds(p.seconds).filter(|_| p.limp.is_none())
                     && let Some(hand) = character.in_hand(&joints)
                 {
                     tools.push(held(thing, hand));
@@ -591,7 +613,7 @@ impl Renderer {
                 Some(Posed {
                     joints,
                     model,
-                    middle: Vec3::from(p.position) + Vec3::Y,
+                    middle: limp::middle(p),
                 })
             })
             .collect();
@@ -623,7 +645,7 @@ impl Renderer {
                     camera: &camera,
                     shadow_view: &self.shadow_view,
                     eye,
-                    mood: &self.sites[1].home.light.mood,
+                    mood: &weather::look(&self.sites[1].home.light, &frame.air).mood,
                     inside: sites().any(|site| site.home.holds(site.inside(eye))),
                     under: under(eye),
                 },
@@ -659,6 +681,7 @@ impl Renderer {
                     )?,
                     shadow(Placing::Pieces)?,
                     Program::start(gl, shader::SPRITE_VERTEX, shader::SPRITE_FRAGMENT)?,
+                    Program::start(gl, &fall_vertex(), FALL_FRAGMENT)?,
                 ];
                 pending.extend(Finish::start(gl)?);
                 Stage::Link(pending)
@@ -668,13 +691,14 @@ impl Renderer {
                     .into_iter()
                     .map(|p| p.finish(gl))
                     .collect::<Result<_, _>>()?;
-                let [shadow, piece, piece_shadow, sprite, air, blur, join] =
+                let [shadow, piece, piece_shadow, sprite, fall, air, blur, join] =
                     done.try_into().map_err(|_| "a shader is missing")?;
                 self.later = Some(Later {
                     shadow,
                     piece,
                     piece_shadow,
                     sprite,
+                    fall,
                     finish: Finish::new([air, blur, join]),
                 });
                 Stage::Ready
@@ -793,8 +817,10 @@ impl Renderer {
         let under = under(eye);
         let light = &self.sites[1].home.light;
         let light_of_day = light.sky_top;
-        let (garden, tunnel) = (light.mood, Mood::tunnel());
-        let sky = [light.sky_top, light.sky_horizon].map(|c| c.linear());
+        let look = weather::look(light, &frame.air);
+        let (garden, tunnel) = (look.mood, Mood::tunnel());
+        let sky = look.sky;
+        let more_fog = garden.fog[3] - light.mood.fog[3];
         let mood = Mood {
             fog: garden.mix(tunnel, under).fog,
             lamp: garden.mix(tunnel, under.max(0.25)).lamp,
@@ -804,7 +830,9 @@ impl Renderer {
         let dark = night(light_of_day);
         let half = self.half;
         // What is near stays clear in daylight. A tunnel is dim from the eye on.
-        let air = [9.0 * (1.0 - under), 0.16 * (1.0 - under), self.time, dark];
+        let [hazy, glow] = look.haze.map(|k| k * (1.0 - under));
+        let air = [hazy, glow, self.time, dark];
+        let roofs = weather::roofs(self.houses.iter().map(|h| &h.shelter));
         let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
         let light = |p: &Program| {
             let samplers = [
@@ -839,6 +867,8 @@ impl Renderer {
                 &[if frame.rich { 5.0 } else { 0.0 }, 0.0, 0.0, 0.0],
             );
             p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
+            p.set(gl, "u_cover", &weather::cover(&frame.air));
+            p.set(gl, "u_roofs", roofs.as_flattened());
         };
 
         self.fixed
@@ -872,7 +902,7 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                let wind = [air[2], 1.0, half.x, half.y];
+                let wind = [air[2], weather::bends(&frame.air), half.x, half.y];
                 later.piece.set(gl, "u_wind", &wind);
                 for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
@@ -884,6 +914,11 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
+        // Snow slides off what moves, and fog hides less of it than of the houses.
+        let [r, g, b, thick] = mood.fog;
+        let thick = thick - more_fog * (1.0 - under) * 0.55;
+        self.solid.set(gl, "u_fog", &[r, g, b, thick]);
+        self.solid.set(gl, "u_cover", &[0.0; 4]);
         let mut seen: Vec<_> = people
             .iter()
             .filter(|p| p.seen(&camera))
@@ -906,7 +941,14 @@ impl Renderer {
                 && ball_seen(&camera, t.ball.0, t.ball.1)
             {
                 self.solid.set(gl, "u_joints", floats(&t.joints));
+                // Something that is about to land draws no ring on a cloud.
+                if t.shape == Shape::Storm {
+                    self.solid.set(gl, "u_marks", &[0.0; 16]);
+                }
                 count(stats, model).draw(gl);
+                if t.shape == Shape::Storm {
+                    self.solid.set(gl, "u_marks", &marks);
+                }
             }
         };
         let tools = || tools.iter().zip(clear);
@@ -922,6 +964,9 @@ impl Renderer {
         self.sky.set(gl, "u_top", &sky[0]);
         self.sky.set(gl, "u_horizon", &sky[1]);
         self.sky.set(gl, "u_sun", &mood.sun);
+        self.sky.set(gl, "u_mist", &look.mist);
+        self.sky
+            .set(gl, "u_clouds", &[frame.air.clouds, 0.0, 0.0, 0.0]);
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
 
@@ -947,23 +992,43 @@ impl Renderer {
             }
         }
 
-        self.effects.float(eye, dark, self.time, under == 0.0);
+        let falls = frame.air.rain + frame.air.snow > 0.2;
+        self.effects
+            .float(eye, dark, self.time, under == 0.0 && !falls);
         let sprites = self.effects.sprites(eye);
-        if let (Some(later), false) = (&self.later, sprites.is_empty()) {
+        if let Some(later) = &self.later {
             let [day, night] = [garden, tunnel].map(|m| {
                 Vec3::from(m.sun) * 0.7
                     + Vec3::from(m.sky)
                     + Vec3::new(m.lamp[0], m.lamp[1], m.lamp[2]) * 0.25
             });
+            let lit = day.lerp(night, under);
+            let drops = weather::fall(
+                gl,
+                &later.fall,
+                self.fixed.empty,
+                &Fall {
+                    air: &frame.air,
+                    storms: frame.storms,
+                    camera: &camera,
+                    eye,
+                    forward,
+                    light: lit,
+                    roofs: &roofs,
+                    clock: self.clock,
+                },
+            );
+            self.stats.add((u32::from(drops > 0), drops));
+            if sprites.is_empty() {
+                return camera;
+            }
             later.sprite.bind(gl, &[("u_pattern", 0)]);
             later.sprite.set(gl, "u_view_proj", &camera.to_cols_array());
             later
                 .sprite
                 .set(gl, "u_right", &(turn * Vec3::X).to_array());
             later.sprite.set(gl, "u_up", &(turn * Vec3::Y).to_array());
-            later
-                .sprite
-                .set(gl, "u_light", &day.lerp(night, under).to_array());
+            later.sprite.set(gl, "u_light", &lit.to_array());
             self.fixed.draw_sprites(gl, sprites);
             self.stats.draws += 1;
         }
@@ -1090,6 +1155,7 @@ impl House {
                 .into_iter()
                 .map(|l| l.on_plot(turn, site.middle))
                 .collect(),
+            shelter: Shelter::new(home, &pieces, turn, site.middle),
             rooms,
             open: false,
             tight: true,
@@ -1192,6 +1258,7 @@ impl House {
             };
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.lamps.iter_mut().for_each(|l| l.follow(moved));
+            self.shelter.follow(moved);
             self.poses.write(gl, &self.texels);
         }
         if moved {

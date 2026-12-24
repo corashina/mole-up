@@ -1,4 +1,4 @@
-//! The player's own feet, and what is under anybody's feet.
+//! The player's own feet, and what is under anybody's feet and above their head.
 
 use wars_audio::{Fight, Ground, Side};
 use wars_sim::{STEP, Sim, Vector};
@@ -9,6 +9,8 @@ const STRIDE: f32 = 1.35;
 const FULL_SPEED: f32 = 4.4;
 /// Slower than this is standing.
 const STANDS: f32 = 0.4;
+/// No roof is higher above a head than this, in metres.
+const ROOF: f32 = 12.0;
 
 /// Counts how far the player has walked.
 #[derive(Debug, Default)]
@@ -56,4 +58,10 @@ pub fn ground(sim: &Sim, feet: Vector) -> Ground {
     } else {
         Ground::Lawn
     }
+}
+
+/// Whether there is something of a house above this eye.
+pub fn indoors(sim: &Sim, eye: Vector) -> bool {
+    let above = sim.look_at(eye, Vector::Y, ROOF);
+    above.is_some_and(|seen| seen.owner.is_some())
 }

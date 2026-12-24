@@ -12,7 +12,7 @@ use crate::shader::MAX_JOINTS;
 use glam::{Affine3A, Quat, Vec3, vec3};
 
 /// Joint 0 is the root.
-const BEES: usize = MAX_JOINTS - 1;
+const BEES: usize = 15;
 
 pub fn joints() -> Vec<Joint> {
     (0..MAX_JOINTS)

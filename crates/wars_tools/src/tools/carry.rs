@@ -205,7 +205,7 @@ impl Tools {
             hands.spent &= person.intent.fire;
             if let Some(haul) = &mut hands.hauls {
                 *haul = Haul::new(haul.cargo, person, world);
-                let Haul { cargo, at, yaw } = *haul;
+                let Haul { cargo, at, yaw, .. } = *haul;
                 let Cargo::Thing(thing) = cargo;
                 self.orders.push(Order::Carry {
                     object: thing.object,
@@ -226,10 +226,10 @@ impl Tools {
                 continue;
             }
             for (number, thing) in machine.things.iter().enumerate() {
-                let at = match number {
-                    0 => machine.pot(thing),
-                    _ => beside(machine.at, machine.yaw, number, thing),
-                };
+                let mut at = beside(machine.at, machine.yaw, number, thing);
+                if number == 0 {
+                    at = at.lerp(machine.pot(thing), machine.filled());
+                }
                 hold(thing, at, machine.yaw);
             }
         }

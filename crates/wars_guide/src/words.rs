@@ -73,13 +73,13 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
         Lesson::Hit => (
             "Ouch",
             &[Say(
-                "You sit for 3 seconds. After that, nothing knocks you over for 3 seconds.",
+                "You lie there for 3 seconds. After that, nothing knocks you over for 3 seconds.",
             )],
         ),
         Lesson::Stones => (
             "Stones for the catapult",
             &[Say(
-                "It breaks more than a rock. Walk over the stones in your garden to pick them up.",
+                "Walk over stones in the garden, or bring something heavy from your house.",
             )],
         ),
         Lesson::Load => (

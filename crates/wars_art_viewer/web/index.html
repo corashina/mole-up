@@ -40,12 +40,13 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 import init, { Viewer } from "./wars_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
-  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "Everybody", family: "Your family", hands: "Your hands", garden: "Your garden", room: "Your room" };
+  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "Everybody", family: "Your family", hands: "Your hands", garden: "Your garden", room: "Your room", storm: "Weather" };
+  const skies = { plain: "No weather", sunny: "Sunny", cloudy: "Cloudy", windy: "Windy", rain: "Rain", fog: "Fog", snow: "Snow", thunder: "Thunder", theirs: "Storm over theirs", yours: "Storm over yours" };
   const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", corner: "Dig under a corner", both: "Dig under both houses", rebuild: "Rebuild" };
-  const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", alert: "Fists up", point: "Point" };
+  const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", blast: "Blow up", alert: "Fists up", point: "Point" };
   const holds = { rock: "Rock", gnome: "Gnome", ball: "Bowling ball", pan: "Frying pan", hose: "Hose", blower: "Leaf blower", vacuum: "Vacuum cleaner", phone: "Phone", plank: "Plank", hammer: "Hammer" };
   const beasts = { stand: "Stand", trot: "Walk", gallop: "Run", jump: "Jump", eat: "Eat", dig: "Dig", peek: "Look about", startle: "Scare them" };
-  const people = ["Homeowner", "Camper", "Pensioner", "Dog owner", "Surfer", "Gardener", "TV fan", "Farmer", "Millionaire", "Pest controller", "Your grandpa", "Your son"];
+  const people = ["Homeowner", "Camper", "Pensioner", "Dog owner", "Surfer", "Gardener", "TV fan", "Farmer", "Millionaire", "Pest controller", "Your grandpa", "Your son", "You"];
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
@@ -61,12 +62,13 @@ import init, { Viewer } from "./wars_art_viewer.js";
     const show = (key) => {
       v.show(key);
       for (const [k, b] of all) b.setAttribute("aria-pressed", k === key);
-      for (const [k, b] of acts) b.hidden = !(k in (key === "neighbour" || key === "lineup" || key === "family" ? moves : key === "animals" ? beasts : key === "hands" ? holds : tools));
+      for (const [k, b] of acts) b.hidden = !(k in (key === "neighbour" || key === "lineup" || key === "family" ? moves : key === "animals" ? beasts : key === "hands" ? holds : key === "storm" ? skies : tools));
       $("people").hidden = key !== "neighbour";
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, () => show(k))]);
-    const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds }).map(([k, l]) => [k, button($("acts"), l, () => k === "rebuild" ? v.rebuild() : v.act(k))]);
+    const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds, ...skies }).map(([k, l]) => [k, button($("acts"), l, () => act(k))]);
+    const act = (k) => k === "rebuild" ? v.rebuild() : k === "theirs" || k === "yours" ? v.storm(k === "yours", 0) : k in skies ? v.weather(k) : v.act(k);
     const who = people.map((l, i) => button($("people"), l, () => invite(i)));
     const invite = (i) => {
       v.invite(i);

@@ -28,9 +28,10 @@ struct Garden {
 
 impl Garden {
     fn new(who: Character, items: &[Item]) -> Self {
-        // They rest as short as the player does, whatever the balance says.
+        // These tests are about what they do, so the balance does not matter here.
         let who = Character {
             rest: (1.7, 1.7),
+            spread: 1.6,
             ..who
         };
         Self {

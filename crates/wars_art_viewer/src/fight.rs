@@ -1,8 +1,10 @@
 //! Two houses with a real collapse, and everything else that a fight shows.
 
 use crate::level;
+use crate::limp;
 use crate::rows;
 use crate::scenes::{self, ARMS, FAMILY, Scene};
+use crate::sky::Sky;
 use glam::{Quat, Vec3};
 use wars_art::palette;
 use wars_core::{GRAVITY, Owner};
@@ -12,7 +14,9 @@ use wars_render::{
     Kind, Level, Loot, Mark, Person, Piece, PieceMaterial, Place, Plane, Renderer, Site, Soil,
     Stats, Thing, ThingKind,
 };
-use wars_sim::{Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
+use wars_sim::{
+    Doll, Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector, Whirl,
+};
 
 /// Soil chunks to draw again in one frame.
 const CHUNKS: usize = 8;
@@ -22,10 +26,13 @@ const CATAPULTS: [Vec3; 2] = [Vec3::new(-3.0, 0.0, 5.0), Vec3::new(3.0, 0.0, -5.
 const SHOT: (f32, f32) = (0.96, 14.0);
 /// Metres above the lawn.
 const PLANE: f32 = 25.0;
+/// Where the neighbour stands.
+const NEIGHBOUR: Vector = Vector::new(0.8, 0.0, -3.6);
 
 pub struct Fight {
     /// With light in the air and a glow.
     pub rich: bool,
+    pub sky: Sky,
     renderer: Renderer,
     sim: Sim,
     materials: Vec<PieceMaterial>,
@@ -44,6 +51,8 @@ pub struct Fight {
     who: Kind,
     /// The same for the animals, if somebody told them.
     beasts: Option<(AnimalAction, f32)>,
+    /// Seconds since a tornado has torn something out.
+    torn: f32,
     /// What your hands show, and since when.
     hold: Option<(&'static str, f32)>,
 }
@@ -106,6 +115,7 @@ impl Fight {
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
             rich: true,
+            sky: Sky::default(),
             materials: sim.materials().map(level::material).collect(),
             renderer,
             sim,
@@ -119,6 +129,7 @@ impl Fight {
             action: (Action::Idle, 0.0),
             who: Kind::Homeowner,
             beasts: None,
+            torn: 0.0,
             hold: None,
         };
         fight.draw_soil(usize::MAX)?;
@@ -144,6 +155,13 @@ impl Fight {
                     loaded: true,
                     load,
                 });
+            }
+            "blast" => {
+                self.calls += 1;
+                // From another side each time.
+                let (sin, cos) = (self.calls as f32 * 2.4).sin_cos();
+                self.sim
+                    .shock(NEIGHBOUR + Vector::new(sin, 0.0, cos), 3.0, 1.0);
             }
             "break" => self.broken = !self.broken,
             "repair" => {
@@ -172,7 +190,9 @@ impl Fight {
     /// Somebody else comes out. The neighbours count from 0 in the order of the houses, and your
     /// family comes after them.
     pub fn invite(&mut self, number: usize) {
-        self.who = everybody()[number % everybody().len()];
+        // You come after them.
+        self.who = *everybody().get(number).unwrap_or(&Kind::Player);
+        self.sim.set_build(Owner::Neighbour, limp::build(self.who));
     }
 
     /// Digs away the ground below a house, or only below the outer walls of its right front room.
@@ -194,6 +214,11 @@ impl Fight {
         for foot in feet.collect::<Vec<Vector>>() {
             self.sim.dig_at(foot - Vector::Y * 0.7, 1.0);
         }
+    }
+
+    pub fn neighbour(&self) -> [f32; 3] {
+        let doll = self.sim.doll(Owner::Neighbour);
+        doll.map_or(NEIGHBOUR + Vector::Y, Doll::middle).to_array()
     }
 
     pub fn stats(&self) -> Stats {
@@ -233,6 +258,10 @@ impl Fight {
             }
         }
         self.planes.retain(|p| p.left > -4.0);
+        self.sim
+            .stand_at(Owner::Neighbour, Some(NEIGHBOUR), std::f32::consts::PI);
+        self.sky.step();
+        self.rage();
         self.sim.step(&Intent::default());
         for event in self.sim.events() {
             let (what, at) = match *event {
@@ -251,6 +280,32 @@ impl Fight {
                 _ => continue,
             };
             self.renderer.burst(what, at.to_array(), [0.0, 1.0, 0.0]);
+        }
+    }
+
+    /// A tornado takes loose pieces along, and tears out a new one now and then.
+    fn rage(&mut self) {
+        let clock = &mut self.torn;
+        *clock += STEP;
+        let tears = *clock > 0.5;
+        if tears {
+            *clock = 0.0;
+        }
+        for (foot, there) in self.sky.storms().iter().filter_map(|s| s.tornado) {
+            if there < 1.0 {
+                continue;
+            }
+            let at = Vector::from_array(foot);
+            self.sim.whirl(Whirl {
+                at,
+                radius: 2.6,
+                height: 7.5,
+                speed: 9.0,
+            });
+            if tears {
+                let up = Vector::Y * (1.2 + (self.clock * 1.7).fract() * 4.5);
+                self.sim.hit(at + up, Vector::new(0.6, 0.5, 0.6), 1700.0);
+            }
         }
     }
 
@@ -378,6 +433,7 @@ impl Fight {
             seconds: self.clock - self.action.1,
             position: [x, 0.0, z],
             yaw: 0.0,
+            limp: None,
         };
         // All stand in a bow, so that the outer ones are not too far away for a fine model.
         let people: Vec<Person> = if scene.name == "lineup" {
@@ -398,7 +454,11 @@ impl Fight {
                 })
                 .collect()
         } else {
-            vec![person(self.who, 0.8, -3.6)]
+            let doll = self.sim.doll(Owner::Neighbour);
+            vec![Person {
+                limp: doll.map(|doll| limp::limp(doll, blend)),
+                ..person(self.who, NEIGHBOUR.x, NEIGHBOUR.z)
+            }]
         };
         let own = Catapult {
             position: CATAPULTS[0].to_array(),
@@ -458,6 +518,8 @@ impl Fight {
                 hold,
                 ..Hands::default()
             }),
+            air: self.sky.air(),
+            storms: &self.sky.storms(),
         })
     }
 }

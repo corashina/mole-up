@@ -58,6 +58,9 @@ pub(super) struct FightDisplay {
     planks_count: Element,
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
+    /// What the player has in both arms.
+    haul: HtmlElement,
+    haul_name: Element,
     hand: Bar<HAND_PLACES>,
     calls: Bar<CALL_PLACES>,
     garden: Bar<GARDEN_PLACES>,
@@ -152,6 +155,10 @@ impl FightDisplay {
         let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
 
+        let haul = add_html(&garden.root, "p", "supply haul")?;
+        haul.set_hidden(true);
+        let haul_name = add(&haul, "b", "")?;
+
         let messages = add(&root, "div", "messages")?;
         let refusal = add_html(&messages, "p", "panel refusal")?;
         refusal.set_attribute("role", "status")?;
@@ -226,6 +233,8 @@ impl FightDisplay {
             planks,
             planks_count,
             carried,
+            haul,
+            haul_name,
             hand,
             calls,
             garden,
@@ -320,6 +329,11 @@ impl FightDisplay {
                 kind.set_hidden(many == 0);
                 count.set_text_content(Some(&format!("\u{d7}{many}")));
             }
+        }
+        if changed(&values, shown, |v| v.haul) {
+            self.haul.set_hidden(values.haul.is_none());
+            let name = values.haul.map(words::haul);
+            self.haul_name.set_text_content(name.as_deref());
         }
         if changed(&values, shown, |v| v.tools) {
             self.show_tools(&values, shown)?;

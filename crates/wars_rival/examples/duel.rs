@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wars_core::{Owner, Parcel, Relative, Who};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Command, Foe, Rival, Scene, Yard};
-use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
+use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
 use wars_tools::{
     Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tool, Tools, Vec3, Wall, Way, World,
 };
@@ -396,9 +396,32 @@ fn fight(
                     last_hit[Owner::of_side(at.z).index()] = Item::Goats.id();
                     sim.bite(at, direction);
                 }
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => {
+                    last_hit[Owner::of_side(at.z).index()] = Item::Storm.id();
+                    sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    });
+                }
             }
         }
         for seen in tools.events() {
+            if let Event::Used {
+                owner,
+                item: Item::Storm,
+                moment: Moment::Works,
+                ..
+            } = *seen
+            {
+                counts[owner.index()].uses(Item::Storm.id());
+            }
             if let Event::Used {
                 owner,
                 item: item @ (Item::Moles | Item::Dog | Item::Goats | Item::Bees),

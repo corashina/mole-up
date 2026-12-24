@@ -16,7 +16,7 @@ use crate::{
     Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
-    calls::{Crane, Line, Pizza, Vehicle, WaterTruck},
+    calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
@@ -77,6 +77,11 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Animals that are out because of this tool.
     fn animals(&self, _out: &mut Vec<Animal>) {}
+
+    /// Bad weather over the other house because of this tool.
+    fn storm(&self) -> Option<Storm> {
+        None
+    }
 }
 
 /// Makes the tool for an item. The catapult and the plane are older than this, and [`Tools`]
@@ -89,6 +94,7 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
+        Item::Storm => Some(Box::new(WeatherService::default())),
         Item::Gnomes
         | Item::BowlingBall
         | Item::FryingPan

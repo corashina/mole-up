@@ -4,8 +4,8 @@ use wars_core::{Owner, Parcel, Who};
 use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
     HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES, MOST_CARRIED,
-    MOST_PLANKS, Model, Order, Part, Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
-    Solid, Supply, Threat, Tool, Tuning, Use, Way,
+    MOST_PLANKS, Model, Order, Part, Person, Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
+    Solid, Storm, Supply, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     auto::Dice,
     calls::Vehicle,
@@ -577,6 +577,11 @@ impl Tools {
         out
     }
 
+    /// The storms that somebody ordered and that are there now, at most one for each side.
+    pub fn storms(&self) -> impl Iterator<Item = Storm> + '_ {
+        self.slots.iter().filter_map(|slot| slot.gadget.storm())
+    }
+
     /// Everything that a dog can steal now, on both sides.
     #[must_use]
     pub fn loot(&self) -> &[Loot] {
@@ -923,17 +928,20 @@ impl Tools {
         // Without a load and switched off, a machine only ends what it has begun.
         let kept: Vec<_> = self.slots.iter().map(|slot| slot.body).collect();
         for body in self.slots.iter_mut().filter_map(|slot| slot.body.as_mut()) {
-            (body.on, body.loads) = (false, 0);
+            (body.on, body.loads, body.things) = (false, 0, Pile::default());
         }
         let idle = people.map(|person| Person {
             intent: crate::Intent::default(),
             ..person
         });
+        for who in Who::ALL {
+            self.drop_haul(who);
+        }
         let crew: Vec<_> = Who::ALL.into_iter().zip(&idle).collect();
         self.run_all(&crew, world);
         for (slot, kept) in self.slots.iter_mut().zip(kept) {
             if let (Some(body), Some(kept)) = (&mut slot.body, kept) {
-                (body.on, body.loads) = (kept.on, kept.loads);
+                (body.on, body.loads, body.things) = (kept.on, kept.loads, kept.things);
             }
         }
         // What somebody carries through the air moves on too.

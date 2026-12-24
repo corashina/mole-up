@@ -5,7 +5,7 @@ use wars_levels::{House, Plot, Rules};
 
 use crate::{
     Blow, Board, Build, Doll, Event, Flood, Flying, Furniture, Hole, Intent, Missile, MissileKind,
-    Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Who,
+    Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Whirl, Who,
     collapse::Collapse,
     flood::Floods,
     missile,
@@ -58,6 +58,8 @@ pub struct Sim {
     flying: Vec<Flying>,
     strikes: Vec<Strike>,
     swings: Vec<(Vector, Vector, f32)>,
+    /// Tornadoes of the next step.
+    whirls: Vec<Whirl>,
     /// Leaf blowers of the next step: whose, from where, which way and how far.
     winds: Vec<(Owner, Vector, Vector, f32)>,
     next_id: u32,
@@ -106,6 +108,7 @@ impl Sim {
             flying: Vec::new(),
             strikes: Vec::new(),
             swings: Vec::new(),
+            whirls: Vec::new(),
             winds: Vec::new(),
             next_id: 0,
             boards: Vec::new(),
@@ -142,6 +145,9 @@ impl Sim {
         for (at, direction, energy) in std::mem::take(&mut self.swings) {
             self.hit(at, direction, energy);
         }
+        for whirl in std::mem::take(&mut self.whirls) {
+            self.house.whirl(&whirl);
+        }
         for (owner, from, direction, reach) in std::mem::take(&mut self.winds) {
             self.blow_back(owner, from, direction, reach);
         }
@@ -159,8 +165,10 @@ impl Sim {
         self.people
             .tumble(&self.soil, &mut self.house, &self.solids, &mut self.scratch);
         let you = Who::You;
-        if let Some((feet, _)) = self.people.landed(you) {
-            self.person.lie(feet);
+        if let Some(doll) = self.people.doll(you) {
+            let rises = doll.rises();
+            let feet = self.people.feet(you).unwrap_or(self.person.feet);
+            self.person.lie(feet, rises);
             self.people.stand_at(you, Some(feet), intent.yaw);
         } else {
             let fell_on = self
@@ -425,6 +433,12 @@ impl Sim {
     /// Does what [`Sim::hit`] does in the next step, which then also reports it.
     pub fn swing(&mut self, at: Vector, direction: Vector, energy: f32) {
         self.swings.push((at, direction, energy));
+    }
+
+    /// Lets a tornado take loose things along in the next step. Call it in every step for as long as
+    /// it is there.
+    pub fn whirl(&mut self, whirl: Whirl) {
+        self.whirls.push(whirl);
     }
 
     /// Breaks a house where something hits it, as [`Missile`]s do. `energy` is in joules. Returns
@@ -743,6 +757,12 @@ impl Sim {
             normal,
             owner: Some(self.pieces()[piece].owner),
         })
+    }
+
+    /// Whether any part of a house is less than `reach` metres away.
+    #[must_use]
+    pub fn beside_house(&self, at: Vector, reach: f32) -> bool {
+        self.house.piece_close_to(at, reach).is_some()
     }
 
     /// Points where a house rests on soil. Digging below them brings it down.
