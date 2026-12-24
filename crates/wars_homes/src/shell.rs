@@ -676,6 +676,7 @@ pub fn fitting(mesh: Mesh, hold: Vec3) -> Fitting {
         hold,
         inside: false,
         body: None,
+        blocks: false,
     }
 }
 
@@ -685,13 +686,17 @@ pub fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
         hold,
         inside: true,
         body: None,
+        blocks: false,
     }
 }
 
 /// An object that stands on the floor at `foot`. It falls by itself, unless it is small.
+/// People run into it either way.
 pub fn standing(mesh: &Mesh, foot: Vec3, yaw: f32) -> Fitting {
+    let body = body(mesh, foot, yaw);
     Fitting {
-        body: body(mesh, foot, yaw),
+        blocks: body.is_none(),
+        body,
         ..inside(turned(mesh, foot, yaw), foot - Vec3::Y * 0.1)
     }
 }

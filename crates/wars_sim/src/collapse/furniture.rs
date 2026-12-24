@@ -239,11 +239,17 @@ impl Collapse {
         !self.world.bodies[self.objects[object].body].is_enabled()
     }
 
+    /// Whether an object is a lamp or a picture that still hangs in its place.
+    pub(super) fn hangs_still(&self, object: usize) -> bool {
+        let object = &self.objects[object];
+        object.stands && object.furniture.hangs.is_some()
+    }
+
     /// The object whose middle is closest to a place, up to `reach` metres away. What somebody holds
     /// does not count, and neither do lamps and pictures in their place.
     pub(crate) fn furniture_near(&self, at: Vector, reach: f32) -> Option<usize> {
-        let hangs = |i: usize| self.objects[i].stands && self.objects[i].furniture.hangs.is_some();
-        let free = (0..self.objects.len()).filter(|&i| !self.holds_furniture(i) && !hangs(i));
+        let free = |i: &usize| !self.holds_furniture(*i) && !self.hangs_still(*i);
+        let free = (0..self.objects.len()).filter(free);
         let far = free.map(|i| (i, self.furniture_pose(i).translation.distance(at)));
         far.filter(|(_, far)| *far <= reach)
             .min_by(|a, b| a.1.total_cmp(&b.1))

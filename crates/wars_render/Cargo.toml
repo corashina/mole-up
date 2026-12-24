@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 glam = "0.34.4"
 glow = { workspace = true }
+rustc-hash = "2"
 wars_art = { path = "../wars_art" }
 
 [lints]

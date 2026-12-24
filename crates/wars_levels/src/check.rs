@@ -28,8 +28,7 @@ pub fn house_problems(rules: &Rules, house: &House) -> Vec<String> {
     let mut say = |text: String| found.push(format!("{}: {text}", house.id));
     // Unknown names would make the later checks panic, so they come first.
     let mut missing = unknown_materials(house, rules);
-    let planned = house.blocks.iter().filter(|b| !b.plan.is_empty());
-    missing.extend(planned.flat_map(plan_problems));
+    missing.extend(house.blocks.iter().flat_map(plan_problems));
     if missing.is_empty() {
         building(house, &Support::new(house, rules), &mut say);
     } else {
@@ -87,12 +86,8 @@ fn building(house: &House, support: &Support, say: &mut impl FnMut(String)) {
             say(format!("{} falls before anyone throws", part.id));
         }
     }
-    let plain = house.blocks.iter().flat_map(|b| &b.doors).map(|d| d.side);
-    let planned = house
-        .blocks
-        .iter()
-        .flat_map(|b| b.garden_doors().map(|d| d.side));
-    if !plain.chain(planned).any(|side| side == Side::South) {
+    let mut doors = house.blocks.iter().flat_map(|b| b.garden_doors());
+    if !doors.any(|d| d.side == Side::South) {
         say("needs a door to the south, where the fence is".into());
     }
     for spot in &house.soft_spots {

@@ -53,7 +53,7 @@ impl Feel {
                 }
                 Event::BlownBack { .. } | Event::Crumbled { .. } => {}
                 Event::Cracking { at, .. } => self.camera.shake(0.5 * felt(at)),
-                Event::RoomFell { .. } | Event::Stopped { .. } => {}
+                Event::RoomFell { .. } | Event::Stopped { .. } | Event::Door { .. } => {}
                 Event::Cracked { at, .. } => self.camera.shake(0.3 * felt(at)),
                 Event::Fell { at, share, .. } => {
                     self.camera.shake((0.4 + share).min(0.8) * felt(at));

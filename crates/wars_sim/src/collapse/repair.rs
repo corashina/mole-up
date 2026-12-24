@@ -174,7 +174,6 @@ impl Collapse {
         self.world
             .colliders
             .set_parent(collider, Some(self.base), &mut self.world.bodies);
-        self.world.colliders[collider].set_position_wrt_parent(self.structure.pieces[i].slab.pose);
         let piece = &mut self.pieces[i];
         piece.body = self.base;
         piece.group = 0;
@@ -182,6 +181,9 @@ impl Collapse {
         piece.sag = sag;
         piece.rest_sag = sag - sunk;
         piece.patched = true;
+        self.hang(i);
+        let place = self.place_of(i);
+        self.world.colliders[collider].set_position_wrt_parent(place);
     }
 
     /// Joins a piece to everything around it that stands, without any load on the joints so far.

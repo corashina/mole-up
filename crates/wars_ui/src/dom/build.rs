@@ -1,5 +1,6 @@
 //! Small helpers for building elements. Text only ever goes in as text.
 
+use super::arsenal::Strip;
 use crate::screens::Command;
 use crate::settings::Slider;
 use wasm_bindgen::{JsCast, JsValue};
@@ -23,6 +24,8 @@ pub(super) struct Controls {
     pub list: Vec<(HtmlElement, Control)>,
     /// The one to focus when the screen opens.
     pub first: usize,
+    /// Explains the tool that has the focus.
+    pub strip: Option<Strip>,
 }
 
 impl Controls {

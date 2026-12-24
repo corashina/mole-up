@@ -8,6 +8,7 @@
 //! reacts to the [`screens::UiAction`]s it takes back.
 #![warn(missing_docs)]
 
+pub mod arsenal;
 pub mod controls;
 pub mod fight;
 pub mod guide;

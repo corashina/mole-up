@@ -242,6 +242,14 @@ impl SoundLink {
                 Event::BlownBack { at, .. } => {
                     director.event(Heard::Fight(used::makes(Sound::Throw, at, 1.3)));
                 }
+                Event::Door { at, opens } => {
+                    let sound = if opens {
+                        Sound::DoorOpens
+                    } else {
+                        Sound::DoorShuts
+                    };
+                    director.event(Heard::Fight(used::makes(sound, at, 1.0)));
+                }
                 Event::Fell { at, owner, share } => self.fell(at, owner, share, there, director),
                 Event::Exploded { at, .. } => {
                     director.event(Heard::Explosion { at: at.into() });

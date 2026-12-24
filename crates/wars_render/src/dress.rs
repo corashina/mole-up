@@ -11,7 +11,7 @@ use wars_art::soil::{self, Soil};
 
 use crate::lamps::{self, Lamp};
 use crate::rooms::{self, Furnished};
-use crate::trim::{self, Filling, Openings, Standing};
+use crate::trim::{self, Crowd, Filling, Openings, Standing};
 
 /// One corner of the soil surface. Normals point out of the soil.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,7 +44,6 @@ pub enum PieceMaterial {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PieceKind {
     Footing,
-    Post,
     Floor,
     Wall,
     Roof,
@@ -52,10 +51,10 @@ pub enum PieceKind {
 }
 
 /// One rigid piece of a house.
-#[derive(Clone, Copy, Debug)]
-pub struct Piece<'a> {
-    pub vertices: &'a [PieceVertex],
-    pub indices: &'a [u32],
+#[derive(Clone, Debug)]
+pub struct Piece {
+    /// Three for each triangle.
+    pub vertices: Vec<PieceVertex>,
     /// Where the piece rests in the standing house.
     pub position: [f32; 3],
     /// Resting rotation as x, y, z, w.
@@ -154,6 +153,7 @@ fn join_flat(vertices: &[SoilVertex], indices: &[u32], step: f32) -> Vec<u32> {
 }
 
 /// A house as one mesh. The parts that are not always needed come last.
+#[derive(Default)]
 pub struct Dressed {
     pub mesh: Mesh,
     pub skin: Skin,
@@ -207,6 +207,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
     };
     let middle = middle(pieces);
     let standing = Standing::all(pieces);
+    let crowd = Crowd::new(&standing);
     let mut inner = Vec::new();
     // Triangles that add nothing to the shadow.
     let mut dark = Vec::new();
@@ -229,7 +230,7 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         let room = |p: Vec3| paper(home, p);
         let paper = |n: Vec3| room(at + n * 0.35);
         let ends = if kind == PieceKind::Wall && opening.is_none() && !home.rooms.is_empty() {
-            ends(piece, turn, &standing)
+            ends(piece, turn, &crowd)
         } else {
             vec![None; piece.vertices.len()]
         };
@@ -275,12 +276,9 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             }
         }
         let sheet = sheet(piece);
-        for t in piece.indices.chunks_exact(3) {
+        for (number, t) in (0..).zip(piece.vertices.chunks_exact(3)) {
             let casts = sheet.is_none_or(|face| {
-                let on = |i: &u32| {
-                    let v = &piece.vertices[*i as usize];
-                    !v.edge && Vec3::from(v.normal).dot(face) > 0.5
-                };
+                let on = |v: &PieceVertex| !v.edge && Vec3::from(v.normal).dot(face) > 0.5;
                 t.iter().all(on)
             });
             let list = if piece.material == PieceMaterial::Glass {
@@ -288,25 +286,19 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
             } else if casts {
                 &mut m.indices
             } else {
-                let [a, b, c] = [t[0], t[1], t[2]].map(|i| {
-                    let v = &piece.vertices[i as usize];
-                    (
-                        at + turn * Vec3::from(v.position),
-                        turn * Vec3::from(v.normal),
-                    )
-                });
-                let (p, n) = ((a.0 + b.0 + c.0) / 3.0, a.1);
+                let [a, b, c] = [0, 1, 2].map(|i| at + turn * Vec3::from(t[i].position));
+                let (p, n) = ((a + b + c) / 3.0, turn * Vec3::from(t[0].normal));
                 let in_room = |p: Vec3| {
                     let inside = |r: &Room| p.cmpge(r.min).all() && p.cmple(r.max).all();
                     home.rooms.iter().any(inside)
                 };
-                if in_room(p + n * 0.3) || standing.iter().any(|s| s.fills(p + n * 0.03)) {
+                if in_room(p + n * 0.3) || crowd.fills(p + n * 0.03) {
                     &mut hidden
                 } else {
                     &mut dark
                 }
             };
-            list.extend(t.iter().map(|i| i + base as u32));
+            list.extend([0, 1, 2].map(|i| base as u32 + 3 * number + i));
         }
         set_number(&mut m, base, number);
     }
@@ -449,10 +441,9 @@ fn paper(home: &Home, at: Vec3) -> Surface {
 
 /// Finds the ends of a wall that show in the whole house, like the side of a doorway or the end of
 /// a wall that meets another one. Gives a point in the room in front of the end for each corner.
-fn ends(piece: &Piece, turn: Quat, all: &[Standing]) -> Vec<Option<Vec3>> {
+fn ends(piece: &Piece, turn: Quat, all: &Crowd) -> Vec<Option<Vec3>> {
     let mut open = vec![None; piece.vertices.len()];
-    for t in piece.indices.chunks_exact(3) {
-        let v = [t[0], t[1], t[2]].map(|i| &piece.vertices[i as usize]);
+    for (v, open) in piece.vertices.chunks_exact(3).zip(open.chunks_exact_mut(3)) {
         let n = turn * Vec3::from(v[0].normal);
         // Cracks run at an angle.
         if !v[0].edge || n.abs().max_element() < 0.999 {
@@ -460,9 +451,8 @@ fn ends(piece: &Piece, turn: Quat, all: &[Standing]) -> Vec<Option<Vec3>> {
         }
         let middle = v.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / 3.0;
         let end = Vec3::from(piece.position) + turn * middle;
-        if !all.iter().any(|s| s.fills(end + n * 0.03)) {
-            t.iter()
-                .for_each(|&i| open[i as usize] = Some(end + n * 0.3));
+        if !all.fills(end + n * 0.03) {
+            open.fill(Some(end + n * 0.3));
         }
     }
     open
@@ -474,7 +464,7 @@ fn close_gaps(piece: &Piece) -> Vec<Vec3> {
     /// Enough for the gaps where a bent house has a corner beside a straight edge.
     const OVER: f32 = 0.01;
     const BELOW: f32 = 0.004;
-    let all = piece.vertices;
+    let all = &piece.vertices;
     let shift = |v: &PieceVertex| {
         // The other faces that meet in this corner: two sides for a face, one face for a side.
         let mut met = [Vec3::ZERO; 2];
@@ -565,7 +555,6 @@ fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> 
         PieceKind::Floor if material == PieceMaterial::Wood => {
             Surface::new(coat.floor, Material::Boards)
         }
-        PieceKind::Post => Surface::wood(palette::WOOD_DARK, along),
         PieceKind::Floor | PieceKind::Footing => broken(material, along),
     }
 }
@@ -593,8 +582,7 @@ mod tests {
         };
         let vertices = [corner(0.0, 0.0), corner(1.0, 0.0), corner(0.0, 1.0)];
         let piece = Piece {
-            vertices: &vertices,
-            indices: &[0, 1, 2],
+            vertices: vertices.to_vec(),
             position: [0.0, 2.0, 0.0],
             rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2).to_array(),
             material: PieceMaterial::Brick,
@@ -621,10 +609,10 @@ mod tests {
                 edge: false,
             })
         };
-        let vertices = [corner(-0.1, -1.0), corner(0.1, 1.0)].concat();
+        let mut vertices = [corner(-0.1, -1.0), corner(0.1, 1.0)].concat();
+        vertices.swap(1, 2);
         let piece = |z| Piece {
-            vertices: &vertices,
-            indices: &[0, 2, 1, 3, 4, 5],
+            vertices: vertices.clone(),
             position: [0.0, 1.0, z],
             rotation: Quat::IDENTITY.to_array(),
             material: PieceMaterial::Brick,

@@ -37,7 +37,7 @@ pub struct Piece {
     pub room: usize,
     /// Rooms on the other side, if it is part of a wall between rooms.
     pub shared: Vec<usize>,
-    /// The leaf of a door. It stands open, so people walk through its place.
+    /// The leaf of a door.
     pub door: bool,
     /// Kilograms.
     pub mass: f32,
@@ -144,10 +144,7 @@ impl Structure {
                 }
             }
         }
-        let hollows = Owner::BOTH.into_iter().flat_map(|owner| {
-            let i = owner.index();
-            hollows(owner, houses[i], plot, &parts[i])
-        });
+        let hollows = parts.iter().flat_map(|parts| hollows(parts));
         Self {
             hollows: hollows.collect(),
             bonds: find_bonds(&pieces),
@@ -189,23 +186,13 @@ fn find_room(at: Vector, among: &[usize], rooms: &[(Owner, Room)]) -> (usize, Ve
     (nearest, shared.collect())
 }
 
-/// Footings, slabs in the ground and cellar rooms.
-fn hollows(owner: Owner, house: &House, plot: &Plot, parts: &[Part]) -> Vec<(Vector, Vector)> {
-    let buried = parts
+/// Where the footings take the place of soil.
+fn hollows(parts: &[Part]) -> Vec<(Vector, Vector)> {
+    parts
         .iter()
         .filter(|p| p.min[1] < 0.0)
-        .map(|p| (Vector::from(p.min), Vector::from(p.max)));
-    let cellars = house.blocks.iter().filter_map(|b| match b.foundation {
-        wars_levels::Foundation::Cellar { height, .. } => {
-            let half = b.size.map(|size| size / 2.0);
-            let low = [b.at[0] - half[0], -height, b.at[1] - half[1]];
-            let high = [b.at[0] + half[0], 0.0, b.at[1] + half[1]];
-            let (low, high) = plot.place_box(owner, low, high);
-            Some((low.into(), high.into()))
-        }
-        _ => None,
-    });
-    buried.chain(cellars).collect()
+        .map(|p| (Vector::from(p.min), Vector::from(p.max)))
+        .collect()
 }
 
 /// Picks a piece width that keeps the number of pieces within bounds.

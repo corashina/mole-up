@@ -45,7 +45,7 @@ impl Zones {
             .chunks_exact(3)
             .map(|t| [t[0], t[1], t[2]])
             .collect();
-        all.sort_by_key(place);
+        all.sort_by_cached_key(place);
         let mut start = 0;
         let mut zones: Vec<Zone> = all
             .chunk_by(|a, b| place(a) == place(b))

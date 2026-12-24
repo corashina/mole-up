@@ -8,8 +8,10 @@
 
 mod blast;
 mod burn;
+mod doors;
 mod furniture;
 mod hit;
+mod load;
 mod people;
 mod repair;
 mod rooms;
@@ -138,6 +140,8 @@ struct PieceState {
     footing: f32,
     /// Share of the footing lost because the soil gave way.
     sunk: f32,
+    /// The turn of the door that it is part of, once somebody opened it.
+    swing: Option<Pose>,
     /// Visual offset left over from sagging when the piece let go. Fades out.
     settle: f32,
     /// Seconds for which a fallen piece still counts as lying on something.
@@ -320,6 +324,8 @@ pub struct Collapse {
     /// Links of piece `i` are `links[first_link[i]..first_link[i + 1]]`.
     links: Vec<Link>,
     first_link: Vec<usize>,
+    /// For each house, by `Owner::index`. Kept between steps, to save memory work.
+    loads: [load::Loads; 2],
     /// These differ for each house, by `Owner::index`.
     soil_stiffness: [f32; 2],
     soil_bearing: [f32; 2],
@@ -331,6 +337,7 @@ pub struct Collapse {
     pub damage_share: [f32; 2],
     check_support: bool,
     objects: Vec<furniture::Object>,
+    doors: Vec<doors::Door>,
     /// What furniture sounds like when it lands.
     furniture_material: Option<usize>,
     pub rooms: Vec<RoomState>,
@@ -417,6 +424,7 @@ impl Collapse {
                     rest_sag: 0.0,
                     footing: p.foot_area,
                     sunk: 0.0,
+                    swing: None,
                     settle: 0.0,
                     touch: 0.0,
                     group: 0,
@@ -494,6 +502,7 @@ impl Collapse {
         }
         let room_of = structure.pieces.iter().map(|p| p.room).collect();
         let mut house = Self {
+            doors: doors::find(&structure),
             structure,
             world,
             soil: ground,
@@ -503,6 +512,7 @@ impl Collapse {
             bonds,
             links,
             first_link,
+            loads: Default::default(),
             soil_stiffness: pressure.map(|p| p / REST_SAG),
             soil_bearing: pressure.map(|p| p * BEARING),
             weight,
@@ -621,38 +631,6 @@ impl Collapse {
                 })
                 .sum();
             state.footing = piece.foot_area * held / piece.feet.len() as f32 * (1.0 - state.sunk);
-        }
-    }
-
-    /// Improves the sag of every piece, by Gauss-Seidel sweeps with over-relaxation.
-    fn solve(&mut self, sweeps: usize) {
-        let n = self.pieces.len();
-        for sweep in 0..sweeps {
-            for k in 0..n {
-                let i = if sweep % 2 == 0 { k } else { n - 1 - k };
-                let piece = &self.pieces[i];
-                let soil_stiffness = self.soil_stiffness[self.house(i)];
-                let ground = if piece.body == self.base {
-                    (piece.footing + piece.post) * soil_stiffness
-                } else if piece.group <= CHUNK_PIECES {
-                    continue;
-                } else if piece.touch > 0.0 {
-                    0.05 * soil_stiffness
-                } else {
-                    0.0
-                };
-                let weight = if piece.patched { repair::WEIGHT } else { 1.0 };
-                let mut force = self.structure.pieces[i].mass * GRAVITY * weight;
-                let mut stiffness = ground;
-                for link in self.links(i) {
-                    force += link.stiffness * self.pieces[link.other].sag;
-                    stiffness += link.stiffness;
-                }
-                if stiffness > 0.0 {
-                    let piece = &mut self.pieces[i];
-                    piece.sag += ((force / stiffness).min(2.0 * SINK) - piece.sag) * 1.5;
-                }
-            }
         }
     }
 
@@ -1069,15 +1047,16 @@ impl Collapse {
         self.before.push(before);
         let (mut centre, mut mass) = (Vector::ZERO, 0.0);
         for &i in group {
+            let place = self.place_of(i);
             let piece = &self.structure.pieces[i];
             let collider = self.pieces[i].collider;
             self.world
                 .colliders
                 .set_parent(collider, Some(handle), &mut self.world.bodies);
-            self.world.colliders[collider].set_position_wrt_parent(piece.slab.pose);
+            self.world.colliders[collider].set_position_wrt_parent(place);
             self.pieces[i].body = handle;
             self.pieces[i].group = group.len();
-            centre += piece.centre() * piece.mass;
+            centre += place.translation * piece.mass;
             mass += piece.mass;
         }
         let centre = pose.transform_point(centre / mass);
@@ -1256,12 +1235,12 @@ impl Collapse {
 
     /// Where a piece is now.
     pub fn position(&self, i: usize) -> Pose {
-        let (state, rest) = (&self.pieces[i], &self.structure.pieces[i].slab.pose);
+        let (state, rest) = (&self.pieces[i], self.place_of(i));
         if self.standing(i) {
             let sunk = Vector::Y * (state.rest_sag - state.sag);
             return Pose::from_parts(rest.translation + sunk, rest.rotation);
         }
-        let mut pose = *self.world.bodies[state.body].position() * *rest;
+        let mut pose = *self.world.bodies[state.body].position() * rest;
         pose.translation -=
             self.world.bodies[state.body].position().rotation * Vector::Y * state.settle;
         pose
@@ -1271,7 +1250,7 @@ impl Collapse {
     pub fn position_between(&self, i: usize, blend: f32) -> Pose {
         let now = self.position(i);
         if self.standing(i) {
-            return now;
+            return self.leaf_between(i, blend).unwrap_or(now);
         }
         let handle = self.pieces[i].body;
         let body = self.world.bodies[handle].position();
@@ -1305,29 +1284,6 @@ impl Collapse {
                 }
             })
             .fold(0.0, f32::max)
-    }
-
-    /// Whether anything of a house stands in the way between two points.
-    pub fn blocks_sight(&self, a: Vector, b: Vector) -> bool {
-        let way = b - a;
-        let distance = way.length();
-        if distance < 1e-3 {
-            return false;
-        }
-        self.query()
-            .cast_ray(&Ray::new(a, way / distance), distance, true)
-            .is_some()
-    }
-
-    /// Looks for house pieces and rubble, but not soil.
-    fn query(&self) -> QueryPipeline<'_> {
-        let w = &self.world;
-        w.broad_phase.as_query_pipeline(
-            w.narrow_phase.query_dispatcher(),
-            &w.bodies,
-            &w.colliders,
-            QueryFilter::default().exclude_collider(self.soil),
-        )
     }
 
     /// Bodies that are falling, rolling or sliding.

@@ -94,6 +94,11 @@ impl Viewer {
         };
     }
 
+    /// Switches the light in the air and the glow, to compare.
+    pub fn rich(&mut self, on: bool) {
+        self.fight.rich = on;
+    }
+
     /// Triangles and draw calls of the last frame.
     pub fn stats(&self) -> Vec<u32> {
         let stats = self.fight.stats();

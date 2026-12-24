@@ -6,8 +6,8 @@ The houses, the plot that two of them share, prizes and building materials. Ever
 |---|---|
 | `data/houses/*.json` | One neighbour's house each. You live in the brick cottage, see `Campaign::pair` |
 | `data/rules.json` | Winning share, prizes, sizes of the gardens, building materials |
-| `src/parts.rs` | Turns a house into boxes: footings, floors, walls, roof |
-| `src/plan.rs` | The same for a house that describes its rooms: walls, doors, stairs, ceilings |
+| `src/parts.rs` | The boxes that a house is built from, and its chimneys |
+| `src/plan.rs` | Turns the rooms of a house into boxes: footings, floors, walls, doors, stairs, ceilings, roof |
 | `src/rooms.rs` | The rooms of a house and which boxes belong to each |
 | `src/plot.rs` | Puts two houses front to front, with the fence at z = 0 |
 | `src/support.rs` | A quick estimate of what stands, for the checks |

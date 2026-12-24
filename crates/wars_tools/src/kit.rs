@@ -5,7 +5,9 @@ pub const PLACES: usize = 5;
 /// Shields stand in the garden and take none of the five places.
 pub const SHIELDS: usize = 2;
 /// Rocks, the five places and the shields.
-pub const MOST_ITEMS: usize = 1 + PLACES + SHIELDS;
+pub const USUAL_ITEMS: usize = 1 + PLACES + SHIELDS;
+/// Rocks and every item there is. Only free play comes close.
+pub const MOST_ITEMS: usize = 1 + Item::ALL.len();
 
 /// How an item is used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,7 +298,8 @@ impl Tuning {
 /// What one person has taken into the fight, in the order of the places.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kit {
-    places: [Option<(Item, Tuning)>; PLACES],
+    /// Everything but the shields. Usually at most [`PLACES`] of them are taken.
+    places: [Option<(Item, Tuning)>; Item::ALL.len()],
     shields: [Option<(Item, Tuning)>; SHIELDS],
 }
 
@@ -317,17 +320,40 @@ impl Kit {
     /// Takes different items for as long as there are places.
     #[must_use]
     pub fn tuned(items: impl IntoIterator<Item = (Item, Tuning)>) -> Self {
+        Self::filled(items, |_| true)
+    }
+
+    /// The same for free play, where only machines need a place, because the garden has no more
+    /// room.
+    #[must_use]
+    pub fn everything(items: impl IntoIterator<Item = (Item, Tuning)>) -> Self {
+        Self::filled(items, |item| item.way() == Way::Machine)
+    }
+
+    fn filled(
+        items: impl IntoIterator<Item = (Item, Tuning)>,
+        needs_place: impl Fn(Item) -> bool,
+    ) -> Self {
         let mut kit = Self {
-            places: [None; PLACES],
+            places: [None; Item::ALL.len()],
             shields: [None; SHIELDS],
         };
+        let mut room = PLACES;
         for (item, tuning) in items {
             if kit.has(item) {
                 continue;
             }
-            let places = match item.way() {
-                Way::Shield => &mut kit.shields[..],
-                _ => &mut kit.places[..],
+            let shield = item.way() == Way::Shield;
+            if !shield && needs_place(item) {
+                if room == 0 {
+                    continue;
+                }
+                room -= 1;
+            }
+            let places = if shield {
+                &mut kit.shields[..]
+            } else {
+                &mut kit.places[..]
             };
             if let Some(place) = places.iter_mut().find(|place| place.is_none()) {
                 *place = Some((item, tuning));
@@ -373,6 +399,25 @@ mod tests {
         assert!(kit.items().eq([Item::Plane, Item::Catapult]));
         assert!(kit.carried().eq([Tool::Rocks, Tool::Item(Item::Plane)]));
         assert!(Kit::new([]).carried().eq([Tool::Rocks]));
+    }
+
+    #[test]
+    fn five_things_fit_into_a_usual_fight() {
+        let kit = Kit::new(Item::ALL.iter().copied());
+        let shields = kit.items().filter(|item| item.way() == Way::Shield);
+        assert_eq!((kit.items().count(), shields.count()), (7, SHIELDS));
+        assert_eq!(kit.items().count() + 1, USUAL_ITEMS);
+    }
+
+    #[test]
+    fn free_play_leaves_out_only_machines() {
+        let all = || Item::ALL.iter().copied();
+        let kit = Kit::everything(all().map(|item| (item, Tuning::default())));
+        let machines = kit.items().filter(|item| item.way() == Way::Machine);
+        assert_eq!(machines.count(), PLACES);
+        for item in all().filter(|item| item.way() != Way::Machine) {
+            assert!(kit.has(item), "{}", item.name());
+        }
     }
 
     #[test]

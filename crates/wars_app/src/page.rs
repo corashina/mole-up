@@ -4,6 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use wars_audio::{Ear, Scene};
 use wars_core::{AutoResolution, FixedStep, Owner};
+use wars_sim::Sim;
 use wars_tools::Kit;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
@@ -14,7 +15,7 @@ use web_sys::{
 use crate::menus::{Menus, Request};
 use crate::speaker::Speaker;
 use crate::view::Moment;
-use crate::{Controls, Loading, Playing, Progress, View};
+use crate::{Controls, Loading, Playing, Progress, Start, View};
 
 const STEPS_PER_SECOND: u32 = 60;
 const MAX_STEPS_PER_FRAME: u32 = 4;
@@ -28,6 +29,8 @@ const WARM_UP_MS: f64 = 3000.0;
 
 /// While a fight loads, a frame starts no more work after this. A single part can still take longer.
 const LOAD_MS: f64 = 10.0;
+/// The same while the player still looks at a menu, which has to stay fluid.
+const LOAD_AHEAD_MS: f64 = 4.0;
 /// The simulation gets this much of each frame, which leaves enough for 30 FPS. A PC that needs more
 /// shows a large fall in slow motion. Catching up instead would make each frame slower still.
 const STEPS_MS: f64 = 26.0;
@@ -48,8 +51,15 @@ pub(crate) struct Page {
     pub house: usize,
     /// Set until the fight can be seen.
     pub loading: Option<Loading>,
+    /// The fight that the player looks at in a menu gets ready before they start it. With its
+    /// place in the campaign.
+    pub ahead: Option<(usize, Loading)>,
+    /// The last fight that the player left, for the same reason.
+    pub left: Option<(usize, Sim)>,
     pub speaker: Speaker,
     pub last_time_ms: Option<f64>,
+    /// Size of the last picture, if the world stood still in it.
+    pub still_picture: Option<(u32, u32)>,
     /// How long the simulation took in the last frame.
     pub steps_ms: f64,
     pub steps_run: u64,
@@ -106,9 +116,12 @@ fn start() -> Result<(), JsValue> {
         playing: None,
         house: 0,
         loading: None,
+        ahead: None,
+        left: None,
         menus: Menus::new(&overlay)?,
         speaker: Speaker::default(),
         last_time_ms: None,
+        still_picture: None,
         steps_ms: 0.0,
         steps_run: 0,
     };
@@ -169,7 +182,12 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
-        if time_ms > WARM_UP_MS && self.loading.is_none() {
+        // Frames of a paused fight draw nothing, so they say nothing about drawing.
+        if time_ms > WARM_UP_MS
+            && self.loading.is_none()
+            && self.ahead.is_none()
+            && self.still_picture.is_none()
+        {
             self.resolution
                 .frame(elapsed_ms / 1000.0, self.steps_ms / 1000.0);
         }
@@ -181,6 +199,8 @@ impl Page {
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
+        } else if let Some(number) = self.menus.looks_at() {
+            self.load_ahead(number);
         } else if !self.menus.is_paused() {
             if let Some(playing) = &mut self.playing
                 && self.menus.wants_home()
@@ -248,7 +268,7 @@ impl Page {
             self.menus.learnt(lessons);
         }
         let yaw = self.controls.intent().yaw;
-        self.menus.show_guide(&playing.help(yaw));
+        self.menus.show_guide(&playing.help(yaw), playing.way(yaw));
     }
 
     fn follow_menus(&mut self) {
@@ -256,10 +276,18 @@ impl Page {
             match request {
                 Request::Start(number) => self.start_house(number),
                 Request::Leave => {
-                    self.playing = None;
+                    if let Some(playing) = self.playing.take() {
+                        self.left = Some((self.house, playing.fight.into_sim()));
+                    }
                     self.loading = None;
                     self.menus.show_loading(None);
                     self.speaker.leave_house();
+                }
+                Request::Take(pick) => {
+                    let playing = self.playing.as_mut();
+                    if let Some(tool) = playing.and_then(|playing| playing.lead.choose(pick)) {
+                        self.controls.take(tool);
+                    }
                 }
                 Request::Settings => self.speaker.set_volumes(&self.menus.settings()),
             }
@@ -268,40 +296,70 @@ impl Page {
 
     /// Starts to build a fight afresh, behind a sign.
     fn start_house(&mut self, number: usize) {
-        let old = self.playing.take().filter(|_| number == self.house);
+        if let Some(playing) = self.playing.take() {
+            self.left = Some((self.house, playing.fight.into_sim()));
+        }
         self.house = number;
         self.speaker.leave_house();
-        self.loading = Some(Loading::new(
-            old.map(|playing| playing.fight.into_sim()),
-            self.menus.kits(number),
-            self.steps_run,
-            self.menus.lessons(),
-        ));
+        let mut loading = self.begin(number);
+        loading.start(Start {
+            kits: self.menus.kits(number),
+            seed: self.steps_run,
+            lessons: self.menus.lessons(),
+        });
+        self.loading = Some(loading);
         self.menus.show_loading(Some(number));
+    }
+
+    /// Goes on with the fight that got ready ahead, or begins a new one.
+    fn begin(&mut self, number: usize) -> Loading {
+        let same = |of: usize| of == number;
+        if let Some((_, ahead)) = self.ahead.take_if(|(of, _)| same(*of)) {
+            return ahead;
+        }
+        self.ahead = None;
+        let old = self.left.take().filter(|(of, _)| same(*of));
+        Loading::new(old.map(|(_, sim)| sim))
     }
 
     /// Builds as much of the fight as fits into this frame.
     fn load(&mut self) {
-        let Some(loading) = &mut self.loading else {
+        let Some(mut loading) = self.loading.take() else {
             return;
         };
-        let houses = self.menus.houses(self.house);
-        let clock = self.window.performance();
-        let now = || clock.as_ref().map_or(f64::MAX, web_sys::Performance::now);
-        let end = now() + LOAD_MS;
+        if let Some(playing) = self.load_for(&mut loading, self.house, LOAD_MS) {
+            self.controls = Controls::default();
+            self.playing = Some(playing);
+        }
+        self.loading = Some(loading);
+    }
+
+    /// Gets a fight ready while the player looks at the neighbour in a menu.
+    fn load_ahead(&mut self, number: usize) {
+        let mut ahead = self.begin(number);
+        self.load_for(&mut ahead, number, LOAD_AHEAD_MS);
+        self.ahead = Some((number, ahead));
+    }
+
+    fn load_for(
+        &mut self,
+        loading: &mut Loading,
+        number: usize,
+        most_ms: f64,
+    ) -> Option<Box<Playing>> {
+        let houses = self.menus.houses(number);
+        let end = self.now() + most_ms;
         loop {
-            match loading.step(houses, self.menus.rules(), &mut self.view) {
+            // The last fight stays in sight behind a menu until the next one starts.
+            let view = self.playing.is_none().then_some(&mut self.view);
+            match loading.step(houses, self.menus.rules(), view) {
                 Ok(Progress::More) => {}
-                Ok(Progress::Wait) => return,
-                Ok(Progress::Ready(playing)) => {
-                    self.controls = Controls::default();
-                    self.playing = Some(playing);
-                    return;
-                }
+                Ok(Progress::Wait) => return None,
+                Ok(Progress::Ready(playing)) => return Some(playing),
                 Err(error) => report(Err(error)),
             }
-            if now() >= end {
-                return;
+            if self.now() >= end {
+                return None;
             }
         }
     }
@@ -352,6 +410,7 @@ impl Page {
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
         let Some(playing) = &mut self.playing else {
+            self.still_picture = None;
             // The title hides the canvas, so draw only as long as that loads shaders and models. A
             // house that loads does so itself.
             if self.loading.is_none() && !self.view.ready() {
@@ -359,9 +418,17 @@ impl Page {
             }
             return;
         };
+        // The browser goes on showing the last picture, so a paused world needs only one. Another
+        // size empties the canvas.
+        let paused = self.menus.is_paused();
+        if paused && self.still_picture == Some(size) {
+            return;
+        }
+        let complete = self.loading.is_none() && self.view.ready();
+        self.still_picture = (paused && complete).then_some(size);
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
-        let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
+        let seconds = if paused { 0.0 } else { seconds };
         let Playing {
             fight, feel, hands, ..
         } = &mut **playing;
@@ -373,6 +440,7 @@ impl Page {
             seconds: seconds * feel.pace(),
             sway: feel.sway(self.menus.settings().reduce_shake),
             hands: hands.hands(fight, intent.tool),
+            rich: self.resolution.extras(),
         };
         report(self.view.frame(fight, &moment));
     }

@@ -7,18 +7,21 @@
 use wars_tools::Item;
 pub use wars_tools::Tool;
 
+use crate::controls::GameAction;
 use crate::guide::Way;
 
 /// Places on the tool bar: rocks, the five tools that a player takes along, and the shields.
-pub const MAX_TOOLS: usize = wars_tools::MOST_ITEMS;
+pub const MAX_TOOLS: usize = wars_tools::USUAL_ITEMS;
+/// Tools that a player can have in a fight. Free play has far more than fit on the tool bar.
+pub const MAX_ARSENAL: usize = wars_tools::MOST_ITEMS;
 /// Steps that a wait, a throw or a piece of work is shown in.
 pub const STEPS: u8 = 32;
 /// Coins that come in within this time add up to one number on the screen.
 const EARNINGS_MS: f64 = 1600.0;
 /// From this part of the damage that ends the fight, a house is in serious trouble.
 const TROUBLE: f32 = 0.75;
-/// Below this part it only has holes.
-const HOLES: f32 = 0.35;
+/// Attacks that show at once. More than this nobody can run from.
+pub const MAX_THREATS: usize = 3;
 
 /// What a tool is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,6 +111,8 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    OpenDoor,
+    CloseDoor,
 }
 
 impl Prompt {
@@ -115,7 +120,12 @@ impl Prompt {
     pub fn is_held(self) -> bool {
         match self {
             Self::Repair | Self::NailPlanks | Self::HoldUpRoom => true,
-            Self::HoldMachine(_) | Self::LetGo | Self::PutDown | Self::TakePlanks => false,
+            Self::HoldMachine(_)
+            | Self::LetGo
+            | Self::PutDown
+            | Self::TakePlanks
+            | Self::OpenDoor
+            | Self::CloseDoor => false,
         }
     }
 }
@@ -164,14 +174,14 @@ pub struct FightView<'a> {
     pub coins: u32,
     /// Planks that the player carries. `None` hides them.
     pub planks: Option<u8>,
-    /// The player's tools in a fixed order, at most [`MAX_TOOLS`].
+    /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
     pub aim: Aim,
     /// What the use key does here, and the part that is done, 0 to 1.
     pub prompt: Option<(Prompt, f32)>,
-    /// The most urgent attack on the player's side.
-    pub threat: Option<Threat>,
+    /// The attacks on the player's side, the most urgent one first.
+    pub threats: [Option<Threat>; MAX_THREATS],
     /// Seconds until the player is up again, or 0.
     pub down_s: f32,
 }
@@ -188,21 +198,17 @@ impl Default for FightView<'_> {
             tools: &[],
             aim: Aim::Look,
             prompt: None,
-            threat: None,
+            threats: [None; MAX_THREATS],
             down_s: 0.0,
         }
     }
 }
 
-/// How bad a house looks, in words.
+/// News about a house, besides how much of it is down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Condition {
-    /// Nothing has fallen.
-    Whole,
-    /// A little is gone.
-    Holes,
-    /// A good part is gone.
-    Battered,
+    /// Nothing that the player has to know.
+    Quiet,
     /// The fight is nearly over.
     Trouble,
     /// This house has lost.
@@ -216,8 +222,8 @@ pub enum Condition {
 pub struct HouseValues {
     /// Fallen part, 0 to 100.
     pub destroyed_percent: u8,
-    /// What is left until the house has lost, 100 to 0.
-    pub left_percent: u8,
+    /// How far it is on the way to losing, 0 to 100.
+    pub lost_percent: u8,
     /// How it is doing.
     pub condition: Condition,
 }
@@ -225,18 +231,16 @@ pub struct HouseValues {
 impl HouseValues {
     fn new(house: HouseView, target: f32) -> Self {
         let destroyed_percent = percent(house.destroyed);
-        // Compared as whole percents, so that the picture is empty exactly when the number is there.
+        // Compared as whole percents, so that the bar is full exactly when the number is there.
         let goal = percent(target).max(1);
         let gone = (f32::from(destroyed_percent) / f32::from(goal)).min(1.0);
         Self {
             destroyed_percent,
-            left_percent: 100 - percent(gone),
+            lost_percent: percent(gone),
             condition: match house.cracking {
                 _ if gone >= 1.0 => Condition::Lost,
                 rooms @ 1.. => Condition::Cracking(rooms),
-                0 if destroyed_percent == 0 => Condition::Whole,
-                0 if gone < HOLES => Condition::Holes,
-                0 if gone < TROUBLE => Condition::Battered,
+                0 if gone < TROUBLE => Condition::Quiet,
                 0 => Condition::Trouble,
             },
         }
@@ -271,6 +275,59 @@ pub struct ToolValues {
     pub carried: bool,
     /// The player can't pay for it now.
     pub too_expensive: bool,
+}
+
+impl ToolValues {
+    fn new(tool: &ToolView, coins: u32) -> Self {
+        Self {
+            tool: tool.tool,
+            readiness: tool.state.into(),
+            in_use: tool.in_use,
+            carried: tool.is_carried(),
+            too_expensive: tool.price > coins,
+        }
+    }
+}
+
+/// One tool in the arsenal, which the player opens during a fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArsenalValues {
+    /// How it is doing.
+    pub tool: ToolValues,
+    /// The number of the key that takes it, counted from 0.
+    pub key: Option<usize>,
+    /// Coins for each use, or 0.
+    pub price: u32,
+}
+
+/// Everything that the player has with them.
+pub fn arsenal(view: &FightView<'_>) -> impl Iterator<Item = ArsenalValues> {
+    let coins = view.coins;
+    keyed(view.tools).map(move |(tool, key)| ArsenalValues {
+        tool: ToolValues::new(tool, coins),
+        key,
+        price: tool.price,
+    })
+}
+
+/// The tools with the number of their key. Machines have none, and neither has what is in the hand
+/// after the last key.
+fn keyed(tools: &[ToolView]) -> impl Iterator<Item = (&ToolView, Option<usize>)> {
+    let mut next = 0;
+    tools.iter().map(move |tool| {
+        let key = tool.is_carried().then_some(next);
+        next += usize::from(tool.is_carried());
+        (tool, key.filter(|&key| key < GameAction::TOOLS.len()))
+    })
+}
+
+/// What the tool bar shows. If not everything fits, it leaves out what has no key, except for the
+/// tool in use.
+fn bar(tools: &[ToolView]) -> impl Iterator<Item = &ToolView> {
+    let all_fit = tools.len() <= MAX_TOOLS;
+    keyed(tools)
+        .filter(move |(tool, key)| all_fit || key.is_some() || tool.in_use)
+        .map(|(tool, _)| tool)
 }
 
 /// What the card of the phone says.
@@ -336,7 +393,7 @@ pub struct FightValues {
     pub aim: AimValue,
     /// Holds the part that is done, 0 to [`STEPS`].
     pub prompt: Option<(Prompt, u8)>,
-    pub threat: Option<ThreatValues>,
+    pub threats: [Option<ThreatValues>; MAX_THREATS],
     /// Whole seconds on the ground, or 0.
     pub down_s: u8,
     /// Why the last thing the player tried did nothing.
@@ -348,14 +405,8 @@ impl FightValues {
     pub fn new(view: &FightView<'_>, refusal: Option<Refusal>) -> Self {
         let down_s = whole_seconds(view.down_s);
         let mut tools = [None; MAX_TOOLS];
-        for (place, tool) in tools.iter_mut().zip(view.tools) {
-            *place = Some(ToolValues {
-                tool: tool.tool,
-                readiness: tool.state.into(),
-                in_use: tool.in_use,
-                carried: tool.is_carried(),
-                too_expensive: tool.price > view.coins,
-            });
+        for (place, tool) in tools.iter_mut().zip(bar(view.tools)) {
+            *place = Some(ToolValues::new(tool, view.coins));
         }
         let call = |tool: &ToolView| match tool.tool {
             Tool::Item(item) if tool.in_use && tool.tool.is_phone() => Some(PhoneValues {
@@ -369,7 +420,8 @@ impl FightValues {
             }),
             _ => None,
         };
-        let phone = view.tools.iter().find_map(call);
+        // On the ground there is nothing to aim or to use.
+        let phone = view.tools.iter().find_map(call).filter(|_| down_s == 0);
         Self {
             yours: HouseValues::new(view.yours, view.target),
             theirs: HouseValues::new(view.theirs, view.target),
@@ -377,8 +429,7 @@ impl FightValues {
             coins: view.coins,
             planks: view.planks,
             tools,
-            // On the ground there is nothing to aim or to use.
-            phone: phone.filter(|_| down_s == 0),
+            phone,
             aim: match view.aim {
                 _ if down_s > 0 => AimValue::Look,
                 Aim::Look => AimValue::Look,
@@ -389,14 +440,18 @@ impl FightValues {
                 .prompt
                 .filter(|_| down_s == 0)
                 .map(|(prompt, done)| (prompt, steps(done))),
-            threat: view.threat.map(|threat| ThreatValues {
-                attack: threat.attack,
-                degrees: threat.way.degrees,
-                on_you: threat.on_you,
-                seconds: whole_seconds(threat.seconds),
+            threats: view.threats.map(|threat| {
+                threat.map(|threat| ThreatValues {
+                    attack: threat.attack,
+                    degrees: threat.way.degrees,
+                    on_you: threat.on_you,
+                    seconds: whole_seconds(threat.seconds),
+                })
             }),
             down_s,
-            refusal,
+            // The card of the phone says it already, and how many are missing.
+            refusal: refusal
+                .filter(|why| !(*why == Refusal::NotEnoughCoins && phone_counts_coins(phone))),
         }
     }
 
@@ -409,6 +464,10 @@ impl FightValues {
             Some(next - 1)
         })
     }
+}
+
+fn phone_counts_coins(phone: Option<PhoneValues>) -> bool {
+    phone.is_some_and(|phone| matches!(phone.line, PhoneLine::CoinsMissing(_)))
 }
 
 fn phone_line(readiness: Readiness, missing: u32, aim: Aim) -> PhoneLine {
@@ -526,22 +585,21 @@ mod tests {
     }
 
     #[test]
-    fn house_is_empty_exactly_when_it_has_lost() {
-        assert_eq!(house(0.0, 0).left_percent, 100);
+    fn bar_is_full_exactly_when_the_house_has_lost() {
+        assert_eq!(house(0.0, 0).lost_percent, 0);
         let nearly = house(0.699, 0);
-        assert_eq!((nearly.destroyed_percent, nearly.left_percent), (69, 2));
+        assert_eq!((nearly.destroyed_percent, nearly.lost_percent), (69, 98));
         assert_eq!(nearly.condition, Condition::Trouble);
         let lost = house(0.7, 0);
-        assert_eq!((lost.destroyed_percent, lost.left_percent), (70, 0));
+        assert_eq!((lost.destroyed_percent, lost.lost_percent), (70, 100));
         assert_eq!(lost.condition, Condition::Lost);
     }
 
     #[test]
     fn cracking_room_is_the_news_until_the_house_has_lost() {
-        assert_eq!(house(0.0, 0).condition, Condition::Whole);
+        assert_eq!(house(0.0, 0).condition, Condition::Quiet);
         assert_eq!(house(0.0, 2).condition, Condition::Cracking(2));
-        assert_eq!(house(0.1, 0).condition, Condition::Holes);
-        assert_eq!(house(0.4, 0).condition, Condition::Battered);
+        assert_eq!(house(0.4, 0).condition, Condition::Quiet);
         assert_eq!(house(0.8, 1).condition, Condition::Lost);
     }
 
@@ -552,7 +610,7 @@ mod tests {
             target: 0.0,
             ..FightView::default()
         };
-        assert_eq!(values(no_target).yours.left_percent, 100);
+        assert_eq!(values(no_target).yours.lost_percent, 0);
     }
 
     #[test]
@@ -587,6 +645,37 @@ mod tests {
     }
 
     #[test]
+    fn a_full_arsenal_leaves_the_bar_to_what_has_a_key() {
+        let mut tools: Vec<_> = Item::ALL
+            .iter()
+            .map(|&item| ToolView::new(Tool::Item(item)))
+            .collect();
+        tools.insert(0, ToolView::new(Tool::Rocks));
+        let bees = tools.len() - 1;
+        assert_eq!(tools[bees].tool, Tool::Item(Item::Bees));
+        tools[bees].in_use = true;
+        let view = FightView {
+            tools: &tools,
+            ..FightView::default()
+        };
+        let shown = values(view);
+        let on_bar: Vec<_> = shown.tools.into_iter().flatten().collect();
+        assert_eq!(on_bar.len(), GameAction::TOOLS.len() + 1);
+        assert!(on_bar.iter().all(|tool| tool.carried));
+        assert_eq!(on_bar.last().unwrap().tool, Tool::Item(Item::Bees));
+
+        let all: Vec<_> = arsenal(&view).collect();
+        assert_eq!(all.len(), MAX_ARSENAL);
+        assert_eq!((all[0].key, all[bees].key), (Some(0), None));
+        let with_key = all.iter().filter(|one| one.key.is_some());
+        assert!(
+            with_key
+                .map(|one| one.tool.tool)
+                .eq(on_bar[..6].iter().map(|tool| tool.tool))
+        );
+    }
+
+    #[test]
     fn phone_says_what_to_do_next() {
         let there = Aim::Mark { allowed: true };
         let not_there = Aim::Mark { allowed: false };
@@ -596,6 +685,19 @@ mod tests {
         assert_eq!(phone(ready, 60, there), PhoneLine::ReadyToCall);
         let called = ToolState::OnItsWay { seconds: 6.2 };
         assert_eq!(phone(called, 0, not_there), PhoneLine::OnItsWay(7));
+    }
+
+    #[test]
+    fn missing_coins_are_told_once() {
+        let refused = |in_use| {
+            let view = FightView {
+                tools: &[ToolView { in_use, ..PLANE }],
+                ..FightView::default()
+            };
+            FightValues::new(&view, Some(Refusal::NotEnoughCoins)).refusal
+        };
+        assert_eq!(refused(true), None);
+        assert_eq!(refused(false), Some(Refusal::NotEnoughCoins));
     }
 
     #[test]

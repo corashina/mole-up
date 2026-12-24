@@ -8,8 +8,8 @@ use wars_guide::Lessons;
 use wars_levels::{Campaign, House, Rules};
 use wars_tools::Kit;
 use wars_ui::dom::{LocalStore, Ui};
-use wars_ui::guide::GuideView;
-use wars_ui::screens::{Ending, HouseReport, Mode};
+use wars_ui::guide::{GuideView, Tip};
+use wars_ui::screens::{Ending, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
@@ -28,12 +28,16 @@ pub enum Request {
     Leave,
     /// Take over the settings.
     Settings,
+    /// The player chose this in the arsenal.
+    Take(Pick),
 }
 
 pub struct Menus {
     ui: Ui,
     campaign: Campaign,
     shop: Shop,
+    /// The same goods with the rules of free play.
+    free_shop: Shop,
     progress: Progress,
     free: FreePlay,
     mode: Mode,
@@ -52,14 +56,16 @@ impl Menus {
         let ui = Ui::new(overlay)?;
         let shop = career::shop(&campaign);
         ui.fill_shop(shop.clone());
+        let free_shop = shop.clone().for_free_play();
         let progress = ui.load::<Progress>().unwrap_or_default();
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
         let free: FreePlay = load_quietly();
-        ui.show_free_play(&free.player(&shop), career::free_cards(&campaign));
+        ui.show_free_play(&free.player(&free_shop), career::free_cards(&campaign));
         Ok(Self {
             ui,
             campaign,
             shop,
+            free_shop,
             progress,
             free,
             mode: Mode::default(),
@@ -75,11 +81,14 @@ impl Menus {
 
     /// What you and the neighbour bring into a fight at this place in the campaign.
     pub fn kits(&self, number: usize) -> [Kit; 2] {
-        let (campaign, shop) = (&self.campaign, &self.shop);
+        let campaign = &self.campaign;
         let house = &campaign.houses[number];
         match self.mode {
-            Mode::Street => career::kits(campaign, shop, &self.progress, house, self.mode),
-            Mode::Free => career::kits(campaign, shop, &self.free.player(shop), house, self.mode),
+            Mode::Street => career::kits(campaign, &self.shop, &self.progress, house, self.mode),
+            Mode::Free => {
+                let shop = &self.free_shop;
+                career::kits(campaign, shop, &self.free.player(shop), house, self.mode)
+            }
         }
     }
 
@@ -135,6 +144,12 @@ impl Menus {
         }
     }
 
+    /// The house whose neighbour the player looks at before a fight, as its place in the campaign.
+    pub fn looks_at(&self) -> Option<usize> {
+        let id = self.ui.meets()?;
+        self.campaign.houses.iter().position(|h| h.id == id)
+    }
+
     /// Handles what the player chose since the last frame.
     pub fn take_requests(&mut self) -> Vec<Request> {
         let actions = self.ui.take_actions();
@@ -170,9 +185,9 @@ impl Menus {
                 None
             }
             UiAction::Pack(id) if self.mode == Mode::Free => {
-                let mut player = self.free.player(&self.shop);
-                if self.shop.pack(&mut player, &id).is_ok() {
-                    self.free.remember(&self.shop, &player);
+                let mut player = self.free.player(&self.free_shop);
+                if self.free_shop.pack(&mut player, &id).is_ok() {
+                    self.free.remember(&self.free_shop, &player);
                     self.ui.save(&self.free);
                     let cards = career::free_cards(&self.campaign);
                     self.ui.show_free_play(&player, cards);
@@ -191,6 +206,7 @@ impl Menus {
                 self.progress_changed();
                 None
             }
+            UiAction::Take(pick) => Some(Request::Take(pick)),
             UiAction::SettingsChanged => Some(Request::Settings),
             UiAction::Pause | UiAction::Resume => None,
         }
@@ -233,7 +249,9 @@ impl Menus {
         self.ui.save(lessons);
     }
 
-    pub fn show_guide(&self, view: &GuideView) {
+    /// `way` leads to what the player chose in the arsenal.
+    pub fn show_guide(&self, view: &GuideView, way: Option<Tip>) {
+        self.ui.lead(way);
         self.ui.show_guide(view);
     }
 

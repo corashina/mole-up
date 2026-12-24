@@ -3,7 +3,7 @@
 use rapier3d::math::Vector;
 use wars_core::GRAVITY;
 
-use crate::{STEP, Soil, collapse::Collapse};
+use crate::{STEP, Soil, collapse::Collapse, solid::Solids};
 
 /// Radius and height of a person in metres. Doors must be wider and higher.
 pub const RADIUS: f32 = 0.28;
@@ -33,6 +33,8 @@ const STUCK_WAYS: usize = 3;
 const STUCK_REACH: f32 = 0.7;
 /// Whoever gets less far than this share of the way they want to go is held back.
 const HELD_BACK: f32 = 0.5;
+/// Walls on two sides still push back and forth by this much where there is no room between them.
+const NARROW: f32 = 0.03;
 /// The body is three balls. The lowest one starts above the highest step.
 const BODY: [f32; 3] = [STEP_UP + RADIUS, 1.1, HEIGHT - RADIUS];
 
@@ -121,6 +123,8 @@ pub struct Person {
     pub feet: Vector,
     pub velocity: Vector,
     pub grounded: bool,
+    /// They stand in a gap that is too narrow for them.
+    squeezed: bool,
     eye: f32,
     /// Feet and height of the eyes in the step before.
     before: (Vector, f32),
@@ -133,6 +137,7 @@ impl Person {
             feet,
             velocity: Vector::ZERO,
             grounded: true,
+            squeezed: false,
             eye: EYE_HEIGHT,
             before: (feet, EYE_HEIGHT),
             tries: Tries::new(feet),
@@ -167,6 +172,7 @@ impl Person {
         down: bool,
         soil: &Soil,
         house: &mut Collapse,
+        solids: &Solids,
     ) -> bool {
         self.before = (self.feet, self.eye);
         let height = if down { SITTING } else { EYE_HEIGHT };
@@ -190,43 +196,90 @@ impl Person {
         }
         self.feet += self.velocity * STEP;
 
-        let hit = self.leave_walls(house);
-        let (low, high) = soil.bounds();
-        self.feet.x = self.feet.x.clamp(low.x + EDGE, high.x - EDGE);
-        self.feet.z = self.feet.z.clamp(FENCE, high.z - EDGE);
-        self.find_ground(jumps, soil, house);
+        let hit = self.settle(self.before.0, jumps, soil, house, solids);
         self.tries.step(self.feet, wanted);
         hit
     }
 
-    fn leave_walls(&mut self, house: &mut Collapse) -> bool {
+    /// Moves straight to a place, out of what is in the way there, and onto the floor.
+    pub(crate) fn go(&mut self, to: Vector, soil: &Soil, house: &mut Collapse, solids: &Solids) {
+        let mut from = self.feet;
+        (_, self.squeezed) = self.leave_walls(soil, house, solids);
+        self.feet = to;
+        // Up a step or down to the floor takes a moment.
+        for _ in 0..120 {
+            let height = self.feet.y;
+            self.settle(from, false, soil, house, solids);
+            from = self.feet;
+            if !self.grounded {
+                self.feet.y -= CLIMB * STEP;
+            } else if (self.feet.y - height).abs() < 1e-4 {
+                break;
+            }
+        }
+    }
+
+    /// Leaves what is in the way on the way from `from`, stays inside the fences and finds the
+    /// floor. Returns whether something fell on them.
+    fn settle(
+        &mut self,
+        from: Vector,
+        jumps: bool,
+        soil: &Soil,
+        house: &mut Collapse,
+        solids: &Solids,
+    ) -> bool {
+        let (hit, mut squeezed) = self.leave_walls(soil, house, solids);
+        // They do not walk into a gap that is too narrow. If things closed in on them, they may
+        // walk on, or they would never get out.
+        if squeezed && !self.squeezed {
+            self.feet = from.with_y(self.feet.y);
+            self.velocity = Vector::Y * self.velocity.y;
+            (_, squeezed) = self.leave_walls(soil, house, solids);
+        }
+        self.squeezed = squeezed;
+        let (low, high) = soil.bounds();
+        self.feet.x = self.feet.x.clamp(low.x + EDGE, high.x - EDGE);
+        self.feet.z = self.feet.z.clamp(FENCE, high.z - EDGE);
+        self.find_ground(jumps, soil, house, solids);
+        hit
+    }
+
+    /// Returns whether something fell on them, and whether there was no room for them.
+    fn leave_walls(&mut self, soil: &Soil, house: &mut Collapse, solids: &Solids) -> (bool, bool) {
         let mut hit = false;
+        let mut moved = 0.0;
         for _ in 0..3 {
-            let mut moved = false;
+            moved = 0.0;
             for height in BODY {
-                let touch = house.push_person(self.feet + Vector::Y * height, RADIUS);
+                let ball = self.feet + Vector::Y * height;
+                let touch = house.push_person(ball, RADIUS);
                 hit |= touch.fell_on;
                 // Feet stand on what is below. The body only gives way sideways.
-                let push = Vector::new(touch.push.x, 0.0, touch.push.z);
-                if push.length() < 1e-4 || touch.push.y > push.length() * 2.0 {
+                let mut push = touch.push.with_y(0.0);
+                if touch.push.y > push.length() * 2.0 {
+                    push = Vector::ZERO;
+                }
+                push += solids.push(self.feet, ball + push, RADIUS, soil, house);
+                if push.length() < 1e-4 {
                     continue;
                 }
                 self.feet += push;
                 let away = push.normalize();
                 self.velocity -= away * self.velocity.dot(away).min(0.0);
-                moved = true;
+                moved += push.length();
             }
-            if !moved {
+            if moved == 0.0 {
                 break;
             }
         }
         if self.velocity.y > 0.0 && house.ceiling_above(self.feet + Vector::Y, HEIGHT - 1.0) {
             self.velocity.y = 0.0;
         }
-        hit
+        (hit, moved > NARROW)
     }
 
-    fn find_ground(&mut self, jumps: bool, soil: &Soil, house: &Collapse) {
+    fn find_ground(&mut self, jumps: bool, soil: &Soil, house: &Collapse, solids: &Solids) {
         // Looks from above the lawn, so that nobody gets stuck in a hole: they climb out of it.
         let mut ground = soil.floor_below(Vector::new(self.feet.x, 0.2, self.feet.z));
         let near = RADIUS * 0.6;
@@ -238,9 +291,10 @@ impl Person {
             (0.0, -near),
         ] {
             let from = self.feet + Vector::new(x, STEP_UP, z);
-            if let Some(floor) = house.floor_below(from, STEP_UP * 2.0) {
-                ground = ground.max(floor);
-            }
+            let reach = STEP_UP * 2.0;
+            let floor = house.floor_for_person(from, reach);
+            let top = solids.floor_below(from, reach, soil, house);
+            ground = floor.into_iter().chain(top).fold(ground, f32::max);
         }
         let above = self.feet.y - ground;
         // Going down stairs, the feet stay on the steps.
