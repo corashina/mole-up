@@ -8,6 +8,8 @@ use rustc_hash::FxHashMap;
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
 
+use crate::runs::{Need, runs};
+
 /// A copy for rooms at a distance, in metres.
 struct Level {
     /// Rooms farther from the eye than this use the copy.
@@ -134,24 +136,20 @@ pub fn visible(
     whole: bool,
     seen: impl Fn(Vec3, f32) -> bool,
 ) -> Vec<Range<u32>> {
-    let mut wanted: Vec<Range<u32>> = rooms
-        .iter()
-        .filter(|r| {
-            let (middle, radius) = r.ball();
-            seen(middle, radius)
-        })
-        .map(|r| r.versions[r.version(eye, whole)].clone())
-        .filter(|r| !r.is_empty())
-        .collect();
-    wanted.sort_by_key(|r| r.start);
-    let mut all: Vec<Range<u32>> = Vec::new();
-    for r in outside.into_iter().chain(wanted) {
-        match all.last_mut() {
-            Some(last) if last.end == r.start => last.end = r.end,
-            _ => all.push(r),
-        }
-    }
-    all
+    let inside = rooms.iter().flat_map(|r| {
+        let (middle, radius) = r.ball();
+        let wanted = seen(middle, radius).then(|| r.version(eye, whole));
+        let need = move |version| match wanted {
+            None => Need::Harmless,
+            Some(wanted) if wanted == version => Need::Draw,
+            Some(_) => Need::Never,
+        };
+        (0..)
+            .zip(&r.versions)
+            .map(move |(i, v)| (v.clone(), need(i)))
+    });
+    let outside = outside.into_iter().map(|part| (part, Need::Draw));
+    runs(outside.chain(inside))
 }
 
 /// The furniture of a room, taken apart into what hangs together.

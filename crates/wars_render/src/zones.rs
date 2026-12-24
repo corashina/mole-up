@@ -7,6 +7,7 @@ use wars_art::coarse;
 use wars_art::mesh::Mesh;
 
 use crate::gl::ball_seen;
+use crate::runs::{Need, runs};
 
 /// Side of a zone in metres.
 const SIZE: f32 = 5.0;
@@ -78,23 +79,18 @@ impl Zones {
 
     /// The triangles to draw for a look from `eye`, as few ranges as possible.
     pub fn seen(&self, camera: &Mat4, eye: Vec3) -> Vec<Range<u32>> {
-        let mut wanted: Vec<&Range<u32>> = self
-            .0
-            .iter()
-            .filter(|zone| ball_seen(camera, zone.middle, zone.radius))
-            .map(|zone| {
-                let away = eye.distance(zone.middle) - zone.radius;
-                &zone.versions[LEVELS.iter().filter(|(from, _)| away > *from).count()]
-            })
-            .collect();
-        wanted.sort_by_key(|r| r.start);
-        let mut out: Vec<Range<u32>> = Vec::new();
-        for next in wanted {
-            match out.last_mut() {
-                Some(last) if last.end == next.start => last.end = next.end,
-                _ => out.push(next.clone()),
-            }
-        }
-        out
+        runs(self.0.iter().flat_map(|zone| {
+            let seen = ball_seen(camera, zone.middle, zone.radius);
+            let away = eye.distance(zone.middle) - zone.radius;
+            let wanted = LEVELS.iter().filter(|(from, _)| away > *from).count();
+            let need = move |version| match seen {
+                false => Need::Harmless,
+                true if wanted == version => Need::Draw,
+                true => Need::Never,
+            };
+            (0..)
+                .zip(&zone.versions)
+                .map(move |(i, v)| (v.clone(), need(i)))
+        }))
     }
 }

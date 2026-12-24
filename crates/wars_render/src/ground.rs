@@ -3,10 +3,10 @@
 
 use glam::{Mat4, Vec3};
 use glow::HasContext;
-use std::ops::Range;
 use wars_art::mesh::{Mesh, Vertex};
 
 use crate::gl::{ball, ball_seen, bytes, describe_vertices};
+use crate::runs::{Need, runs};
 
 /// Soil deeper than this below the lawn shows only where someone has dug, in metres.
 const HOLE: f32 = 0.1;
@@ -48,8 +48,6 @@ impl Shelf {
 struct Chunk {
     vertices: Block,
     indices: Block,
-    /// Without the padding.
-    triangles: u32,
     ball: (Vec3, f32),
     /// Someone has dug here.
     dug: bool,
@@ -141,7 +139,6 @@ impl Ground {
         self.chunks[number] = Some(Chunk {
             vertices,
             indices,
-            triangles: need[1] as u32 / 3,
             ball: ball(mesh),
             dug: mesh.vertices.iter().any(|v| v.pos[1] < -HOLE),
         });
@@ -211,39 +208,25 @@ impl Ground {
         view_proj: &Mat4,
         wanted: impl Fn(&Chunk) -> bool,
     ) -> (u32, u32) {
-        let mut triangles = 0;
-        let seen = self.chunks.iter().flatten().filter(|c| {
+        let runs = runs(self.chunks.iter().flatten().map(|c| {
             let seen = ball_seen(view_proj, c.ball.0, c.ball.1) && wanted(c);
-            triangles += if seen { c.triangles } else { 0 };
-            seen
-        });
-        let runs = runs(seen.map(|c| c.indices));
+            let need = if seen { Need::Draw } else { Need::Harmless };
+            let [start, end] = [c.indices.start, c.indices.end()].map(|i| i as u32 / 3);
+            (start..end, need)
+        }));
         // SAFETY: every run holds indices that `set` wrote.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
             for run in &runs {
                 gl.draw_elements(
                     glow::TRIANGLES,
-                    run.len() as i32,
+                    run.len() as i32 * 3,
                     glow::UNSIGNED_INT,
-                    (run.start * size_of::<u32>()) as i32,
+                    run.start as i32 * 3 * size_of::<u32>() as i32,
                 );
             }
         }
+        let triangles = runs.iter().map(|run| run.len() as u32).sum();
         (runs.len() as u32, triangles)
     }
-}
-
-/// Joins blocks that touch.
-fn runs(blocks: impl Iterator<Item = Block>) -> Vec<Range<usize>> {
-    let mut blocks: Vec<Block> = blocks.collect();
-    blocks.sort_unstable_by_key(|b| b.start);
-    let mut runs: Vec<Range<usize>> = Vec::new();
-    for block in blocks {
-        match runs.last_mut() {
-            Some(run) if run.end == block.start => run.end = block.end(),
-            _ => runs.push(block.start..block.end()),
-        }
-    }
-    runs
 }

@@ -27,6 +27,7 @@ mod limp;
 mod props;
 mod renderer;
 mod rooms;
+mod runs;
 mod shadows;
 mod tools;
 mod trim;
