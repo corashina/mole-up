@@ -11,7 +11,7 @@ use crate::Fight;
 /// Things this close to your eyes glow a little, and fully so from the second distance on, in metres.
 const NEAR: [f32; 2] = [5.0, 3.5];
 /// How bright they are, and the one that you would take.
-const HINT: f32 = 0.22;
+const HINT: f32 = 0.3;
 const CHOSEN: f32 = 0.8;
 /// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
 const LONG_AGO: f32 = 100.0;

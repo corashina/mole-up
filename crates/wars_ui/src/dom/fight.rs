@@ -154,7 +154,7 @@ impl FightDisplay {
         let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
 
-        let haul = add_html(&supplies, "span", "supply")?;
+        let haul = add_html(&garden.root, "p", "supply haul")?;
         haul.set_hidden(true);
         let haul_name = add(&haul, "b", "")?;
 

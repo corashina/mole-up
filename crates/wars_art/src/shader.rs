@@ -396,8 +396,8 @@ void main() {
     // Below 0 it is something that the player can take, and glows, most of all at its edges.
     if (v_crack < -0.01) {
         float edge = 1.0 - clamp(dot(normalize(v_normal), v), 0.0, 1.0);
-        float beat = 0.8 + 0.2 * sin(u_air.z * 4.5);
-        base += vec3(1.0, 0.60, 0.14) * -v_crack * beat * (0.22 + 0.75 * edge * edge);
+        float beat = 0.65 + 0.35 * sin(u_air.z * 4.5);
+        base += vec3(1.0, 0.72, 0.30) * -v_crack * beat * (0.36 + 0.75 * edge * edge);
     }
 
     // Haze, brighter towards the sun. What is near stays clear.
