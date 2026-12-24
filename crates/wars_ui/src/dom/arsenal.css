@@ -42,6 +42,8 @@
 .wars-ui .strip { position: sticky; bottom: 0; display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: .9em; min-height: 6.6em; padding: .8em .2em 0; line-height: 1.25; background: var(--paper); border-top: .07em solid var(--rule); }
 .wars-ui .strip .picture { display: grid; place-items: center; align-self: start; width: 4em; height: 4em; border-radius: var(--radius-small); }
 .wars-ui .strip .picture:has(.icon) { background: var(--paper-dim); }
+.wars-ui .strip:not(:has(.icon)) { grid-template-columns: minmax(0, 1fr); }
+.wars-ui .strip:not(:has(.icon)) .picture { display: none; }
 .wars-ui .strip .icon { width: 3.2em; height: 3.2em; }
 .wars-ui .strip .head { gap: .1em .8em; }
 .wars-ui .strip .head b { font-size: 1.15em; font-weight: 700; }
@@ -67,8 +69,19 @@
 @container (min-width: 58em) {
   .wars-ui .camp { grid-template-columns: 14em minmax(0, 1fr); }
 }
+@container (max-width: 58em) {
+  .wars-ui .meet .arsenal { order: -1; }
+  /* Tools that scroll by do not show below the strip. */
+  .wars-ui .meet .strip { box-shadow: 0 1em 0 var(--paper); }
+}
 /* Low windows and large text: the strip scrolls with the rest, or it would cover the tools. */
 @container (max-height: 34em) {
   .wars-ui .strip { position: static; }
   .wars-ui .meet .about .house { display: none; }
+}
+@container (max-width: 58em) and (max-height: 34em) {
+  .wars-ui .over-fight { gap: .4em; padding: .7em .9em; }
+  .wars-ui .over-fight .inside { gap: .5em; }
+  .wars-ui .strip { grid-template-columns: minmax(0, 1fr); padding-top: .4em; min-height: 0; }
+  .wars-ui .strip .picture { display: none; }
 }

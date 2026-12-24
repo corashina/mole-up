@@ -17,6 +17,8 @@ pub const THEM: &str = "Them";
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
+/// Next to the key that opens the arsenal.
+pub const ALL_TOOLS: &str = "All tools";
 /// Before what the player has to do when an attack comes.
 const RUN: &str = "Get away from here!";
 

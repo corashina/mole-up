@@ -10,6 +10,7 @@ cargo xtask serve wars_ui_viewer
 | Key | What it does |
 |---|---|
 | W, A, S, D and the mouse | Walk and look |
+| Right mouse button | The arsenal: every tool you carry, and what it does |
 | Left mouse button | Hold for more power, let go to throw. With the phone: call the plane |
 | 1, 2 | Rocks, phone |
 | E | Use the catapult, take planks, repair |

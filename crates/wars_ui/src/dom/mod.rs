@@ -85,6 +85,8 @@ struct State {
     mouse_lost_at: f64,
     /// The mouse press that chose a new key must not also click what is under it.
     swallow_click: bool,
+    /// Where the mouse was when it last moved or pressed a button.
+    mouse_at: Option<[i32; 2]>,
 }
 
 impl Ui {
@@ -154,6 +156,7 @@ impl Ui {
             mouse_locked_at: f64::NEG_INFINITY,
             mouse_lost_at: f64::NEG_INFINITY,
             swallow_click: false,
+            mouse_at: None,
         };
         state.content.settings = state.load().unwrap_or(Settings {
             reduce_shake: calm,
@@ -394,6 +397,12 @@ impl Ui {
     }
 }
 
+/// Where on the player's screen a mouse event happened.
+fn mouse_place(event: &Event) -> Option<[i32; 2]> {
+    let mouse = event.dyn_ref::<MouseEvent>()?;
+    Some([mouse.screen_x(), mouse.screen_y()])
+}
+
 /// Which control of the top screen an element belongs to.
 fn control_of(element: &Element) -> Option<usize> {
     let control = element.closest(".menus [data-c]").ok()??;
@@ -522,16 +531,36 @@ impl State {
             }
             Nav::Up | Nav::Down => {}
         }
-        let areas: Vec<Area> = self
-            .controls
-            .list
-            .iter()
-            .map(|(element, _)| {
-                let r = element.get_bounding_client_rect();
-                Area([r.left(), r.top(), r.right(), r.bottom()].map(|edge| edge as f32))
-            })
-            .collect();
+        let areas = self.areas()?;
         self.focus(next_focus(&areas, current, nav).unwrap_or(current))
+    }
+
+    /// Where the controls would be if the window had room for everything. Otherwise the ones that
+    /// are scrolled out of view would lie between the buttons below them.
+    fn areas(&self) -> Result<Vec<Area>, JsValue> {
+        let scroller = self.menus.query_selector(".layer:not(.behind) .scroller")?;
+        let hidden = scroller.map(|scroller| {
+            let above = f64::from(scroller.scroll_top());
+            let all = f64::from(scroller.scroll_height() - scroller.client_height());
+            (scroller, above, all - above)
+        });
+        let area = |element: &HtmlElement| {
+            let r = element.get_bounding_client_rect();
+            let down = match &hidden {
+                Some((scroller, ..)) if scroller.contains(Some(element)) => 0.0,
+                Some((scroller, above, _))
+                    if r.top() < scroller.get_bounding_client_rect().top() =>
+                {
+                    -above
+                }
+                Some((.., below)) => *below,
+                None => 0.0,
+            };
+            let edges = [r.left(), r.top() + down, r.right(), r.bottom() + down];
+            Area(edges.map(|edge| edge as f32))
+        };
+        let controls = self.controls.list.iter();
+        Ok(controls.map(|(element, _)| area(element)).collect())
     }
 
     fn activate(&mut self, index: usize) -> Result<(), JsValue> {
@@ -804,6 +833,7 @@ impl State {
             return Ok(());
         };
         self.swallow_click = false;
+        self.mouse_at = mouse_place(event);
         let binding = Binding::mouse(mouse.button());
         if self.screens.listening().is_some() {
             self.swallow_click = mouse.button() == 0;
@@ -843,6 +873,7 @@ impl State {
     }
 
     fn mouse_move(&mut self, event: &Event) -> Result<(), JsValue> {
+        self.mouse_at = mouse_place(event);
         if self.screens.top() == Screen::Playing
             && event.time_stamp() - self.mouse_locked_at > LOCK_JUMP_MS
             && let Some(mouse) = event.dyn_ref::<MouseEvent>()
@@ -855,7 +886,8 @@ impl State {
 
     /// The mouse chooses the tool that the arsenal explains.
     fn mouse_over(&mut self, event: &Event) -> Result<(), JsValue> {
-        if self.controls.strip.is_none() {
+        // A panel that opens under a mouse at rest must not take the focus.
+        if self.controls.strip.is_none() || mouse_place(event) == self.mouse_at {
             return Ok(());
         }
         match Self::control_at(event) {
