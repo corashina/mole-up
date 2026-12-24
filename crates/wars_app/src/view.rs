@@ -4,11 +4,11 @@ use std::f32::consts::PI;
 
 use wars_art::garden::Lot;
 use wars_art::home::{Body, Home};
-use wars_core::Owner;
+use wars_core::{Owner, Who};
 use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
 use wars_render::{
-    Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
+    Action, Animal, Burst, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
     PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Storm, Thing,
     ThingKind,
 };
@@ -16,9 +16,12 @@ use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
+use crate::carried::Overhead;
+use crate::family::{Shown, body};
+use crate::opening::Shot;
 use crate::things::{flies, thing};
 use crate::tumble::{self, Sight, Tumble};
-use crate::{Fight, animals, carried, neighbours, obstacles::solid};
+use crate::{Fight, Helper, animals, carried, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -26,6 +29,10 @@ const CHUNKS_PER_FRAME: usize = 4;
 const CHUNKS_PER_LOAD: usize = 32;
 /// The models of rooms' supports are this high, in metres.
 const SUPPORT: f32 = 2.4;
+/// Your family is not drawn closer to your eyes than this, in metres.
+const TOO_CLOSE: f32 = 0.6;
+/// Nobody of them is taller.
+const TALLEST: f32 = 2.0;
 /// Seconds for which the neighbour's arm follows a rock.
 const THROW: f32 = 0.6;
 
@@ -42,9 +49,13 @@ pub struct Moment {
     /// Seconds in the world since the last picture.
     pub seconds: f32,
     pub sway: Sway,
+    /// Where the camera is, if it is not in your eyes.
+    pub camera: Option<Shot>,
     pub hands: Option<Hands>,
     /// Whether there is time for light in the air and a glow.
     pub rich: bool,
+    /// The player wants no flashes.
+    pub calm: bool,
 }
 
 impl Moment {
@@ -210,6 +221,15 @@ impl View {
         Ok(false)
     }
 
+    /// Gets the models of your family ready before a picture needs them.
+    ///
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn expect(&mut self, family: &[Helper]) -> Result<(), String> {
+        let mut kinds = family.iter().map(|one| body(one.who));
+        kinds.try_for_each(|kind| self.renderer.expect(kind))
+    }
+
     fn draw_soil(&mut self, sim: &Sim, chunks: &[usize]) -> Result<(), String> {
         for &chunk in chunks {
             sim.soil().mesh_chunk(chunk, &mut self.mesh);
@@ -246,7 +266,9 @@ impl View {
         let chunks = fight.take_changed_chunks(CHUNKS_PER_FRAME);
         self.draw_soil(fight.sim(), &chunks)?;
         for (burst, at, direction) in fight.dust_mut().take() {
-            self.renderer.burst(burst, at, direction);
+            if !(moment.calm && matches!(burst, Burst::Flash(..))) {
+                self.renderer.burst(burst, at, direction);
+            }
         }
         for piece in fight.take_patched() {
             self.renderer.patch(piece);
@@ -257,6 +279,10 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
+        let overhead = Overhead::new(fight, moment.look[0], blend);
+        if let Some(overhead) = overhead {
+            overhead.parts(&mut self.parts);
+        }
         let own = Sight {
             eye: moment.eye(sim.person().eye_between(blend)),
             look: [
@@ -264,8 +290,28 @@ impl View {
                 moment.look[1] + moment.sway.pitch,
             ],
         };
-        let Sight { eye, look } = self.tumble.sight(sim, own, blend, moment.seconds);
-        let mut people = vec![neighbour(self.neighbour, fight, blend)];
+        // The scene before a fight has a camera of its own.
+        let Sight { eye, look } = match moment.camera {
+            Some(shot) => Sight {
+                eye: shot.eye,
+                look: shot.look,
+            },
+            None => self.tumble.sight(sim, own, blend, moment.seconds),
+        };
+        let them = Shown {
+            who: Who::Neighbour,
+            kind: self.neighbour,
+            seen: fight.neighbour(blend),
+            since_throw: fight.since_throw(),
+        };
+        // Nobody wants to look through the inside of a head.
+        let close = |one: &Shown| {
+            let way = one.seen.at - eye;
+            one.seen.at.y + TALLEST > eye.y && way.with_y(0.0).length() < TOO_CLOSE
+        };
+        let family = fight.family().shown(blend).filter(|one| !close(one));
+        let everybody = std::iter::once(them).chain(family);
+        let mut people: Vec<_> = everybody.map(|one| person(one, fight, blend)).collect();
         people.extend(self.tumble.you(sim, eye, blend));
         self.limp = people.iter().filter(|one| one.limp.is_some()).count();
         // Your own hands show your vacuum cleaner.
@@ -292,11 +338,14 @@ impl View {
             .collect();
         let planes = fight.tools().planes().map(|one| plane(one, blend));
         let planes: Vec<Plane> = planes.collect();
-        let catapults: Vec<Catapult> = Owner::BOTH
+        let mut catapults: Vec<Catapult> = Owner::BOTH
             .into_iter()
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
             .map(|owner| carried::catapult(fight.tools().catapult(owner)))
             .collect();
+        if let (Some(overhead), Some(yours)) = (overhead, catapults.first_mut()) {
+            overhead.catapult(yours);
+        }
         let storms: Vec<Storm> = fight.sky().storms().iter().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
@@ -425,9 +474,17 @@ fn storm(storm: &wars_tools::Storm) -> Storm {
     }
 }
 
-fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
-    let seen = fight.neighbour(blend);
+fn person(one: Shown, fight: &Fight, blend: f32) -> Person {
+    let Shown {
+        who,
+        kind,
+        seen,
+        since_throw,
+    } = one;
+    let carries = who == Who::Neighbour && fight.tools().moves(Owner::Neighbour).is_some();
     let action = match seen.doing {
+        // Both arms up, under the machine.
+        _ if carries => Action::Panic,
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
@@ -444,9 +501,9 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         // Their limp body is drawn instead.
         Doing::Down => Action::Idle,
     };
-    let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
+    let throws = since_throw < THROW && matches!(action, Action::Aim | Action::Idle);
     let (action, seconds) = if throws {
-        (Action::Throw, fight.since_throw())
+        (Action::Throw, since_throw)
     } else if seen.doing == Doing::Resting {
         (action, nap(seen.seconds))
     } else {
@@ -459,7 +516,7 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         position: seen.at.to_array(),
         // The models face the other way.
         yaw: PI - seen.yaw,
-        limp: tumble::limp(fight.sim(), Owner::Neighbour, blend),
+        limp: tumble::limp(fight.sim(), who, blend),
     }
 }
 

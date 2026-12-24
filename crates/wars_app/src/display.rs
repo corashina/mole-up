@@ -1,18 +1,23 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
+use wars_levels::Neighbour;
+use wars_rival::Command;
 use wars_sim::Sim;
 use wars_tools::{
-    Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool,
-    Use,
+    Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Spot, Supply, Threat as Coming,
+    Tool, Use,
 };
+use wars_ui::family::{FamilyView, MOST, Member, Order, Task};
 use wars_ui::fight::{
     Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Named, Prompt, Refusal, Threat, ToolState,
     ToolView,
 };
 use wars_ui::guide::Way;
+use wars_ui::opening::{OpeningView, SceneLine};
 
-use crate::Fight;
+use crate::opening::Line;
+use crate::{Fight, Intent, Playing};
 
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
@@ -24,9 +29,10 @@ pub struct Display {
 }
 
 impl Display {
-    /// `held` is what the player has in the hand, and `yaw` is where they look.
+    /// `intent` says what the player has in the hand and where they look.
     #[must_use]
-    pub fn new(fight: &Fight, held: Tool, yaw: f32) -> Self {
+    pub fn new(fight: &Fight, intent: &Intent) -> Self {
+        let (held, yaw) = (intent.tool, intent.yaw);
         let (tools, sim) = (fight.tools(), fight.sim());
         let you = Owner::You;
         let house = |owner| HouseView {
@@ -55,9 +61,10 @@ impl Display {
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
                 carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
-                haul: tools.hauls(you).map(|haul| {
-                    let Cargo::Thing(thing) = haul.cargo;
-                    named(sim, thing)
+                haul: tools.hauls(you).and_then(|haul| match haul.cargo {
+                    Cargo::Thing(thing) => Some(named(sim, thing)),
+                    // The words for the use key say it.
+                    Cargo::Machine(_) => None,
                 }),
                 tools: &[],
                 aim,
@@ -67,6 +74,7 @@ impl Display {
                     None => tools.offer(you).map(|offer| (prompt(sim, offer), work)),
                 },
                 threats,
+                family: family(fight, intent),
                 down_s: sim.down(you),
             },
         }
@@ -108,6 +116,7 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
             Readiness::Broken => ToolState::Broken,
             Readiness::Empty => ToolState::Empty,
             Readiness::Off => ToolState::Off,
+            Readiness::Stowed => ToolState::Stowed,
         },
         in_use: match tools.holds(you) {
             Some(machine) => machine == item,
@@ -115,6 +124,37 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
         },
         price: tools.price(you, item),
         ammo: tools.ammo(you, item).map(|two| two.map(|n| n as u8)),
+    }
+}
+
+/// Everybody of the family who has come along.
+fn family(fight: &Fight, intent: &Intent) -> FamilyView {
+    let mut members = [None; MOST];
+    for (place, one) in members.iter_mut().zip(fight.family().states()) {
+        *place = Some(Member {
+            who: one.who,
+            task: match one.command {
+                _ if one.down => Task::Down,
+                None => Task::Waits,
+                Some(Command::Attack { .. } | Command::Pester) if one.holds_fire => Task::Ready,
+                Some(command) if one.idle => Task::Done(order(command)),
+                Some(command) => Task::Does(order(command)),
+            },
+        });
+    }
+    let asks = members[0].and_then(|_| fight.order(intent));
+    FamilyView {
+        members,
+        order: asks.map(order),
+    }
+}
+
+fn order(command: Command) -> Order {
+    match command {
+        Command::Attack { tool, .. } => Order::Attack(tool),
+        Command::Pester => Order::Pester,
+        Command::Machines => Order::Machines,
+        Command::Repair => Order::Repair,
     }
 }
 
@@ -132,6 +172,13 @@ fn prompt(sim: &Sim, offer: Use) -> Prompt {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
         Use::Load(item) => Prompt::Load(item),
         Use::SwitchOn(item) => Prompt::SwitchOn(item),
+        Use::Carry(item) => Prompt::CarryOut(item),
+        Use::SetUp(_, spot) => match spot {
+            Spot::Ready => Prompt::SetUp,
+            Spot::Crowded => Prompt::NoRoom,
+            Spot::Turned => Prompt::TurnAround,
+            Spot::Away => Prompt::TooFarBack,
+        },
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
@@ -187,6 +234,34 @@ fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
     }
 }
 
+/// What shows before the first attack. `who` is the neighbour.
+#[must_use]
+pub fn before_fight<'a>(playing: &Playing, who: Option<&'a Neighbour>) -> OpeningView<'a> {
+    let waiting = playing.fight.tools().stowed(Owner::You).count();
+    if playing.in_scene() {
+        return OpeningView::Scene(playing.line().and_then(|line| {
+            Some(match line {
+                Line::Street => SceneLine::Street,
+                Line::Quarrel => who.map(|who| SceneLine::Quarrel {
+                    who: &who.who,
+                    says: &who.quarrel,
+                })?,
+                Line::War => SceneLine::War {
+                    machines: waiting > 0,
+                },
+            })
+        }));
+    }
+    match playing.fight.truce() {
+        Some(left) => OpeningView::GettingReady {
+            seconds: left.ceil() as u32,
+            waiting,
+        },
+        None if playing.begins() && playing.fight.winner().is_none() => OpeningView::Begins,
+        None => OpeningView::Nothing,
+    }
+}
+
 /// Why the player's last press did nothing, if that is news.
 #[must_use]
 pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
@@ -209,6 +284,8 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::AnimalsOut => Refusal::AnimalsOut,
             Refused::AnimalsRest => Refusal::AnimalsRest,
             Refused::NoWood => Refusal::NoWood,
+            Refused::NoRoomThere => Refusal::NoRoomThere,
+            Refused::FacesAway => Refusal::FacesAway,
         }),
         _ => None,
     })

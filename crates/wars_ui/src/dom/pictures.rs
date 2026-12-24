@@ -11,7 +11,7 @@ use web_sys::Element;
 
 /// Shapes in a 48 by 48 square: a class and a path each.
 ///
-/// Classes: `p` paper, `a` accent, `y` yellow, `k` ink, `n` only a line.
+/// Classes: `p` paper, `a` accent, `y` yellow, `k` ink, `n` only a line, `w2` skin.
 pub(super) type Icon = &'static [(&'static str, &'static str)];
 
 pub(super) const COIN: Icon = &[
@@ -86,6 +86,13 @@ pub(super) fn group(group: Group) -> Icon {
         Group::Defence => &[
             ("stone", "M24 3l18 6v14c0 11-8 18-18 22C14 41 6 34 6 23V9z"),
             ("p", "M24 11v26c-6-3-10-8-10-14v-9z"),
+        ],
+        // A large head and a small one.
+        Group::Family => &[
+            ("p", "M3 45c0-11 4-17 13-17s13 6 13 17z"),
+            ("w2", "M16 27c-6 0-8-5-8-10S11 6 17 6s8 5 8 10-3 11-9 11z"),
+            ("a", "M26 45c0-8 3-12 9-12s10 4 10 12z"),
+            ("w2", "M35 32c-4 0-6-3-6-7s2-7 6-7 6 3 6 7-2 7-6 7z"),
         ],
     }
 }

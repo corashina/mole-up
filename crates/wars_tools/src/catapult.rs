@@ -62,7 +62,7 @@ pub struct Catapult {
 impl Catapult {
     pub const HEALTH: u32 = 4;
     /// The usual [`Catapult::load`].
-    pub const LOAD: f32 = 32.0;
+    pub const LOAD: f32 = 75.0;
     /// Seconds of creaking before the stone leaves. With the shortest flight it gives the other
     /// side a warning of 2 seconds.
     pub const WIND_UP: f32 = 1.0;

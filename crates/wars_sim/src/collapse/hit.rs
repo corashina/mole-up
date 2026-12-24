@@ -10,7 +10,7 @@ use crate::Event;
 const NEAR: f32 = 1.5;
 /// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
 /// their full share, or brick houses would hardly break.
-const TOUGHNESS: f32 = 18.0;
+const TOUGHNESS: f32 = 28.0;
 const STRONG: f32 = 0.7;
 /// Very heavy things waste most of their energy: they break no more than this many joules would.
 const MOST: f32 = 12_000.0;
@@ -64,8 +64,25 @@ impl Collapse {
         }
         let useful = energy / (1.0 + energy / MOST);
         let (out, spare) = self.knocked_out(start, at, direction, useful);
+        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
+        for group in self.open(&out, spare, events) {
+            let body = self.pieces[group[0]].body;
+            let share = self.world.bodies[body].mass() / mass;
+            self.push_rubble(body, direction, energy * share * CARRIED);
+        }
+        true
+    }
+
+    /// Takes pieces out of the house, and cracks the edge of the hole with the `spare` joules.
+    /// Returns the pieces that stay together, for each chunk.
+    pub(super) fn open(
+        &mut self,
+        out: &[usize],
+        spare: f32,
+        events: &mut Vec<Event>,
+    ) -> Vec<Vec<usize>> {
         let mut is_out = vec![false; self.pieces.len()];
-        for &i in &out {
+        for &i in out {
             is_out[i] = true;
         }
         let mut broken = Vec::new();
@@ -93,15 +110,12 @@ impl Collapse {
             }
         }
         self.report_cracks(&broken, events);
-        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
-        for group in self.groups(|i| is_out[i]) {
-            self.let_go(&group, events);
-            let body = self.pieces[group[0]].body;
-            let share = self.world.bodies[body].mass() / mass;
-            self.push_rubble(body, direction, energy * share * CARRIED);
+        let groups = self.groups(|i| is_out[i]);
+        for group in &groups {
+            self.let_go(group, events);
         }
         self.check_support = true;
-        true
+        groups
     }
 
     /// Shoves a fallen piece.
@@ -111,17 +125,23 @@ impl Collapse {
 
     /// The piece at a point, standing or fallen.
     pub(super) fn piece_at(&self, at: Vector) -> Option<usize> {
-        self.piece_within(at, NEAR)
+        self.piece_within(at, NEAR, |_| true)
     }
 
-    /// The closest piece that is not farther away than `reach`.
-    pub(super) fn piece_within(&self, at: Vector, reach: f32) -> Option<usize> {
+    /// The closest piece of this kind that is not farther away than `reach`.
+    pub(super) fn piece_within(
+        &self,
+        at: Vector,
+        reach: f32,
+        wanted: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall. Low
         // rubble does not catch anything.
         let above = |_: ColliderHandle, c: &Collider| {
             let number = c.user_data as usize;
             let piece = self.structure.pieces.get(number);
             piece.is_some_and(|p| p.kind != PartKind::Footing && !self.crumbled(number))
+                && wanted(number)
         };
         let w = &self.world;
         let pipeline = w.broad_phase.as_query_pipeline(
@@ -151,7 +171,7 @@ impl Collapse {
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
-    fn knocked_out(
+    pub(super) fn knocked_out(
         &self,
         start: usize,
         at: Vector,
@@ -184,7 +204,7 @@ impl Collapse {
         }
     }
 
-    fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
+    pub(super) fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
         if body == self.base {
             return;
         }

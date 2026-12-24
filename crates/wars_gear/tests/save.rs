@@ -122,7 +122,7 @@ fn save_under_the_old_name_of_the_game_still_loads() {
     put(
         &mut store,
         "fence-feud.progress",
-        r#"{"version":2,"data":{"money":620}}"#,
+        r#"{"version":3,"data":{"money":620}}"#,
     );
     let old = store.read("fence-feud.progress").unwrap();
     assert_eq!(load(&store), Ok(Loaded::Latest(progress(620))));
@@ -138,6 +138,7 @@ fn released_saves_still_load() {
     let released = [
         r#"{"version":1,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}}}}"#,
         r#"{"version":2,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"plane":2},"at_home":["plane"]}}"#,
+        r#"{"version":3,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"catapult":1},"at_home":[]}}"#,
     ];
     for text in released {
         let mut store = MemoryStore::default();
@@ -147,6 +148,8 @@ fn released_saves_still_load() {
         };
         assert_eq!(progress.money, 620);
         assert!(progress.house("brick_cottage").is_some_and(|r| r.completed));
+        // Everybody had one before version 3. Since then it is for sale.
+        assert_eq!(progress.tools.get("catapult"), Some(&1));
     }
 }
 

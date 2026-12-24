@@ -12,15 +12,17 @@
 mod captions;
 mod facts;
 mod lessons;
+mod route;
 mod rules;
 mod words;
 
-use wars_sim::{STEP, Sim};
+use wars_sim::{STEP, Sim, Vector};
 use wars_tools::{Event, Tools};
+use wars_ui::GameAction;
 use wars_ui::guide::{GuideView, Tip, Way};
 
 use captions::Captions;
-use facts::Facts;
+use facts::{Deed, Facts};
 pub use lessons::{Lesson, Lessons};
 
 /// How long a card with a tick on it stays, in seconds.
@@ -61,6 +63,16 @@ impl Guide {
             shown: None,
             pauses: [0.0; Lesson::ALL.len()],
         }
+    }
+
+    /// Somebody of the family has come along, and this key asks them for something.
+    pub fn family_comes(&mut self, key: GameAction) {
+        self.facts.family_key.get_or_insert(key);
+    }
+
+    /// The player has asked the family for something.
+    pub fn family_asked(&mut self) {
+        self.facts.note(Deed::AskedFamily);
     }
 
     /// Follows one step of the fight. Call it after the tools and the simulation have taken theirs.
@@ -147,8 +159,17 @@ impl Guide {
     pub fn view(&self, sim: &Sim, yaw: f32) -> GuideView {
         let eye = sim.person().eye().to_array();
         let tip = self.shown.map(|shown| {
-            let (title, words) = words::of(shown.lesson, self.facts.plane_key.unwrap_or(1));
+            let (title, words) = words::of(
+                shown.lesson,
+                self.facts.plane_key.unwrap_or(1),
+                self.facts.family_key.unwrap_or(GameAction::Grandpa),
+            );
             let goal = rules::goal(shown.lesson, &self.facts);
+            let goal = match shown.lesson {
+                // Nobody walks to the other house.
+                Lesson::Throw | Lesson::Phone => goal,
+                _ => goal.map(|goal| self.way_round(sim.person().feet, goal)),
+            };
             Tip {
                 title,
                 words,
@@ -163,6 +184,13 @@ impl Guide {
             tip,
             captions: self.captions.view(eye, yaw),
         }
+    }
+
+    /// Where to go next on the way to a place in the garden: the place itself, or a corner of the
+    /// player's house before it.
+    #[must_use]
+    pub fn way_round(&self, feet: Vector, goal: Vector) -> Vector {
+        self.facts.your_house.next(feet, goal)
     }
 
     /// The card that is up now.

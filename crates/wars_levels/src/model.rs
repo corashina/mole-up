@@ -187,7 +187,8 @@ pub struct PlotRules {
     pub between_houses: f32,
     pub beside_house: f32,
     pub behind_house: f32,
-    /// Below this is bedrock.
+    /// Below this is bedrock. The moles dig 1.9 m deep. Every metre more makes a fight load about
+    /// 8 ms longer, because the soil is made of small cells.
     pub soil_depth: f32,
     pub fence_height: f32,
 }

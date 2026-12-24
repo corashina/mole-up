@@ -71,7 +71,10 @@ impl Tools {
 
     /// What the use key does for somebody with full arms.
     pub(super) fn offer_with(&self, owner: Owner, person: &Person, haul: &Haul) -> Use {
-        let Cargo::Thing(thing) = haul.cargo;
+        let thing = match haul.cargo {
+            Cargo::Thing(thing) => thing,
+            Cargo::Machine(item) => return self.offer_to_set_up(owner, item, person),
+        };
         let machines = self.machines_near(owner, person).into_iter();
         let mut takers = machines.filter(|item| self.takes(owner, *item, thing));
         takers.next().map_or(Use::PutDown, Use::Put)
@@ -103,12 +106,15 @@ impl Tools {
 
     /// Puts down what a person carries, where it is now. Returns false if it cannot stand there, and
     /// then they still have it.
-    pub(super) fn put_down(&mut self, who: Who, person: &Person) -> bool {
+    pub(super) fn put_down(&mut self, who: Who, person: &Person, world: &impl World) -> bool {
         let owner = who.side();
         let Some(haul) = self.hands[who.index()].hauls else {
             return false;
         };
-        let Cargo::Thing(thing) = haul.cargo;
+        let thing = match haul.cargo {
+            Cargo::Thing(thing) => thing,
+            Cargo::Machine(item) => return self.set_up(owner, item, person, world),
+        };
         // They stand at a machine and want to know why it did not go in.
         if let Some(item) = self.machines_near(owner, person).first().copied() {
             self.refuse(
@@ -125,16 +131,18 @@ impl Tools {
     }
 
     /// Lets go of what a person carries, wherever that is.
-    pub(super) fn drop_haul(&mut self, who: impl Into<Who>) {
+    pub(crate) fn drop_haul(&mut self, who: impl Into<Who>) {
         let who = who.into();
         let owner = who.side();
         let Some(haul) = self.hands[who.index()].hauls.take() else {
             return;
         };
-        let Cargo::Thing(thing) = haul.cargo;
-        self.orders.push(Order::Drop {
-            object: thing.object,
-        });
+        match haul.cargo {
+            Cargo::Thing(thing) => self.orders.push(Order::Drop {
+                object: thing.object,
+            }),
+            Cargo::Machine(item) => self.lose_machine(owner, item, &haul),
+        }
         self.events.push(Event::PutDown { owner, at: haul.at });
     }
 
@@ -144,7 +152,9 @@ impl Tools {
         let Some(haul) = self.hands[who.index()].hauls else {
             return;
         };
-        let Cargo::Thing(thing) = haul.cargo;
+        let Cargo::Thing(thing) = haul.cargo else {
+            return;
+        };
         let (pile, at) = if item == Item::Catapult {
             let machine = &mut self.catapults[owner.index()];
             let at = machine.middle();
@@ -168,12 +178,16 @@ impl Tools {
     pub(super) fn throw_haul(&mut self, who: Who, person: &Person) {
         let owner = who.side();
         let hands = &mut self.hands[who.index()];
-        let Some(Haul { cargo, at, .. }) = hands.hauls.take() else {
+        let Some(Haul { cargo, at, .. }) = hands.hauls else {
             return;
         };
+        // Nobody throws a machine.
+        let Cargo::Thing(thing) = cargo else {
+            return;
+        };
+        hands.hauls = None;
         // The same press must not throw a rock as well.
         hands.spent = true;
-        let Cargo::Thing(thing) = cargo;
         // Arms push up as well as ahead.
         let way = (person.intent.look() + Vec3::Y * 0.35).normalize_or(Vec3::Y);
         let at = above_floor(cargo, at, person.feet());
@@ -206,12 +220,14 @@ impl Tools {
             if let Some(haul) = &mut hands.hauls {
                 *haul = Haul::new(haul.cargo, person, world);
                 let Haul { cargo, at, yaw, .. } = *haul;
-                let Cargo::Thing(thing) = cargo;
-                self.orders.push(Order::Carry {
-                    object: thing.object,
-                    at,
-                    yaw,
-                });
+                match cargo {
+                    Cargo::Thing(thing) => self.orders.push(Order::Carry {
+                        object: thing.object,
+                        at,
+                        yaw,
+                    }),
+                    Cargo::Machine(item) => self.move_machine(who.side(), item, person),
+                }
             }
         }
         let mut hold = |thing: Parcel, at: Vec3, yaw: f32| {

@@ -10,9 +10,11 @@
 
 pub mod arsenal;
 pub mod controls;
+pub mod family;
 pub mod fight;
 pub mod guide;
 pub mod navigation;
+pub mod opening;
 pub mod screens;
 pub mod settings;
 pub mod shelves;

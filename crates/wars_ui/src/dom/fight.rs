@@ -5,6 +5,7 @@
 //! push each other away instead of lying on top of each other, at every window and text size.
 
 use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
+use super::family::FamilyPanel;
 use super::guide::turn;
 use super::pictures::{self, Icon};
 use crate::controls::{Controls, GameAction};
@@ -63,6 +64,7 @@ pub(super) struct FightDisplay {
     hand: Bar<HAND_PLACES>,
     calls: Bar<CALL_PLACES>,
     garden: Bar<GARDEN_PLACES>,
+    family: FamilyPanel,
     /// The key that opens the arsenal.
     all_key: Element,
     /// What is printed on the key of each carried tool.
@@ -82,6 +84,7 @@ pub(super) struct FightDisplay {
     prompt_done: HtmlElement,
     threats: [Threat; MAX_THREATS],
     bearing: HtmlElement,
+    top: Element,
     hints: Element,
     messages: Element,
     refusal: HtmlElement,
@@ -138,8 +141,7 @@ impl FightDisplay {
         let threats = [threat()?, threat()?, threat()?];
         let hints = add(&root, "div", "hints")?;
 
-        // People who come along stand here, above the garden.
-        add(&root, "div", "family")?;
+        let family = FamilyPanel::new(&root)?;
         let garden = Bar::new(&root, "garden", words::GARDEN)?;
         let supplies = add(&garden.head, "span", "supplies")?;
         let supply = |icon: Icon, name: &str| {
@@ -237,6 +239,7 @@ impl FightDisplay {
             hand,
             calls,
             garden,
+            family,
             all_key,
             keys: Default::default(),
             in_hand,
@@ -253,6 +256,7 @@ impl FightDisplay {
             prompt_done,
             threats,
             bearing,
+            top,
             hints,
             messages,
             refusal,
@@ -260,6 +264,11 @@ impl FightDisplay {
             down,
             down_text,
         })
+    }
+
+    /// The lane below the damage of both houses.
+    pub fn top(&self) -> &Element {
+        &self.top
     }
 
     /// Where the cards for new players go.
@@ -288,6 +297,7 @@ impl FightDisplay {
         self.call_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Arsenal), layout);
         self.all_key.set_text_content(Some(&key));
+        self.family.show_keys(controls, layout);
         // The tools take their keys over the next time it is written.
         self.shown = None;
     }
@@ -334,6 +344,9 @@ impl FightDisplay {
         }
         if changed(&values, shown, |v| v.tools) {
             self.show_tools(&values, shown)?;
+        }
+        if changed(&values, shown, |v| v.family) {
+            self.family.show(values.family, shown.map(|s| s.family))?;
         }
         if changed(&values, shown, |v| v.phone) {
             self.show_phone(values.phone, shown.and_then(|s| s.phone))?;
@@ -585,7 +598,7 @@ impl Place {
             Readiness::OnItsWay(seconds) => ("coming", 0, seconds.to_string()),
             Readiness::Broken => ("broken", 0, String::new()),
             Readiness::Empty => ("empty", 0, String::new()),
-            Readiness::Off => ("off", 0, String::new()),
+            Readiness::Off | Readiness::Stowed => ("off", 0, String::new()),
         };
         self.root.set_attribute("data-state", state)?;
         self.root
@@ -593,6 +606,7 @@ impl Place {
         self.seconds.set_text_content(Some(&seconds));
         let ammo = match values.readiness {
             Readiness::Off => Some(words::OFF.to_owned()),
+            Readiness::Stowed => Some(words::STOWED.to_owned()),
             _ => values.ammo.map(words::ammo),
         };
         self.ammo.set_text_content(ammo.as_deref());

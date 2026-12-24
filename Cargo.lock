@@ -917,6 +917,7 @@ dependencies = [
  "js-sys",
  "serde",
  "serde_json",
+ "wars_core",
  "wars_gear",
  "wars_levels",
  "wars_tools",
@@ -928,6 +929,7 @@ dependencies = [
 name = "wars_ui_viewer"
 version = "0.1.0"
 dependencies = [
+ "wars_core",
  "wars_gear",
  "wars_levels",
  "wars_tools",

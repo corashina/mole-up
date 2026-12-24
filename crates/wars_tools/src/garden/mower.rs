@@ -1,11 +1,11 @@
 //! The runaway lawnmower. Once it is on, it starts again and again by itself. It drives over the
-//! lawn and through the fence, rams what it meets three times, and gives up. A hit turns it around,
+//! lawn and through the fence, rams what it meets three times, and then its engine blows up. A hit turns it around,
 //! and then it drives back and does the same there.
 
 use std::f32::consts::PI;
 
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{BurstKind, Owner};
 
 use super::{Wait, touches};
 use crate::{
@@ -19,7 +19,7 @@ const LOUD: f32 = 1.4;
 const TURN: f32 = 1.0;
 /// Seconds for which it coughs before it starts, and until it is back after it gave up.
 const CORD: f32 = 0.8;
-const LOAD: f32 = 27.0;
+const LOAD: f32 = 85.0;
 /// Metres per second squared, and per second.
 const GAINS: f32 = 2.2;
 const FASTEST: f32 = 6.0;
@@ -172,8 +172,13 @@ impl Gadget for Mower {
         if let Some(drive) = &mut self.drive
             && !drive.go_on(input, cx)
         {
-            let at = drive.at;
+            let (at, owner) = (drive.at, drive.side);
             self.drive = None;
+            cx.orders.push(Order::Burst {
+                kind: BurstKind::Backfire,
+                owner,
+                at: at + Vec3::Y * 0.4,
+            });
             self.wait.begin(LOAD * cx.tuning.wait);
             cx.happens(Item::Lawnmower, Moment::Stopped, at);
         }

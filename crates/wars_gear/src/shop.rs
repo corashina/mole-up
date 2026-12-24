@@ -245,7 +245,7 @@ impl Shop {
     #[must_use]
     pub fn needs_place(&self, goods: &Goods) -> bool {
         match goods.kind {
-            GoodsKind::Shield => false,
+            GoodsKind::Shield | GoodsKind::Family => false,
             GoodsKind::Machine => true,
             GoodsKind::Hand | GoodsKind::Call | GoodsKind::Animal => !self.only_machines,
         }
@@ -359,6 +359,7 @@ mod tests {
             who: house.to_owned(),
             favourite: favourite.to_owned(),
             hint: String::new(),
+            quarrel: String::new(),
             brings: Vec::new(),
         };
         Shop {

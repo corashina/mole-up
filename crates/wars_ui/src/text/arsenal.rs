@@ -1,6 +1,7 @@
 //! The words of the arsenal.
 
 use crate::arsenal::{Cell, CellState, Group};
+use crate::controls::GameAction;
 use crate::fight::{Place, Readiness};
 
 /// Above everything that there is, before a fight and during one.
@@ -21,11 +22,20 @@ pub const PLANKS_ABOUT: &str = "Close a hole in your wall, or hold up a room tha
 /// How to use them.
 pub const PLANKS_HOW: &str = "Stand in front of the damage and hold {act}.";
 
-/// Puts the player's own keys into a text: `{use}` for the one that throws and shoots, and `{act}`
-/// for the one that holds, takes and repairs.
-pub fn with_keys(text: &str, fire: &str, act: &str) -> String {
-    text.replace("{use}", &key_in_a_sentence(fire))
-        .replace("{act}", &key_in_a_sentence(act))
+/// The actions whose keys a text can name, and what stands for them there.
+pub const KEYS: [(&str, GameAction); 4] = [
+    ("{use}", GameAction::Use),
+    ("{act}", GameAction::Interact),
+    ("{grandpa}", GameAction::Grandpa),
+    ("{son}", GameAction::Son),
+];
+
+/// Puts the player's own keys into a text. They come in the order of [`KEYS`].
+pub fn with_keys(text: &str, keys: &[String; KEYS.len()]) -> String {
+    let places = KEYS.iter().zip(keys);
+    places.fold(text.to_owned(), |text, ((place, _), key)| {
+        text.replace(place, &key_in_a_sentence(key))
+    })
 }
 
 /// "the left mouse button", but "E".
@@ -67,6 +77,7 @@ pub fn group(group: Group) -> &'static str {
         Group::Phone => "By phone",
         Group::Animals => "Animals",
         Group::Defence => "Defence",
+        Group::Family => "Family",
     }
 }
 
@@ -97,6 +108,7 @@ pub fn state(state: &CellState) -> String {
             Readiness::Broken => "Broken. Repair it first",
             Readiness::Empty => "Empty",
             Readiness::Off => "Switched off",
+            Readiness::Stowed => "In the shed. Carry it out first",
             Readiness::OnItsWay(seconds) => return format!("On its way, {seconds} s"),
             Readiness::Ready if *too_expensive => "Not enough coins",
             Readiness::Ready if *in_use => "In use",

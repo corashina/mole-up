@@ -5,8 +5,8 @@ use wars_core::Owner;
 
 use super::{TURN, first_met, others, turn};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness, STEP,
-    Solid, Threat, Tuning, World, aim::launch, over,
+    Body, CloudKind, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach,
+    Readiness, STEP, Solid, Threat, Tuning, World, aim::launch, over,
 };
 
 /// The lens is this high above the lawn and this far ahead of the middle, in metres.
@@ -40,7 +40,7 @@ enum State {
 }
 
 /// Cuts houses along a line, by itself. It begins at a random place and moves on towards the middle
-/// of the house.
+/// of the house. The cut glows for a while and goes on eating the wall.
 #[derive(Clone, Debug)]
 pub struct Laser {
     owner: Owner,
@@ -70,7 +70,7 @@ impl Laser {
     /// Seconds for which it cuts.
     pub const BURN: f32 = 4.0;
     /// Seconds until it can be used again.
-    pub const COOL: f32 = 52.0;
+    pub const COOL: f32 = 100.0;
 
     pub(crate) fn new(owner: Owner, tuning: Tuning) -> Self {
         Self {
@@ -148,6 +148,12 @@ impl Laser {
             return;
         }
         self.singe = SINGE;
+        if let Some(end) = self.beam.last() {
+            cx.effects.push(Effect::Leave {
+                kind: CloudKind::Embers,
+                at: *end,
+            });
+        }
         cx.effects.extend(parts.map(|(from, to)| Effect::Singe {
             from,
             to,

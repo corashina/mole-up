@@ -133,7 +133,7 @@ fn the_washing_machine_hops_over_and_shakes_the_wall() {
         println!("the washing machine of {who:?}: {damage:.3}");
         assert!(damage > 0.01, "{damage}");
         // It comes home, dries, and goes again.
-        fight.run(80.0);
+        fight.run(130.0);
         assert!(fight.when(Moment::Fires).len() >= 2);
     }
 }

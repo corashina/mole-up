@@ -1,13 +1,20 @@
-//! Dust, dirt, splinters and sparks in one fixed-size pool, drawn in one call.
+//! Dust, dirt, splinters, blasts and haze in one fixed-size pool, drawn in one call.
 
 use crate::mesh::Rng;
 use crate::palette::{self, Rgb};
 use crate::soil::Soil;
 use crate::texture::hash;
 use glam::Vec3;
+use std::f32::consts::TAU;
+use std::ops::Range;
 
 /// Most sprites alive at once. New bursts replace the oldest sprites.
-pub const MAX_SPRITES: usize = 256;
+pub const MAX_SPRITES: usize = 512;
+/// So many of them are for dust and chips. The rest are for blasts and haze, so that a falling house
+/// cannot push them out of the picture.
+const DUST_SPRITES: usize = 256;
+/// Seconds between two flashes, however much goes off. More than three in a second can harm people.
+const FLASH_GAP: f32 = 0.4;
 
 /// One sprite as the shader reads it (32 bytes): `f32x4`, `u8x4` normalised,
 /// `f32x3`.
@@ -18,8 +25,91 @@ pub struct Sprite {
     pub center: [f32; 4],
     /// sRGB colour and opacity.
     pub color: [u8; 4],
-    /// Shape (0 soft puff, 1 hard chip, 2 spark, 3 tiny light), spin, random seed.
+    /// Number of its [`Shape`], turn in radians, random seed.
     pub look: [f32; 3],
+}
+
+/// What a sprite looks like. The numbers are those in [`crate::shader::SPRITE_FRAGMENT`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Shape {
+    /// A soft puff.
+    #[default]
+    Dust,
+    /// A hard, ragged bit.
+    Chip,
+    Spark,
+    /// Something tiny that shines.
+    Light,
+    /// A puff that shines and then breaks up.
+    Fire,
+    /// A round puff with a clear edge, lighter on top.
+    Smoke,
+    Bubble,
+    Star,
+    /// A shock ring that faces you.
+    Ring,
+    /// A dusty ring that lies flat.
+    GroundRing,
+    Drop,
+    /// A jagged line from the middle outwards.
+    Bolt,
+    /// A long, straight piece, like the key of a piano.
+    Slab,
+    /// A bowling pin with two red stripes.
+    Pin,
+    Petal,
+    /// Bright for a moment. See [`Burst::Flash`].
+    Flash,
+}
+
+/// Some sprites of one shape: a part of a blast or of haze.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spray {
+    pub shape: Shape,
+    pub count: u8,
+    /// The sprites take turns.
+    pub colors: &'static [Rgb],
+    /// The colour that they all turn into.
+    pub late: Option<Rgb>,
+    /// Half the width at the start and at the end, in metres.
+    pub size: [f32; 2],
+    /// Metres per second away from the middle, and upwards.
+    pub out: f32,
+    pub up: f32,
+    /// Flies out along the ground instead of in all directions.
+    pub flat: bool,
+    /// Metres per second squared. Below 0 it rises.
+    pub falls: f32,
+    /// Share of the speed that the air takes in each second.
+    pub drag: f32,
+    /// Seconds.
+    pub life: f32,
+    /// Seconds until the first one shows, and from each one to the next.
+    pub after: f32,
+    pub apart: f32,
+    /// The most that it hides, from 0 to 1.
+    pub cover: f32,
+}
+
+impl Spray {
+    /// One that stays where it is. Change what is different.
+    pub const STILL: Self = Self {
+        shape: Shape::Dust,
+        count: 1,
+        colors: &[palette::DUST],
+        late: None,
+        size: [0.2, 0.5],
+        out: 0.0,
+        up: 0.0,
+        flat: false,
+        falls: 0.0,
+        drag: 0.0,
+        life: 1.0,
+        after: 0.0,
+        apart: 0.0,
+        cover: 1.0,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,29 +124,42 @@ pub enum Burst {
     Splinters(Rgb),
     /// A cut power cable.
     Sparks,
+    /// Something goes off, from its middle outwards.
+    Blast(&'static [Spray]),
+    /// A breath of something that hangs in the air, anywhere within this many metres.
+    Haze(&'static [Spray], f32),
+    /// Lights up for a moment, with half its width in metres. Players can switch flashes off, so
+    /// nothing may depend on one.
+    Flash(Rgb, f32),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Particle {
     pos: Vec3,
     vel: Vec3,
-    color: Rgb8,
-    kind: u8,
+    color: Rgb,
+    /// The colour at the end.
+    late: Rgb,
+    shape: Shape,
     size: f32,
     grow: f32,
     gravity: f32,
     drag: f32,
+    /// Below 0 it has not started yet.
     age: f32,
     life: f32,
     spin: f32,
     seed: f32,
+    cover: f32,
 }
 
-type Rgb8 = [u8; 3];
-
 pub struct Effects {
+    /// First [`DUST_SPRITES`] for dust, then the others.
     pool: Vec<Particle>,
-    next: usize,
+    /// Which one to replace next in each of the two parts.
+    next: [usize; 2],
+    /// Seconds since the last flash.
+    dark: f32,
     rng: Rng,
     sprites: Vec<Sprite>,
     /// What always floats in the air around the eye.
@@ -70,7 +173,8 @@ impl Default for Effects {
     fn default() -> Self {
         Self {
             pool: vec![Particle::default(); MAX_SPRITES],
-            next: 0,
+            next: [0, DUST_SPRITES],
+            dark: FLASH_GAP,
             rng: Rng::new(7),
             sprites: Vec::with_capacity(MAX_SPRITES),
             motes: Vec::with_capacity(MOTES as usize),
@@ -126,8 +230,17 @@ impl Effects {
             Burst::Sparks => {
                 for _ in 0..10 {
                     let vel = d * 2.0 + self.rng.jitter(2.6);
-                    let p = self.particle(2, pos, vel, palette::PIPE_GAS, 0.09, 0.45);
+                    let p = self.particle(Shape::Spark, pos, vel, palette::PIPE_GAS, 0.09, 0.45);
                     self.add(Particle { gravity: 6.0, ..p });
+                }
+            }
+            Burst::Blast(sprays) => sprays.iter().for_each(|s| self.spray(s, pos, 0.0)),
+            Burst::Haze(sprays, reach) => sprays.iter().for_each(|s| self.spray(s, pos, reach)),
+            Burst::Flash(c, size) => {
+                if self.dark >= FLASH_GAP {
+                    self.dark = 0.0;
+                    let p = self.particle(Shape::Flash, pos, Vec3::ZERO, c, size, 0.16);
+                    self.add_blast(Particle { cover: 0.75, ..p });
                 }
             }
         }
@@ -135,8 +248,12 @@ impl Effects {
 
     /// Moves everything on by `dt` seconds.
     pub fn update(&mut self, dt: f32) {
+        self.dark += dt;
         for p in self.pool.iter_mut().filter(|p| p.age < p.life) {
             p.age += dt;
+            if p.age < 0.0 {
+                continue;
+            }
             p.vel.y -= p.gravity * dt;
             p.vel *= (1.0 - p.drag * dt).max(0.0);
             p.pos += p.vel * dt;
@@ -184,21 +301,28 @@ impl Effects {
     /// Instance data for this frame, farthest first so that puffs blend well.
     pub fn sprites(&mut self, eye: Vec3) -> &[Sprite] {
         self.sprites.clear();
-        for p in self.pool.iter().filter(|p| p.age < p.life) {
+        for p in self.pool.iter().filter(|p| (0.0..p.life).contains(&p.age)) {
             let t = p.age / p.life;
-            let fade = if p.kind == 0 {
-                0.8 * (1.0 - t) * (t * 12.0).min(1.0)
-            } else {
-                ((1.0 - t) * 5.0).min(1.0)
-            };
-            let fade = fade * clear_of_eye(p.kind, p.pos.distance(eye), p.size);
-            if fade < 0.01 {
+            let shown =
+                p.cover * fade(p.shape, t) * clear_of_eye(p.shape, p.pos.distance(eye), p.size);
+            if shown < 0.01 {
                 continue;
             }
+            let color = match p.shape {
+                // Straight to soot it would turn grey on the way.
+                Shape::Fire if t < 0.45 => p.color.mix(palette::FIRE, t / 0.45),
+                Shape::Fire => palette::FIRE.mix(p.late, (t - 0.45) / 0.45),
+                _ => p.color.mix(p.late, t),
+            };
+            let turn = match p.shape {
+                // These have a top.
+                Shape::Bubble | Shape::Drop | Shape::Ring | Shape::GroundRing => 0.0,
+                _ => p.spin * p.age + p.seed * TAU,
+            };
             self.sprites.push(Sprite {
                 center: [p.pos.x, p.pos.y, p.pos.z, p.size],
-                color: [p.color[0], p.color[1], p.color[2], (fade * 255.0) as u8],
-                look: [p.kind as f32, p.spin * p.age + p.seed * 6.0, p.seed],
+                color: [color.0, color.1, color.2, (shown * 255.0) as u8],
+                look: [p.shape as u8 as f32, turn, p.seed],
             });
         }
         // Dust from a hit matters more.
@@ -217,7 +341,7 @@ impl Effects {
             let j = self.rng.jitter(1.0);
             let c = c.shade(self.rng.range(0.9, 1.1));
             let v = vel * self.rng.range(0.5, 1.2) + j * Vec3::new(grow, grow * 0.25, grow);
-            let p = self.particle(0, pos + j * size * 0.6, v, c, size, life);
+            let p = self.particle(Shape::Dust, pos + j * size * 0.6, v, c, size, life);
             self.add(Particle {
                 grow,
                 drag: 1.6,
@@ -232,7 +356,7 @@ impl Effects {
             let v = vel * self.rng.range(0.5, 1.2) + self.rng.jitter(spread);
             let c = c.shade(self.rng.range(0.75, 1.2));
             let size = size * self.rng.range(0.5, 1.4);
-            let p = self.particle(1, pos, v, c, size, 0.9);
+            let p = self.particle(Shape::Chip, pos, v, c, size, 0.9);
             let spin = self.rng.range(-9.0, 9.0);
             self.add(Particle {
                 gravity: 9.8,
@@ -242,9 +366,57 @@ impl Effects {
         }
     }
 
+    /// Without `around` it flies out of one point.
+    fn spray(&mut self, s: &Spray, pos: Vec3, around: f32) {
+        let first = (self.rng.unit() * s.colors.len() as f32) as usize;
+        // Nothing starts below the lawn, unless all of it is in a hole.
+        let ground = pos.y.min(0.15);
+        for i in 0..usize::from(s.count) {
+            // Evenly around, and a little at random.
+            let turn = (i as f32 + 0.7 * self.rng.unit()) / f32::from(s.count);
+            let way = if s.flat {
+                let (sin, cos) = (turn * TAU).sin_cos();
+                Vec3::new(cos, 0.06, sin)
+            } else {
+                self.rng.jitter(1.0).normalize_or(Vec3::Y)
+            };
+            let size = self.rng.range(0.8, 1.2);
+            let from = if around > 0.0 {
+                way * Vec3::new(1.0, 0.6, 1.0) * around * self.rng.unit().sqrt()
+            } else if s.out > 0.0 {
+                way * s.size[0]
+            } else {
+                Vec3::ZERO
+            };
+            let from = pos + from;
+            let vel = way * s.out * self.rng.range(0.65, 1.15)
+                + Vec3::Y * s.up * self.rng.range(0.6, 1.2);
+            let color = s.colors[(first + i) % s.colors.len()];
+            let start = from.with_y(from.y.max(ground));
+            let p = self.particle(s.shape, start, vel, color, s.size[0] * size, s.life);
+            let spin = match s.shape {
+                Shape::Fire | Shape::Smoke => self.rng.range(-0.9, 0.9),
+                Shape::Bolt | Shape::Spark => 0.0,
+                _ => self.rng.range(-7.0, 7.0),
+            };
+            self.add_blast(Particle {
+                late: s.late.unwrap_or(color),
+                // Growth slows down to nothing, see `update`.
+                grow: 2.0 * (s.size[1] - s.size[0]) * size / p.life,
+                gravity: s.falls,
+                drag: s.drag,
+                age: -s.after - s.apart * i as f32,
+                spin,
+                seed: if s.shape == Shape::Bolt { turn } else { p.seed },
+                cover: s.cover,
+                ..p
+            });
+        }
+    }
+
     fn particle(
         &mut self,
-        kind: u8,
+        shape: Shape,
         pos: Vec3,
         vel: Vec3,
         c: Rgb,
@@ -255,27 +427,132 @@ impl Effects {
         Particle {
             pos,
             vel,
-            color: [c.0, c.1, c.2],
-            kind,
+            color: c,
+            late: c,
+            shape,
             size,
             life,
             seed: self.rng.unit(),
+            cover: 1.0,
             ..Default::default()
         }
     }
 
     fn add(&mut self, p: Particle) {
-        self.pool[self.next] = p;
-        self.next = (self.next + 1) % MAX_SPRITES;
+        self.put(p, 0, 0..DUST_SPRITES);
+    }
+
+    fn add_blast(&mut self, p: Particle) {
+        self.put(p, 1, DUST_SPRITES..MAX_SPRITES);
+    }
+
+    /// Takes a free place in this part of the pool, or else the one that has waited longest.
+    fn put(&mut self, p: Particle, part: usize, places: Range<usize>) {
+        let next = self.next[part];
+        let free = |i: &usize| self.pool[*i].age >= self.pool[*i].life;
+        let at = (next..places.end).chain(places.start..next).find(free);
+        let at = at.unwrap_or(next);
+        self.pool[at] = p;
+        self.next[part] = if at + 1 == places.end {
+            places.start
+        } else {
+            at + 1
+        };
+    }
+}
+
+/// How much of a sprite shows at this share of its life, from 0 to 1.
+fn fade(shape: Shape, t: f32) -> f32 {
+    match shape {
+        Shape::Dust => 0.8 * (1.0 - t) * (t * 12.0).min(1.0),
+        // The shader breaks it up instead of making it thin.
+        Shape::Fire => 1.0 - ((t - 0.3) / 0.7).max(0.0),
+        Shape::Smoke => (t * 7.0).min(1.0) * ((1.0 - t) * 1.6).min(1.0),
+        Shape::Ring | Shape::GroundRing => 1.0 - t,
+        Shape::Flash => (1.0 - t) * (1.0 - t),
+        _ => ((1.0 - t) * 5.0).min(1.0),
     }
 }
 
 /// How much of a sprite to show, from 0 to 1. Large puffs at the eye would hide the whole picture.
-fn clear_of_eye(kind: u8, distance: f32, size: f32) -> f32 {
-    if kind == 0 {
-        let near = 0.5 + size * 0.5;
-        ((distance - near) / 1.3).clamp(0.0, 1.0)
-    } else {
-        (distance * 4.0 - 0.5).clamp(0.0, 1.0)
+fn clear_of_eye(shape: Shape, distance: f32, size: f32) -> f32 {
+    match shape {
+        Shape::Dust => {
+            let near = 0.5 + size * 0.5;
+            ((distance - near) / 1.3).clamp(0.0, 1.0)
+        }
+        // Nobody sees through these, so they need more room.
+        Shape::Fire | Shape::Flash => ((distance / size.max(0.3) - 1.8) / 2.0).clamp(0.0, 1.0),
+        // From where they show in full, they are no higher than about half of the picture.
+        Shape::Smoke | Shape::Ring | Shape::GroundRing | Shape::Bolt => {
+            ((distance / size.max(0.3) - 1.2) / 1.5).clamp(0.0, 1.0)
+        }
+        _ => (distance * 4.0 - 0.5).clamp(0.0, 1.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BANG: &[Spray] = &[
+        Spray {
+            shape: Shape::Star,
+            count: 12,
+            out: 5.0,
+            ..Spray::STILL
+        },
+        Spray {
+            shape: Shape::Smoke,
+            count: 4,
+            size: [0.5, 1.5],
+            ..Spray::STILL
+        },
+    ];
+
+    fn count(fx: &mut Effects, shape: Shape) -> usize {
+        let all = fx.sprites(Vec3::X * 20.0).iter();
+        all.filter(|s| s.look[0] == f32::from(shape as u8)).count()
+    }
+
+    #[test]
+    fn a_falling_house_does_not_hide_a_blast() {
+        let mut fx = Effects::default();
+        fx.burst(Burst::Blast(BANG), Vec3::ZERO, Vec3::Y);
+        for _ in 0..80 {
+            fx.burst(Burst::Crash(1.0), Vec3::ZERO, Vec3::Y);
+        }
+        fx.update(0.1);
+        assert_eq!(count(&mut fx, Shape::Star), 12);
+    }
+
+    #[test]
+    fn many_blasts_flash_at_most_three_times_a_second() {
+        let mut fx = Effects::default();
+        let (mut flashes, mut before) = (0, 0.0);
+        for _ in 0..60 {
+            fx.burst(Burst::Flash(palette::EYE_WHITE, 1.0), Vec3::ZERO, Vec3::Y);
+            flashes += u32::from(fx.dark < before);
+            before = fx.dark;
+            fx.update(1.0 / 60.0);
+            assert!(count(&mut fx, Shape::Flash) <= 1);
+        }
+        assert!(flashes <= 3, "{flashes}");
+    }
+
+    #[test]
+    fn pool_never_grows_and_empties_itself() {
+        let mut fx = Effects::default();
+        for _ in 0..80 {
+            fx.burst(Burst::Crash(1.0), Vec3::ZERO, Vec3::Y);
+            fx.burst(Burst::Blast(BANG), Vec3::ZERO, Vec3::Y);
+        }
+        fx.update(0.01);
+        assert_eq!(fx.sprites(Vec3::X * 90.0).len(), MAX_SPRITES);
+        for _ in 0..400 {
+            fx.update(0.02);
+        }
+        assert!(fx.sprites(Vec3::ZERO).is_empty());
+        assert_eq!(size_of::<Sprite>(), 32);
     }
 }

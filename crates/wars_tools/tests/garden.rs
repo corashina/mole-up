@@ -198,6 +198,8 @@ fn the_pan_comes_back_and_a_click_catches_it() {
         assert!(hits[0].1.distance(WALL) < 0.6, "{hits:?}");
         assert_eq!(clicked, catches);
         assert_eq!(fight.knocks(YOU), usize::from(!catches));
+        fight.intent(YOU).fire = false;
+        fight.wait(14.0);
         let ready = fight.tools.readiness(YOU, Item::FryingPan) == Readiness::Ready;
         assert_eq!(ready, catches, "a lost pan takes longer");
         assert_eq!(fight.moments(Item::FryingPan, Moment::Fires), 1);
@@ -238,7 +240,7 @@ fn six_rockets_fly_after_a_warning() {
     );
     fight.wait(3.0);
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 6, "it waits");
-    fight.wait(150.0);
+    fight.wait(300.0);
     let all = 6 * Item::Fireworks.most_loads() as usize;
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), all);
     let empty = fight.tools.readiness(YOU, Item::Fireworks);
@@ -270,7 +272,7 @@ fn the_lawnmower_rams_the_house_three_times() {
     );
     assert_eq!(fight.moments(Item::Lawnmower, Moment::Stopped), 1);
     assert!(fight.tools.body(YOU, Item::Lawnmower).expect("theirs").away);
-    fight.wait(27.0);
+    fight.wait(85.0);
     let starts = fight.moments(Item::Lawnmower, Moment::Fires);
     assert_eq!(starts, 2, "it goes again by itself");
 }

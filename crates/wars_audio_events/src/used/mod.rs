@@ -4,6 +4,7 @@
 mod animals;
 mod arms;
 mod calls;
+mod clouds;
 mod garden;
 mod house;
 mod storm;
@@ -39,6 +40,8 @@ pub enum Hum {
     Magnet,
     Dog,
     Bees,
+    Acid,
+    Gas,
     Tornado,
     Downpour,
 }
@@ -176,6 +179,7 @@ impl Used {
             garden::hums(self, owner, cx);
             house::hums(self, owner, cx);
             animals::hums(self, &there, owner);
+            clouds::hums(self, owner, cx);
         }
         storm::hums(self, cx);
     }

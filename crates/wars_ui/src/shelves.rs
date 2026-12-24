@@ -84,7 +84,10 @@ mod tests {
     fn the_shop_opens_where_there_is_something_new_to_buy() {
         let (shop, progress) = (shop(), rich(200));
         let shelves = Shelves::new(&shop, &progress, None, None).unwrap();
-        assert_eq!((shelves.open, chosen(&shelves)), (Group::Phone, "plane"));
+        assert_eq!(
+            (shelves.open, chosen(&shelves)),
+            (Group::Machines, "catapult")
+        );
         assert_eq!(shelves.groups.len(), Group::ALL.len());
     }
 

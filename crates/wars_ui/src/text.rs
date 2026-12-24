@@ -10,7 +10,9 @@ use wars_gear::shop::{Lock, Offer, OfferState};
 use wars_levels::{GoodsKind, Improvement};
 
 pub mod arsenal;
+pub mod family;
 pub mod fight;
+pub mod opening;
 
 /// Name of the game.
 pub const GAME: &str = "Neighbor Wars";
@@ -189,6 +191,8 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Jump => "Jump",
         GameAction::Use => "Throw, shoot or call",
         GameAction::Interact => "Use, repair or take",
+        GameAction::Grandpa => "Ask grandpa",
+        GameAction::Son => "Ask your son",
         GameAction::Tool1 => "Tool 1: rocks",
         GameAction::Tool2 => "Tool 2",
         GameAction::Tool3 => "Tool 3",
@@ -342,12 +346,12 @@ pub fn improvement(kind: GoodsKind, now: Improvement, next: Improvement) -> Stri
     let less = |now: f32, next: f32| ((1.0 - next / now.max(0.01)) * 100.0).round() as u32;
     let mut news = Vec::new();
     if next.wait < now.wait {
-        let what = if kind == GoodsKind::Call {
-            "Comes"
-        } else {
-            "Ready"
-        };
-        news.push(format!("{what} {}% sooner", less(now.wait, next.wait)));
+        let percent = less(now.wait, next.wait);
+        news.push(match kind {
+            GoodsKind::Call => format!("Comes {percent}% sooner"),
+            GoodsKind::Family => format!("Rests {percent}% less"),
+            _ => format!("Ready {percent}% sooner"),
+        });
     }
     if next.health > now.health {
         let more = next.health - now.health;

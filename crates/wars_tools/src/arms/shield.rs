@@ -52,7 +52,7 @@ impl Gadget for Shield {
             body.at = input.person.eye - Vec3::Y * EYES;
             body.yaw = input.person.intent.yaw;
         } else if std::mem::take(&mut self.carried) {
-            body.at = place(input.person, body.owner.sign(), world);
+            body.at = put_down(input.person, body.owner.sign(), world, AHEAD, FROM_WALL);
         }
     }
 
@@ -103,13 +103,13 @@ impl Gadget for Shield {
     }
 }
 
-/// Where a shield stands when a person puts it down in front of them. `side` is the sign of z on
-/// their side.
-fn place(person: &Person, side: f32, world: &dyn World) -> Vec3 {
+/// Where something stands that a person puts down `far` metres in front of them, or `gap` metres
+/// before a wall that is closer. `side` is the sign of z on their side.
+pub(crate) fn put_down(person: &Person, side: f32, world: &dyn World, far: f32, gap: f32) -> Vec3 {
     let ahead = launch(person.intent.yaw, 0.0, 1.0);
     let hands = person.eye - Vec3::Y * HANDS;
-    let wall = world.ray(hands, hands + ahead * (AHEAD + FROM_WALL));
-    let far = wall.map_or(AHEAD, |at| (at.distance(hands) - FROM_WALL).max(0.0));
+    let wall = world.ray(hands, hands + ahead * (far + gap));
+    let far = wall.map_or(far, |at| (at.distance(hands) - gap).max(0.0));
     let mut place = hands + ahead * far;
     place.z = side * (place.z * side).max(FROM_FENCE);
     let floor = world.ray(place, place - Vec3::Y * 4.0);

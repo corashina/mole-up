@@ -11,15 +11,18 @@
 //! `tests/fight.rs` plays whole fights and shows how everything fits together.
 
 mod animals;
+mod carry;
 mod character;
 mod math;
 mod mind;
 mod nav;
+mod orders;
 mod rival;
 mod roster;
 mod scene;
 
 pub use character::Character;
 pub use nav::NavGrid;
+pub use orders::Command;
 pub use rival::{Rival, View};
 pub use scene::{Doing, Event, Foe, Scene, Yard};

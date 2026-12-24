@@ -48,6 +48,10 @@ panic = "abort"
 strip = "debuginfo"
 
 # These have little to do in a frame, so a smaller download matters more than their speed.
+[profile.release.package.wars_app]
+opt-level = "s"
+[profile.release.package.wars_audio]
+opt-level = "s"
 [profile.release.package.wars_homes]
 opt-level = "s"
 [profile.release.package.wars_levels]

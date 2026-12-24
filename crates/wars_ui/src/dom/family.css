@@ -1,0 +1,22 @@
+/* The family: what the player would ask for now, and below it who is here and what they do. */
+.wars-ui .family { max-width: 100%; padding: .3em .5em .45em; border-top: .2em solid #c58aa8; }
+.wars-ui .family .head { display: flex; align-items: baseline; justify-content: space-between; gap: 1.2em; }
+.wars-ui .family .head b { font-size: .9em; font-weight: 700; }
+.wars-ui .family .order { font-size: .85em; color: var(--on-panel-quiet); }
+.wars-ui .family[data-order] .order { color: var(--yellow); font-weight: 600; }
+.wars-ui .member { display: flex; align-items: center; gap: .5em; margin-top: .25em; }
+.wars-ui .member .ground { display: grid; place-items: center; width: 2.3em; height: 2.3em; background: var(--family); color: var(--ink); border-radius: var(--radius-small); }
+.wars-ui .member .icon { width: 1.9em; height: 1.9em; }
+.wars-ui .member .cap { font-size: .85em; }
+.wars-ui .member p { display: flex; flex-direction: column; line-height: 1.15; }
+.wars-ui .member b { font-weight: 700; }
+.wars-ui .member .task { font-size: .85em; color: var(--on-panel-quiet); }
+.wars-ui .member:is([data-state=waits], [data-state=done]) .task { color: var(--yellow); }
+.wars-ui .member[data-state=down] .icon { transform: rotate(90deg); opacity: .6; }
+/* A low window: only pictures and keys, side by side. Who has nothing to do has a yellow frame. */
+@container (max-height: 36em) {
+  .wars-ui .family { display: flex; flex-wrap: wrap; column-gap: .8em; }
+  .wars-ui .family .head { width: 100%; }
+  .wars-ui .member p { display: none; }
+  .wars-ui .member:is([data-state=waits], [data-state=done]) .ground { outline: .15em solid var(--yellow); }
+}

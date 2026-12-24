@@ -31,8 +31,19 @@ const fn call(phone: GameAction) -> [Word; 4] {
     ]
 }
 
-/// Title and text of a card. `plane` is the number of the key that takes the plane.
-pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
+const fn ask(relative: GameAction) -> [Word; 3] {
+    [
+        Say("Look at their house and press"),
+        Key(relative),
+        Say("They throw what you have in your hand, so you don't have to."),
+    ]
+}
+const ASK_GRANDPA: [Word; 3] = ask(GameAction::Grandpa);
+const ASK_SON: [Word; 3] = ask(GameAction::Son);
+
+/// Title and text of a card. `plane` is the number of the key that takes the plane, and `relative`
+/// is the key that asks one of the family.
+pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, &'static [Word]) {
     match lesson {
         Lesson::Walk => (
             "Good morning, neighbour",
@@ -43,6 +54,28 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
                 Key(Back),
                 Key(Right),
             ],
+        ),
+        Lesson::Fetch => (
+            "Your machines are in the shed",
+            &[
+                Say("They work in the front garden. Go to one and press"),
+                Key(USE),
+                Say("to carry it."),
+            ],
+        ),
+        Lesson::SetUp => (
+            "Bring it to the front garden",
+            &[
+                Say("Look over the fence at their house and press"),
+                Key(USE),
+                Say("to put it down."),
+            ],
+        ),
+        Lesson::Front => (
+            "Go to your front garden",
+            &[Say(
+                "Their house is behind the fence there. That is where you throw from.",
+            )],
         ),
         Lesson::Throw => (
             "Throw a rock at their house",
@@ -80,6 +113,19 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
             ],
         ),
         Lesson::Phone => ("Call a plane", CALLS.get(plane).unwrap_or(&CALLS[1])),
+        Lesson::Ask => (
+            "Your family helps",
+            match relative {
+                GameAction::Son => &ASK_SON,
+                _ => &ASK_GRANDPA,
+            },
+        ),
+        Lesson::Chores => (
+            "They do more than that",
+            &[Say(
+                "Look at your own house, and they repair it. Look at your lawn, and they load your machines.",
+            )],
+        ),
         Lesson::Planks => (
             "A hole in your house",
             &[
@@ -124,12 +170,12 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
 
 /// Whether a card only tells something. The others ask for something and stay until it is done.
 pub fn is_news(lesson: Lesson) -> bool {
-    matches!(lesson, Lesson::Damage | Lesson::Hit)
+    matches!(lesson, Lesson::Damage | Lesson::Hit | Lesson::Chores)
 }
 
 /// Enough to read a card twice while doing something else.
 pub fn reading_seconds(lesson: Lesson) -> f32 {
-    let (title, words) = of(lesson, 1);
+    let (title, words) = of(lesson, 1, GameAction::Grandpa);
     let count = |text: &str| text.split_whitespace().count();
     let words: usize = words
         .iter()

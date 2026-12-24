@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::{Owner, Parcel, Who};
+use wars_core::{BurstKind, Owner, Parcel, Who};
 
 use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
@@ -10,9 +10,11 @@ use crate::{
     auto::Dice,
     calls::Vehicle,
     catapult::{Done, LET_GO_REACH},
+    clouds::{Cloud, Clouds},
     gadget, over,
     repair::{Progress, Work},
     scramble,
+    setup::Waiting,
     supply::Stock,
 };
 
@@ -129,31 +131,34 @@ impl Yard {
 
 /// One of the newer tools, with its machine if it has one.
 #[derive(Debug)]
-struct Slot {
-    owner: Owner,
-    item: Item,
+pub(crate) struct Slot {
+    pub(crate) owner: Owner,
+    pub(crate) item: Item,
     tuning: Tuning,
     gadget: Box<dyn Gadget>,
-    body: Option<Body>,
+    pub(crate) body: Option<Body>,
     /// Where the machine stands, while something pulls it away.
     pulled: Option<Vec3>,
     /// Who uses it now.
     used: Option<Who>,
 }
 
+/// From the eye to a machine in the shed. Whoever walks past along the wall can take it.
+const LIFT_REACH: f32 = 2.9;
+
 /// What one person is doing.
 #[derive(Clone, Copy, Debug, Default)]
-struct Hands {
+pub(crate) struct Hands {
     /// The machine that this person holds on to.
     holds: Option<Item>,
     /// What is in both arms.
-    hauls: Option<Haul>,
+    pub(crate) hauls: Option<Haul>,
     /// The fire button threw that, and is still down.
     spent: bool,
     /// Seconds for which something else keeps the hands busy.
     tied: f32,
     /// Seconds for which the fire button has filled the power.
-    filled: Option<f32>,
+    pub(crate) filled: Option<f32>,
     /// Seconds until the next rock can be thrown.
     pause: f32,
     tool: Tool,
@@ -203,15 +208,17 @@ struct Stone {
 /// All tools of both sides in one fight.
 pub struct Tools {
     kits: [Kit; 2],
-    yards: [Yard; 2],
+    pub(crate) yards: [Yard; 2],
+    /// Machines that nobody has carried to the front garden yet.
+    pub(crate) waiting: [Waiting; 2],
     /// By [`Who::index`].
-    hands: [Hands; Who::ALL.len()],
-    catapults: [Catapult; 2],
+    pub(crate) hands: [Hands; Who::ALL.len()],
+    pub(crate) catapults: [Catapult; 2],
     planes: [Option<Plane>; 2],
     /// Planes that have done their work and fly away.
     leaving: Vec<Plane>,
     stones: Vec<Stone>,
-    slots: Vec<Slot>,
+    pub(crate) slots: Vec<Slot>,
     effects: Vec<Effect>,
     /// Where the whole machines of both sides stand now.
     places: [Vec<Vec3>; 2],
@@ -223,11 +230,13 @@ pub struct Tools {
     /// What lies in both gardens for the machines.
     stocks: [Stock; 2],
     dice: Dice,
+    /// Gas, acid and more that stays where a weapon went off.
+    clouds: Clouds,
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
     orders: Vec<Order>,
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
 }
 
 impl Tools {
@@ -276,8 +285,10 @@ impl Tools {
                 Stock::new(owner, Supply::ALL.map(needs))
             }),
             dice: Dice::new(seed),
+            clouds: Clouds::default(),
             kits,
             yards,
+            waiting: Default::default(),
             hands: [Hands {
                 planks: MOST_PLANKS,
                 ..Hands::default()
@@ -347,6 +358,7 @@ impl Tools {
         }
         self.find_loot();
         self.run_all(&crew, world);
+        self.clouds.step(&crew, &mut self.orders, &mut self.effects);
         self.apply_effects();
         self.carry_on(&crew, world);
         for &(who, person) in &crew {
@@ -552,6 +564,7 @@ impl Tools {
                     }
                 }
             },
+            Effect::Leave { kind, at } => self.clouds.add(kind, at),
             Effect::Splash { at, reach } => {
                 for slot in &mut self.slots {
                     slot.gadget.splashed(at, reach);
@@ -610,6 +623,19 @@ impl Tools {
         }
     }
 
+    /// Tells the tools that something went off.
+    pub fn went_off(&mut self, kind: BurstKind, at: Vec3) {
+        let blast = kind.blast();
+        self.harm(at, blast.reach, blast.harm);
+        self.clouds.went_off(kind, at);
+    }
+
+    /// Gas, acid and more that stays where a weapon went off.
+    #[must_use]
+    pub fn clouds(&self) -> &[Cloud] {
+        self.clouds.all()
+    }
+
     /// Boxes that stop things that fly, each with a number that stays the same during a fight.
     pub fn solids(&self) -> impl Iterator<Item = (u32, Solid)> {
         let whole = (0..)
@@ -662,7 +688,8 @@ impl Tools {
     fn harm_if(&mut self, harm: u32, reaches: impl Fn(Owner, Item, Vec3) -> bool) {
         for i in 0..self.catapults.len() {
             let machine = &mut self.catapults[i];
-            let there = self.kits[machine.owner.index()].has(Item::Catapult);
+            let there = self.kits[machine.owner.index()].has(Item::Catapult)
+                && !self.waiting[machine.owner.index()].has(Item::Catapult);
             let near = there && reaches(machine.owner, Item::Catapult, machine.middle());
             if !near || machine.state == CatapultState::Broken {
                 continue;
@@ -683,7 +710,8 @@ impl Tools {
             let slot = &mut self.slots[i];
             let Some(body) = &mut slot.body else { continue };
             let near = reaches(slot.owner, slot.item, body.middle());
-            if !near || body.away || body.broken() {
+            let waits = self.waiting[slot.owner.index()].has(slot.item);
+            if !near || waits || body.away || body.broken() {
                 continue;
             }
             body.health = body.health.saturating_sub(harm);
@@ -828,6 +856,9 @@ impl Tools {
     /// What an item is doing, for the display.
     #[must_use]
     pub fn readiness(&self, owner: Owner, item: Item) -> Readiness {
+        if self.waits(owner, item) {
+            return Readiness::Stowed;
+        }
         if item == Item::Catapult {
             let machine = self.catapult(owner);
             return match machine.state {
@@ -890,7 +921,16 @@ impl Tools {
             (free && slot.owner == owner && !body.away && !body.broken())
                 .then(|| (slot.item, body.middle()))
         });
-        catapult.into_iter().chain(others)
+        let all = catapult.into_iter().chain(others);
+        all.filter(move |(item, _)| !self.waits(owner, *item))
+    }
+
+    /// Where the middles of the machines of this person are that stand there and work.
+    pub fn machines(&self, owner: Owner) -> impl Iterator<Item = Vec3> {
+        let there = self.holdable(owner);
+        there
+            .filter(|(item, _)| item.way() == Way::Machine)
+            .map(|(_, at)| at)
     }
 
     /// The plane that this person has called, until it has done its work.
@@ -929,8 +969,8 @@ impl Tools {
         for who in Who::ALL {
             self.drop_haul(who);
         }
-        let idle = [(Who::You, &idle[0]), (Who::Neighbour, &idle[1])];
-        self.run_all(&idle, world);
+        let crew: Vec<_> = Who::ALL.into_iter().zip(&idle).collect();
+        self.run_all(&crew, world);
         for (slot, kept) in self.slots.iter_mut().zip(kept) {
             if let (Some(body), Some(kept)) = (&mut slot.body, kept) {
                 (body.on, body.loads, body.things) = (kept.on, kept.loads, kept.things);
@@ -1036,11 +1076,16 @@ impl Tools {
     }
 
     /// Nobody needs to know why somebody who helps did not do something.
-    fn refuse(&mut self, who: Who, why: Refusal) {
+    pub(crate) fn refuse(&mut self, who: Who, why: Refusal) {
         if who.is_main() {
             let owner = who.side();
             self.events.push(Event::Refused { owner, why });
         }
+    }
+
+    /// Lets somebody else take over what this person holds.
+    pub fn hand_over(&mut self, who: impl Into<Who>) {
+        self.let_go(who);
     }
 
     fn let_go(&mut self, who: impl Into<Who>) {
@@ -1271,6 +1316,11 @@ impl Tools {
             .holdable(owner)
             .filter(|(item, _)| !self.is_held(owner, *item))
             .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, self.use_of(owner, item)?)));
+        let lift = self
+            .liftable(owner)
+            // Those who help leave the machines to their boss.
+            .filter(|_| who.is_main())
+            .filter_map(|(item, at)| Some((within(at, LIFT_REACH)?, Use::Carry(item))));
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(who) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
@@ -1286,6 +1336,7 @@ impl Tools {
             _ => 3,
         };
         jobs.chain(hold)
+            .chain(lift)
             .chain(pile)
             .chain(self.offer_thing(owner, person, world))
             .min_by(|(a, x), (b, y)| turn(x).cmp(&turn(y)).then(a.total_cmp(b)))
@@ -1318,12 +1369,13 @@ impl Tools {
                     self.events.push(Event::TookHold { owner, item });
                 }
                 Some(Use::LetGo(_)) => self.let_go(who),
+                Some(Use::Carry(item)) => self.take(who, person, Cargo::Machine(item), world),
                 Some(Use::Load(item)) => self.load(who, item),
                 Some(Use::SwitchOn(item)) => self.switch_on(owner, item),
                 Some(Use::Take(thing)) => self.take(who, person, Cargo::Thing(thing), world),
                 Some(Use::Put(item)) => self.put_in(who, item),
-                Some(Use::PutDown) => {
-                    self.put_down(who, person);
+                Some(Use::PutDown | Use::SetUp(..)) => {
+                    self.put_down(who, person, world);
                 }
                 Some(Use::TakePlanks) => {
                     self.hands[i].planks = MOST_PLANKS;

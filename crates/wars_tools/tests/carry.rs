@@ -201,7 +201,9 @@ fn the_cannon_shoots_small_things() {
     }
     press(&mut fight, YOU);
     let haul = fight.tools.hauls(YOU).expect("it is in the arms");
-    let Cargo::Thing(thing) = haul.cargo;
+    let Cargo::Thing(thing) = haul.cargo else {
+        panic!("it is a thing");
+    };
     assert_eq!(usize::from(thing.object), small);
     let machine = fight.tools.body(YOU, Item::Cannon).expect("it is there").at;
     stand_at(&mut fight, YOU, machine);

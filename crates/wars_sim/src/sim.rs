@@ -4,8 +4,9 @@ use wars_core::Owner;
 use wars_levels::{House, Plot, Rules};
 
 use crate::{
-    Blow, Board, Build, Doll, Event, Flood, Flying, Furniture, Hole, Intent, Missile, MissileKind,
-    Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Whirl, Who,
+    Blow, Board, Build, Burst, Doll, Event, Flood, Flying, Furniture, Hole, Intent, Missile,
+    MissileKind, Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Whirl,
+    Who,
     collapse::Collapse,
     flood::Floods,
     missile,
@@ -66,12 +67,15 @@ pub struct Sim {
     boards: Vec<Board>,
     /// Straight parts of the beams of the next step.
     beams: Vec<(Vector, Vector)>,
+    /// What goes off in the next step, and what acid and embers eat in it. See `burst.rs`.
+    pub(crate) bursts: Vec<Burst>,
+    pub(crate) bites: Vec<(Vector, f32, f32)>,
     floods: Floods,
     /// Explosions of the next step: where, size of the hole and power.
     charges: Vec<(Vector, f32, f32)>,
     /// Blasts of the next step that break nothing: where, how far and how hard.
     shocks: Vec<(Vector, f32, f32)>,
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
 }
 
 impl Sim {
@@ -113,6 +117,8 @@ impl Sim {
             next_id: 0,
             boards: Vec::new(),
             beams: Vec::new(),
+            bursts: Vec::new(),
+            bites: Vec::new(),
             floods: Floods::default(),
             charges: Vec::new(),
             shocks: Vec::new(),
@@ -131,6 +137,7 @@ impl Sim {
         for (at, radius, power) in std::mem::take(&mut self.charges) {
             self.go_off(at, radius, power);
         }
+        self.go_off_all();
         self.people.tick();
         for door in std::mem::take(&mut self.handles) {
             self.house
@@ -141,6 +148,13 @@ impl Sim {
         for blow in std::mem::take(&mut self.strikes) {
             let piece = self.house.touching(blow.at, TOUCH);
             missile::strike(&blow, piece, &mut self.house, &mut self.events);
+            if let Some(kind) = blow.kind.goes_off() {
+                self.burst(Burst {
+                    kind,
+                    owner: blow.owner,
+                    at: blow.at,
+                });
+            }
         }
         for (at, direction, energy) in std::mem::take(&mut self.swings) {
             self.hit(at, direction, energy);
@@ -255,6 +269,8 @@ impl Sim {
                 }
             }
         }
+        self.bursts
+            .extend(flying.iter_mut().filter_map(Flying::take_burst));
         flying.retain(|one| !one.is_over());
         for shard in shards {
             flying.push(Flying::new(self.next_id, shard));
@@ -345,6 +361,11 @@ impl Sim {
             self.person = Person::new(self.start, Owner::You);
         }
         stands
+    }
+
+    /// Puts you somewhere else before a fight. [`Sim::go_home`] still leads to the front garden.
+    pub fn start_at(&mut self, feet: Vector) {
+        self.person = Person::new(feet, Owner::You);
     }
 
     /// Says where somebody besides you stands and which way they look, so that things can hit them.
