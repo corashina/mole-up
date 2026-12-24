@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use wars_art::home::Body;
+use wars_art::home::{Body, Home};
 use wars_core::Owner;
 use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
@@ -11,7 +11,7 @@ use wars_render::{
     PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use wars_rival::Doing;
-use wars_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
+use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Vector};
 use wars_tools::{
     Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
@@ -70,6 +70,8 @@ pub struct View {
     furniture: Vec<Body>,
     /// The two houses whose models the renderer has, by their ids.
     houses: Option<[String; 2]>,
+    /// The looks of the houses, until the renderer has all of them.
+    homes_due: Option<Vec<Home>>,
     /// Houses that the renderer does not have yet.
     houses_due: usize,
     /// What the neighbour looks like.
@@ -89,25 +91,39 @@ impl View {
             parts: Vec::new(),
             furniture: Vec::new(),
             houses: None,
+            homes_due: None,
             houses_due: 0,
             neighbour: Kind::Homeowner,
         })
     }
 
-    /// Starts to show a new fight between yours and the neighbour's house. [`View::load_next`] does
-    /// the work.
-    pub fn load(&mut self, houses: [&House; 2], rules: &Rules) {
+    /// Starts to show a new fight between yours and the neighbour's house. [`View::plan_next`] and
+    /// then [`View::load_next`] do the work.
+    pub fn load(&mut self, houses: [&House; 2]) {
         let ids = houses.map(|house| house.id.clone());
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
-        if self.houses.as_ref() == Some(&ids) && self.houses_due == 0 {
+        if self.houses.as_ref() == Some(&ids) && self.homes_due.is_none() && self.houses_due == 0 {
             self.renderer.restart();
             return;
         }
         self.houses = Some(ids);
         self.houses_due = houses.len();
+        self.homes_due = Some(Vec::new());
+    }
+
+    /// Plans how the next house looks, or the gardens after them. Returns whether there was
+    /// anything left to plan. Call it with the houses from [`View::load`].
+    pub fn plan_next(&mut self, houses: [&House; 2], rules: &Rules) -> bool {
+        let Some(mut homes) = self.homes_due.take() else {
+            return false;
+        };
+        if let Some(house) = houses.get(homes.len()) {
+            homes.push(wars_homes::home(house));
+            self.homes_due = Some(homes);
+            return true;
+        }
         let plot = Plot::new(houses, rules);
         let [x, z] = plot.half;
-        let homes = houses.map(wars_homes::home);
         self.furniture.clear();
         for (owner, home) in Owner::BOTH.into_iter().zip(&homes) {
             self.furniture
@@ -128,6 +144,7 @@ impl View {
                 }
             }),
         });
+        true
     }
 
     /// The furniture that falls by itself, for [`wars_sim::Sim::furnish`].
@@ -136,67 +153,34 @@ impl View {
         self.furniture.iter().map(boxed).collect()
     }
 
-    /// Loads the next part of a fight: some of the soil, or one house. Returns whether there was
-    /// anything left to load. The gardens come by themselves, in the first pictures.
+    /// Loads the next part of a fight: some of the soil, a part of a house or of the gardens, or
+    /// the neighbour. Returns whether there was anything left to load.
     ///
     /// # Errors
     /// If the graphics card is out of memory.
-    pub fn load_next(&mut self, fight: &mut Fight) -> Result<bool, String> {
-        if self.draw_soil(fight, CHUNKS_PER_LOAD)? > 0 {
+    pub fn load_next(&mut self, sim: &mut Sim) -> Result<bool, String> {
+        let chunks = sim.take_changed_chunks(CHUNKS_PER_LOAD);
+        if !chunks.is_empty() {
+            self.draw_soil(sim, &chunks)?;
+            return Ok(true);
+        }
+        // Finishes one house before the next.
+        if self.renderer.build()? {
             return Ok(true);
         }
         if self.houses_due > 0 {
             let owner = Owner::BOTH[Owner::BOTH.len() - self.houses_due];
             self.houses_due -= 1;
-            self.load_house(fight, owner)?;
+            self.renderer.add_house(pieces(sim, owner));
             return Ok(true);
         }
+        self.renderer.expect(self.neighbour)?;
         Ok(false)
     }
 
-    fn load_house(&mut self, fight: &Fight, owner: Owner) -> Result<(), String> {
-        let sim = fight.sim();
-        let materials: Vec<PieceMaterial> = sim.materials().map(material).collect();
-        let own = || sim.pieces().iter().filter(|piece| piece.owner == owner);
-        let corners: Vec<Vec<PieceVertex>> = own()
-            .map(|piece| {
-                let corners = piece.slab.mesh();
-                corners
-                    .iter()
-                    .map(|corner| PieceVertex {
-                        position: corner.position.to_array(),
-                        normal: corner.normal.to_array(),
-                        edge: corner.edge,
-                    })
-                    .collect()
-            })
-            .collect();
-        let most = corners.iter().map(Vec::len).max().unwrap_or(0);
-        let indices: Vec<u32> = (0..most as u32).collect();
-        let pieces: Vec<Piece> = own()
-            .zip(&corners)
-            .map(|(piece, vertices)| {
-                let Place {
-                    position, rotation, ..
-                } = place(piece.slab.pose, 0.0);
-                Piece {
-                    vertices,
-                    indices: &indices[..vertices.len()],
-                    position,
-                    rotation,
-                    material: materials[piece.material],
-                    kind: kind(piece.kind),
-                }
-            })
-            .collect();
-        self.renderer.set_house(owner.index(), &pieces)
-    }
-
-    /// Returns how many chunks it drew.
-    fn draw_soil(&mut self, fight: &mut Fight, limit: usize) -> Result<usize, String> {
-        let chunks = fight.take_changed_chunks(limit);
-        for &chunk in &chunks {
-            fight.sim().soil().mesh_chunk(chunk, &mut self.mesh);
+    fn draw_soil(&mut self, sim: &Sim, chunks: &[usize]) -> Result<(), String> {
+        for &chunk in chunks {
+            sim.soil().mesh_chunk(chunk, &mut self.mesh);
             self.vertices.clear();
             self.vertices
                 .extend(self.mesh.corners.iter().map(|corner| SoilVertex {
@@ -207,7 +191,7 @@ impl View {
             self.renderer
                 .set_soil(chunk, &self.vertices, &self.mesh.indices)?;
         }
-        Ok(chunks.len())
+        Ok(())
     }
 
     /// Loads the next part and draws an empty garden.
@@ -227,7 +211,8 @@ impl View {
     /// If the graphics driver refuses a shader or is out of memory.
     pub fn frame(&mut self, fight: &mut Fight, moment: &Moment) -> Result<(), String> {
         let blend = moment.blend;
-        self.draw_soil(fight, CHUNKS_PER_FRAME)?;
+        let chunks = fight.take_changed_chunks(CHUNKS_PER_FRAME);
+        self.draw_soil(fight.sim(), &chunks)?;
         for (burst, at, direction) in fight.dust_mut().take() {
             self.renderer.burst(burst, at, direction);
         }
@@ -306,7 +291,7 @@ impl View {
     /// Whether everything has loaded. Until then the picture may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        self.houses_due == 0 && self.renderer.ready()
+        self.homes_due.is_none() && self.houses_due == 0 && self.renderer.ready()
     }
 
     /// What the last picture cost.
@@ -314,6 +299,33 @@ impl View {
     pub fn stats(&self) -> wars_render::Stats {
         self.renderer.stats()
     }
+}
+
+/// The pieces of one house for the renderer.
+fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
+    let materials: Vec<PieceMaterial> = sim.materials().map(material).collect();
+    let own = sim.pieces().iter().filter(|piece| piece.owner == owner);
+    own.map(|piece| {
+        let Place {
+            position, rotation, ..
+        } = place(piece.slab.pose, 0.0);
+        let corners = piece.slab.mesh();
+        Piece {
+            vertices: corners
+                .iter()
+                .map(|corner| PieceVertex {
+                    position: corner.position.to_array(),
+                    normal: corner.normal.to_array(),
+                    edge: corner.edge,
+                })
+                .collect(),
+            position,
+            rotation,
+            material: materials[piece.material],
+            kind: kind(piece.kind),
+        }
+    })
+    .collect()
 }
 
 fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {

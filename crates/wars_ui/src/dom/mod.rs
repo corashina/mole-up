@@ -246,6 +246,14 @@ impl Ui {
         self.read(|state| state.screens.top() == Screen::Playing)
     }
 
+    /// The id of the house that the player may fight at next. A game can get it ready.
+    pub fn meets(&self) -> Option<String> {
+        self.read(|state| {
+            let house = state.screens.meets()?;
+            Some(state.content.player().houses.get(house)?.id.clone())
+        })
+    }
+
     /// The current settings.
     pub fn settings(&self) -> Settings {
         self.read(|state| state.content.settings.clone())

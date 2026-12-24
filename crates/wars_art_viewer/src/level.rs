@@ -7,7 +7,6 @@ use wars_sim::{Pose, Sim, SoilMesh};
 /// One piece, with its corners in the form that `wars_render` takes.
 pub struct Slab {
     pub vertices: Vec<PieceVertex>,
-    pub indices: Vec<u32>,
     pub place: Place,
     pub material: PieceMaterial,
     pub kind: PieceKind,
@@ -30,7 +29,6 @@ pub fn slabs(sim: &Sim) -> Vec<Slab> {
                 })
                 .collect();
             Slab {
-                indices: (0..vertices.len() as u32).collect(),
                 vertices,
                 place: place(piece.slab.pose, 0.0),
                 material: materials[piece.material],

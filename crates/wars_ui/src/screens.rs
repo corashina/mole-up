@@ -197,6 +197,14 @@ impl Screens {
         self.stack.last().map_or(Screen::Title, |open| open.screen)
     }
 
+    /// The house that the player may fight at next, as its place in the list.
+    pub fn meets(&self) -> Option<usize> {
+        self.stack.iter().rev().find_map(|open| match open.screen {
+            Screen::Meet(house) => Some(house),
+            _ => None,
+        })
+    }
+
     /// The mode that the player chose last.
     pub fn mode(&self) -> Mode {
         self.mode

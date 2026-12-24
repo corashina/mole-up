@@ -8,7 +8,7 @@
 use super::kit::{blossom, cut, lid, lid_sides, loop_path, noise, rail, slab, timber};
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface, box_corners};
 use crate::palette::{self, Rgb};
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec3};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -62,30 +62,82 @@ pub struct Crook {
 
 impl Crook {
     pub fn apply(&self, p: Vec3) -> Vec3 {
-        let h = p.y.max(0.0);
+        self.level(p.y).apply(p)
+    }
+
+    /// Works out what all points at one height share. That is most of the work.
+    fn level(&self, y: f32) -> Level<'_> {
+        let h = y.max(0.0);
         // Ease in, so foundations sit flat on the lawn.
         let up = h * h / (h + 0.4);
         let ease = |a: f32, b: f32| {
-            let t = ((p.y - a) / (b - a)).clamp(0.0, 1.0);
+            let t = ((y - a) / (b - a)).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
         };
-        let (s, c) = (self.twist * up).sin_cos();
-        let k = 1.0 + self.flare * up;
-        let (x, z) = (k * (p.x * c + p.z * s), k * (p.z * c - p.x * s));
-        let (hx, hz) = self.half;
-        let t = if self.sag_along_x { p.x / hx } else { p.z / hz };
-        let dip = self.sag * ease(self.sag_from, self.sag_to) * (1.0 - t * t);
-        // Floors and sills tilt with the lean instead of staying level.
-        let tilt = (self.lean.0 * p.x + self.lean.1 * p.z) * ease(0.0, 2.0);
-        v(
-            x + self.lean.0 * up + 0.02 * (p.y * 1.7).sin(),
-            p.y - dip - tilt,
-            z + self.lean.1 * up,
-        )
+        Level {
+            crook: self,
+            up,
+            turn: (self.twist * up).sin_cos(),
+            wider: 1.0 + self.flare * up,
+            sag: self.sag * ease(self.sag_from, self.sag_to),
+            tilt: ease(0.0, 2.0),
+            sway: 0.02 * (y * 1.7).sin(),
+        }
     }
 
     pub fn bend(&self, m: &mut Mesh) {
-        m.bend_from(0, |p| self.apply(p));
+        const E: f32 = 1e-2;
+        let levels = |y: f32| [y - E, y, y + E].map(|y| self.level(y));
+        let mut last = (f32::NAN, levels(0.0));
+        for v in &mut m.vertices {
+            let p = v.position();
+            if p.y != last.0 {
+                last = (p.y, levels(p.y));
+            }
+            let [low, here, high] = &last.1;
+            let (x, y, z) = (Vec3::X * E, Vec3::Y * E, Vec3::Z * E);
+            v.bend(
+                here.apply(p),
+                Mat3::from_cols(
+                    (here.apply(p + x) - here.apply(p - x)) / (2.0 * E),
+                    (high.apply(p + y) - low.apply(p - y)) / (2.0 * E),
+                    (here.apply(p + z) - here.apply(p - z)) / (2.0 * E),
+                ),
+            );
+        }
+    }
+}
+
+/// How a [`Crook`] moves the points at one height.
+struct Level<'a> {
+    crook: &'a Crook,
+    up: f32,
+    /// Sine and cosine of the turn.
+    turn: (f32, f32),
+    wider: f32,
+    sag: f32,
+    tilt: f32,
+    sway: f32,
+}
+
+impl Level<'_> {
+    fn apply(&self, p: Vec3) -> Vec3 {
+        let (Crook { half, lean, .. }, up, k) = (self.crook, self.up, self.wider);
+        let (s, c) = self.turn;
+        let (x, z) = (k * (p.x * c + p.z * s), k * (p.z * c - p.x * s));
+        let t = if self.crook.sag_along_x {
+            p.x / half.0
+        } else {
+            p.z / half.1
+        };
+        let dip = self.sag * (1.0 - t * t);
+        // Floors and sills tilt with the lean instead of staying level.
+        let tilt = (lean.0 * p.x + lean.1 * p.z) * self.tilt;
+        v(
+            x + lean.0 * up + self.sway,
+            p.y - dip - tilt,
+            z + lean.1 * up,
+        )
     }
 }
 

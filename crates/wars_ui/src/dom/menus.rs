@@ -43,7 +43,7 @@ impl Content {
     }
 
     /// The player in the mode that is open.
-    fn player(&self) -> &Player {
+    pub fn player(&self) -> &Player {
         match self.mode {
             Mode::Street => &self.street,
             Mode::Free => &self.free,

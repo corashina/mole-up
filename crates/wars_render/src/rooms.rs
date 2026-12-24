@@ -1,10 +1,10 @@
 //! Furniture in four versions. Rooms near the eye show every cup and drawer. Farther rooms show
 //! copies without small things and with fewer corners, because nobody can tell from there.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use glam::Vec3;
+use rustc_hash::FxHashMap;
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
 
@@ -105,22 +105,20 @@ pub fn room(home: &Home, at: Vec3) -> usize {
 /// Adds the coarse copies to the end of the mesh. Call it once the mesh has its shading, because
 /// a copy would darken the original.
 pub fn add(mesh: &mut Mesh, rooms: &mut [Furnished]) {
-    let full: Vec<Vec<u32>> = rooms
-        .iter()
-        .map(|r| {
-            let all = &r.versions[0];
-            mesh.indices[all.start as usize * 3..all.end as usize * 3].to_vec()
-        })
-        .collect();
+    let mut parts = Vec::new();
+    for room in rooms.iter_mut() {
+        let all = &room.versions[0];
+        let own = Parts::find(mesh, all.start as usize * 3..all.end as usize * 3);
+        for &(lo, hi) in &own.boxes {
+            (room.lo, room.hi) = (room.lo.min(lo), room.hi.max(hi));
+        }
+        parts.push(own);
+    }
     // Level by level, so that the rooms of a whole house far away are one range.
     for (number, level) in LEVELS.iter().enumerate() {
-        for (room, triangles) in rooms.iter_mut().zip(&full) {
-            for &i in triangles {
-                let p = mesh.vertices[i as usize].position();
-                (room.lo, room.hi) = (room.lo.min(p), room.hi.max(p));
-            }
+        for (room, parts) in rooms.iter_mut().zip(&parts) {
             let start = mesh.triangle_count() as u32;
-            simplify(mesh, triangles, level);
+            parts.simplify(mesh, level);
             room.versions[number + 1] = start..mesh.triangle_count() as u32;
         }
     }
@@ -156,74 +154,136 @@ pub fn visible(
     all
 }
 
-/// Corners of parts that touch have the same place and belong to the same piece of the house.
-fn parts(mesh: &Mesh, triangles: &[u32]) -> HashMap<u32, u32> {
-    let mut first: HashMap<([i32; 3], u8, u8), u32> = HashMap::new();
-    let mut up: HashMap<u32, u32> = HashMap::new();
-    fn top(up: &mut HashMap<u32, u32>, mut i: u32) -> u32 {
-        while up[&i] != i {
-            let next = up[&up[&i]];
-            up.insert(i, next);
-            i = next;
-        }
-        i
-    }
-    for &i in triangles {
-        if up.contains_key(&i) {
-            continue;
-        }
-        let v = &mesh.vertices[i as usize];
-        let place = (v.position() * 2000.0).round().as_ivec3().to_array();
-        let same = *first.entry((place, v.info[1], v.info[3])).or_insert(i);
-        up.insert(i, same);
-    }
-    for t in triangles.chunks_exact(3) {
-        let a = top(&mut up, t[0]);
-        for &other in &t[1..] {
-            let b = top(&mut up, other);
-            up.insert(b, a);
-        }
-    }
-    let all: Vec<u32> = up.keys().copied().collect();
-    all.into_iter().map(|i| (i, top(&mut up, i))).collect()
+/// The furniture of a room, taken apart into what hangs together.
+struct Parts {
+    /// Each corner once, by its number in the mesh.
+    corners: Vec<u32>,
+    /// Three for each triangle, as places in `corners`.
+    triangles: Vec<u32>,
+    /// The part of each corner, as a place in `boxes`.
+    part: Vec<u32>,
+    /// Lowest and highest corner of each part.
+    boxes: Vec<(Vec3, Vec3)>,
 }
 
-fn simplify(mesh: &mut Mesh, triangles: &[u32], level: &Level) {
-    let parts = parts(mesh, triangles);
-    let mut size: HashMap<u32, (Vec3, Vec3)> = HashMap::new();
-    for (&i, part) in &parts {
-        let p = mesh.vertices[i as usize].position();
-        let (lo, hi) = size.entry(*part).or_insert((p, p));
-        (*lo, *hi) = (lo.min(p), hi.max(p));
-    }
-    // The middle of all corners of a part that share a cell.
-    let cell = |i: u32| {
-        let part = parts[&i];
-        let p = mesh.vertices[i as usize].position() - size[&part].0;
-        (part, (p / level.cell).round().as_ivec3().to_array())
-    };
-    let mut sums: HashMap<(u32, [i32; 3]), (Vec3, f32)> = HashMap::new();
-    for &i in parts.keys() {
-        let sum = sums.entry(cell(i)).or_default();
-        *sum = (sum.0 + mesh.vertices[i as usize].position(), sum.1 + 1.0);
-    }
-    let mut kept = Vec::new();
-    for t in triangles.chunks_exact(3) {
-        let (lo, hi) = size[&parts[&t[0]]];
-        let c = [cell(t[0]), cell(t[1]), cell(t[2])];
-        if lo.distance(hi) > level.small && c[0] != c[1] && c[1] != c[2] && c[2] != c[0] {
-            kept.extend([0, 1, 2].map(|k| (t[k], sums[&c[k]])));
+impl Parts {
+    /// `range` counts indices. Corners of parts that touch have the same place and belong to the
+    /// same piece of the house.
+    fn find(mesh: &Mesh, range: Range<usize>) -> Self {
+        let all = &mesh.indices[range];
+        let first = all.iter().copied().min().unwrap_or(0);
+        let last = all.iter().copied().max().unwrap_or(0);
+        let mut number = vec![u32::MAX; (last - first) as usize + 1];
+        let mut corners = Vec::new();
+        let mut triangles = Vec::with_capacity(all.len());
+        for &i in all {
+            let number = &mut number[(i - first) as usize];
+            if *number == u32::MAX {
+                *number = corners.len() as u32;
+                corners.push(i);
+            }
+            triangles.push(*number);
+        }
+
+        // Each corner points to another one of its part, and the last one points to itself.
+        fn top(up: &mut [u32], mut i: u32) -> u32 {
+            while up[i as usize] != i {
+                let next = up[up[i as usize] as usize];
+                up[i as usize] = next;
+                i = next;
+            }
+            i
+        }
+        let mut same: FxHashMap<([i32; 3], [u8; 2]), u32> = FxHashMap::default();
+        let mut up: Vec<u32> = (0..)
+            .zip(&corners)
+            .map(|(number, &i)| {
+                let v = &mesh.vertices[i as usize];
+                let place = (v.position() * 2000.0).round().as_ivec3().to_array();
+                *same
+                    .entry((place, [v.info[1], v.info[3]]))
+                    .or_insert(number)
+            })
+            .collect();
+        for t in triangles.chunks_exact(3) {
+            let a = top(&mut up, t[0]);
+            for &other in &t[1..] {
+                let b = top(&mut up, other);
+                up[b as usize] = a;
+            }
+        }
+
+        let mut boxes = Vec::new();
+        let mut own = vec![u32::MAX; corners.len()];
+        let mut part = Vec::with_capacity(corners.len());
+        for (number, &i) in (0..).zip(&corners) {
+            let p = mesh.vertices[i as usize].position();
+            let own = &mut own[top(&mut up, number) as usize];
+            if *own == u32::MAX {
+                *own = boxes.len() as u32;
+                boxes.push((p, p));
+            }
+            let (lo, hi) = &mut boxes[*own as usize];
+            (*lo, *hi) = (lo.min(p), hi.max(p));
+            part.push(*own);
+        }
+        Self {
+            corners,
+            triangles,
+            part,
+            boxes,
         }
     }
-    let mut copies: HashMap<u32, u32> = HashMap::new();
-    for (i, (sum, n)) in kept {
-        let copy = *copies.entry(i).or_insert_with(|| {
-            let mut v = mesh.vertices[i as usize];
-            v.pos = (sum / n).to_array();
-            mesh.vertices.push(v);
-            mesh.vertices.len() as u32 - 1
-        });
-        mesh.indices.push(copy);
+
+    /// Adds a copy to the mesh in which all corners of a part that share a cell are one, in the
+    /// middle between them.
+    fn simplify(&self, mesh: &mut Mesh, level: &Level) {
+        let large = |part: u32| {
+            let (lo, hi) = self.boxes[part as usize];
+            lo.distance(hi) > level.small
+        };
+        let mut numbers: FxHashMap<(u32, [i32; 3]), u32> = FxHashMap::default();
+        let mut sums: Vec<(Vec3, f32)> = Vec::new();
+        // The cell of each corner, as a place in `sums`. Small parts have none.
+        let cells: Vec<u32> = self
+            .corners
+            .iter()
+            .zip(&self.part)
+            .map(|(&i, &part)| {
+                if !large(part) {
+                    return u32::MAX;
+                }
+                let p = mesh.vertices[i as usize].position();
+                let cell = (p - self.boxes[part as usize].0) / level.cell;
+                let key = (part, cell.round().as_ivec3().to_array());
+                let number = *numbers.entry(key).or_insert_with(|| {
+                    sums.push((Vec3::ZERO, 0.0));
+                    sums.len() as u32 - 1
+                });
+                let sum = &mut sums[number as usize];
+                *sum = (sum.0 + p, sum.1 + 1.0);
+                number
+            })
+            .collect();
+        let mut copies = vec![u32::MAX; self.corners.len()];
+        for t in self.triangles.chunks_exact(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| cells[i as usize]);
+            // The corners of a small part are all alike, so this leaves it out too.
+            if a == b || b == c || c == a {
+                continue;
+            }
+            for &i in t {
+                let copy = &mut copies[i as usize];
+                if *copy == u32::MAX {
+                    let mut v = mesh.vertices[self.corners[i as usize] as usize];
+                    let (sum, n) = sums[cells[i as usize] as usize];
+                    v.pos = (sum / n).to_array();
+                    *copy = mesh.vertices.len() as u32;
+                    mesh.vertices.push(v);
+                }
+                mesh.indices.push(*copy);
+            }
+        }
     }
 }
 
