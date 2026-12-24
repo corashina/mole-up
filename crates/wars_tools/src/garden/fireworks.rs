@@ -16,7 +16,7 @@ const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [0.0, 1.4];
 /// Seconds of burning fuse, which warn the other side, and until the box is full again.
 const FUSE: f32 = 1.5;
-const LOAD: f32 = 36.0;
+const LOAD: f32 = 31.0;
 const ROCKETS: u32 = 6;
 /// Seconds between two rockets.
 const PAUSE: f32 = 0.3;

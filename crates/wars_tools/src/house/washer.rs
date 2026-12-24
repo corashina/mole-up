@@ -26,7 +26,7 @@ const ASIDE: f32 = 0.9;
 const LANDS_ON: f32 = 0.9;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
-const DRIES: f32 = 52.0;
+const DRIES: f32 = 42.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {

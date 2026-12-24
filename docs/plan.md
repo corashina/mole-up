@@ -105,16 +105,16 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | It does everything | Tennis ball machine, lawnmower, washing machine, laser, magnet | Press a key once to switch it on **[C]** |
 
 - Machines that work by themselves fire over time at random places of the other house **[T]**. The cannon goes for a machine now and then **[C]**.
-- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute costs the house about 5% with the catapult, 6% with the cannon, the fireworks or the lawnmower, 9% with the washing machine and 11% with the laser. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
+- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 3% with the catapult, 3.5% with the cannon, the fireworks or the lawnmower, 4.5% with the washing machine and 5.5% with the laser. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
 
 ### 5.1 The first six
 
 | Tool | How you use it | What it does | How to stop it |
 |---|---|---|---|
 | Rocks | In the hand. Hold the button to throw farther | A small hole. Knocks a person over. No limit | Step aside, or a mattress |
-| Catapult | Machine. You put stones in, up to 4. 16 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
-| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 8.5 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
-| Laser | Machine. You switch it on. Burns for 4 s, then cools for 26 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
+| Catapult | Machine. You put stones in, up to 4. 32 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
+| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 9.5 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
+| Laser | Machine. You switch it on. Burns for 4 s, then cools for 52 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
 | Plane by phone | Phone. Costs coins. Comes after 10 s | Drops a piano or a bathtub on the place you marked. The largest hit | Watch the shadow and leave. A firework can hit the plane |
 | Moles | Let them go at the fence. 20 s to arrive | Dig away the ground under one corner. Molehills show their way | A rock or a hose next to the molehill sends them home |
 

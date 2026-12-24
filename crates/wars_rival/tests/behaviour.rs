@@ -655,7 +655,7 @@ fn stones_come_from_the_lawn_and_go_into_the_catapult() {
     garden.run(120.0);
     let stone = |o: &&Order| matches!(o, Order::Launch { load, .. } if *load == Load::Stone);
     let thrown = garden.orders.iter().filter(stone).count();
-    assert!(thrown >= 6, "only {thrown} stones in two minutes");
+    assert!(thrown >= 3, "only {thrown} stones in two minutes");
 }
 
 #[test]

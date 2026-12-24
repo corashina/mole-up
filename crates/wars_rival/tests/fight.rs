@@ -19,13 +19,13 @@ const CHEST: Vec3 = Vec3::new(0.0, 0.9, 0.0);
 /// Something that flies past closer than this hits the person.
 const BODY: f32 = 0.6;
 
-/// Share of a house that one hit destroys.
+/// Share of a house that one hit destroys, as `examples/duel.rs` measures it.
 fn breaks(load: Load) -> f32 {
     match load {
-        Load::Rock | Load::Potato => 0.008,
+        Load::Rock | Load::Potato => 0.005,
         Load::TennisBall => 0.0,
-        Load::Stone | Load::Furniture(_) => 0.035,
-        Load::Piano | Load::Bathtub => 0.15,
+        Load::Stone | Load::Furniture(_) => 0.03,
+        Load::Piano | Load::Bathtub => 0.09,
         _ => 0.01,
     }
 }
@@ -350,12 +350,14 @@ fn no_neighbour_stands_around_for_long_and_every_fight_ends() {
             let who = Character::of(&house.id);
             // A nap is part of the plan.
             let nap = who.breaks.map_or(0.0, |(_, seconds)| seconds);
+            let rest = who.rest.0;
             let end = fight(who, Character::average(), seed, 1200.0);
             assert!(end.winner.is_some(), "{} {seed} never ended", house.id);
             let idle = end.logs[Owner::Neighbour.index()].longest_idle;
             // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds. A
             // stone can come right after it, because catapults fire whenever they are loaded.
-            let most = 7.5 + nap;
+            // After that they take as long for the next idea as they always do.
+            let most = 6.5 + rest + nap;
             assert!(idle < most, "{}: stood for {idle} s in {seed}", house.id);
         }
     }
