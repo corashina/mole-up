@@ -13,7 +13,7 @@ const IN_SIGHT: f32 = 4.0;
 const HEARD: f32 = 5.0;
 /// Heights in metres by [`Owner::index`], so that two planes never meet, and speed in metres per
 /// second.
-const HEIGHTS: [f32; 2] = [30.0, 25.0];
+const HEIGHTS: [f32; 2] = [25.0, 30.0];
 const SPEED: f32 = 18.0;
 /// Of its load, which does not fall through a small hole, in metres.
 const HALF_WIDTH: f32 = 0.6;

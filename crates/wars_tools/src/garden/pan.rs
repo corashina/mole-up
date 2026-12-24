@@ -22,8 +22,8 @@ const HALF: f32 = 0.16;
 const TOUCH: f32 = 0.5;
 /// Share of the way to the right direction that it turns in each step on the way back.
 const STEER: f32 = 0.1;
-/// A click counts as a catch when the pan is this close, in metres. That is a quarter of a second.
-const CATCH: f32 = 3.6;
+/// A click counts as a catch when the pan is this close, in metres. That is under half a second.
+const CATCH: f32 = 5.2;
 /// Seconds until it can be thrown again after a catch, and after it was lost.
 const CAUGHT: f32 = 0.4;
 const LOST: f32 = 5.0;
