@@ -123,6 +123,7 @@ export async function startFight(
 
 /** Ends the scene before a fight. */
 export async function skipScene(page) {
+  await expect.poll(() => state(page)).toMatchObject({ opening: true, paused: false });
   await page.keyboard.press("Space");
   await expect.poll(() => state(page)).toMatchObject({ opening: false });
 }
