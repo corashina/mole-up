@@ -195,6 +195,7 @@ impl Fight {
             self.use_tools(intent);
         } else {
             self.over += STEP;
+            self.tools.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
@@ -689,6 +690,34 @@ mod tests {
         let earned = (fight.damage(Owner::Neighbour) * COINS) as u32;
         assert!(earned > 10, "{earned}");
         assert_eq!(fight.purses[0].earned, earned.max(150));
+    }
+
+    #[test]
+    fn a_plane_flies_away_after_the_last_hit() {
+        let mut fight = first();
+        fight.purses[0].earned = 100;
+        let roof = Vector::new(0.5, 7.0, -10.5);
+        let aim = aim(Weapon::Phone, fight.sim.person().eye(), roof).expect("in sight");
+        let call = |fire| Intent {
+            yaw: aim.yaw,
+            pitch: aim.pitch,
+            tool: Tool::PLANE,
+            fire,
+            ..Intent::default()
+        };
+        fight.step(&call(false));
+        fight.step(&call(true));
+        undermine(&mut fight, Owner::Neighbour);
+        while fight.winner().is_none() {
+            fight.step(&call(false));
+        }
+        for _ in 0..240 {
+            let place = |fight: &Fight| fight.tools.planes().next().map(|one| one.position(1.0));
+            let before = place(&fight).expect("it is in the air");
+            fight.step(&call(false));
+            let now = place(&fight).expect("it is in the air");
+            assert!(now.distance(before) > 0.2, "it hangs at {now}");
+        }
     }
 
     #[test]
