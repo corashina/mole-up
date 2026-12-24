@@ -1,4 +1,15 @@
-import { PROGRESS, budgets, drawNothing, expect, look, saveOf, skipScene, state, test, toFrontGarden } from "./fixtures.js";
+import {
+  PROGRESS,
+  budgets,
+  drawNothing,
+  expect,
+  look,
+  saveOf,
+  skipScene,
+  state,
+  test,
+  toFrontGarden,
+} from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
