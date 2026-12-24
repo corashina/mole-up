@@ -105,6 +105,8 @@ pub struct Body {
     pub yaw: f32,
     /// Kilograms.
     pub mass: f32,
+    /// What the game calls it, as in "Take the sofa".
+    pub name: &'static str,
     /// The point in a wall or ceiling where it hangs. Other things stand on the floor.
     pub hangs: Option<Vec3>,
 }

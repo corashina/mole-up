@@ -116,17 +116,20 @@ pub fn sofa(w: f32, c: Rgb) -> Item {
             move |_, j| cloth(stripe[(j as usize * 2 / 3) % 3]),
         );
     }
-    wall(s)
+    wall(("sofa", 55.0), s)
 }
 
 pub fn armchair(c: Rgb) -> Item {
     let s = Shape(sofa(0.98, c).mesh);
     // Buttons in the back.
-    wall(s.ball(v(0.0, 0.8, -0.075), 0.02, cloth(c.shade(0.7))).ball(
-        v(0.0, 0.62, -0.06),
-        0.02,
-        cloth(c.shade(0.7)),
-    ))
+    wall(
+        ("armchair", 28.0),
+        s.ball(v(0.0, 0.8, -0.075), 0.02, cloth(c.shade(0.7))).ball(
+            v(0.0, 0.62, -0.06),
+            0.02,
+            cloth(c.shade(0.7)),
+        ),
+    )
 }
 
 /// Smooth modern block sofa with a low table.
@@ -204,7 +207,7 @@ pub fn lounge(c: Rgb) -> Item {
             0.4,
         )
         .then(|s| flowers(s, v(0.55, 0.35, 1.2), p::WALL_NAVY, p::WALL_BUTTER));
-    middle(s)
+    middle(("lounger", 50.0), s)
 }
 
 /// Chair with a back of bars and a tied cushion. It faces +Z.
@@ -375,7 +378,7 @@ pub fn table(w: f32) -> Item {
             s = mug(s, v(x + 0.19, top, z * 0.24), [p::WALL_SKY, p::DOOR_RED][k]);
         }
     }
-    middle(s)
+    middle(("table", 50.0), s)
 }
 
 /// A long table laid for guests that never came.
@@ -460,7 +463,7 @@ pub fn banquet(w: f32) -> Item {
         s = candle(s, v(x, top + 0.33, 0.0), 0.17);
     }
     s = fruit(s, v(0.0, top, 0.0));
-    middle(bread(s, v(w * 0.13, top, 0.0)))
+    middle(("dining table", 160.0), bread(s, v(w * 0.13, top, 0.0)))
 }
 
 /// Low table with books and a cup, for the middle of a living room.
@@ -485,7 +488,7 @@ pub fn coffee_table(c: Rgb) -> Item {
             0.3,
         );
     s = s.with(&pile.0, v(0.32, 0.38, -0.06), -0.2);
-    middle(books(s, (-0.3, 0.0), 0.153, 0.0, 3))
+    middle(("coffee table", 18.0), books(s, (-0.3, 0.0), 0.153, 0.0, 3))
 }
 
 /// A woven rug with a border, rows of diamonds and fringes.
@@ -554,7 +557,7 @@ pub fn rug(w: f32, d: f32, c: Rgb) -> Item {
             s = s.panel([q[0], q[1], q[1] + far, q[0] + far], cloth(cream));
         }
     }
-    middle(s)
+    middle(("rug", 5.0), s)
 }
 
 /// A cloth between two posts, with a cushion.
@@ -611,5 +614,8 @@ pub fn hammock(c: Rgb) -> Item {
     let pillow = Shape::new()
         .cushion(Vec3::ZERO, v(0.2, 0.08, 0.27), cloth(p::WALL_BUTTER))
         .tilt(0.0, 0.0, -0.45);
-    middle(s.with(&pillow.0, v(-0.66, 0.78, 0.0), 0.0))
+    middle(
+        ("hammock", 20.0),
+        s.with(&pillow.0, v(-0.66, 0.78, 0.0), 0.0),
+    )
 }

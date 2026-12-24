@@ -114,10 +114,22 @@ fn the_slingshot_shoots_furniture_from_the_lawn() {
     fight.people[YOU.index()].intent.tool = Tool::Rocks;
     fight.run(2.0);
     let at = fight.sim.furniture_pose(0).translation;
-    fight.people[YOU.index()].eye = at.with_y(Person::EYES);
-    fight.run(0.2);
-    let there = fight.sim.furniture_pose(0).translation;
-    assert!(there.y > 1.0 && there.distance(at) > 1.0, "{there}");
+    fight.people[YOU.index()].eye = at.with_y(Person::EYES) - Vec3::Z * 1.5;
+    fight.people[YOU.index()].intent.lifts = true;
+    fight.look(YOU, at);
+    // Takes it, and puts it into the slingshot.
+    for full in [true, false] {
+        fight.people[YOU.index()].intent.act = true;
+        fight.run(STEP);
+        fight.people[YOU.index()].intent.act = false;
+        fight.run(STEP);
+        assert_eq!(fight.tools.hauls(YOU).is_some(), full);
+        let slingshot = fight.tools.body(YOU, Item::Slingshot).expect("is there");
+        fight.people[YOU.index()].eye = slingshot.at + Vec3::new(0.0, Person::EYES, 1.5);
+        fight.run(STEP);
+    }
+    assert_eq!(fight.tools.waiting(YOU, Item::Slingshot).count(), 1);
+    fight.people[YOU.index()].intent.lifts = false;
     fight.hold(YOU, Item::Slingshot);
     let eye = fight.people[YOU.index()].eye;
     let aimed = aim(Weapon::Slingshot, eye, Vec3::new(0.0, 4.0, -WALL)).expect("in reach");

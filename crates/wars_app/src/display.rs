@@ -1,11 +1,13 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
+use wars_sim::Sim;
 use wars_tools::{
-    Item, JobKind, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool, Use,
+    Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool,
+    Use,
 };
 use wars_ui::fight::{
-    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Prompt, Refusal, Threat, ToolState,
+    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Named, Prompt, Refusal, Threat, ToolState,
     ToolView,
 };
 use wars_ui::guide::Way;
@@ -53,12 +55,16 @@ impl Display {
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
                 carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
+                haul: tools.hauls(you).map(|haul| {
+                    let Cargo::Thing(thing) = haul.cargo;
+                    named(sim, thing)
+                }),
                 tools: &[],
                 aim,
                 prompt: match fight.opens_door() {
                     Some(true) => Some((Prompt::OpenDoor, 0.0)),
                     Some(false) => Some((Prompt::CloseDoor, 0.0)),
-                    None => tools.offer(you).map(|offer| (prompt(offer), work)),
+                    None => tools.offer(you).map(|offer| (prompt(sim, offer), work)),
                 },
                 threats,
                 down_s: sim.down(you),
@@ -112,7 +118,16 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
     }
 }
 
-fn prompt(offer: Use) -> Prompt {
+/// What people call a thing from a house, and its weight in kilograms.
+fn named(sim: &Sim, thing: Parcel) -> Named {
+    let known = sim.furniture().nth(thing.object.into());
+    Named {
+        name: known.map_or("thing", |one| one.name),
+        kilograms: thing.kilograms,
+    }
+}
+
+fn prompt(sim: &Sim, offer: Use) -> Prompt {
     match offer {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
         Use::Load(item) => Prompt::Load(item),
@@ -120,6 +135,9 @@ fn prompt(offer: Use) -> Prompt {
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
+        Use::Take(thing) => Prompt::Take(named(sim, thing)),
+        Use::Put(item) => Prompt::PutInto(item),
+        Use::PutDown => Prompt::DropOrThrow,
         Use::Repair(job) => match job.kind {
             JobKind::Hole => Prompt::NailPlanks,
             JobKind::Cracking => Prompt::HoldUpRoom,
@@ -183,6 +201,8 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
             Refused::NothingToLoad(item) => Refusal::NothingToLoad(item),
+            Refused::TooBig(item) => Refusal::TooBig(item),
+            Refused::Full(item) => Refusal::Full(item),
             Refused::LineBusy => Refusal::LineBusy,
             Refused::NothingToSuck => Refusal::NothingToSuck,
             Refused::NoMetal => Refusal::NoMetal,

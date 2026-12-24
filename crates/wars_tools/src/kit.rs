@@ -1,3 +1,5 @@
+use wars_core::Parcel;
+
 use crate::{Supply, Tool};
 
 /// How many items a person takes into a fight. Rocks are always there and need no place.
@@ -168,6 +170,31 @@ impl Item {
             Self::Catapult => 4,
             Self::Cannon => 5,
             Self::Fireworks => 3,
+            _ => 0,
+        }
+    }
+
+    /// Whether something from a house fits into this machine.
+    #[must_use]
+    pub fn takes(self, thing: Parcel) -> bool {
+        /// The rubber of the slingshot tears with more, in kilograms.
+        const RUBBER: u8 = 110;
+        /// The most that goes through the barrel of the cannon, in kilograms and centimetres.
+        const BARREL: (u8, u8) = (30, 30);
+        match self {
+            Self::Catapult => true,
+            Self::Slingshot => thing.kilograms <= RUBBER,
+            Self::Cannon => thing.kilograms <= BARREL.0 && thing.radius <= BARREL.1,
+            _ => false,
+        }
+    }
+
+    /// How many things from a house fit into it, together with its [`Supply`].
+    #[must_use]
+    pub fn most_things(self) -> u32 {
+        match self {
+            Self::Catapult | Self::Cannon => self.most_loads(),
+            Self::Slingshot => 1,
             _ => 0,
         }
     }

@@ -297,7 +297,7 @@ fn fight(
                     sim.swing(at, direction, energy);
                 }
                 Order::KnockOver { who } => sim.knock_over(who),
-                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => sim.hold_furniture(object.into(), at, yaw),
                 Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,
