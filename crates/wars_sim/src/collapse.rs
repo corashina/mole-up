@@ -14,6 +14,7 @@ mod hit;
 mod people;
 mod repair;
 mod rooms;
+mod rubble;
 #[cfg(test)]
 mod tests;
 mod wet;
@@ -150,6 +151,10 @@ struct PieceState {
     patched: bool,
     /// Square metres of footing that a post below it stands for.
     post: f32,
+    /// Share of its full size that its body has: 1 until it crumbles. `size` follows it slowly, for
+    /// the eye.
+    lump: f32,
+    size: f32,
 }
 
 /// One side of a contact that pushes hard.
@@ -201,6 +206,8 @@ struct Before {
     /// Where its middle was when it last really moved, and how many steps ago that was.
     resting_place: Vector,
     still: u16,
+    /// How many steps ago it let go of the house.
+    age: u16,
     /// Speed it may have beyond what its fall gave it: [`KICK`], or more just after a blast.
     kick: f32,
 }
@@ -422,6 +429,8 @@ impl Collapse {
                     group: 0,
                     patched: false,
                     post: 0.0,
+                    lump: 1.0,
+                    size: 1.0,
                 }
             })
             .collect();
@@ -523,6 +532,7 @@ impl Collapse {
                 speed: 0.0,
                 resting_place: Vector::ZERO,
                 still: 0,
+                age: 0,
                 kick: KICK,
             }],
             turn: 0,
@@ -684,6 +694,7 @@ impl Collapse {
             let before = &mut self.before[index(handle)];
             before.pose = *body.position();
             before.speed = body.linvel().length();
+            before.age = before.age.saturating_add(1);
         }
         let hits = Hits(Mutex::new(Vec::new()));
         self.world.step_with_events(&(), &hits);
@@ -691,6 +702,7 @@ impl Collapse {
         self.calm_rubble(soil);
         self.settle_rubble();
         self.land(&hits, events);
+        self.crumble(events);
         for p in &mut self.pieces {
             p.settle *= 0.93;
             // Bodies at rest report no contacts, but they still lie on what they lay on.
@@ -1062,6 +1074,7 @@ impl Collapse {
             speed: 0.0,
             resting_place: Vector::ZERO,
             still: 0,
+            age: 0,
             kick: KICK,
         };
         let before = from.map_or(fresh, |from| Before {

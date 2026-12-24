@@ -22,7 +22,8 @@ mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
-/// thousands move in one draw call. The fourth number tells how cracked it is.
+/// thousands move in one draw call. The fourth number tells how cracked it is, and the square of
+/// the quaternion's length how large.
 const PIECES: &str = "uniform highp sampler2D u_poses;
 ivec2 texel() {
     int i = int(a_info.y + 0.5) + 256 * int(a_info.w + 0.5);
@@ -34,10 +35,11 @@ mat4 joint() {
     vec4 p = texelFetch(u_poses, at, 0);
     vec4 q = texelFetch(u_poses, at + ivec2(1, 0), 0);
     vec3 d = q.xyz * 2.0, a = q.xyz * d, b = q.xxy * d.yzz, c = q.www * d;
+    float size = dot(q, q);
     return mat4(
-        vec4(1.0 - a.y - a.z, b.x + c.z, b.y - c.y, 0.0),
-        vec4(b.x - c.z, 1.0 - a.x - a.z, b.z + c.x, 0.0),
-        vec4(b.y + c.y, b.z - c.x, 1.0 - a.x - a.y, 0.0),
+        vec4(size - a.y - a.z, b.x + c.z, b.y - c.y, 0.0),
+        vec4(b.x - c.z, size - a.x - a.z, b.z + c.x, 0.0),
+        vec4(b.y + c.y, b.z - c.x, size - a.x - a.y, 0.0),
         vec4(p.xyz, 1.0));
 }";
 

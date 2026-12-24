@@ -51,7 +51,7 @@ impl Feel {
                         self.camera.lunge(-0.12);
                     }
                 }
-                Event::BlownBack { .. } => {}
+                Event::BlownBack { .. } | Event::Crumbled { .. } => {}
                 Event::Cracking { at, .. } => self.camera.shake(0.5 * felt(at)),
                 Event::RoomFell { .. } | Event::Stopped { .. } | Event::Door { .. } => {}
                 Event::Cracked { at, .. } => self.camera.shake(0.3 * felt(at)),

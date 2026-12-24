@@ -10,10 +10,10 @@ use crate::Event;
 const NEAR: f32 = 1.5;
 /// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
 /// their full share, or brick houses would hardly break.
-const TOUGHNESS: f32 = 16.0;
+const TOUGHNESS: f32 = 18.0;
 const STRONG: f32 = 0.7;
 /// Very heavy things waste most of their energy: they break no more than this many joules would.
-const MOST: f32 = 9_000.0;
+const MOST: f32 = 12_000.0;
 /// The piece in the middle goes out for this share of what it costs, so that every rock makes a
 /// hole. Only a chimney takes more than one.
 const FIRST: f32 = 0.1;
@@ -26,7 +26,7 @@ const FASTEST: f32 = 9.0;
 /// Broken pieces with joints tougher than this stay together as chunks.
 const CHUNKS: f32 = 2.0;
 /// Pieces around the hole get cracks of up to this much damage.
-const CRACKED: f32 = 0.6;
+const CRACKED: f32 = 0.3;
 /// Rubble keeps this share of the speed that the energy could give it.
 const ON_RUBBLE: f32 = 0.5;
 /// Things fly on through rubble lighter than this, in kilograms.
@@ -115,10 +115,12 @@ impl Collapse {
 
     /// The closest piece that is not farther away than `reach`.
     pub(super) fn piece_within(&self, at: Vector, reach: f32) -> Option<usize> {
-        // Footings are in the ground, so a hit on the edge of the lawn goes for the wall.
+        // Footings are in the ground, so a hit on the edge of the lawn goes for the wall. Low
+        // rubble does not catch anything.
         let above = |_: ColliderHandle, c: &Collider| {
-            let piece = self.structure.pieces.get(c.user_data as usize);
-            piece.is_some_and(|p| p.kind != PartKind::Footing)
+            let number = c.user_data as usize;
+            let piece = self.structure.pieces.get(number);
+            piece.is_some_and(|p| p.kind != PartKind::Footing && !self.crumbled(number))
         };
         let w = &self.world;
         let pipeline = w.broad_phase.as_query_pipeline(

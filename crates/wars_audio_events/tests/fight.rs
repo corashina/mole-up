@@ -638,10 +638,12 @@ fn nothing_of_the_tools_is_heard_after_the_end() {
     assert!(fight.now() - last < 1.5, "it burns now");
     fight.over = true;
     fight.run(1.0);
-    let before = fight.loops.len();
     assert!(fight.loops.iter().any(|l| l.0 > last && l.1.is_none()));
+    let end = fight.now();
     fight.run(1.0);
-    assert_eq!(fight.loops.len(), before);
+    // What still fades out may do so.
+    let starts = |l: &&(f64, Option<Sound>)| l.0 > end && l.1.is_some();
+    assert_eq!(fight.loops.iter().find(starts), None);
 }
 
 #[test]
