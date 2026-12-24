@@ -70,6 +70,15 @@ test("messages never lie on top of each other", async ({ page }) => {
     await page.setViewportSize({ width, height });
     const overlaps = await page.evaluate(() => {
       const parts = ".score, .threat, .tip, .purse, .messages, .hands, .prompt";
+      // Starts the movement of new messages again and holds it at its first moment, where a message
+      // is farthest from its place.
+      for (const message of document.querySelectorAll(".fight :is(.threat, .tip)")) {
+        message.dataset.kick = message.dataset.kick === "a" ? "b" : "a";
+        for (const movement of message.getAnimations()) {
+          movement.pause();
+          movement.currentTime = 0;
+        }
+      }
       const shown = [...document.querySelectorAll(`.fight :is(${parts})`)]
         .map((element) => [element.className, element.getBoundingClientRect()])
         .filter(([, box]) => box.width > 0 && box.height > 0);
