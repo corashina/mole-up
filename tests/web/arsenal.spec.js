@@ -51,7 +51,12 @@ test("a machine that the player chooses gets an arrow that leads to it", async (
   await open(page);
   await button(page, /^Catapult/).click();
   const tip = page.locator(".tip");
-  await expect(tip).toContainText("Walk over the stones");
+  // First to the stones, unless one lay right at the start and came along already.
+  await expect(async () => {
+    const { carried } = await state(page);
+    const words = carried > 0 ? "Walk up to it" : "Walk over the stones";
+    expect(await tip.textContent()).toContain(words);
+  }).toPass({ timeout: 5000 });
   await expect(tip).toContainText(/\d+ m/);
 });
 
