@@ -9,7 +9,7 @@ use crate::{Neighbour, side, used};
 /// What is in the air, or was a step ago.
 #[derive(Debug, Default)]
 pub struct Sky {
-    /// Whose plane was in sight in the last step, by [`Owner::index`].
+    /// Whose plane was close in the last step, by [`Owner::index`].
     planes: [bool; 2],
     /// The stone that is or was last in each catapult, by [`Owner::index`], as the number of its
     /// [`Threat`].
@@ -25,7 +25,8 @@ impl Sky {
         }
         for owner in Owner::BOTH {
             let plane = tools.and_then(|tools| tools.plane(owner));
-            let place = plane.and_then(|plane| plane.position());
+            let plane = plane.filter(|plane| plane.close());
+            let place = plane.map(|plane| plane.position(1.0));
             let before = std::mem::replace(&mut self.planes[owner.index()], place.is_some());
             let side = side(owner);
             if let Some(at) = place {
@@ -47,7 +48,7 @@ impl Sky {
             Event::TookHold { item, .. } if used::moved(item).is_some() => {}
             Event::MachineHit { owner, at } | Event::MachineBroke { owner, at }
                 if used::shield_at(tools, owner, at).is_some() => {}
-            // The plane itself is heard as soon as it is in sight.
+            // The plane itself is heard as soon as it is close.
             Event::PlaneHeard { .. } => {}
             Event::TookHold { owner, item } => {
                 let body = tools.body(owner, item).map(Body::middle);

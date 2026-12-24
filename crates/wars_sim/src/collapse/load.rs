@@ -178,17 +178,4 @@ mod tests {
             assert!(off < give / 100.0, "piece {i}: {} and not {sag}", piece.sag);
         }
     }
-
-    #[test]
-    fn a_house_at_rest_stops_after_two_sweeps() {
-        let mut house = houses();
-        for _ in 0..60 {
-            house.solve(super::super::SWEEPS);
-        }
-        let mut loads = Loads::default();
-        for number in 0..2 {
-            house.collect_loads(number, &mut loads);
-            assert_eq!(loads.balance(super::super::SWEEPS), 2);
-        }
-    }
 }

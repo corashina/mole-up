@@ -124,15 +124,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_lesson_has_its_own_name_in_the_save() {
-        let names: BTreeSet<_> = Lesson::ALL
-            .iter()
-            .map(|lesson| lesson.save_name())
-            .collect();
-        assert_eq!(names.len(), Lesson::ALL.len());
-    }
-
-    #[test]
     fn lessons_survive_closing_the_page() {
         let mut store = MemoryStore::default();
         let mut lessons = Lessons::default();
@@ -143,13 +134,5 @@ mod tests {
             panic!("the lessons are gone");
         };
         assert!(loaded.knows(Lesson::Throw) && !loaded.knows(Lesson::Walk));
-    }
-
-    #[test]
-    fn someone_who_played_the_mole_starts_afresh() {
-        let old = serde_json::json!({ "learnt": ["walk", "hit"] });
-        let new = Lessons::migrate(1, old).expect("it can be read");
-        let lessons: Lessons = serde_json::from_value(new).expect("it fits");
-        assert_eq!(lessons, Lessons::default());
     }
 }

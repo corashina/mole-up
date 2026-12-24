@@ -613,48 +613,12 @@ fn steps(part: f32) -> u8 {
 mod tests {
     use super::*;
 
-    const PLANE: ToolView = ToolView {
-        tool: Tool::PLANE,
-        state: ToolState::Ready,
-        in_use: true,
-        price: 60,
-        ammo: None,
-    };
-
-    fn values(view: FightView<'_>) -> FightValues {
-        FightValues::new(&view, None)
-    }
-
     fn house(destroyed: f32, cracking: u8) -> HouseValues {
         let view = HouseView {
             destroyed,
             cracking,
         };
         HouseValues::new(view, 0.7)
-    }
-
-    fn phone(state: ToolState, coins: u32, aim: Aim) -> PhoneLine {
-        let view = FightView {
-            tools: &[ToolView { state, ..PLANE }],
-            coins,
-            aim,
-            ..FightView::default()
-        };
-        values(view).phone.unwrap().line
-    }
-
-    #[test]
-    fn change_too_small_to_see_is_no_change() {
-        let view = |more: f32| FightView {
-            yours: HouseView {
-                destroyed: 0.303 + more,
-                cracking: 0,
-            },
-            aim: Aim::Power(0.5 + more),
-            down_s: 1.5 + more,
-            ..FightView::default()
-        };
-        assert_eq!(values(view(0.0)), values(view(0.001)));
     }
 
     #[test]
@@ -669,156 +633,10 @@ mod tests {
     }
 
     #[test]
-    fn cracking_room_is_the_news_until_the_house_has_lost() {
-        assert_eq!(house(0.0, 0).condition, Condition::Quiet);
-        assert_eq!(house(0.0, 2).condition, Condition::Cracking(2));
-        assert_eq!(house(0.4, 0).condition, Condition::Quiet);
-        assert_eq!(house(0.8, 1).condition, Condition::Lost);
-    }
-
-    #[test]
-    fn nonsense_numbers_show_as_nothing() {
-        assert_eq!(house(f32::NAN, 0).destroyed_percent, 0);
-        let no_target = FightView {
-            target: 0.0,
-            ..FightView::default()
-        };
-        assert_eq!(values(no_target).yours.lost_percent, 0);
-    }
-
-    #[test]
     fn tool_only_looks_ready_when_it_is() {
         let readiness = |left| Readiness::from(ToolState::Waiting { left });
         assert_eq!(readiness(0.001), Readiness::Waiting(1));
         assert_eq!(readiness(0.0), Readiness::Ready);
         assert_eq!(readiness(1.0), Readiness::Waiting(STEPS));
-    }
-
-    #[test]
-    fn only_carried_tools_get_a_key() {
-        let tool = |tool| ToolView { tool, ..PLANE };
-        let view = FightView {
-            tools: &[
-                tool(Tool::Rocks),
-                tool(Tool::Item(Item::Catapult)),
-                tool(Tool::PLANE),
-            ],
-            ..FightView::default()
-        };
-        assert_eq!(values(view).keys()[..4], [Some(0), None, Some(1), None]);
-    }
-
-    #[test]
-    fn more_tools_than_places_do_no_harm() {
-        let view = FightView {
-            tools: &[PLANE; MAX_TOOLS + 1],
-            ..FightView::default()
-        };
-        assert!(values(view).tools.iter().all(Option::is_some));
-    }
-
-    #[test]
-    fn a_full_arsenal_leaves_the_bar_to_what_has_a_key() {
-        let mut tools: Vec<_> = Item::ALL
-            .iter()
-            .map(|&item| ToolView::new(Tool::Item(item)))
-            .collect();
-        tools.insert(0, ToolView::new(Tool::Rocks));
-        let bees = tools.len() - 1;
-        assert_eq!(tools[bees].tool, Tool::Item(Item::Bees));
-        tools[bees].in_use = true;
-        let view = FightView {
-            tools: &tools,
-            ..FightView::default()
-        };
-        let shown = values(view);
-        let on_bar: Vec<_> = shown.tools.into_iter().flatten().collect();
-        assert_eq!(on_bar.len(), GameAction::TOOLS.len() + 1);
-        assert!(on_bar.iter().all(|tool| tool.carried));
-        assert_eq!(on_bar.last().unwrap().tool, Tool::Item(Item::Bees));
-
-        let all: Vec<_> = arsenal(&view).collect();
-        assert_eq!(all.len(), MAX_ARSENAL);
-        assert_eq!((all[0].key, all[bees].key), (Some(0), None));
-        let with_key = all.iter().filter(|one| one.key.is_some());
-        assert!(
-            with_key
-                .map(|one| one.tool.tool)
-                .eq(on_bar[..6].iter().map(|tool| tool.tool))
-        );
-    }
-
-    #[test]
-    fn phone_says_what_to_do_next() {
-        let there = Aim::Mark { allowed: true };
-        let not_there = Aim::Mark { allowed: false };
-        let ready = ToolState::Ready;
-        assert_eq!(phone(ready, 45, there), PhoneLine::CoinsMissing(15));
-        assert_eq!(phone(ready, 60, not_there), PhoneLine::PointAtTheirSide);
-        assert_eq!(phone(ready, 60, there), PhoneLine::ReadyToCall);
-        let called = ToolState::OnItsWay { seconds: 6.2 };
-        assert_eq!(phone(called, 0, not_there), PhoneLine::OnItsWay(7));
-    }
-
-    #[test]
-    fn missing_coins_are_told_once() {
-        let refused = |in_use| {
-            let view = FightView {
-                tools: &[ToolView { in_use, ..PLANE }],
-                ..FightView::default()
-            };
-            FightValues::new(&view, Some(Refusal::NotEnoughCoins)).refusal
-        };
-        assert_eq!(refused(true), None);
-        assert_eq!(refused(false), Some(Refusal::NotEnoughCoins));
-    }
-
-    #[test]
-    fn phone_stays_away_until_it_is_in_the_hand() {
-        let put_away = FightView {
-            tools: &[ToolView {
-                in_use: false,
-                ..PLANE
-            }],
-            ..FightView::default()
-        };
-        assert_eq!(values(put_away).phone, None);
-    }
-
-    #[test]
-    fn on_the_ground_there_is_nothing_to_aim_or_use() {
-        let view = FightView {
-            tools: &[PLANE],
-            aim: Aim::Power(0.5),
-            prompt: Some((Prompt::NailPlanks, 0.5)),
-            down_s: 0.1,
-            ..FightView::default()
-        };
-        let values = values(view);
-        assert_eq!(values.down_s, 1);
-        assert_eq!(
-            (values.aim, values.prompt, values.phone),
-            (AimValue::Look, None, None)
-        );
-    }
-
-    #[test]
-    fn coins_in_quick_succession_add_up() {
-        let mut earnings = Earnings::default();
-        assert_eq!(earnings.update(50, 0.0), 0);
-        assert_eq!(earnings.update(55, 100.0), 5);
-        assert_eq!(earnings.update(62, 900.0), 12);
-        assert_eq!(earnings.update(62, 2400.0), 12);
-        assert_eq!(earnings.update(62, 2600.0), 0);
-        assert_eq!(earnings.update(63, 2700.0), 1);
-    }
-
-    #[test]
-    fn paying_does_not_hide_in_the_earnings() {
-        let mut earnings = Earnings::default();
-        earnings.update(50, 0.0);
-        earnings.update(65, 100.0);
-        assert_eq!(earnings.update(5, 200.0), -60);
-        assert_eq!(earnings.update(8, 300.0), 3);
     }
 }

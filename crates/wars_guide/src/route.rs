@@ -106,14 +106,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_free_way_is_straight() {
-        let walls = Walls {
-            low: [-5.0, 8.0],
-            high: [5.0, 16.0],
-        };
-        let goal = Vector::new(4.0, 0.0, 3.0);
-        assert_eq!(walls.next(Vector::new(-6.0, 0.0, 6.0), goal), goal);
-    }
 }

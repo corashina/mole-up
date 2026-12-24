@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   pull_request:
+    paths-ignore: ["**.md"]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,32 +18,36 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
+# The jobs run side by side, so the slowest one decides how long everybody waits.
 jobs:
-  rust:
-    name: Format, lint and unit tests
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    timeout-minutes: 30
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Also checks the code that only exists in the browser, and that nobody uses the parts of the
+      # physics library that the build takes out (clippy.toml). No test notices either.
       - run: cargo clippy --workspace --exclude xtask --target wasm32-unknown-unknown --locked -- -D warnings
+
+  rust:
+    name: Rule tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked
 
   browser:
-    name: Browser build and speed checks
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    timeout-minutes: 30
+    name: Browser and speed tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
@@ -53,21 +59,34 @@ jobs:
           cache-dependency-path: tests/web/package-lock.json
       - run: npm ci
         working-directory: tests/web
-      - run: cargo xtask web --all
       - run: npx playwright install --with-deps chromium
         working-directory: tests/web
+      # Builds the game first.
       - run: npm test
         working-directory: tests/web
-      # Firefox and WebKit, the engine of Safari. One system is enough for them.
+      # Firefox and WebKit, the engine of Safari, only on the way into main.
       # Firefox finds no WebGL on Linux without a screen, so it gets a virtual one.
-      - if: runner.os == 'Linux' && !cancelled()
+      - if: github.event_name == 'push' || github.base_ref == 'main'
         run: npx playwright install --with-deps firefox webkit && xvfb-run --auto-servernum npm run test:others
         working-directory: tests/web
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: browser-build-${{ matrix.os }}
+          name: browser-build
           path: |
             dist
             tests/web/playwright-report
           retention-days: 7
+
+  windows:
+    name: Same results on Windows
+    # The rest gives the same result on Linux and Windows, and Windows takes twice as long.
+    if: github.event_name == 'push' || github.base_ref == 'main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p wars_sim --test same_everywhere --locked
+      - run: cargo test -p xtask --locked

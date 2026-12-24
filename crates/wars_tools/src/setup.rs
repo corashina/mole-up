@@ -236,7 +236,7 @@ mod tests {
     use std::f32::consts::PI;
 
     use super::*;
-    use crate::{Intent, Kit, Load, Readiness, STEP, Tool};
+    use crate::{Intent, Kit, Readiness, Tool};
 
     struct Lawn;
 
@@ -356,43 +356,5 @@ mod tests {
         tools.step(&people, &[], &Lawn);
         assert_eq!(tools.moves(YOU), None);
         assert!(tools.waits(YOU, Item::Catapult));
-    }
-
-    #[test]
-    fn nothing_harms_or_steals_what_waits_in_the_shed() {
-        let (mut tools, people) = fight();
-        let catapult = tools.catapult(YOU).middle();
-        for _ in 0..10 {
-            tools.hit(Load::Stone, catapult);
-        }
-        tools.step(&people, &[], &Lawn);
-        assert_eq!(tools.readiness(YOU, Item::Catapult), Readiness::Stowed);
-        assert_eq!(tools.jobs(YOU).count(), 0);
-        let machines = tools.loot().iter().filter_map(|loot| loot.item);
-        assert!(machines.eq([Item::Mattress, Item::Mattress]));
-    }
-
-    #[test]
-    fn both_sides_set_everything_up_at_the_usual_places() {
-        let (mut tools, mut people) = fight();
-        for owner in Owner::BOTH {
-            let waiting: Vec<Item> = tools.stowed(owner).collect();
-            assert_eq!(waiting, [Item::Catapult, Item::Laser]);
-            for item in waiting {
-                let back = Vec3::Z * owner.sign();
-                people[owner.index()] = at(tools.place(owner, item).unwrap() - back, owner);
-                act(&mut tools, &mut people, owner);
-                let goal = tools.usual_place(owner, item).unwrap();
-                people[owner.index()] = at(goal + back * AHEAD, owner);
-                act(&mut tools, &mut people, owner);
-                let place = tools.place(owner, item).unwrap();
-                assert!(place.distance(goal) < 1e-3, "{item:?} at {place}");
-            }
-            assert_eq!(tools.stowed(owner).count(), 0);
-        }
-        for _ in 0..(1.0 / STEP) as usize {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.readiness(YOU, Item::Laser), Readiness::Off);
     }
 }

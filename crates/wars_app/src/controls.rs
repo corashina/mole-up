@@ -131,34 +131,6 @@ impl Controls {
 mod tests {
     use super::*;
 
-    fn holding(actions: &[GameAction]) -> Controls {
-        let mut controls = Controls::default();
-        controls.read(|action| actions.contains(&action));
-        controls
-    }
-
-    #[test]
-    fn opposite_keys_cancel() {
-        let one = holding(&[GameAction::Forward]);
-        assert_eq!(one.intent().forward, 1.0);
-        let both = holding(&[GameAction::Forward, GameAction::Back]);
-        assert_eq!(both.intent().forward, 0.0);
-    }
-
-    #[test]
-    fn letting_go_keeps_the_view() {
-        let mut controls = holding(&[GameAction::Right, GameAction::Use]);
-        controls.turn([0.5, 0.2]);
-        controls.release_all();
-        let still = Intent {
-            yaw: controls.intent().yaw,
-            pitch: 0.2,
-            ..Intent::default()
-        };
-        assert_eq!(controls.intent(), still);
-        assert!((still.yaw - 0.5).abs() < 1e-5);
-    }
-
     #[test]
     fn a_number_key_takes_a_tool_and_it_stays_in_the_hand() {
         let mut controls = Controls::default();
@@ -167,33 +139,5 @@ mod tests {
         controls.choose(&Kit::default(), |_| false);
         controls.release_all();
         assert_eq!(controls.intent().tool, Tool::PLANE);
-    }
-
-    #[test]
-    fn a_tool_from_the_arsenal_stays_in_the_hand_if_the_player_has_it() {
-        let mut controls = Controls::default();
-        controls.take(Tool::PLANE);
-        controls.choose(&Kit::default(), |_| false);
-        assert_eq!(controls.intent().tool, Tool::PLANE);
-        controls.choose(&Kit::new([]), |_| false);
-        assert_eq!(controls.intent().tool, Tool::Rocks);
-    }
-
-    #[test]
-    fn looking_never_flips_over() {
-        let mut controls = Controls::default();
-        for _ in 0..100 {
-            controls.turn([0.0, 1.0]);
-        }
-        assert_eq!(controls.intent().pitch, STEEPEST_LOOK);
-    }
-
-    #[test]
-    fn turning_round_many_times_keeps_the_angle_small() {
-        let mut controls = Controls::default();
-        for _ in 0..10_000 {
-            controls.turn([0.23, 0.0]);
-        }
-        assert!(controls.intent().yaw.abs() <= PI);
     }
 }

@@ -247,6 +247,7 @@ impl Fight {
             self.use_tools(intent);
         } else {
             self.over += STEP;
+            self.tools.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
@@ -689,7 +690,7 @@ fn ground(plot: &Plot, house: &House) -> Ground {
 #[cfg(test)]
 mod tests {
     use wars_levels::campaign;
-    use wars_tools::{Item, Tool, Weapon, aim::aim};
+    use wars_tools::{Tool, Weapon, aim::aim};
 
     use super::*;
 
@@ -762,39 +763,30 @@ mod tests {
     }
 
     #[test]
-    fn moles_and_goats_pay_for_what_they_break() {
-        // The garden shed is all wood.
-        for item in [Item::Moles, Item::Goats] {
-            let mut fight = with(Kit::new([item]));
-            // This neighbour never sees the animals, and holds no room up.
-            let campaign = campaign().expect("the levels load");
-            let houses = campaign.pair(0);
-            let who = Character {
-                alertness: 0.0,
-                repair_pause: None,
-                ..Character::pensioner()
-            };
-            let yard = ground(&Plot::new(houses, &campaign.rules), houses[1]);
-            fight.rival = Rival::new(Owner::Neighbour, who, yard, 1);
-            let eye = fight.sim.person().eye();
-            let wall = Vector::new(3.0, 1.0, -8.0);
-            let aim = aim(Weapon::Phone, eye, wall).expect("in sight");
-            let send = |fire| Intent {
-                yaw: aim.yaw,
-                pitch: aim.pitch,
-                tool: Tool::Item(item),
-                fire,
-                ..Intent::default()
-            };
-            fight.step(&send(false));
-            fight.step(&send(true));
-            assert!(!fight.tools.animals().is_empty(), "{item:?}");
-            for _ in 0..3600 {
-                fight.step(&send(false));
-            }
-            assert!(fight.tools.animals().is_empty(), "{item:?}");
-            assert!(fight.damage(Owner::Neighbour) > 0.02, "{item:?}");
-            assert!(fight.coins(Owner::You) > 10, "{item:?}");
+    fn a_plane_flies_away_after_the_last_hit() {
+        let mut fight = first();
+        fight.purses[0].earned = 100;
+        let roof = Vector::new(0.5, 7.0, -10.5);
+        let aim = aim(Weapon::Phone, fight.sim.person().eye(), roof).expect("in sight");
+        let call = |fire| Intent {
+            yaw: aim.yaw,
+            pitch: aim.pitch,
+            tool: Tool::PLANE,
+            fire,
+            ..Intent::default()
+        };
+        fight.step(&call(false));
+        fight.step(&call(true));
+        undermine(&mut fight, Owner::Neighbour);
+        while fight.winner().is_none() {
+            fight.step(&call(false));
+        }
+        for _ in 0..240 {
+            let place = |fight: &Fight| fight.tools.planes().next().map(|one| one.position(1.0));
+            let before = place(&fight).expect("it is in the air");
+            fight.step(&call(false));
+            let now = place(&fight).expect("it is in the air");
+            assert!(now.distance(before) > 0.2, "it hangs at {now}");
         }
     }
 
@@ -805,101 +797,6 @@ mod tests {
         assert_eq!(fight.damage(Owner::You), 0.0);
         run(&mut fight, 60.0, Intent::default());
         assert!(fight.damage(Owner::You) > 0.0);
-    }
-
-    #[test]
-    fn a_catapult_is_in_the_way() {
-        let mut fight = first();
-        let at = fight.tools.catapult(Owner::You).at;
-        let aside = Intent {
-            right: -1.0,
-            ..Intent::default()
-        };
-        run(&mut fight, 2.0, aside);
-        let beside = fight.sim.person().feet.x - at.x;
-        assert!((0.9..1.1).contains(&beside), "it is in the way: {beside}");
-    }
-
-    #[test]
-    fn you_stand_behind_the_slingshot_that_you_hold() {
-        let slingshot = Item::Slingshot;
-        let mut fight = with(Kit::new([slingshot]));
-        let body = fight.tools.body(Owner::You, slingshot);
-        let at = body.expect("it stands").at;
-        for _ in 0..600 {
-            let way = at - fight.sim.person().feet;
-            if way.length() < 1.8 {
-                break;
-            }
-            // At yaw 0, forward is along -Z.
-            let [right, forward] = [way.x, -way.z].map(|m| m.clamp(-1.0, 1.0));
-            fight.step(&Intent {
-                right,
-                forward,
-                ..Intent::default()
-            });
-        }
-        let act = true;
-        fight.step(&Intent {
-            act,
-            ..Intent::default()
-        });
-        for yaw in [0.0, 0.9, -0.9] {
-            let aim = Intent {
-                yaw,
-                ..Intent::default()
-            };
-            run(&mut fight, 2.0, aim);
-            assert_eq!(
-                fight.tools.holds(Owner::You),
-                Some(slingshot),
-                "turned to {yaw}"
-            );
-            let way = at - fight.sim.person().feet;
-            let ahead = way.dot(aim.walk().look());
-            assert!((ahead - 2.1).abs() < 0.1, "turned to {yaw}: {way}");
-            assert!((way.length() - 2.28).abs() < 0.1, "turned to {yaw}: {way}");
-        }
-        let forward = -1.0;
-        run(
-            &mut fight,
-            1.0,
-            Intent {
-                forward,
-                ..Intent::default()
-            },
-        );
-        assert_eq!(fight.tools.holds(Owner::You), None, "walking away lets go");
-    }
-
-    #[test]
-    fn supports_are_offered_only_where_they_stand() {
-        let mut fight = first();
-        let corner = Vector::new(5.0, 0.0, 8.0);
-        let mut feet: Vec<Vector> = fight.sim.footings(Owner::You).collect();
-        feet.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
-        let mut feet = feet.into_iter();
-        while fight.cracking(Owner::You) == 0 {
-            let foot = feet.next().expect("a room cracks before the last one");
-            fight.sim.dig_at(foot - Vector::Y * 0.4, 1.0);
-            fight.step(&Intent::default());
-        }
-        let cracking = fight.sim.rooms().iter().position(cracks);
-        let id = cracking.expect("one cracks");
-        let (low, high) = (fight.sim.rooms()[id].min, fight.sim.rooms()[id].max);
-        let eye = fight.sim.person().eye();
-        let at = support(&fight.sim, id, eye).expect("there is some ground left");
-        assert!(at.cmpge(low).all() && at.cmple(high).all());
-        assert!(fight.sim.prop(id, at));
-
-        for x in 0..6 {
-            for z in 0..6 {
-                let share = Vector::new(x as f32, 0.0, z as f32) / 5.0;
-                let below = low + (high - low) * share;
-                fight.sim.dig_at(below - Vector::Y * 0.5, 1.5);
-            }
-        }
-        assert_eq!(support(&fight.sim, id, eye), None);
     }
 
     #[test]

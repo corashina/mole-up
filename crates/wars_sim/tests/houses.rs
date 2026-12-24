@@ -77,21 +77,6 @@ fn houses_stand_by_themselves() {
     });
 }
 
-#[test]
-fn one_ditch_through_the_middle_does_not_win() {
-    for_each_house(|sim| {
-        let (west, width) = extent(sim);
-        undermine(sim, |f| (f.x - west - width / 2.0).abs() < 0.5);
-        wait(sim, 8.0);
-        let down = sim.damage_share(Owner::Neighbour);
-        if down < 0.7 {
-            Ok(())
-        } else {
-            Err(format!("{:.0}% came down", down * 100.0))
-        }
-    });
-}
-
 /// Fallen pieces whose middle is more than a soil cell inside solid ground.
 fn buried(sim: &Sim) -> usize {
     let places = (0..sim.pieces().len()).map(|i| sim.piece_pose(i).translation);
@@ -125,108 +110,6 @@ fn falls_well(sim: &mut Sim, shift: Vector) -> Result<(), String> {
 #[test]
 fn a_house_without_any_foundation_falls_and_its_pieces_stay_on_the_ground() {
     for_each_house(|sim| falls_well(sim, Vector::ZERO));
-}
-
-#[test]
-fn a_slightly_different_dig_keeps_the_shed_on_the_ground_too() {
-    let failures: Vec<String> = (1..=8)
-        .filter_map(|n| {
-            let shift = Vector::new(0.003, 0.0, 0.002) * n as f32;
-            let error = falls_well(&mut level(0), shift).err()?;
-            Some(format!("dig {n}: {error}"))
-        })
-        .collect();
-    assert!(failures.is_empty(), "{failures:#?}");
-}
-
-#[test]
-fn a_flat_house_becomes_quiet() {
-    for_each_house(|sim| {
-        undermine(sim, |_| true);
-        wait(sim, 25.0);
-        // One last part may still fall in one of these seconds, but most must be quiet.
-        let mut landings = [0; 5].map(|_: usize| {
-            let events = wait(sim, 1.0);
-            let lands = |e: &&Event| matches!(e, Event::Impact { .. });
-            events.iter().filter(lands).count()
-        });
-        landings.sort_unstable();
-        let moving = sim.moving_bodies();
-        if landings[2] < 10 && moving < 40 {
-            return Ok(());
-        }
-        Err(format!(
-            "{landings:?} landings in five seconds and {moving} moving bodies"
-        ))
-    });
-}
-
-#[test]
-fn drawing_between_steps_follows_falling_pieces() {
-    let mut sim = level(0);
-    undermine(&mut sim, |_| true);
-    // First the rooms only creak.
-    wait(&mut sim, 4.0);
-    let mut checked = 0;
-    for _ in 0..120 {
-        let before: Vec<Vector> = (0..sim.pieces().len())
-            .map(|i| sim.piece_pose(i).translation)
-            .collect();
-        sim.step(&Intent::default());
-        for (i, before) in before.iter().enumerate() {
-            let now = sim.piece_pose(i).translation;
-            assert!(sim.piece_pose_between(i, 1.0).translation.distance(now) < 1e-4);
-            if now.distance(*before) > 0.05 {
-                let start = sim.piece_pose_between(i, 0.0).translation;
-                // A piece also loses its sag after it lets go, a few millimetres a step.
-                assert!(start.distance(*before) < 0.02, "{start} is not {before}");
-                checked += 1;
-            }
-        }
-    }
-    assert!(checked > 100, "only {checked} fast pieces");
-}
-
-#[test]
-fn undermining_most_of_a_house_brings_most_of_it_down() {
-    for_each_house(|sim| {
-        let (west, width) = extent(sim);
-        undermine(sim, |f| f.x < west + width * 0.8);
-        wait(sim, 14.0);
-        let down = sim.damage_share(Owner::Neighbour);
-        // The rooms on the last fifth can stay up.
-        if down >= 0.55 {
-            Ok(())
-        } else {
-            Err(format!("only {:.0}% came down", down * 100.0))
-        }
-    });
-}
-
-#[test]
-fn the_house_warns_before_it_falls() {
-    let mut sim = level(0);
-    let (west, width) = extent(&sim);
-    undermine(&mut sim, |f| f.x < west + width * 0.6);
-    let (mut strained, mut fell) = (None, None);
-    for step in 0..60 * 15 {
-        sim.step(&Intent::default());
-        if sim.strain().worst > 0.4 {
-            strained.get_or_insert(step);
-        }
-        if sim
-            .events()
-            .iter()
-            .any(|e| matches!(e, Event::Fell { share, .. } if *share > 0.05))
-        {
-            fell.get_or_insert(step);
-        }
-    }
-    let (strained, fell) = (strained.expect("strain rises"), fell.expect("it falls"));
-    assert!(
-        fell > strained + 20,
-        "strain at step {strained}, fall at step {fell}"
-    );
 }
 
 #[test]

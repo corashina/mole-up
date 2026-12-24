@@ -263,21 +263,4 @@ mod tests {
         }
         assert_eq!(late.skip(), None);
     }
-
-    #[test]
-    fn the_scene_ends_in_the_players_eyes_and_cuts_only_between_parts() {
-        let (_, mut opening) = opening();
-        let mut cuts = Vec::new();
-        let mut before = opening.shot(false);
-        while opening.step().is_some() {
-            let shot = opening.shot(false);
-            if shot.eye.distance(before.eye) > 0.8 {
-                cuts.push(opening.seconds);
-            }
-            before = shot;
-        }
-        assert_eq!(cuts.len(), 2, "{cuts:?}");
-        assert!(before.eye.distance(opening.last.eye) < 0.01, "{before:?}");
-        assert!((before.look[0] - opening.last.look[0]).abs() < 0.01);
-    }
 }

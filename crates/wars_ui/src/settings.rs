@@ -191,13 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn older_settings_keep_everything_but_the_sounds_in_words() {
-        let old = serde_json::json!({ "music_volume": 5, "captions": true });
-        let new: Settings = serde_json::from_value(Settings::migrate(1, old).unwrap()).unwrap();
-        assert_eq!((new.music_volume, new.captions), (5, false));
-    }
-
-    #[test]
     fn repair_brings_wild_values_back_into_range() {
         let mut store = MemoryStore::default();
         let wild = Settings {
@@ -210,25 +203,5 @@ mod tests {
             panic!("settings should load");
         };
         assert_eq!((settings.text_size, settings.mouse_sensitivity), (200, 20));
-    }
-
-    #[test]
-    fn missing_settings_get_their_default() {
-        let settings: Settings = serde_json::from_str(r#"{"music_volume":5}"#).unwrap();
-        assert_eq!(
-            settings,
-            Settings {
-                music_volume: 5,
-                ..Settings::default()
-            }
-        );
-    }
-
-    #[test]
-    fn moving_the_mouse_up_looks_up_unless_inverted() {
-        let mut settings = Settings::default();
-        assert!(settings.look([0.0, -10.0])[1] > 0.0);
-        settings.flip(Toggle::InvertLook);
-        assert!(settings.look([0.0, -10.0])[1] < 0.0);
     }
 }

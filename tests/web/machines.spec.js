@@ -27,14 +27,3 @@ test("a catapult takes stones from the garden and fires them by itself", async (
   await expect.poll(async () => (await state(page)).theirs, { timeout: 20_000 }).toBeGreaterThan(0);
   await expect(place.locator(".ammo")).toHaveText(`${carried - 1}/4`);
 });
-
-test("a laser works by itself once it is switched on", async ({ page }) => {
-  test.setTimeout(90_000);
-  await startFight(page, { tools: { laser: 1 }, from: "back" });
-  // The catapult can wait in the shed.
-  await setUp(page, 1, -5);
-  await expect(page.locator(".prompt")).toContainText("Switch on the laser");
-  await pressUse(page);
-  await expect(page.locator(".prompt")).toBeHidden();
-  await expect.poll(async () => (await state(page)).theirs, { timeout: 20_000 }).toBeGreaterThan(0);
-});

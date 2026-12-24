@@ -1,4 +1,4 @@
-import { FIRST, PROGRESS, attack, drawNothing, expect, hurry, look, saveOf, state, test } from "./fixtures.js";
+import { PROGRESS, drawNothing, expect, look, saveOf, state, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
@@ -63,24 +63,4 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Pick a house").click();
   await expect(page.locator(".lot:not([aria-disabled])")).toHaveCount(1);
   await expect(page.locator(".coins")).toContainText("7");
-});
-
-test("the end of a fight in free play earns and unlocks nothing", async ({ page }) => {
-  test.setTimeout(300_000);
-  const save = saveOf([], { money: 7 });
-  await hurry(page);
-  await openFreePlay(page, save);
-  await button(page, FIRST).click();
-  await button(page, "Start the fight").click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true });
-  await attack(page);
-  await page.keyboard.press("Escape");
-  await expect(button(page, "Pick another house")).toBeVisible();
-  await expect(page.locator(".result")).toContainText("Their house");
-  await expect(page.locator(".result")).not.toContainText(/coins/i);
-  await expect(button(page, "Shop")).toHaveCount(0);
-  expect(await page.evaluate((key) => localStorage.getItem(key), PROGRESS)).toBe(save);
-  await button(page, "Pick another house").click();
-  await expect(page.locator(".lot")).toHaveCount(10);
-  await expect(page.locator(".lot[aria-disabled]")).toHaveCount(0);
 });

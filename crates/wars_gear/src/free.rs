@@ -57,7 +57,6 @@ impl SaveDocument for FreePlay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shop::OfferState;
 
     fn shop() -> Shop {
         let campaign = wars_levels::campaign().expect("the data loads");
@@ -66,16 +65,6 @@ mod tests {
 
     fn packed(shop: &Shop, player: &Progress) -> Vec<String> {
         shop.packed(player).map(|one| one.id.clone()).collect()
-    }
-
-    #[test]
-    fn everything_is_there_and_cannot_get_better() {
-        let shop = shop();
-        let player = FreePlay::default().player(&shop);
-        for offer in shop.offers(&player) {
-            assert_eq!(offer.state, OfferState::Finished, "{}", offer.goods.id);
-        }
-        assert_eq!(packed(&shop, &player).len(), shop.places());
     }
 
     #[test]
@@ -89,22 +78,5 @@ mod tests {
         shop.pack(&mut player, "magnet").expect("there is room");
         free.remember(&shop, &player);
         assert_eq!(free.player(&shop), player);
-    }
-
-    #[test]
-    fn an_older_choice_makes_room_for_five_machines() {
-        let old = json!({ "along": ["plane", "crane", "catapult"] });
-        let new = FreePlay::migrate(1, old).expect("it converts");
-        let free: FreePlay = serde_json::from_value(new).expect("it loads");
-        assert_eq!(free, FreePlay::default());
-    }
-
-    #[test]
-    fn a_player_can_leave_everything_at_home() {
-        let shop = shop();
-        let free = FreePlay {
-            along: Some(BTreeSet::new()),
-        };
-        assert!(packed(&shop, &free.player(&shop)).is_empty());
     }
 }

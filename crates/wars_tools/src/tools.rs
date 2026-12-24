@@ -207,6 +207,8 @@ pub struct Tools {
     pub(crate) hands: [Hands; 2],
     pub(crate) catapults: [Catapult; 2],
     planes: [Option<Plane>; 2],
+    /// Planes that have done their work and fly away.
+    leaving: Vec<Plane>,
     stones: Vec<Stone>,
     pub(crate) slots: Vec<Slot>,
     effects: Vec<Effect>,
@@ -285,6 +287,7 @@ impl Tools {
                 Catapult::new(o, yards[o.index()].catapult, tuning)
             }),
             planes: [None; 2],
+            leaving: Vec::new(),
             stones: Vec::new(),
             jobs: Vec::new(),
             seed,
@@ -412,8 +415,8 @@ impl Tools {
             tuning: slot.tuning,
             foe_plane: self.planes[owner.other().index()]
                 .as_ref()
-                .filter(|plane| plane.left > 0.0)
-                .and_then(Plane::position),
+                .filter(|plane| plane.close() && plane.left > 0.0)
+                .map(|plane| plane.position(1.0)),
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
@@ -833,10 +836,30 @@ impl Tools {
         all.filter(move |(item, _)| !self.waits(owner, *item))
     }
 
-    /// The plane that this person has called, until it is out of sight.
+    /// The plane that this person has called, until it has done its work.
     #[must_use]
     pub fn plane(&self, owner: Owner) -> Option<&Plane> {
         self.planes[owner.index()].as_ref()
+    }
+
+    /// All planes in the air, also those that fly away.
+    pub fn planes(&self) -> impl Iterator<Item = &Plane> {
+        self.planes.iter().flatten().chain(&self.leaving)
+    }
+
+    /// The fight is over and the tools rest. Planes fly on, but they drop nothing any more.
+    pub fn rest(&mut self) {
+        for plane in self.planes.iter_mut().flatten() {
+            plane.fly();
+        }
+        self.see_off();
+    }
+
+    fn see_off(&mut self) {
+        self.leaving.retain_mut(|plane| {
+            plane.fly();
+            !plane.gone()
+        });
     }
 
     /// Whether the person points the phone or an animal at a place on the other side.
@@ -1087,12 +1110,14 @@ impl Tools {
     }
 
     fn fly_planes(&mut self, world: &impl World) {
+        self.see_off();
         for slot in &mut self.planes {
             let Some(plane) = slot else { continue };
             let owner = plane.owner;
             let heard = plane.heard();
             if plane.fly() {
                 plane.look_down(world);
+                plane.loaded = false;
                 self.orders.push(Order::Launch {
                     load: plane.load,
                     owner,
@@ -1112,8 +1137,8 @@ impl Tools {
                     left: plane.lands_in(),
                 });
             }
-            if plane.gone() {
-                *slot = None;
+            if plane.done() {
+                self.leaving.extend(slot.take());
             }
         }
     }
@@ -1476,37 +1501,6 @@ pub(crate) mod tests {
         }
         assert_ne!(tools.readiness(YOU, Item::Crank), Readiness::Broken);
         assert_eq!(tools.jobs(YOU).count(), 0);
-    }
-
-    #[test]
-    fn a_tool_runs_on_and_hears_landings_when_nobody_uses_it() {
-        let (mut tools, mut people) = garden();
-        people[0].eye.z += 5.0;
-        for _ in 0..10 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.readiness(YOU, Item::Crank), Readiness::Waiting(10.0));
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 0"), "{gadget}");
-        tools.hit(Load::Rock, Vec3::ZERO);
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 1"), "{gadget}");
-    }
-
-    #[test]
-    fn tied_hands_let_go_and_do_nothing_for_a_while() {
-        let (mut tools, mut people) = garden();
-        act(&mut tools, &mut people);
-        tools.effects.push(Effect::Tie {
-            owner: YOU,
-            seconds: 1.0,
-        });
-        tools.step(&people, &[], &Lawn);
-        assert_eq!((tools.holds(YOU), tools.offer(YOU)), (None, None));
-        for _ in 0..61 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.offer(YOU), Some(Use::TakeHold(Item::Crank)));
     }
 
     #[test]

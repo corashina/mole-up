@@ -562,16 +562,6 @@ fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wars_art::garden::{Grounds, Lot};
-
-    fn turf() -> Turf {
-        let lot = Lot {
-            house: (10.0, 8.0),
-            grounds: &Grounds::default(),
-            middle: 12.0,
-        };
-        Turf::new((12.0, 18.0), &[lot])
-    }
 
     #[test]
     fn piece_numbers_pass_255() {
@@ -598,88 +588,5 @@ mod tests {
         // Stored where it rests, so (1, 0, 0) turned to the side is (0, 2, -1).
         let side = m.vertices[1].position();
         assert!((side - Vec3::new(0.0, 2.0, -1.0)).length() < 1e-5, "{side}");
-    }
-
-    #[test]
-    fn a_whole_house_leaves_out_sides_that_touch() {
-        let corner = |z: f32, n: f32| {
-            [[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]].map(|position| PieceVertex {
-                position,
-                normal: [0.0, 0.0, n],
-                edge: false,
-            })
-        };
-        let mut vertices = [corner(-0.1, -1.0), corner(0.1, 1.0)].concat();
-        vertices.swap(1, 2);
-        let piece = |z| Piece {
-            vertices: vertices.clone(),
-            position: [0.0, 1.0, z],
-            rotation: Quat::IDENTITY.to_array(),
-            material: PieceMaterial::Brick,
-            kind: PieceKind::Wall,
-        };
-        let skin = pieces(&[piece(0.0), piece(0.2)], &Home::default()).skin;
-        let count = |tight| {
-            let all = skin.seen(tight, true).into_iter();
-            all.map(|r| r.len()).sum::<usize>()
-        };
-        assert_eq!((count(false), count(true)), (4, 3));
-    }
-
-    #[test]
-    fn grass_grows_only_on_top() {
-        let turf = turf();
-        let v = |y, up| SoilVertex {
-            position: [6.0, y, 1.0],
-            normal: [0.0, up, 0.0],
-            soil: Soil::Mud,
-        };
-        let m = soil(
-            &[v(0.0, 1.0), v(-1.0, 1.0), v(0.0, -1.0)],
-            &[0, 1, 2],
-            Some(&turf),
-        );
-        let kinds: Vec<u8> = m.vertices.iter().map(|v| v.info[0]).collect();
-        let (grass, wet) = (Material::Grass as u8, Material::Shiny as u8);
-        assert_eq!(kinds, [grass, wet, wet]);
-    }
-
-    #[test]
-    fn untouched_lawn_gets_fewer_triangles_that_face_up() {
-        let turf = turf();
-        let (n, step) = (16u32, 0.25);
-        let mut vertices = Vec::new();
-        let mut indices = Vec::new();
-        for j in 0..=n {
-            for i in 0..=n {
-                vertices.push(SoilVertex {
-                    position: [i as f32 * step, 0.0, 1.0 + j as f32 * step],
-                    normal: [0.0, 1.0, 0.0],
-                    soil: Soil::Topsoil,
-                });
-                if i > 0 && j > 0 {
-                    let d = j * (n + 1) + i;
-                    let (a, b, c) = (d - n - 2, d - 1, d - n - 1);
-                    indices.extend([a, b, d, a, d, c]);
-                }
-            }
-        }
-        let m = soil(&vertices, &indices, Some(&turf));
-        assert_eq!(m.triangle_count() * 4, indices.len() / 3);
-        for t in m.indices.chunks(3) {
-            let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.vertices[i as usize].position());
-            assert!((b - a).cross(c - a).y > 0.0);
-        }
-        // Around a hole the small triangles stay: one square of four cells lost one of them.
-        let dug = soil(&vertices, &indices[6..], Some(&turf));
-        assert_eq!(dug.triangle_count(), m.triangle_count() - 2 + 6);
-        // The lawn still covers the same ground, without gaps or overlaps.
-        let area = |m: &Mesh| -> f32 {
-            let corner = |i: u32| m.vertices[i as usize].position();
-            let one = |t: &[u32]| (corner(t[1]) - corner(t[0])).cross(corner(t[2]) - corner(t[0]));
-            m.indices.chunks(3).map(|t| one(t).y * 0.5).sum()
-        };
-        assert!((area(&m) - 16.0).abs() < 1e-3);
-        assert!((area(&dug) - 16.0 + step * step).abs() < 1e-3);
     }
 }

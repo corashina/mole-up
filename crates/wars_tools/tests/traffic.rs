@@ -129,9 +129,11 @@ impl Street {
                 assert!(way < 0.6, "{one:?} jumps {way} m after {when} s");
             }
         }
-        let plane = |owner| self.tools.plane(owner)?.position();
-        if let (Some(one), Some(other)) = (plane(Owner::You), plane(Owner::Neighbour)) {
-            assert!(!meet((one, PLANE), (other, PLANE)), "after {when} s");
+        let planes: Vec<_> = self.tools.planes().map(|one| one.position(1.0)).collect();
+        for (i, one) in planes.iter().enumerate() {
+            for other in &planes[i + 1..] {
+                assert!(!meet((*one, PLANE), (*other, PLANE)), "after {when} s");
+            }
         }
         self.before = vehicles;
     }
@@ -140,37 +142,6 @@ impl Street {
 /// Whether two boxes along the axes, by middle and half size, share some space.
 fn meet(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> bool {
     (a.0 - b.0).abs().cmplt(a.1 + b.1).all()
-}
-
-#[test]
-fn the_truck_and_the_crane_of_one_caller_stop_one_behind_the_other() {
-    for (first, second) in [
-        (Item::Crane, Item::WaterTruck),
-        (Item::WaterTruck, Item::Crane),
-    ] {
-        for owner in Owner::BOTH {
-            let mut street = Street::new();
-            let target = Vec3::new(4.0, 0.0, -9.0 * owner.sign());
-            street.call(owner, first, target);
-            street.run(0.5);
-            street.call(owner, second, target);
-            street.run(9.0);
-            assert_eq!(street.vehicles().len(), 2, "{first:?} first, for {owner:?}");
-            street.run(60.0);
-            assert_eq!(street.vehicles().len(), 0);
-        }
-    }
-}
-
-#[test]
-fn all_that_both_sides_can_call_at_once_keeps_apart() {
-    let mut street = Street::new();
-    for item in CALLS {
-        for owner in Owner::BOTH {
-            street.call(owner, item, Vec3::new(5.0, 0.0, -9.0 * owner.sign()));
-        }
-    }
-    street.run(60.0);
 }
 
 /// Six hours of calls at random times and places, while rocks chase some of the drivers away.

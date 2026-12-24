@@ -16,7 +16,6 @@ serde_json = "1"
 
 [dev-dependencies]
 wars_levels = { path = "../wars_levels" }
-wars_rival = { path = "../wars_rival" }
 
 [lints]
 workspace = true

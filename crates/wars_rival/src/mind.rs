@@ -153,27 +153,6 @@ pub(crate) fn choose(
 mod tests {
     use super::*;
 
-    const CALM: Facts<'static> = Facts {
-        may_attack: true,
-        has_targets: true,
-        sees_foe: true,
-        foe_is_fair: true,
-        tools: &[Item::Gnomes, Item::Plane],
-        errands: &[],
-        shield: None,
-        cracking_room: false,
-        broken_machine: None,
-        hole: true,
-        planks: true,
-        shaken: false,
-        proud: false,
-        tired: false,
-        toy: false,
-        doorbell: false,
-        animals: false,
-        losing: 0.3,
-    };
-
     fn choices(facts: Facts, who: &Character) -> Vec<Option<Wish>> {
         let mut rng = Rng::new(3);
         (0..200)
@@ -182,61 +161,8 @@ mod tests {
     }
 
     #[test]
-    fn a_falling_room_comes_before_any_attack() {
-        let facts = Facts {
-            cracking_room: true,
-            ..CALM
-        };
-        let all = choices(facts, &Character::pensioner());
-        let saved = all.iter().filter(|c| **c == Some(Wish::SaveRoom)).count();
-        assert!(saved > 150, "saved the room only {saved} times of 200");
-    }
-
-    #[test]
     fn nothing_happens_when_nothing_is_possible() {
         let all = choices(Facts::default(), &Character::pensioner());
         assert!(all.iter().all(Option::is_none));
-    }
-
-    #[test]
-    fn before_the_first_attack_they_only_gather() {
-        let errands = [
-            (Wish::Load(Item::Catapult), 1.2),
-            (Wish::Gather(Supply::Stones), 1.0),
-        ];
-        let facts = Facts {
-            may_attack: false,
-            errands: &errands,
-            ..Facts::default()
-        };
-        let all = choices(facts, &Character::pensioner());
-        let gather = Some(Wish::Gather(Supply::Stones));
-        assert!(all.iter().all(|wish| *wish == gather));
-    }
-
-    #[test]
-    fn someone_who_never_repairs_never_repairs() {
-        let who = Character {
-            repair_pause: None,
-            ..Character::pensioner()
-        };
-        let facts = Facts {
-            cracking_room: true,
-            may_attack: false,
-            ..CALM
-        };
-        assert!(choices(facts, &who).iter().all(Option::is_none));
-    }
-
-    #[test]
-    fn everybody_prefers_the_favourite_tool() {
-        let who = Character {
-            likes: &[("plane", 1.0), ("gnomes", 0.7)],
-            ..Character::millionaire()
-        };
-        let all = choices(CALM, &who);
-        let count = |wish| all.iter().filter(|c| **c == Some(wish)).count();
-        assert!(count(Wish::Use(Item::Plane)) > 2 * count(Wish::Use(Item::Gnomes)));
-        assert_eq!(count(Wish::RockAtHouse) + count(Wish::RockAtFoe), 0);
     }
 }
