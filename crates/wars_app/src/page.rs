@@ -423,6 +423,7 @@ impl Page {
             seconds: seconds * feel.pace(),
             sway: feel.sway(self.menus.settings().reduce_shake),
             hands: hands.hands(fight, intent.tool),
+            rich: self.resolution.extras(),
         };
         report(self.view.frame(fight, &moment));
     }
