@@ -17,10 +17,6 @@ pub enum Lesson {
     Stuck,
     /// A room of the player's house is about to fall.
     Prop,
-    /// The player holds on to the catapult.
-    Shoot,
-    /// How to let go of the catapult. The phone and planks need free hands.
-    LetGo,
     Walk,
     Throw,
     /// What the damage numbers mean.
@@ -30,25 +26,27 @@ pub enum Lesson {
     Planks,
     /// Where new planks come from.
     Pile,
-    Catapult,
+    /// Where the catapult gets its stones from.
+    Stones,
+    /// The player carries stones, and the catapult needs them.
+    Load,
     Phone,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 13] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
         Self::Prop,
-        Self::Shoot,
-        Self::LetGo,
         Self::Walk,
         Self::Throw,
         Self::Damage,
         Self::Fix,
         Self::Planks,
         Self::Pile,
-        Self::Catapult,
+        Self::Stones,
+        Self::Load,
         Self::Phone,
     ];
 
@@ -59,15 +57,14 @@ impl Lesson {
             Self::Hit => "hit",
             Self::Stuck => "stuck",
             Self::Prop => "prop",
-            Self::Shoot => "shoot",
-            Self::LetGo => "let_go",
             Self::Walk => "walk",
             Self::Throw => "throw",
             Self::Damage => "damage",
             Self::Fix => "fix",
             Self::Planks => "planks",
             Self::Pile => "pile",
-            Self::Catapult => "catapult",
+            Self::Stones => "stones",
+            Self::Load => "load",
             Self::Phone => "phone",
         }
     }

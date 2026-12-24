@@ -45,27 +45,18 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
                 "You sit for 3 seconds. After that, nothing knocks you over for 3 seconds.",
             )],
         ),
-        Lesson::Catapult => (
-            "The catapult",
-            &[
-                Say("It breaks more than a rock. Stand next to it and press"),
-                Key(USE),
-            ],
+        Lesson::Stones => (
+            "Stones for the catapult",
+            &[Say(
+                "It breaks more than a rock. Walk over the stones in your garden to pick them up.",
+            )],
         ),
-        Lesson::Shoot => (
-            "Aim and shoot",
+        Lesson::Load => (
+            "Load the catapult",
             &[
-                Say("Turn to aim. Hold"),
-                Key(FIRE),
-                Say("to pull, and let go. A longer pull flies farther."),
-            ],
-        ),
-        Lesson::LetGo => (
-            "Now it loads for a while",
-            &[
-                Say("Press"),
+                Say("Stand next to it and press"),
                 Key(USE),
-                Say("to let go. You need free hands for rocks, planks and the phone."),
+                Say("It fires by itself until it is empty."),
             ],
         ),
         Lesson::Phone => (

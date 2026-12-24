@@ -229,7 +229,7 @@ fn stones_from_the_garden_go_into_the_catapult() {
     let offer = fight.tools.offer(YOU);
     assert_eq!(offer, Some(Use::Load(Item::Catapult)));
     fight.press();
-    assert_eq!(fight.refusals(), [Refusal::NothingToLoad]);
+    assert_eq!(fight.refusals(), [Refusal::NothingToLoad(Item::Catapult)]);
 
     for at in stones(&fight).into_iter().take(2) {
         fight.walk(at);

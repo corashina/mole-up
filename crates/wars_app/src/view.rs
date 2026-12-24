@@ -325,17 +325,7 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         Doing::Using(
             Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
         ) => Action::Aim,
-        Doing::Using(
-            Weapon::Catapult
-            | Weapon::Cannon
-            | Weapon::Laser
-            | Weapon::Slingshot
-            | Weapon::Fireworks
-            | Weapon::Lawnmower
-            | Weapon::TennisMachine
-            | Weapon::Washer
-            | Weapon::Magnet,
-        ) => Action::Operate,
+        Doing::Using(Weapon::Slingshot) | Doing::Loading => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,

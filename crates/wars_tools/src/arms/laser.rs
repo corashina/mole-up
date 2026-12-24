@@ -114,10 +114,7 @@ impl Laser {
                 cx.happens(Item::Laser, Moment::Ends, at);
                 State::Cooling { left: self.cool }
             }
-            _ => {
-                cx.happens(Item::Laser, Moment::Ends, at);
-                State::Ready
-            }
+            _ => State::Ready,
         };
     }
 

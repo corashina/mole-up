@@ -143,14 +143,17 @@ impl Fight {
     #[must_use]
     pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
         let plot = Plot::new(houses, rules);
+        let character = Character::of(&houses[Owner::Neighbour.index()].id);
+        let mut tools = Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32);
+        tools.stare(Owner::Neighbour, character.machines_stare);
         let rival = Rival::new(
             Owner::Neighbour,
-            Character::of(&houses[Owner::Neighbour.index()].id),
+            character,
             ground(&plot, houses[Owner::Neighbour.index()]),
             seed,
         );
         Self {
-            tools: Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32),
+            tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
@@ -448,6 +451,11 @@ impl Fight {
         &self.tools
     }
 
+    /// Makes the machines against this person fire at one place. For tests.
+    pub fn fix_target(&mut self, foe: Owner, place: Option<Vector>) {
+        self.tools.fix_target(foe, place);
+    }
+
     #[must_use]
     pub fn rival(&self) -> &Rival {
         &self.rival
@@ -687,13 +695,21 @@ mod tests {
     }
 
     #[test]
-    fn you_stand_behind_the_catapult_that_you_hold() {
-        let mut fight = first();
-        let at = fight.tools.catapult(Owner::You).at;
-        while fight.sim.person().feet.x > at.x + 0.5 {
-            let right = -1.0;
+    fn you_stand_behind_the_slingshot_that_you_hold() {
+        let mut fight = with(Kit::new([Item::Slingshot]));
+        let slingshot = Item::Slingshot;
+        let at = fight
+            .tools
+            .body(Owner::You, slingshot)
+            .expect("it stands")
+            .at;
+        while fight.sim.person().feet.distance(at) > 1.5 {
+            let way = at - fight.sim.person().feet;
+            // At yaw 0, forward is along -Z.
+            let [right, forward] = [way.x, -way.z].map(|m| m.clamp(-1.0, 1.0));
             fight.step(&Intent {
                 right,
+                forward,
                 ..Intent::default()
             });
         }
@@ -708,7 +724,11 @@ mod tests {
                 ..Intent::default()
             };
             run(&mut fight, 2.0, aim);
-            assert!(fight.tools.on_catapult(Owner::You), "turned to {yaw}");
+            assert_eq!(
+                fight.tools.holds(Owner::You),
+                Some(slingshot),
+                "turned to {yaw}"
+            );
             let way = at - fight.sim.person().feet;
             let ahead = way.dot(aim.walk().look());
             assert!((ahead - 2.1).abs() < 0.1, "turned to {yaw}: {way}");
@@ -723,7 +743,7 @@ mod tests {
                 ..Intent::default()
             },
         );
-        assert!(!fight.tools.on_catapult(Owner::You), "walking away lets go");
+        assert_eq!(fight.tools.holds(Owner::You), None, "walking away lets go");
     }
 
     #[test]

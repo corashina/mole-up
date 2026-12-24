@@ -17,8 +17,8 @@ pub const HOUSE_HALF: f32 = 5.0;
 pub const WALLS: f32 = 5.0;
 /// From the fence to the front of either house.
 pub const FRONT: f32 = 8.0;
-/// Where your catapult stands.
-pub const CATAPULT: Point = [3.5, 0.0, 3.0];
+/// Where your slingshot stands.
+pub const SLINGSHOT: Point = [3.5, 0.0, 3.0];
 /// Your pile of planks.
 pub const PILE: Point = [-4.5, 0.0, 6.0];
 const EYE_M: f32 = 1.65;
@@ -68,8 +68,8 @@ pub struct World {
     /// Seconds until your piano lands, and where.
     pub plane: Option<(f32, Point)>,
     phone_out: bool,
-    holding_catapult: bool,
-    catapult_broken: bool,
+    holding_slingshot: bool,
+    slingshot_broken: bool,
     load_s: f32,
     power: f32,
     was_firing: bool,
@@ -97,8 +97,8 @@ impl World {
             stones: Vec::new(),
             plane: None,
             phone_out: false,
-            holding_catapult: false,
-            catapult_broken: false,
+            holding_slingshot: false,
+            slingshot_broken: false,
             load_s: 0.0,
             power: 0.0,
             was_firing: false,
@@ -121,7 +121,7 @@ impl World {
 
     pub fn take_out(&mut self, phone: bool) {
         self.phone_out = phone;
-        self.holding_catapult = false;
+        self.holding_slingshot = false;
         self.power = 0.0;
     }
 
@@ -162,7 +162,7 @@ impl World {
         self.down_s = (self.down_s - seconds).max(0.0);
         if self.down_s > 0.0 || self.is_over() {
             self.power = 0.0;
-            self.holding_catapult = false;
+            self.holding_slingshot = false;
         } else {
             self.walk(seconds, input);
             self.fire(seconds, input.fire);
@@ -173,10 +173,10 @@ impl World {
     }
 
     fn walk(&mut self, seconds: f32, input: &Input) {
-        if self.holding_catapult && input.forward == 0.0 && input.right == 0.0 {
+        if self.holding_slingshot && input.forward == 0.0 && input.right == 0.0 {
             return;
         }
-        self.holding_catapult = false;
+        self.holding_slingshot = false;
         let (sin, cos) = self.yaw.sin_cos();
         let pace = 4.0 * seconds;
         let [x, _, z] = &mut self.feet;
@@ -186,13 +186,13 @@ impl World {
 
     fn fire(&mut self, seconds: f32, down: bool) {
         let pressed = down && !self.was_firing;
-        if self.phone_out && !self.holding_catapult {
+        if self.phone_out && !self.holding_slingshot {
             if pressed {
                 self.call();
             }
             return;
         }
-        if self.holding_catapult && self.load_s > 0.0 {
+        if self.holding_slingshot && self.load_s > 0.0 {
             if pressed {
                 self.refusal = Some(Refusal::StillLoading);
             }
@@ -201,7 +201,7 @@ impl World {
         if down {
             self.power = (self.power + seconds / FILL_S).min(1.0);
         } else if self.power > 0.0 {
-            let large = self.holding_catapult;
+            let large = self.holding_slingshot;
             let look = self.look();
             let speed = if large { 9.0 } else { 7.0 } + 12.0 * self.power;
             let lift = if large { 5.0 } else { 1.5 };
@@ -251,14 +251,14 @@ impl World {
 
     fn prompt(&self) -> Option<Prompt> {
         let near = |place: Point| distance(self.feet, place) < REACH_M;
-        if self.holding_catapult {
+        if self.holding_slingshot {
             return Some(Prompt::LetGo);
         }
-        if near(CATAPULT) {
-            return Some(if self.catapult_broken {
+        if near(SLINGSHOT) {
+            return Some(if self.slingshot_broken {
                 Prompt::Repair
             } else {
-                Prompt::HoldMachine(Item::Catapult)
+                Prompt::HoldMachine(Item::Slingshot)
             });
         }
         let hole = self.your_holes.iter().any(|(hole, _)| near(*hole));
@@ -275,8 +275,8 @@ impl World {
             return;
         };
         match prompt {
-            Prompt::HoldMachine(_) if pressed => self.holding_catapult = true,
-            Prompt::LetGo if pressed => self.holding_catapult = false,
+            Prompt::HoldMachine(_) if pressed => self.holding_slingshot = true,
+            Prompt::LetGo if pressed => self.holding_slingshot = false,
             Prompt::TakePlanks if pressed => self.planks = MOST_PLANKS,
             Prompt::NailPlanks if self.planks == 0 => {
                 if pressed {
@@ -290,7 +290,7 @@ impl World {
                 }
                 self.work_s = 0.0;
                 if prompt == Prompt::Repair {
-                    self.catapult_broken = false;
+                    self.slingshot_broken = false;
                 } else {
                     let feet = self.feet;
                     self.your_holes
@@ -339,8 +339,8 @@ impl World {
             if distance(self.feet, place) < REACH_M {
                 self.down_s = 3.0;
             }
-            if distance(CATAPULT, place) < REACH_M {
-                self.catapult_broken = true;
+            if distance(SLINGSHOT, place) < REACH_M {
+                self.slingshot_broken = true;
             }
             if attack == Item::Plane {
                 self.yours = (self.yours + 0.12).min(1.0);
@@ -372,7 +372,7 @@ impl World {
 
     /// The tools, for [`World::view`].
     pub fn tools(&self) -> [ToolView; 3] {
-        let catapult = if self.catapult_broken {
+        let slingshot = if self.slingshot_broken {
             ToolState::Broken
         } else {
             ToolState::Waiting {
@@ -384,17 +384,22 @@ impl World {
             .map_or(ToolState::Ready, |(seconds, _)| ToolState::OnItsWay {
                 seconds,
             });
-        let free = !self.holding_catapult;
+        let free = !self.holding_slingshot;
         [
             (Tool::Rocks, ToolState::Ready, free && !self.phone_out),
             (Tool::PLANE, plane, free && self.phone_out),
-            (Tool::Item(Item::Catapult), catapult, self.holding_catapult),
+            (
+                Tool::Item(Item::Slingshot),
+                slingshot,
+                self.holding_slingshot,
+            ),
         ]
         .map(|(tool, state, in_use)| ToolView {
             tool,
             state,
             in_use,
             price: if tool == Tool::PLANE { PLANE_PRICE } else { 0 },
+            ammo: None,
         })
     }
 
@@ -412,7 +417,7 @@ impl World {
             tools,
             aim: if self.power > 0.0 {
                 Aim::Power(self.power)
-            } else if self.phone_out && !self.holding_catapult && self.plane.is_none() {
+            } else if self.phone_out && !self.holding_slingshot && self.plane.is_none() {
                 Aim::Mark {
                     allowed: self.marked().is_some(),
                 }

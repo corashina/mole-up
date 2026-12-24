@@ -1,6 +1,6 @@
 //! Draws the stand-in garden through the player's eyes: flat shapes, far ones first.
 
-use crate::world::{CATAPULT, FRONT, HOUSE_HALF, PILE, Point, WALLS, World};
+use crate::world::{FRONT, HOUSE_HALF, PILE, Point, SLINGSHOT, WALLS, World};
 use std::f64::consts::TAU;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{CanvasRenderingContext2d as Pen, HtmlCanvasElement};
@@ -101,8 +101,8 @@ impl Canvas {
             let x = post as f32 * 0.6;
             self.board(&camera, [x, 0.0, 0.0], [0.42, 1.2], "#fbefd5");
         }
-        self.board(&camera, CATAPULT, [1.6, 0.6], "#c98b4e");
-        self.board(&camera, CATAPULT, [0.25, 1.7], "#c98b4e");
+        self.board(&camera, SLINGSHOT, [1.6, 0.6], "#c98b4e");
+        self.board(&camera, SLINGSHOT, [0.25, 1.7], "#c98b4e");
         self.board(&camera, PILE, [1.8, 0.5], "#c98b4e");
         self.house(&camera, FRONT, "#b9cf9b", &world.your_holes)?;
         for stone in &world.stones {

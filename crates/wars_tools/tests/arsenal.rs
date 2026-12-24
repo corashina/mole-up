@@ -218,6 +218,9 @@ fn minute() {
         sorted.sort_by(f32::total_cmp);
         let usual = sorted[HOUSES / 2];
         let name = item.id();
-        println!("{name:16} mean {mean:5.1}%, usually {usual:5.1}% a minute |{}", cells.join(""));
+        println!(
+            "{name:16} mean {mean:5.1}%, usually {usual:5.1}% a minute |{}",
+            cells.join("")
+        );
     }
 }

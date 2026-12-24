@@ -255,8 +255,14 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
             tools: still,
             ..Keys::default()
         },
-        Lesson::Catapult | Lesson::Pile | Lesson::Fix | Lesson::Planks | Lesson::Prop => {
-            let near = tip.way.is_some_and(|way| way.metres <= 1);
+        Lesson::Stones
+        | Lesson::Load
+        | Lesson::Pile
+        | Lesson::Fix
+        | Lesson::Planks
+        | Lesson::Prop => {
+            // A stone is picked up by walking over it.
+            let near = tip.way.is_some_and(|way| way.metres <= 1) && lesson != Lesson::Stones;
             let holds = matches!(lesson, Lesson::Fix | Lesson::Planks | Lesson::Prop);
             Keys {
                 forward: if near { 0.0 } else { 1.0 },
@@ -271,13 +277,6 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
         Lesson::Stuck => Keys {
             home: true,
             tools: still,
-            ..Keys::default()
-        },
-        Lesson::LetGo => Keys {
-            tools: Intent {
-                act: seconds % 0.6 < 0.1,
-                ..still
-            },
             ..Keys::default()
         },
         Lesson::Phone => {
@@ -296,7 +295,7 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
                 ..Keys::default()
             }
         }
-        Lesson::Throw | Lesson::Shoot | Lesson::Damage | Lesson::Hit => attack(fight, view),
+        Lesson::Throw | Lesson::Damage | Lesson::Hit => attack(fight, view),
     }
 }
 
@@ -375,9 +374,8 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
             Lesson::Walk,
             Lesson::Throw,
             Lesson::Damage,
-            Lesson::Catapult,
-            Lesson::Shoot,
-            Lesson::LetGo,
+            Lesson::Stones,
+            Lesson::Load,
             Lesson::Phone,
         ] {
             assert!(learnt.knows(lesson), "{lesson:?} is not learnt: {story}");

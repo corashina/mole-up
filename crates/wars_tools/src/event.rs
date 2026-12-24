@@ -206,7 +206,7 @@ pub enum Refusal {
     /// Goats eat nothing but wood, and there is none.
     NoWood,
     /// The machine is empty, and so are the arms of this person.
-    NothingToLoad,
+    NothingToLoad(Item),
 }
 
 /// Something large that is about to land.

@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector};
-use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Tools};
+use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tools};
 
 /// The arrow for a throw points this high up on the other house, in metres.
 const THROW_AT: f32 = 2.0;
@@ -22,9 +22,8 @@ const LEAP: f32 = 1.0;
 pub enum Deed {
     /// A rock of theirs hit the other house.
     HitHouse,
-    TookHold,
-    Shot,
-    LetGo,
+    PickedUpStone,
+    Loaded,
     Called,
     Nailed,
     TookPlanks,
@@ -54,7 +53,9 @@ pub struct Facts {
     /// What the player has brought.
     pub has_catapult: bool,
     pub has_plane: bool,
-    pub on_catapult: bool,
+    /// Stones in the catapult, and in the player's arms.
+    pub loaded: u32,
+    pub stones: u32,
     pub catapult_broken: bool,
     pub planks: u32,
     /// The player's plane is on its way.
@@ -68,6 +69,8 @@ pub struct Facts {
     pub their_house: Vector,
     pub catapult: Vector,
     pub pile: Vector,
+    /// The nearest stone in the garden.
+    pub stone: Option<Vector>,
     /// The nearest hole and the nearest cracking room of the player's house.
     pub hole: Option<Vector>,
     pub cracking: Option<Vector>,
@@ -90,7 +93,8 @@ impl Facts {
             plane_price: 0,
             has_catapult: false,
             has_plane: false,
-            on_catapult: false,
+            loaded: 0,
+            stones: 0,
             catapult_broken: false,
             planks: 0,
             plane: false,
@@ -99,6 +103,7 @@ impl Facts {
             their_house: Vector::new(their_house.x, THROW_AT, their_house.z),
             catapult: Vector::ZERO,
             pile: Vector::ZERO,
+            stone: None,
             hole: None,
             cracking: None,
         }
@@ -147,15 +152,16 @@ impl Facts {
         const YOU: Owner = Owner::You;
         for event in events {
             let deed = match *event {
-                Event::TookHold {
+                Event::PickedUp {
+                    owner: YOU,
+                    supply: Supply::Stones,
+                    ..
+                } => Deed::PickedUpStone,
+                Event::Filled {
                     owner: YOU,
                     item: Item::Catapult,
-                } => Deed::TookHold,
-                Event::WindUp { owner: YOU, .. } => Deed::Shot,
-                Event::LetGo {
-                    owner: YOU,
-                    item: Item::Catapult,
-                } => Deed::LetGo,
+                    ..
+                } => Deed::Loaded,
                 Event::PlaneCalled { owner: YOU, .. } => Deed::Called,
                 Event::Nailed { owner: YOU, .. } => Deed::Nailed,
                 Event::TookPlanks { owner: YOU } => Deed::TookPlanks,
@@ -175,7 +181,8 @@ impl Facts {
         let kit = tools.kit(YOU);
         (self.has_catapult, self.has_plane) = (kit.has(Item::Catapult), kit.has(Item::Plane));
         self.plane_price = tools.price(YOU, Item::Plane);
-        self.on_catapult = tools.on_catapult(YOU);
+        self.loaded = catapult.loads;
+        self.stones = tools.carries(YOU, Supply::Stones);
         self.planks = tools.planks(YOU);
         self.pile = tools.pile(YOU);
         self.plane = tools.plane(YOU).is_some();
@@ -194,6 +201,11 @@ impl Facts {
                 .map(|job| job.at)
                 .min_by(|a, b| a.distance(belt).total_cmp(&b.distance(belt)))
         };
+        let stones = tools.lying(Owner::You).iter();
+        let stones = stones.filter(|one| one.supply == Supply::Stones);
+        self.stone = stones
+            .map(|one| one.at)
+            .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)));
         self.hole = nearest(JobKind::Hole);
         self.cracking = nearest(JobKind::Cracking);
     }

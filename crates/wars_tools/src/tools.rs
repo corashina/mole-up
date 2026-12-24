@@ -990,7 +990,7 @@ impl Tools {
         let Some(supply) = item.supply() else { return };
         let carried = &mut self.stocks[owner.index()].carried[supply.index()];
         if *carried == 0 {
-            return self.refuse(owner, Refusal::NothingToLoad);
+            return self.refuse(owner, Refusal::NothingToLoad(item));
         }
         let mut slots = self.slots.iter_mut();
         let slot = slots.find(|slot| slot.owner == owner && slot.item == item);

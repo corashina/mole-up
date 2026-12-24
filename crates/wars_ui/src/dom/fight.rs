@@ -13,6 +13,7 @@ use crate::fight::{
     PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
 };
 use crate::text::{self, KeyLayout, fight as words};
+use wars_tools::{Control, Item, Supply};
 use wasm_bindgen::JsValue;
 use web_sys::{Element, HtmlElement};
 
@@ -33,6 +34,14 @@ fn tool_icon(tool: Tool) -> Icon {
     }
 }
 
+fn supply_icon(supply: Supply) -> Icon {
+    match supply {
+        Supply::Stones => pictures::ROCK,
+        Supply::Potatoes => pictures::tool(Item::Cannon.id()),
+        Supply::Rockets => pictures::tool(Item::Fireworks.id()),
+    }
+}
+
 pub(super) struct FightDisplay {
     root: HtmlElement,
     shown: Option<FightValues>,
@@ -45,6 +54,8 @@ pub(super) struct FightDisplay {
     change: Element,
     planks: HtmlElement,
     planks_count: Element,
+    /// What the player carries to the machines, by [`Supply::index`].
+    carried: Vec<(HtmlElement, Element)>,
     bar: Element,
     places: Vec<Place>,
     /// What is printed on the key of each carried tool.
@@ -85,6 +96,7 @@ struct Place {
     picture: Element,
     cover: HtmlElement,
     seconds: Element,
+    ammo: Element,
     key: HtmlElement,
 }
 
@@ -118,6 +130,15 @@ impl FightDisplay {
         planks.set_attribute("aria-label", words::PLANKS)?;
         pictures::icon(&planks, "icon", pictures::PLANKS)?;
         let planks_count = add(&planks, "b", "")?;
+        let carried = Supply::ALL.map(|supply| {
+            let kind = add_html(&purse, "span", "planks")?;
+            kind.set_attribute("aria-label", words::supply(supply))?;
+            kind.set_hidden(true);
+            pictures::icon(&kind, "icon", supply_icon(supply))?;
+            let count = add(&kind, "b", "")?;
+            Ok((kind, count))
+        });
+        let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
         let change = add(&purse, "span", "change")?;
 
         let messages = add(&root, "div", "messages")?;
@@ -186,6 +207,7 @@ impl FightDisplay {
             change,
             planks,
             planks_count,
+            carried,
             bar,
             places,
             keys: Default::default(),
@@ -270,6 +292,12 @@ impl FightDisplay {
             self.planks.set_hidden(values.planks.is_none());
             let count = values.planks.map(|count| format!("\u{d7}{count}"));
             self.planks_count.set_text_content(count.as_deref());
+        }
+        if changed(&values, shown, |v| v.carried) {
+            for ((kind, count), many) in self.carried.iter().zip(values.carried) {
+                kind.set_hidden(many == 0);
+                count.set_text_content(Some(&format!("\u{d7}{many}")));
+            }
         }
         if changed(&values, shown, |v| v.tools) {
             self.show_tools(&values, shown)?;
@@ -464,12 +492,14 @@ impl Place {
         let picture = add(&root, "span", "")?;
         let cover = add_html(&root, "i", "cover")?;
         let seconds = add(&root, "b", "seconds")?;
+        let ammo = add(&root, "b", "ammo")?;
         let key = add_html(&root, "kbd", "")?;
         Ok(Self {
             root,
             picture,
             cover,
             seconds,
+            ammo,
             key,
         })
     }
@@ -497,14 +527,25 @@ impl Place {
             Readiness::Waiting(left) => ("waiting", left, String::new()),
             Readiness::OnItsWay(seconds) => ("coming", 0, seconds.to_string()),
             Readiness::Broken => ("broken", 0, String::new()),
+            Readiness::Empty => ("empty", 0, String::new()),
+            Readiness::Off => ("off", 0, String::new()),
         };
         self.root.set_attribute("data-state", state)?;
         self.root
             .toggle_attribute_with_force("data-in-use", values.in_use)?;
         self.seconds.set_text_content(Some(&seconds));
+        let ammo = values.ammo.map(words::ammo);
+        self.ammo.set_text_content(ammo.as_deref());
         scale(&self.cover, "scaleY", covered)?;
-        let ready_again = values.readiness == Readiness::Ready
-            && before.is_some_and(|before| before.readiness != Readiness::Ready);
+        // What works by itself all the time does not call for attention each time.
+        let by_itself = matches!(values.tool, Tool::Item(item) if item.control() != Control::Aimed);
+        let was_ready = |before: ToolValues| match before.readiness {
+            Readiness::Ready => true,
+            Readiness::Waiting(_) | Readiness::OnItsWay(_) => by_itself,
+            _ => false,
+        };
+        let ready_again =
+            values.readiness == Readiness::Ready && before.is_some_and(|before| !was_ready(before));
         let picked = values.in_use && before.is_some_and(|before| !before.in_use);
         if ready_again || picked {
             kick(&self.root)?;

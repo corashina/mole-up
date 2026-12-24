@@ -5,7 +5,7 @@
 //! see, so the page is only touched when something visible changed.
 
 use wars_tools::Item;
-pub use wars_tools::Tool;
+pub use wars_tools::{Supply, Tool};
 
 use crate::guide::Way;
 
@@ -37,6 +37,10 @@ pub enum ToolState {
     },
     /// It has to be repaired first.
     Broken,
+    /// Nothing is in it that it could shoot.
+    Empty,
+    /// It works by itself, but nobody has switched it on.
+    Off,
 }
 
 /// One tool on the tool bar.
@@ -50,6 +54,8 @@ pub struct ToolView {
     pub in_use: bool,
     /// Coins for each use, or 0.
     pub price: u32,
+    /// What is in a machine that the player loads, and how much fits.
+    pub ammo: Option<[u8; 2]>,
 }
 
 impl ToolView {
@@ -60,6 +66,7 @@ impl ToolView {
             state: ToolState::Ready,
             in_use: false,
             price: 0,
+            ammo: None,
         }
     }
 
@@ -101,6 +108,8 @@ pub enum Aim {
 #[expect(missing_docs, reason = "the names say it all")]
 pub enum Prompt {
     HoldMachine(Item),
+    Load(Item),
+    SwitchOn(Item),
     LetGo,
     /// A shield, in front of the player.
     PutDown,
@@ -115,7 +124,12 @@ impl Prompt {
     pub fn is_held(self) -> bool {
         match self {
             Self::Repair | Self::NailPlanks | Self::HoldUpRoom => true,
-            Self::HoldMachine(_) | Self::LetGo | Self::PutDown | Self::TakePlanks => false,
+            Self::HoldMachine(_)
+            | Self::Load(_)
+            | Self::SwitchOn(_)
+            | Self::LetGo
+            | Self::PutDown
+            | Self::TakePlanks => false,
         }
     }
 }
@@ -142,6 +156,8 @@ pub enum Refusal {
     Broken,
     CannotMarkThere,
     NoPlanks,
+    /// Holds the machine that needs something.
+    NothingToLoad(Item),
     PlaneOnItsWay,
     LineBusy,
     NothingToSuck,
@@ -164,6 +180,8 @@ pub struct FightView<'a> {
     pub coins: u32,
     /// Planks that the player carries. `None` hides them.
     pub planks: Option<u8>,
+    /// Things for the machines that the player carries, by [`Supply::index`].
+    pub carried: [u8; 3],
     /// The player's tools in a fixed order, at most [`MAX_TOOLS`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
@@ -185,6 +203,7 @@ impl Default for FightView<'_> {
             target: 0.7,
             coins: 0,
             planks: None,
+            carried: [0; 3],
             tools: &[],
             aim: Aim::Look,
             prompt: None,
@@ -250,6 +269,8 @@ pub enum Readiness {
     /// Holds whole seconds.
     OnItsWay(u8),
     Broken,
+    Empty,
+    Off,
 }
 
 /// One place on the tool bar.
@@ -265,6 +286,8 @@ pub struct ToolValues {
     pub carried: bool,
     /// The player can't pay for it now.
     pub too_expensive: bool,
+    /// What is in it, and how much fits.
+    pub ammo: Option<[u8; 2]>,
 }
 
 /// What the card of the phone says.
@@ -325,6 +348,7 @@ pub struct FightValues {
     pub target_percent: u8,
     pub coins: u32,
     pub planks: Option<u8>,
+    pub carried: [u8; 3],
     pub tools: [Option<ToolValues>; MAX_TOOLS],
     pub phone: Option<PhoneValues>,
     pub aim: AimValue,
@@ -349,6 +373,7 @@ impl FightValues {
                 in_use: tool.in_use,
                 carried: tool.is_carried(),
                 too_expensive: tool.price > view.coins,
+                ammo: tool.ammo,
             });
         }
         let call = |tool: &ToolView| match tool.tool {
@@ -371,6 +396,7 @@ impl FightValues {
             target_percent: percent(view.target),
             coins: view.coins,
             planks: view.planks,
+            carried: view.carried,
             tools,
             phone,
             aim: match view.aim {
@@ -416,7 +442,9 @@ fn phone_counts_coins(phone: Option<PhoneValues>) -> bool {
 fn phone_line(readiness: Readiness, missing: u32, aim: Aim) -> PhoneLine {
     match readiness {
         Readiness::OnItsWay(seconds) => PhoneLine::OnItsWay(seconds),
-        Readiness::Waiting(_) | Readiness::Broken => PhoneLine::Wait,
+        Readiness::Waiting(_) | Readiness::Broken | Readiness::Empty | Readiness::Off => {
+            PhoneLine::Wait
+        }
         Readiness::Ready if missing > 0 => PhoneLine::CoinsMissing(missing),
         Readiness::Ready if aim == (Aim::Mark { allowed: true }) => PhoneLine::ReadyToCall,
         Readiness::Ready => PhoneLine::PointAtTheirSide,
@@ -436,6 +464,8 @@ impl From<ToolState> for Readiness {
             }
             ToolState::OnItsWay { seconds } => Self::OnItsWay(whole_seconds(seconds)),
             ToolState::Broken => Self::Broken,
+            ToolState::Empty => Self::Empty,
+            ToolState::Off => Self::Off,
         }
     }
 }
@@ -489,6 +519,7 @@ mod tests {
         state: ToolState::Ready,
         in_use: true,
         price: 60,
+        ammo: None,
     };
 
     fn values(view: FightView<'_>) -> FightValues {

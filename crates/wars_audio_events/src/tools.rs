@@ -60,6 +60,12 @@ impl Sky {
                 side: side(owner),
                 at: tools.pile(owner).into(),
             }),
+            Event::PickedUp { owner, at, .. }
+            | Event::Filled { owner, at, .. }
+            | Event::SwitchedOn { owner, at, .. } => tell(Fight::Takes {
+                side: side(owner),
+                at: at.into(),
+            }),
             Event::WindUp { owner, at } => {
                 let known = self.stones[0].max(self.stones[1]);
                 let new = stones(tools).filter(|t| t.id > known).min_by_key(|t| t.id);

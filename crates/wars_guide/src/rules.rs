@@ -18,25 +18,29 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Hit => facts.just(Deed::WasHit),
         Lesson::Stuck => facts.stuck,
         Lesson::Prop => facts.cracking.is_some(),
-        Lesson::Shoot => facts.on_catapult,
-        Lesson::LetGo => facts.on_catapult && lessons.knows(Lesson::Shoot),
         // Walking goes first. Whoever throws from where they stand still hears about the rest.
         Lesson::Walk | Lesson::Throw => true,
         Lesson::Damage => can_throw,
         Lesson::Fix => can_throw && facts.catapult_broken,
         Lesson::Planks => can_throw && facts.hole.is_some() && facts.planks > 0,
         Lesson::Pile => facts.just(Deed::LackedPlanks),
-        Lesson::Catapult => {
-            lessons.knows(Lesson::Damage) && facts.has_catapult && !facts.catapult_broken
+        Lesson::Stones => {
+            let needs_some = facts.loaded == 0 && facts.stones == 0 && facts.stone.is_some();
+            lessons.knows(Lesson::Damage) && facts.has_catapult && needs_some
+        }
+        Lesson::Load => {
+            lessons.knows(Lesson::Damage)
+                && facts.has_catapult
+                && !facts.catapult_broken
+                && facts.stones > 0
         }
         // The second large tool can wait until the first one has been used.
         Lesson::Phone => {
             // Without a catapult there is no first one.
-            (lessons.knows(Lesson::Shoot) || lessons.knows(Lesson::Damage) && !facts.has_catapult)
+            (lessons.knows(Lesson::Load) || lessons.knows(Lesson::Damage) && !facts.has_catapult)
                 && facts.has_plane
                 && facts.coins >= facts.plane_price
                 && !facts.plane
-                && !facts.on_catapult
         }
     }
 }
@@ -47,14 +51,13 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Dodge => !facts.in_danger,
         Lesson::Stuck => facts.just(Deed::WentHome),
         Lesson::Prop => facts.just(Deed::Propped),
-        Lesson::Shoot => facts.just(Deed::Shot),
-        Lesson::LetGo => facts.just(Deed::LetGo),
         Lesson::Walk => facts.turned > TURNED && facts.walked > WALKED,
         Lesson::Throw => facts.just(Deed::HitHouse),
         Lesson::Fix => facts.just(Deed::Fixed),
         Lesson::Planks => facts.just(Deed::Nailed),
         Lesson::Pile => facts.just(Deed::TookPlanks),
-        Lesson::Catapult => facts.just(Deed::TookHold),
+        Lesson::Stones => facts.just(Deed::PickedUpStone),
+        Lesson::Load => facts.just(Deed::Loaded),
         Lesson::Phone => facts.just(Deed::Called),
         // News is not done but read.
         Lesson::Hit | Lesson::Damage => false,
@@ -72,11 +75,11 @@ pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
     match lesson {
         Lesson::Stuck => facts.stuck,
         Lesson::Prop => facts.cracking.is_some(),
-        Lesson::Shoot | Lesson::LetGo => facts.on_catapult,
         Lesson::Fix => facts.catapult_broken,
         Lesson::Planks => facts.hole.is_some() && facts.planks > 0,
-        Lesson::Catapult => !facts.catapult_broken,
-        Lesson::Phone => facts.coins >= facts.plane_price && !facts.on_catapult,
+        Lesson::Stones => facts.stone.is_some(),
+        Lesson::Load => facts.stones > 0 && !facts.catapult_broken,
+        Lesson::Phone => facts.coins >= facts.plane_price,
         _ => true,
     }
 }
@@ -87,7 +90,7 @@ pub fn urgency(lesson: Lesson) -> u8 {
         Lesson::Dodge => 4,
         Lesson::Hit | Lesson::Stuck => 3,
         Lesson::Prop => 2,
-        Lesson::Shoot | Lesson::LetGo | Lesson::Pile => 1,
+        Lesson::Pile => 1,
         _ => 0,
     }
 }
@@ -101,7 +104,8 @@ pub fn can_wait(lesson: Lesson) -> bool {
             | Lesson::Fix
             | Lesson::Planks
             | Lesson::Pile
-            | Lesson::Catapult
+            | Lesson::Stones
+            | Lesson::Load
             | Lesson::Phone
     )
 }
@@ -110,18 +114,13 @@ pub fn can_wait(lesson: Lesson) -> bool {
 pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
     match lesson {
         Lesson::Throw | Lesson::Phone => Some(facts.their_house),
-        Lesson::Catapult | Lesson::Fix => Some(facts.catapult),
+        Lesson::Load | Lesson::Fix => Some(facts.catapult),
+        Lesson::Stones => facts.stone,
         Lesson::Pile => Some(facts.pile),
         Lesson::Planks => facts.hole,
         Lesson::Prop => facts.cracking,
         // An arrow would point at the danger, and people run where arrows point.
-        Lesson::Dodge
-        | Lesson::Hit
-        | Lesson::Stuck
-        | Lesson::Shoot
-        | Lesson::LetGo
-        | Lesson::Walk
-        | Lesson::Damage => None,
+        Lesson::Dodge | Lesson::Hit | Lesson::Stuck | Lesson::Walk | Lesson::Damage => None,
     }
 }
 
