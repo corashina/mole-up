@@ -19,6 +19,9 @@ use crate::{
 const SHOCK_REACH: f32 = 2.5;
 /// Falling walls throw people as if they weighed this much, in kilograms.
 const FALLING: f32 = 25.0;
+/// Furniture throws people into the air only if it lands with this much energy, in joules. A machine
+/// gives a fridge about twice as much, and arms half of it.
+const SHAKES: f32 = 4000.0;
 /// A [`Strike`] breaks what is this close to its place, in metres.
 const TOUCH: f32 = 0.35;
 /// Half the width of the leaf blower's wind, as the cosine of an angle. Close by it is wider.
@@ -194,6 +197,12 @@ impl Sim {
     /// Heavy things that come down close by throw people into the air.
     fn shake_people(&mut self) {
         let shock = |event: &Event| match *event {
+            // A fridge that somebody only pushes away must not throw them over.
+            Event::Hit {
+                kind: MissileKind::Furniture(_),
+                energy,
+                ..
+            } if energy < SHAKES => None,
             Event::Hit { kind, at, .. } => kind.shock().map(|(reach, power)| (at, reach, power)),
             _ => None,
         };
