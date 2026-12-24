@@ -20,7 +20,7 @@ pub use kitchen::{counter, fridge, stove, washer};
 pub use parlour::{
     armour, chandelier, clock, fireplace, lamp, pendant, piano, picture, plant, shelf, television,
 };
-pub use seats::{armchair, banquet, coffee_table, hammock, lounge, rug, sofa, table};
+pub use seats::{armchair, coffee_table, hammock, lounge, rug, sofa, table};
 pub use stores::{bale, barrel, car, crates, hay, mower, sacks, wheel, workbench};
 
 use wars_art::mesh::Mesh;
