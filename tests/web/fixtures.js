@@ -161,7 +161,8 @@ export const startTiming = (page) =>
  *
  * It counts the time that the processor worked on the game's frame. The clock would also count the
  * time in which other programs had the processor, and on GitHub's machines that doubled the result.
- * It covers neither the graphics card nor waiting for it.
+ * It covers neither the graphics card nor waiting for it. `attack` notes how many draw calls a frame
+ * made at most.
  */
 export async function checkFrameWork(page, name) {
   const { traceEvents } = JSON.parse(await page.context().browser().stopTracing());
@@ -174,6 +175,11 @@ export async function checkFrameWork(page, name) {
   console.log(`${name}, by the clock: ${clock.p95.toFixed(1)} ms, slowest ${clock.slowest.toFixed(1)} ms`);
   expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
   expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
+  const calls = await page.evaluate(() => window.mostDrawCalls);
+  if (calls) {
+    report(`${name}, most draw calls`, calls, budgets.drawCalls, "calls");
+    expect(calls).toBeLessThanOrEqual(budgets.drawCalls);
+  }
 }
 
 function summary(times) {
@@ -200,7 +206,11 @@ export async function attack(page, enough = 1, seconds = 600, person = false) {
   await page.evaluate(
     async ([enough, pixels, last, key, person]) => {
       const phones = /"plane":[1-9]/.test(localStorage.getItem(key) ?? "");
-      const now = () => window.gameState();
+      const now = () => {
+        const state = window.gameState();
+        window.mostDrawCalls = Math.max(window.mostDrawCalls ?? 0, state.draw_calls);
+        return state;
+      };
       const steps = async (count) => {
         const until = now().steps + count;
         while (now().steps < until) {

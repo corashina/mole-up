@@ -24,7 +24,9 @@ use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
-use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, held, marks};
+use crate::tools::{
+    Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
+};
 use crate::trim::{self, Filling};
 
 use crate::weather::{self, Fall, Shelter, Storm};
@@ -783,14 +785,11 @@ impl Renderer {
                 later.shadow.set(gl, "u_joints", floats(&p.joints));
                 count(&mut self.stats, &self.models[p.model].shadow).draw(gl);
             }
-            for t in tools {
-                if let Some(model) = self.shed.shadow(t.shape)
-                    && ball_seen(&self.shadow_view, t.ball.0, t.ball.1)
-                {
-                    later.shadow.set(gl, "u_joints", floats(&t.joints));
-                    count(&mut self.stats, model).draw(gl);
-                }
-            }
+            let seen = tools
+                .iter()
+                .filter(|t| ball_seen(&self.shadow_view, t.ball.0, t.ball.1))
+                .filter_map(|t| Some((self.shed.shadow(t.shape)?, t)));
+            self.stats.add(draw_tools(gl, &later.shadow, seen));
         }
         if moving || !parts.is_empty() {
             self.fixed.end_shadows(gl);
@@ -798,11 +797,11 @@ impl Renderer {
     }
 
     /// `clear` is how clearly one sees each of the `tools`, from 0 to 1. Returns the camera.
-    fn draw_picture(
+    fn draw_picture<'a>(
         &mut self,
         frame: &Frame,
         people: &[Posed],
-        (tools, clear): (&[Drawn], &[f32]),
+        (tools, clear): (&'a [Drawn], &[f32]),
     ) -> Mat4 {
         let gl = &self.gl;
         let eye = Vec3::from(frame.eye);
@@ -937,24 +936,21 @@ impl Renderer {
             .draw(gl);
         }
 
-        let tool = |t: &Drawn, stats: &mut Stats| {
-            if let Some(model) = self.shed.model(t, eye)
-                && ball_seen(&camera, t.ball.0, t.ball.1)
-            {
-                self.solid.set(gl, "u_joints", floats(&t.joints));
-                // Something that is about to land draws no ring on a cloud.
-                if t.shape == Shape::Storm {
-                    self.solid.set(gl, "u_marks", &[0.0; 16]);
-                }
-                count(stats, model).draw(gl);
-                if t.shape == Shape::Storm {
-                    self.solid.set(gl, "u_marks", &marks);
-                }
-            }
+        let seen = |t: &'a Drawn| {
+            let model = self.shed.model(t, eye)?;
+            ball_seen(&camera, t.ball.0, t.ball.1).then_some((model, t))
         };
         let tools = || tools.iter().zip(clear);
-        for (t, _) in tools().filter(|(_, clear)| **clear >= 1.0) {
-            tool(t, &mut self.stats);
+        let (storms, others): (Vec<_>, Vec<_>) = tools()
+            .filter(|(_, clear)| **clear >= 1.0)
+            .filter_map(|(t, _)| seen(t))
+            .partition(|(_, t)| t.shape == Shape::Storm);
+        self.stats.add(draw_tools(gl, &self.solid, others));
+        if !storms.is_empty() {
+            // Something that is about to land draws no ring on a cloud.
+            self.solid.set(gl, "u_marks", &[0.0; 16]);
+            self.stats.add(draw_tools(gl, &self.solid, storms));
+            self.solid.set(gl, "u_marks", &marks);
         }
 
         self.sky.bind(gl, &[("u_sheet", SHEET as i32)]);
@@ -975,7 +971,7 @@ impl Renderer {
         for (t, clear) in tools().filter(|(_, clear)| (0.01..1.0).contains(*clear)) {
             self.solid.bind(gl, &[]);
             self.fixed.begin_glass(gl, *clear);
-            tool(t, &mut self.stats);
+            self.stats.add(draw_tools(gl, &self.solid, seen(t)));
             self.fixed.end_glass(gl);
         }
 

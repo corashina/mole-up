@@ -1,4 +1,4 @@
-import { PROGRESS, drawNothing, expect, look, saveOf, state, test } from "./fixtures.js";
+import { PROGRESS, budgets, drawNothing, expect, look, saveOf, state, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
@@ -53,6 +53,8 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await page.mouse.down();
   await expect(phone).toContainText(/Lands in|Hard at work/);
   await page.mouse.up();
+  // Five machines in each garden, and things in the air.
+  expect((await state(page)).draw_calls).toBeLessThanOrEqual(budgets.drawCalls);
 
   const saved = await page.evaluate((key) => localStorage.getItem(key), PROGRESS);
   expect(saved, "the real progress stays as it was").toBe(save);

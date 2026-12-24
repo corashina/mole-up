@@ -11,7 +11,7 @@ use wars_art::tools::{catapult, drops, phone, plane, repair, storm};
 use wars_art::{ao, coarse};
 
 use crate::cast::Cast;
-use crate::gl::Model;
+use crate::gl::{Model, Program, floats};
 
 /// Seconds from one stone to the next, as in the rules.
 const RELOAD: f32 = 8.0;
@@ -164,6 +164,14 @@ impl Shape {
         Self::TOOLS.into_iter().chain(things).chain(animals)
     }
 
+    /// Whether it has no moving parts, so that one call can draw many of them.
+    fn is_rigid(self) -> bool {
+        match self {
+            Self::Thing(_) | Self::Phone | Self::Plank | Self::Hammer => true,
+            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hands | Self::Storm => false,
+        }
+    }
+
     fn mesh(self) -> Mesh {
         let mut mesh = match self {
             Self::Thing(kind) => return things::mesh(kind),
@@ -207,6 +215,40 @@ impl Drawn {
         let [clear, lost] = HAZE;
         ((lost - away) / (lost - clear)).clamp(0.0, 1.0)
     }
+}
+
+/// Draws `all`, and copies of the same rigid model in one call. The program must be bound.
+/// Returns the number of calls and of triangles.
+pub fn draw_tools<'a>(
+    gl: &glow::Context,
+    program: &Program,
+    all: impl IntoIterator<Item = (&'a Model, &'a Drawn)>,
+) -> (u32, u32) {
+    let mut rigid: Vec<(&Model, Vec<Mat4>)> = Vec::new();
+    let mut cost = (0, 0);
+    let mut add = |triangles: u32| cost = (cost.0 + 1, cost.1 + triangles);
+    for (model, drawn) in all {
+        if !drawn.shape.is_rigid() {
+            program.set(gl, "u_joints", floats(&drawn.joints));
+            model.draw(gl);
+            add(model.triangles());
+            continue;
+        }
+        let place = drawn.joints[0];
+        let same = |(other, places): &&mut (&Model, Vec<Mat4>)| {
+            std::ptr::eq(*other, model) && places.len() < MAX_JOINTS
+        };
+        match rigid.iter_mut().find(same) {
+            Some((_, places)) => places.push(place),
+            None => rigid.push((model, vec![place])),
+        }
+    }
+    for (model, places) in rigid {
+        program.set(gl, "u_joints", floats(&places));
+        model.draw_copies(gl, places.len());
+        add(model.triangles() * places.len() as u32);
+    }
+    cost
 }
 
 struct Stock {
@@ -253,6 +295,10 @@ impl Shed {
     /// Returns how many triangles it has.
     fn add(&mut self, gl: &glow::Context, shape: Shape) -> Result<usize, String> {
         let mesh = shape.mesh();
+        debug_assert!(
+            !shape.is_rigid() || mesh.vertices.iter().all(|v| v.info[1] == 0),
+            "{shape:?} has joints"
+        );
         // Some of them are as thin as a wire, so their copy would be gone.
         let thin = matches!(shape, Shape::Thing(kind) if !kind.throws_shadow());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));

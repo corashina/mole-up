@@ -11,15 +11,15 @@ use crate::texture;
 use crate::weather;
 use glam::Vec3;
 
-/// Joints a single draw can use. Rigid models use joint 0 only.
+/// Joints a single draw can use. Rigid models use joint 0 only, so a draw can hold as many copies.
 pub const MAX_JOINTS: usize = 19;
 
 /// Rooms with a lamp that one picture can have.
 pub const LAMPS: usize = 12;
 
-/// Moving parts of a character, or the single place of a fixed model.
+/// Moving parts of a character, or the places of copies of a rigid model that one call draws.
 const JOINTS: &str = "uniform mat4 u_joints[19];
-mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
+mat4 joint() { return u_joints[int(a_info.y + 0.5) + gl_InstanceID]; }
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
@@ -53,7 +53,7 @@ pub const POSE_WIDTH: u32 = 256;
 /// Which kind of model a vertex shader draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placing {
-    /// `u_joints`: up to [`MAX_JOINTS`] matrices.
+    /// `u_joints`: up to [`MAX_JOINTS`] matrices, for one model with joints or for rigid copies.
     Joints,
     /// `u_poses`: a [`POSE_WIDTH`] wide RGBA32F texture.
     Pieces,
