@@ -294,6 +294,11 @@ sounds! {
     /// What the pest controller says.
     OfPestController = "Pest controller", spec(-17.0, 1, 24.0, 2, 1.0, 0.0), people::pest_controller;
 
+    /// A handle is pressed, and a door turns.
+    DoorOpens = "Door opens", spec(-23.0, 2, 10.0, 1, 0.1, 0.06), house::door_opens;
+    /// A door falls shut.
+    DoorShuts = "Door shuts", spec(-21.0, 2, 12.0, 1, 0.1, 0.06), house::door_shuts;
+
     /// First warning: the house shifts a little.
     CreakSoft = "Creak, mild", spec(-23.0, 3, 14.0, 2, 0.4, 0.06), |r| house::creak(r, 0.1);
     /// Second warning.

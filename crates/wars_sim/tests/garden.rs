@@ -140,7 +140,7 @@ fn a_bowling_ball_rolls_over_the_lawn_and_into_the_house() {
 }
 
 #[test]
-fn a_bowling_ball_goes_through_the_open_door() {
+fn a_bowling_ball_smashes_the_front_door_and_rolls_on() {
     let mut sim = fight();
     let doors = sim.pieces().iter();
     let door = doors
@@ -163,7 +163,7 @@ fn a_bowling_ball_goes_through_the_open_door() {
         }
     }
     assert!(
-        deepest < door.z - 2.0,
+        deepest < door.z - 1.0,
         "{deepest}, the door is at {}",
         door.z
     );

@@ -92,6 +92,8 @@ pub struct Fitting {
     pub inside: bool,
     /// Large furniture falls by itself. Then it moves with this body and not with a piece.
     pub body: Option<Body>,
+    /// People run into it although it has no body, like a rail.
+    pub blocks: bool,
 }
 
 /// A box that stands in for an object in the simulation, in house space.

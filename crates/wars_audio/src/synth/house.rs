@@ -69,6 +69,42 @@ pub fn creak(rng: &mut Rng, strain: f32) -> Vec<f32> {
     b
 }
 
+/// A click of the latch, then a short squeak of the hinges.
+pub fn door_opens(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(0.6);
+    latch(&mut b, rng, 0.0, 0.5);
+    let hz = rng.range(520.0, 620.0);
+    let hinge = wood(rng, hz, 0.5);
+    let mut t = 0.1;
+    while t < 0.42 {
+        strike(&mut b, t, &hinge, 0.1 * swell(t - 0.08, 0.36));
+        t += rng.range(0.9, 1.1) / (60.0 + 90.0 * t);
+    }
+    b
+}
+
+/// The leaf meets its frame, and the latch snaps in.
+pub fn door_shuts(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(0.7);
+    let hinge = wood(rng, 560.0, 0.5);
+    for squeak in [0.0, 0.03, 0.055] {
+        strike(&mut b, squeak, &hinge, 0.06);
+    }
+    let at = 0.3;
+    let board = wood(rng, 150.0, 0.6);
+    strike(&mut b, at, &board, 0.9);
+    let air = Biquad::low_pass(500.0, 0.7);
+    puff(&mut b, rng, at, air, 0.002, 0.08, 0.8);
+    latch(&mut b, rng, at + 0.03, 0.5);
+    b
+}
+
+fn latch(b: &mut [f32], rng: &mut Rng, at: f32, level: f32) {
+    let metal = wood(rng, 1700.0, 0.15);
+    strike(b, at, &metal, level);
+    strike(b, at + 0.05, &metal, level * 0.6);
+}
+
 /// The whole house shifts its weight: a deep moan with a creak riding on it. The last warning.
 pub fn groan(rng: &mut Rng) -> Vec<f32> {
     let length = 2.1;

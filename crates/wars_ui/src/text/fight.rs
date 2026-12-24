@@ -126,6 +126,8 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
+        Prompt::OpenDoor => "Open the door",
+        Prompt::CloseDoor => "Close the door",
     };
     words.into()
 }

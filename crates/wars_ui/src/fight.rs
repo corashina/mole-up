@@ -111,6 +111,8 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    OpenDoor,
+    CloseDoor,
 }
 
 impl Prompt {
@@ -118,7 +120,12 @@ impl Prompt {
     pub fn is_held(self) -> bool {
         match self {
             Self::Repair | Self::NailPlanks | Self::HoldUpRoom => true,
-            Self::HoldMachine(_) | Self::LetGo | Self::PutDown | Self::TakePlanks => false,
+            Self::HoldMachine(_)
+            | Self::LetGo
+            | Self::PutDown
+            | Self::TakePlanks
+            | Self::OpenDoor
+            | Self::CloseDoor => false,
         }
     }
 }

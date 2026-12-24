@@ -67,6 +67,8 @@ pub enum Event {
         at: Vector,
         energy: f32,
     },
+    /// Somebody opens or closes a door.
+    Door { at: Vector, opens: bool },
     /// Something went off. `radius` is the size of the hole, and `power` is 1 for a small charge.
     Exploded { at: Vector, radius: f32, power: f32 },
 }

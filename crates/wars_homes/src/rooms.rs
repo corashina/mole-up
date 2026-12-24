@@ -97,7 +97,15 @@ impl Den {
     pub fn ceiling(mut self, x: f32, z: f32, item: Item) -> Self {
         let foot = v(x, self.floor + self.high, z);
         let mesh = turned(&item.mesh, foot, 0.0);
-        self.fittings.push(inside(mesh, foot + Vec3::Y * 0.05));
+        // Lamps hang above everybody's head, or over a table.
+        let low = item
+            .mesh
+            .bounds()
+            .is_some_and(|(lo, _)| self.high + lo.y < 1.2);
+        self.fittings.push(Fitting {
+            blocks: low,
+            ..inside(mesh, foot + Vec3::Y * 0.05)
+        });
         self
     }
 }
@@ -185,6 +193,7 @@ pub fn railing(house: &House, trim: Rgb) -> Vec<Fitting> {
     }
     for f in &mut all {
         f.inside = true;
+        f.blocks = true;
     }
     all
 }
