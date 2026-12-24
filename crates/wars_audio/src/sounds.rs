@@ -1,7 +1,9 @@
 //! The catalogue: every sound effect, how loud it is, and how many versions of it exist.
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
-use crate::synth::{animals, blasts, fight, garden, house, machines, menu, neighbour, people};
+use crate::synth::{
+    animals, blasts, fight, garden, house, machines, menu, neighbour, people, weather,
+};
 
 /// How a sound sits in the mix.
 #[derive(Clone, Copy, Debug)]
@@ -272,7 +274,7 @@ sounds! {
     /// All the foam of a washing machine.
     Foam = "Washing machine: foam", spec(-16.0, 1, 20.0, 1, 0.3, 0.04), blasts::foam;
     /// The magnet lets its lightning go.
-    Lightning = "Giant magnet: lightning", spec(-13.0, 2, 28.0, 1, 0.2, 0.05), blasts::lightning;
+    MagnetZaps = "Giant magnet: lightning", spec(-13.0, 2, 28.0, 1, 0.2, 0.05), blasts::lightning;
     /// The bag of the vacuum cleaner bursts.
     DustBag = "Dust bag bursts", spec(-14.0, 1, 22.0, 1, 0.3, 0.06), blasts::dust_bag;
     /// Acid eats a wall. At a lower pitch it is gas that hangs in the air.
@@ -372,6 +374,23 @@ sounds! {
     Coin = "Coin", spec(-27.0, 2, 1.0, 1, 0.04, 0.03), menu::coin;
     /// An upgrade is bought.
     Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), menu::buy;
+
+    /// Rain. This loud over one house in a storm, and much softer as weather.
+    Rain = "Rain", endless(-24.0, 16.0, 0), weather::rain;
+    /// Wind.
+    Wind = "Wind", endless(-36.0, 16.0, 0), weather::wind;
+    /// Thunder far away.
+    ThunderFar = "Thunder far away", spec(-31.0, 3, 100.0, 0, 2.0, 0.08), weather::thunder_far;
+    /// The dark cloud over a house warns.
+    StormRumbles = "Storm rumbles", spec(-15.0, 1, 40.0, 2, 0.5, 0.03), weather::storm_rumbles;
+    /// Lightning strikes a house.
+    Lightning = "Lightning strikes", spec(-11.0, 2, 38.0, 2, 0.2, 0.06), weather::lightning;
+    /// A tornado.
+    Tornado = "Tornado", endless(-18.0, 22.0, 2), weather::tornado;
+    /// A tornado touches the ground.
+    TornadoLands = "Tornado touches the ground", spec(-14.0, 1, 30.0, 2, 0.5, 0.03), weather::tornado_lands;
+    /// A storm goes away, or somebody has blown it away.
+    StormGoes = "Storm goes away", spec(-18.0, 1, 26.0, 2, 0.5, 0.03), weather::storm_goes;
 }
 
 /// Loudest a sample may be. Leaves room for pitch changes and resampling to overshoot.

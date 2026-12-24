@@ -6,4 +6,6 @@ pub struct Parcel {
     /// Of a ball about as large, in centimetres.
     pub radius: u8,
     pub kilograms: u8,
+    /// Half its height while somebody holds it, in centimetres. Tall things lie on their side.
+    pub flat: u8,
 }

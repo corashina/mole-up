@@ -1,14 +1,14 @@
-//! The giant slingshot. It shoots flower pots full of pollen, or whatever heavy thing its owner has picked up in
-//! the garden, such as the piano that the other side has just dropped there, or furniture that lies on
-//! the lawn.
+//! The giant slingshot. It shoots flower pots full of pollen, or whatever heavy thing its owner has
+//! picked up in the garden, such as the piano that the other side has just dropped there, or
+//! something from the house that somebody has put into it.
 
 use glam::Vec3;
-use wars_core::{Owner, Parcel};
+use wars_core::Owner;
 
 use super::{Pull, Wait, pass};
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, Refusal, STEP,
-    Threat, aim::landing_of, intent::direction, over,
+    Body, Cargo, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness,
+    Refusal, STEP, Threat, aim::landing_of, intent::direction, over,
 };
 
 /// The band leaves at this height above the lawn, in metres.
@@ -29,8 +29,6 @@ const LOAD: f32 = 45.0;
 const HALF: f32 = 0.2;
 /// People pick up what is this close to them on the lawn, in metres.
 const PICK_UP: f32 = 1.3;
-/// Furniture this close to the fence is out of the house, in metres.
-const LAWN: f32 = 7.5;
 /// Things lie there for this long, and at most this many.
 const LIES: f32 = 45.0;
 const MOST: usize = 3;
@@ -54,8 +52,6 @@ pub(super) struct Slingshot {
     leaves: Option<f32>,
     wait: Wait,
     carried: Option<Load>,
-    /// Furniture to drop in the next step, because the machine broke.
-    lost: Option<Parcel>,
     litter: Vec<Litter>,
     danger: Option<Threat>,
 }
@@ -70,20 +66,22 @@ impl Slingshot {
             leaves: None,
             wait: Wait::default(),
             carried: None,
-            lost: None,
             litter: Vec::new(),
             danger: None,
         }
     }
 
-    fn load(&self) -> Load {
-        self.carried.unwrap_or(Load::FlowerPot)
+    /// What lies in the pouch. Things from a house go first.
+    fn load(&self, body: &Body) -> Load {
+        let thing = body.things.first().map(Load::Furniture);
+        thing.or(self.carried).unwrap_or(Load::FlowerPot)
     }
 
-    fn velocity(&self, yaw: f32) -> Vec3 {
+    fn velocity(&self, body: &Body) -> Vec3 {
         let [slow, fast] = SPEED;
-        let share = if self.carried.is_some() { HEAVY } else { 1.0 };
-        direction(yaw, self.pitch) * (slow + (fast - slow) * self.power) * share
+        let light = self.load(body) == Load::FlowerPot;
+        let share = if light { 1.0 } else { HEAVY };
+        direction(body.yaw, self.pitch) * (slow + (fast - slow) * self.power) * share
     }
 
     fn tidy(&mut self, input: &Input, cx: &mut Context) {
@@ -103,20 +101,6 @@ impl Slingshot {
         }
     }
 
-    /// Picks up furniture that lies on the lawn.
-    fn collect(&mut self, input: &Input, cx: &mut Context) {
-        if self.carried.is_some() || input.person.down {
-            return;
-        }
-        let eye = input.person.eye.with_y(0.0);
-        let found = cx.world.furniture(eye + Vec3::Y * 0.5, PICK_UP);
-        let lies = |at: Vec3| Owner::of_side(at.z) == self.owner && at.z.abs() < LAWN;
-        if let Some((parcel, at)) = found.filter(|(_, at)| lies(*at)) {
-            self.carried = Some(Load::Furniture(parcel));
-            cx.happens(Item::Slingshot, Moment::Works, at);
-        }
-    }
-
     /// Where the pouch is. It goes back and down while the band is pulled.
     fn pouch(&self, body: &Body) -> Vec3 {
         let back = direction(body.yaw, self.pitch) * (0.2 + 1.1 * self.power);
@@ -132,8 +116,11 @@ impl Slingshot {
         if let Some(left) = &mut self.leaves {
             *left -= STEP;
             if over(*left) {
-                let yaw = body.yaw;
-                self.shoot(muzzle, yaw, cx);
+                let (load, velocity) = (self.load(body), self.velocity(body));
+                if body.things.take_first().is_none() {
+                    self.carried = None;
+                }
+                self.shoot(muzzle, load, velocity, cx);
             }
             return;
         }
@@ -148,40 +135,43 @@ impl Slingshot {
             let [low, high] = PITCH;
             self.pitch = input.person.intent.pitch.clamp(low, high);
         }
-        let (yaw, middle) = (body.yaw, body.middle());
+        let body = **body;
         let shoots = self.pull.release(input, true).is_some();
         if !shoots {
             self.power = self.pull.power(FILL).unwrap_or(0.0);
             return;
         }
         self.leaves = Some(WIND_UP);
-        let landing = landing_of(cx.world, muzzle, self.velocity(yaw), HALF);
+        let landing = landing_of(
+            cx.world,
+            muzzle,
+            self.velocity(&body),
+            half(self.load(&body)),
+        );
         self.danger = Some(Threat {
             id: cx.new_id(),
             item: Item::Slingshot,
             at: landing.at,
-            radius: self.load().reach(),
+            radius: self.load(&body).reach(),
             left: WIND_UP + landing.seconds,
         });
-        cx.happens(Item::Slingshot, Moment::Warns, middle);
+        cx.happens(Item::Slingshot, Moment::Warns, body.middle());
     }
 
-    fn shoot(&mut self, muzzle: Vec3, yaw: f32, cx: &mut Context) {
-        let velocity = self.velocity(yaw);
+    fn shoot(&mut self, muzzle: Vec3, load: Load, velocity: Vec3, cx: &mut Context) {
         cx.orders.push(Order::Launch {
-            load: self.load(),
+            load,
             owner: cx.owner,
             at: muzzle,
             velocity,
         });
         cx.happens(Item::Slingshot, Moment::Fires, muzzle);
         // A wall can have fallen since the band was let go.
-        let landing = landing_of(cx.world, muzzle, velocity, HALF);
+        let landing = landing_of(cx.world, muzzle, velocity, half(load));
         if let Some(danger) = &mut self.danger {
             (danger.at, danger.left) = (landing.at, landing.seconds);
         }
         self.leaves = None;
-        self.carried = None;
         self.power = 0.0;
         self.wait.begin(LOAD * cx.tuning.wait);
     }
@@ -191,19 +181,17 @@ impl Gadget for Slingshot {
     fn step(&mut self, input: &Input, cx: &mut Context) {
         pass(&mut self.danger);
         self.wait.pass();
-        if let Some(Parcel { object, .. }) = self.lost.take() {
-            cx.orders.push(Order::Drop { object });
-        }
         self.tidy(input, cx);
-        let Some(body) = cx.body.as_deref().filter(|body| !body.broken()).copied() else {
-            return;
-        };
-        self.collect(input, cx);
         self.work(input, cx);
         // Its house draws furniture, so it must be in the pouch in every step.
-        if let Some(Load::Furniture(Parcel { object, .. })) = self.carried {
-            let at = self.pouch(cx.body.as_deref().unwrap_or(&body));
-            cx.orders.push(Order::Carry { object, at });
+        if let Some(body) = cx.body.as_deref()
+            && let Some(thing) = body.things.first()
+        {
+            cx.orders.push(Order::Carry {
+                object: thing.object,
+                at: self.pouch(body),
+                yaw: body.yaw,
+            });
         }
     }
 
@@ -237,10 +225,6 @@ impl Gadget for Slingshot {
             self.danger = None;
         }
         self.power = 0.0;
-        if let Some(Load::Furniture(parcel)) = self.carried {
-            self.lost = Some(parcel);
-            self.carried = None;
-        }
     }
 
     fn readiness(&self) -> Readiness {
@@ -274,8 +258,8 @@ impl Gadget for Slingshot {
         }
         let at = self.pouch(body);
         // The house draws its own furniture.
-        if !matches!(self.carried, Some(Load::Furniture(_))) {
-            let mut pouch = Part::new(model(self.load()), at, body.yaw);
+        if body.things.first().is_none() {
+            let mut pouch = Part::new(model(self.load(body)), at, body.yaw);
             pouch.pitch = self.pitch;
             out.push(pouch);
         }
@@ -285,6 +269,14 @@ impl Gadget for Slingshot {
             let end = at + right * HALF * 0.8 * side;
             out.push(Part::between(Model::Band, prong, end));
         }
+    }
+}
+
+/// Half the size of what flies, for working out where it lands, in metres.
+fn half(load: Load) -> f32 {
+    match load {
+        Load::Furniture(thing) => Cargo::Thing(thing).radius(),
+        _ => HALF,
     }
 }
 

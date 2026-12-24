@@ -8,6 +8,7 @@ use wars_art::mesh::{Mesh, Surface};
 use wars_art::palette::{self as p, Rgb};
 use wars_levels::{Axis, Block, Chimney, House, Side};
 
+use crate::furniture::Item;
 use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
 
 const FLOOR: f32 = 0.2;
@@ -692,55 +693,48 @@ pub fn inside(mesh: Mesh, hold: Vec3) -> Fitting {
 
 /// An object that stands on the floor at `foot`. It falls by itself, unless it is small.
 /// People run into it either way.
-pub fn standing(mesh: &Mesh, foot: Vec3, yaw: f32) -> Fitting {
-    let body = body(mesh, foot, yaw);
+pub fn standing(item: &Item, foot: Vec3, yaw: f32) -> Fitting {
+    let body = body(item, foot, yaw);
     Fitting {
         blocks: body.is_none(),
         body,
-        ..inside(turned(mesh, foot, yaw), foot - Vec3::Y * 0.1)
+        ..inside(turned(&item.mesh, foot, yaw), foot - Vec3::Y * 0.1)
     }
 }
 
 /// An object that hangs on a wall or below a ceiling, at the point `hold` in it. It falls by itself.
-pub fn hanging(mesh: &Mesh, foot: Vec3, yaw: f32, hold: Vec3) -> Fitting {
+pub fn hanging(item: &Item, foot: Vec3, yaw: f32, hold: Vec3) -> Fitting {
     Fitting {
-        body: boxed(mesh, foot, yaw).map(|body| Body {
-            // Pictures are thin.
-            mass: body.mass.max(3.0),
+        body: boxed(item, foot, yaw).map(|body| Body {
             hangs: Some(hold),
             ..body
         }),
-        ..inside(turned(mesh, foot, yaw), hold)
+        ..inside(turned(&item.mesh, foot, yaw), hold)
     }
 }
 
 /// The box around a large object. Rugs and small things have none, and stay on the floor.
-fn body(mesh: &Mesh, foot: Vec3, yaw: f32) -> Option<Body> {
+fn body(item: &Item, foot: Vec3, yaw: f32) -> Option<Body> {
     /// Smallest object with a box of its own: its height, and the space that it takes.
     const LEAST: (f32, f32) = (0.3, 0.1);
-    let (lo, hi) = mesh.bounds()?;
+    let (lo, hi) = item.mesh.bounds()?;
     let size = hi - lo;
     let small = size.y < LEAST.0 || size.element_product() < LEAST.1;
-    let body = boxed(mesh, foot, yaw).filter(|_| !small)?;
-    Some(Body {
-        mass: body.mass.max(10.0),
-        ..body
-    })
+    boxed(item, foot, yaw).filter(|_| !small)
 }
 
-fn boxed(mesh: &Mesh, foot: Vec3, yaw: f32) -> Option<Body> {
+fn boxed(item: &Item, foot: Vec3, yaw: f32) -> Option<Body> {
     /// The box is a little smaller, so that it does not press on walls beside it.
     const SNUG: f32 = 0.94;
-    /// Furniture is mostly air. Kilograms for each cubic metre of its box.
-    const DENSITY: f32 = 110.0;
-    let (lo, hi) = mesh.bounds()?;
+    let (lo, hi) = item.mesh.bounds()?;
     let size = hi - lo;
     let half = size * 0.5 * Vec3::new(SNUG, 1.0, SNUG);
     Some(Body {
         middle: foot + Quat::from_rotation_y(yaw) * ((lo + hi) * 0.5),
         half: half - Vec3::Y * 0.01,
         yaw,
-        mass: (size.element_product() * DENSITY).min(150.0),
+        mass: item.label.1,
+        name: item.label.0,
         hangs: None,
     })
 }

@@ -44,6 +44,28 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
                 Key(Right),
             ],
         ),
+        Lesson::Fetch => (
+            "Your machines are in the shed",
+            &[
+                Say("They work in the front garden. Go to one and press"),
+                Key(USE),
+                Say("to carry it."),
+            ],
+        ),
+        Lesson::SetUp => (
+            "Bring it to the front garden",
+            &[
+                Say("Look over the fence at their house and press"),
+                Key(USE),
+                Say("to put it down."),
+            ],
+        ),
+        Lesson::Front => (
+            "Go to your front garden",
+            &[Say(
+                "Their house is behind the fence there. That is where you throw from.",
+            )],
+        ),
         Lesson::Throw => (
             "Throw a rock at their house",
             &[
@@ -62,13 +84,13 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
         Lesson::Hit => (
             "Ouch",
             &[Say(
-                "You sit for 3 seconds. After that, nothing knocks you over for 3 seconds.",
+                "You lie there for 3 seconds. After that, nothing knocks you over for 3 seconds.",
             )],
         ),
         Lesson::Stones => (
             "Stones for the catapult",
             &[Say(
-                "It breaks more than a rock. Walk over the stones in your garden to pick them up.",
+                "Walk over stones in the garden, or bring something heavy from your house.",
             )],
         ),
         Lesson::Load => (

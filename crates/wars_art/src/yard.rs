@@ -14,6 +14,22 @@ const REACH: f32 = 1.5;
 /// Looks around each texel, then steps in each of these directions.
 const TURNS: usize = 10;
 const STEPS: usize = 5;
+/// Empty texels around the plot, so that no look around leaves the map.
+const EDGE: usize = 16;
+/// The map of heights with its edge.
+const WIDE: usize = SIZE.0 + 2 * EDGE;
+const LONG: usize = SIZE.1 + 2 * EDGE;
+
+/// One look at a place near a texel.
+#[derive(Clone, Copy, Default)]
+struct Look {
+    /// Steps through the map of heights.
+    to: isize,
+    /// The square of the distance in metres.
+    away: f32,
+    /// How much it counts.
+    weight: f32,
+}
 
 /// Two bytes for each texel, row by row along x: the shade of the garden and that of the houses,
 /// which can fall. 255 is the darkest. `half` is half the size of the plot, and each house has its
@@ -22,33 +38,38 @@ pub fn bake(half: Vec2, garden: &Mesh, houses: &[(f32, Vec2)]) -> Vec<u8> {
     let (w, h) = SIZE;
     let cell = 2.0 * half / Vec2::new(w as f32, h as f32);
     let heights = heights(half, cell, garden);
-    let around: [Vec2; TURNS] = std::array::from_fn(|i| {
-        Vec2::from_angle(i as f32 / TURNS as f32 * std::f32::consts::TAU + 0.2)
+    let around: [[Look; STEPS]; TURNS] = std::array::from_fn(|i| {
+        let turn = Vec2::from_angle(i as f32 / TURNS as f32 * std::f32::consts::TAU + 0.2);
+        std::array::from_fn(|k| {
+            let away = REACH * ((k + 1) as f32 / STEPS as f32).powi(2);
+            // From the middle of a texel, so that it is the same step from each.
+            let edge = Vec2::splat(EDGE as f32);
+            let to = (turn * away / cell + 0.5).floor().clamp(-edge, edge);
+            Look {
+                to: to.y as isize * WIDE as isize + to.x as isize,
+                away: (away + 0.1).powi(2),
+                weight: 1.0 - away / REACH * 0.8,
+            }
+        })
     });
-    let height = |p: Vec2| {
-        let at = (p + half) / cell;
-        let inside = at.cmpge(Vec2::ZERO).all() && at.x < w as f32 && at.y < h as f32;
-        if inside {
-            heights[at.y as usize * w + at.x as usize]
-        } else {
-            0.0
-        }
-    };
+    let near = near(&heights);
     let mut out = Vec::with_capacity(w * h * 2);
     for row in 0..h {
         for column in 0..w {
             let p = (Vec2::new(column as f32, row as f32) + 0.5) * cell - half;
+            let at = (row + EDGE) * WIDE + column + EDGE;
             let mut hidden = 0.0;
-            for turn in around {
-                // The part of the sky that the highest thing in this direction hides.
-                let highest = (1..=STEPS)
-                    .map(|k| {
-                        let away = REACH * (k as f32 / STEPS as f32).powi(2);
-                        let top = height(p + turn * away);
-                        top / top.hypot(away + 0.1) * (1.0 - away / REACH * 0.8)
-                    })
-                    .fold(0.0, f32::max);
-                hidden += highest / TURNS as f32;
+            if near[row / BLOCK * BLOCKS.0 + column / BLOCK] {
+                for looks in &around {
+                    // The part of the sky that the highest thing in this direction hides.
+                    let mut highest = 0.0f32;
+                    for look in looks {
+                        let top = heights[at.wrapping_add_signed(look.to)];
+                        let hides = top / (top * top + look.away).sqrt() * look.weight;
+                        highest = highest.max(hides);
+                    }
+                    hidden += highest / TURNS as f32;
+                }
             }
             let house = houses
                 .iter()
@@ -73,10 +94,32 @@ pub fn bake(half: Vec2, garden: &Mesh, houses: &[(f32, Vec2)]) -> Vec<u8> {
     out
 }
 
-/// The highest point over each texel, of all that begins near the lawn.
+/// Texels along each side of a block, and the blocks along x and z.
+const BLOCK: usize = 16;
+const BLOCKS: (usize, usize) = (SIZE.0 / BLOCK, SIZE.1 / BLOCK);
+
+/// Whether anything can shade a block, because it stands there or in the blocks around it. Most of
+/// the lawn is empty.
+fn near(heights: &[f32]) -> Vec<bool> {
+    const { assert!(EDGE == BLOCK, "the edge is one block wide") };
+    let (w, h) = (BLOCKS.0 + 2, BLOCKS.1 + 2);
+    let mut full = vec![false; w * h];
+    for (row, tops) in heights.chunks_exact(WIDE).enumerate() {
+        for (column, tops) in tops.chunks_exact(BLOCK).enumerate() {
+            full[row / BLOCK * w + column] |= tops.iter().any(|top| *top > 0.0);
+        }
+    }
+    let around = |i: usize| {
+        let (x, y) = (i % BLOCKS.0, i / BLOCKS.0);
+        (y..y + 3).any(|y| full[y * w + x..][..3].contains(&true))
+    };
+    (0..BLOCKS.0 * BLOCKS.1).map(around).collect()
+}
+
+/// The highest point over each texel and around the plot, of all that begins near the lawn.
 fn heights(half: Vec2, cell: Vec2, garden: &Mesh) -> Vec<f32> {
     let (w, h) = SIZE;
-    let mut out = vec![0.0f32; w * h];
+    let mut out = vec![0.0f32; WIDE * LONG];
     let step = cell.min_element();
     for t in garden.indices.chunks_exact(3) {
         let corners = [0, 1, 2].map(|i| garden.vertices[t[i] as usize].position());
@@ -95,7 +138,7 @@ fn heights(half: Vec2, cell: Vec2, garden: &Mesh) -> Vec<f32> {
                 let p = corners[0] + (ab * i as f32 + ac * j as f32) / n as f32;
                 let at = (Vec2::new(p.x, p.z) + half) / cell;
                 if at.cmpge(Vec2::ZERO).all() && at.x < w as f32 && at.y < h as f32 {
-                    let top = &mut out[at.y as usize * w + at.x as usize];
+                    let top = &mut out[(at.y as usize + EDGE) * WIDE + at.x as usize + EDGE];
                     // Daisies and blades of grass leave no mark.
                     *top = top.max(p.y - 0.2);
                 }

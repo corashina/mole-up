@@ -3,8 +3,12 @@
 use std::f32::consts::TAU;
 
 use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector, Who};
-use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tool, Tools};
+use wars_tools::{
+    Catapult, CatapultState, Event, Item, JobKind, Refusal, Spot, Supply, Tool, Tools, Use,
+};
 use wars_ui::GameAction;
+
+use crate::route::Walls;
 
 /// The arrow for a throw points this high up on the other house, in metres.
 const THROW_AT: f32 = 2.0;
@@ -18,6 +22,9 @@ const REACHABLE: f32 = 3.0;
 /// Nobody walks or falls this far in one step, in metres.
 const LEAP: f32 = 1.0;
 
+/// People go to a place this far in front of their house, in metres.
+const IN_FRONT: f32 = 2.5;
+
 /// Something the player did, or that was done to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
@@ -25,6 +32,8 @@ pub enum Deed {
     HitHouse,
     PickedUpStone,
     Loaded,
+    /// A machine stands in the front garden now.
+    SetUp,
     Called,
     Nailed,
     TookPlanks,
@@ -51,7 +60,7 @@ pub struct Facts {
     pub coins: u32,
     /// What the plane costs this player.
     pub plane_price: u32,
-    /// What the player has brought.
+    /// What the player has brought, once it is out of the shed.
     pub has_catapult: bool,
     /// The number of the key that takes the plane. A plane without a key is only in the arsenal.
     pub plane_key: Option<usize>,
@@ -67,7 +76,16 @@ pub struct Facts {
     /// The player can't get away from where they are.
     pub stuck: bool,
 
+    /// The player's house stands between them and the fence, or they are in it.
+    pub behind_house: bool,
+    pub carries_machine: bool,
+    /// The nearest machine in the shed, and where to go or look with the one that the player carries.
+    pub in_shed: Option<Vector>,
+    pub its_place: Option<Vector>,
+
+    pub your_house: Walls,
     /// Places for the arrow.
+    pub front: Vector,
     pub their_house: Vector,
     pub catapult: Vector,
     pub pile: Vector,
@@ -85,6 +103,11 @@ impl Facts {
             (sum + piece.centre(), count + 1.0)
         });
         let their_house = sum / count.max(1.0);
+        let yours = sim.pieces().iter().filter(|p| p.owner == Owner::You);
+        let [low, high] = yours.map(|piece| piece.centre()).fold(
+            [Vector::INFINITY, Vector::NEG_INFINITY],
+            |[low, high], at| [low.min(at), high.max(at)],
+        );
         Self {
             last_yaw: None,
             last_feet: sim.person().feet,
@@ -102,6 +125,15 @@ impl Facts {
             plane: false,
             in_danger: false,
             stuck: false,
+            behind_house: false,
+            carries_machine: false,
+            in_shed: None,
+            its_place: None,
+            your_house: Walls {
+                low: [low.x, low.z],
+                high: [high.x, high.z],
+            },
+            front: Vector::new(3.0, 1.0, low.z - IN_FRONT),
             their_house: Vector::new(their_house.x, THROW_AT, their_house.z),
             catapult: Vector::ZERO,
             pile: Vector::ZERO,
@@ -132,6 +164,7 @@ impl Facts {
             self.note(Deed::WentHome);
         }
         self.last_feet = person.feet;
+        self.behind_house = person.feet.z > self.your_house.low[1];
         let velocity = person.velocity;
         self.walked += velocity.x.hypot(velocity.z) * STEP;
         for event in sim.events() {
@@ -162,6 +195,7 @@ impl Facts {
                     item: Item::Catapult,
                     ..
                 } => Deed::Loaded,
+                Event::SetUp { owner: YOU, .. } => Deed::SetUp,
                 Event::PlaneCalled { owner: YOU, .. } => Deed::Called,
                 Event::Nailed { owner: YOU, .. } => Deed::Nailed,
                 Event::TookPlanks { owner: YOU } => Deed::TookPlanks,
@@ -179,7 +213,18 @@ impl Facts {
         self.catapult = catapult.middle();
         self.catapult_broken = catapult.state == CatapultState::Broken;
         let kit = tools.kit(YOU);
-        self.has_catapult = kit.has(Item::Catapult);
+        self.has_catapult = kit.has(Item::Catapult) && !tools.waits(YOU, Item::Catapult);
+        self.carries_machine = tools.moves(YOU).is_some();
+        // Whoever is in the front garden only has to look the right way.
+        let far = matches!(tools.offer(YOU), Some(Use::SetUp(_, Spot::Away)));
+        let place = tools.moves(YOU).and_then(|i| tools.usual_place(YOU, i));
+        self.its_place = place.map(|at| {
+            if far {
+                at + Vector::Y
+            } else {
+                self.their_house
+            }
+        });
         let keys = GameAction::TOOLS.len();
         let mut carried = kit.carried().take(keys);
         self.plane_key = carried.position(|tool| tool == Tool::PLANE);
@@ -209,6 +254,11 @@ impl Facts {
         self.stone = stones
             .map(|one| one.at)
             .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)));
+        let waiting = tools.stowed(Owner::You);
+        self.in_shed = waiting
+            .filter_map(|item| tools.place(Owner::You, item))
+            .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)))
+            .map(|at| at + Vector::Y);
         self.hole = nearest(JobKind::Hole);
         self.cracking = nearest(JobKind::Cracking);
     }

@@ -222,6 +222,7 @@ fn draw_cell(parent: &Element, cell: &Cell, content: &Content, controls: &mut Co
             Readiness::Broken => ("broken", None, 0),
             Readiness::Empty => ("empty", ammo.map(loads), 0),
             Readiness::Off => ("off", Some(text::fight::OFF.to_owned()), 0),
+            Readiness::Stowed => ("off", Some(text::fight::STOWED.to_owned()), 0),
             Readiness::Waiting(left) => ("waiting", ammo.map(loads), *left),
             Readiness::OnItsWay(seconds) => ("coming", Some(format!("{seconds} s")), 0),
             Readiness::Ready if *too_expensive => ("poor", Some(cell.price.to_string()), 0),

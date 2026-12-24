@@ -3,7 +3,7 @@
 //! Gas and pollen keep people away, also whoever sent them. The others work on the house.
 
 use glam::Vec3;
-use wars_core::{BurstKind, Owner};
+use wars_core::{BurstKind, Who};
 
 use crate::{Effect, Order, Person, STEP, over};
 
@@ -101,8 +101,8 @@ pub(crate) struct Clouds {
     all: Vec<Cloud>,
     /// Seconds until they work again.
     next: f32,
-    /// Seconds for which each person has breathed pollen, by [`Owner::index`].
-    pollen: [f32; 2],
+    /// Seconds for which each person has breathed pollen, by [`Who::index`].
+    pollen: [f32; Who::ALL.len()],
 }
 
 impl Clouds {
@@ -136,7 +136,7 @@ impl Clouds {
     /// Lets one step pass.
     pub fn step(
         &mut self,
-        people: &[Person; 2],
+        people: &[(Who, &Person)],
         orders: &mut Vec<Order>,
         effects: &mut Vec<Effect>,
     ) {
@@ -166,15 +166,16 @@ impl Clouds {
                 });
             }
         }
-        for who in Owner::BOTH {
-            let person = &people[who.index()];
+        for &(who, person) in people {
             let within = |kind| {
                 let mut same = self.all.iter().filter(|cloud| cloud.kind == kind);
                 same.any(|cloud| cloud.holds(person))
             };
-            if within(CloudKind::Stink) {
+            let owner = who.side();
+            // Only the hands of the two neighbours can be busy.
+            if who == owner.into() && within(CloudKind::Stink) {
                 effects.push(Effect::Tie {
-                    owner: who,
+                    owner,
                     seconds: COUGHS,
                 });
             }
@@ -194,7 +195,7 @@ impl Clouds {
                 let yaw = person.intent.yaw;
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 orders.push(Order::KnockOver {
-                    who: who.into(),
+                    who,
                     push: back * 1.8 + Vec3::Y * 2.2,
                 });
             }
@@ -204,7 +205,7 @@ impl Clouds {
 
 #[cfg(test)]
 mod tests {
-    use wars_core::Who;
+    use wars_core::Owner;
 
     use super::*;
 
@@ -220,10 +221,9 @@ mod tests {
     fn run(kind: CloudKind, away: f32, seconds: f32) -> (Vec<Order>, usize) {
         let mut clouds = Clouds::default();
         clouds.add(kind, Vec3::new(0.0, 1.0, -7.0));
-        let people = [
-            standing(Vec3::new(0.0, 0.0, 6.0)),
-            standing(Vec3::new(away, 0.0, -7.0)),
-        ];
+        let you = standing(Vec3::new(0.0, 0.0, 6.0));
+        let foe = standing(Vec3::new(away, 0.0, -7.0));
+        let people = [(Who::You, &you), (Who::Neighbour, &foe)];
         let (mut orders, mut effects) = (Vec::new(), Vec::new());
         for _ in 0..(seconds / STEP) as usize {
             clouds.step(&people, &mut orders, &mut effects);

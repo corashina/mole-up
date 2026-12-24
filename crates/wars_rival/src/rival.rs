@@ -34,10 +34,12 @@ const TURN: f32 = 7.0;
 const STRIDE: f32 = 0.75;
 /// Longest walk and longest repair before they think of something else.
 const PATIENCE: f32 = 12.0;
+/// The way from the shed to the fence is longer, and slower with a machine.
+const CARRIES: f32 = 25.0;
 /// What comes down below this height lies on the lawn.
 const LAWN: f32 = 0.5;
 /// Longest wait for something that should work at once.
-const MOMENT: f32 = 1.5;
+pub(crate) const MOMENT: f32 = 1.5;
 /// Distance from a wall or a machine at which they work on it.
 const ARM: f32 = 1.0;
 /// Seconds before they try a repair again that did not work.
@@ -85,22 +87,22 @@ pub struct View {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Task {
-    wish: Wish,
-    stand: Vec3,
-    job: Option<Job>,
+pub(crate) struct Task {
+    pub(crate) wish: Wish,
+    pub(crate) stand: Vec3,
+    pub(crate) job: Option<Job>,
     /// What the shot goes for, before the miss is added.
-    target: Vec3,
+    pub(crate) target: Vec3,
     /// Planks they had at the start.
-    planks: u32,
-    began: f32,
+    pub(crate) planks: u32,
+    pub(crate) began: f32,
     /// When they arrived.
-    acting: Option<f32>,
+    pub(crate) acting: Option<f32>,
     /// They will walk away from this repair.
-    forgets: bool,
+    pub(crate) forgets: bool,
     shot: Option<Shot>,
     /// When the machine got what it needs.
-    served: Option<f32>,
+    pub(crate) served: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -137,14 +139,14 @@ pub struct Rival {
     next_mood: f32,
     pub(crate) start: Vec3,
     walls: Vec<(Vec3, Vec3)>,
-    nav: NavGrid,
+    pub(crate) nav: NavGrid,
     finder: PathFinder,
     pub(crate) rng: Rng,
     events: Vec<Event>,
     steps: u32,
 
     pub(crate) at: Vec3,
-    yaw: f32,
+    pub(crate) yaw: f32,
     pitch: f32,
     doing: Doing,
     doing_since: f32,
@@ -156,6 +158,8 @@ pub struct Rival {
     task: Option<Task>,
     last_wish: Option<Wish>,
     think_at: f32,
+    /// They attack nobody before this time.
+    peace_until: f32,
     /// What they run from, and where to.
     dodging: Option<(u32, Vec3)>,
     pub(crate) noticed: Vec<Noticed>,
@@ -182,8 +186,10 @@ pub struct Rival {
     last_hits: [f32; 2],
     /// Damage to the player's house and when it was noted.
     pride_mark: (f32, f32),
+    /// Share of their usual speed, because of what they carry.
+    pace: f32,
     /// The use key was down in the last step.
-    acted: bool,
+    pub(crate) acted: bool,
 }
 
 impl Rival {
@@ -218,6 +224,7 @@ impl Rival {
             task: None,
             last_wish: None,
             think_at: 0.0,
+            peace_until: PEACE,
             dodging: None,
             noticed: Vec::new(),
             seen_foe: None,
@@ -237,8 +244,20 @@ impl Rival {
             up_at: 0.0,
             last_hits: [f32::NEG_INFINITY; 2],
             pride_mark: (0.0, 0.0),
+            pace: 1.0,
             acted: false,
         }
+    }
+
+    /// Both sides get ready for as long as it takes. The neighbour attacks nobody and starts no
+    /// machine until [`Self::end_peace`].
+    pub fn keep_peace(&mut self) {
+        self.peace_until = f32::INFINITY;
+    }
+
+    /// The neighbour may attack `seconds` from now.
+    pub fn end_peace(&mut self, seconds: f32) {
+        self.peace_until = self.time() + seconds;
     }
 
     /// The walkable side of the plot. Block cells here when rubble lands, and the neighbour walks
@@ -307,7 +326,7 @@ impl Rival {
         self.steps as f32 * STEP
     }
 
-    fn set_doing(&mut self, doing: Doing) {
+    pub(crate) fn set_doing(&mut self, doing: Doing) {
         if self.doing != doing {
             self.doing = doing;
             self.doing_since = self.time();
@@ -372,7 +391,7 @@ impl Rival {
         }
         let Some(mut task) = self.task.take() else {
             // Gets ready at the best machine, so the player sees what is coming.
-            if now < PEACE
+            if now < self.peace_until
                 && let Some(best) = self.best_machine(scene)
                 && let Some(spot) = self.machine_spot(scene, best)
                 && !self.go_to(spot, false)
@@ -557,7 +576,7 @@ impl Rival {
         let broken_machine = machine.and_then(|_| self.best_machine(scene));
         let errands = self.errands(scene);
         let facts = Facts {
-            may_attack: now >= PEACE,
+            may_attack: now >= self.peace_until,
             has_targets: !scene.targets.is_empty(),
             sees_foe: foe.is_some(),
             foe_is_fair: !scene.foe.safe && now >= self.next_foe_rock,
@@ -579,7 +598,11 @@ impl Rival {
             animals: animals.is_some(),
             losing: losing(scene),
         };
-        let wish = choose(facts, &self.who, self.last_wish, &mut self.rng)?;
+        let wish = match scene.tools.moves(self.owner) {
+            // Whoever has a machine in their arms can do nothing else.
+            Some(item) => Wish::SetUp(item),
+            None => choose(facts, &self.who, self.last_wish, &mut self.rng)?,
+        };
 
         let mut task = Task {
             wish,
@@ -611,6 +634,7 @@ impl Rival {
                 task.stand = self.machine_spot(scene, item)?;
             }
             Wish::Gather(supply) => task.stand = self.nearest_supply(scene, supply)?,
+            Wish::SetUp(item) => task.stand = self.way_to_set_up(item, scene)?,
             Wish::Load(item) | Wish::SwitchOn(item) => {
                 task.stand = self.machine_spot(scene, item)?;
             }
@@ -736,6 +760,11 @@ impl Rival {
                 let walls = scene.targets.iter().filter(|t| (1.0..5.0).contains(&t.y));
                 walls.map(|t| (t.distance(corner), *t)).collect()
             }
+            // The tornado walks past the whole front, so it matters only how deep it goes.
+            Item::Storm => {
+                let middle = |t: &Vec3| Vec3::new(t.x, 0.0, 0.0).length();
+                scene.targets.iter().map(|t| (middle(t), *t)).collect()
+            }
             // The load of the plane falls from above.
             _ => scene.targets.iter().map(|t| (-t.y, *t)).collect(),
         };
@@ -802,11 +831,12 @@ impl Rival {
     fn errands(&self, scene: &Scene) -> Vec<(Wish, f32)> {
         let (tools, owner) = (scene.tools, self.owner);
         let carried: u32 = Supply::ALL.iter().map(|s| tools.carries(owner, *s)).sum();
-        let mut found = Vec::new();
+        let mut found: Vec<_> = self.unpacks(scene).collect();
         for item in tools.kit(owner).items() {
             let like = self.who.likes(item);
             let away = tools.body(owner, item).is_some_and(|body| body.away);
-            let works = tools.readiness(owner, item) != Readiness::Broken && !away;
+            let state = tools.readiness(owner, item);
+            let works = !matches!(state, Readiness::Broken | Readiness::Stowed) && !away;
             if like <= 0.0 || !works {
                 continue;
             }
@@ -861,7 +891,7 @@ impl Rival {
     fn best_machine(&self, scene: &Scene) -> Option<Item> {
         let machines = scene.tools.kit(self.owner).items();
         machines
-            .filter(|item| item.way() == Way::Machine)
+            .filter(|item| item.way() == Way::Machine && !scene.tools.waits(self.owner, *item))
             .filter(|item| self.who.likes(*item) > 0.0)
             .max_by(|a, b| self.who.likes(*a).total_cmp(&self.who.likes(*b)))
     }
@@ -996,11 +1026,19 @@ impl Rival {
     fn carry_out(&mut self, task: &mut Task, scene: &Scene, intent: &mut Intent) -> bool {
         let now = self.time();
         let Some(arrived) = task.acting else {
-            let hurries = matches!(task.wish, Wish::SaveRoom | Wish::Hide | Wish::Fetch);
+            let hurries = matches!(
+                task.wish,
+                Wish::SaveRoom | Wish::Hide | Wish::Fetch | Wish::SetUp(_)
+            );
+            self.pace = scene.tools.pace(self.owner);
             if self.go_to(task.stand, hurries) {
                 task.acting = Some(now);
             }
-            return now - task.began < PATIENCE;
+            let patience = match task.wish {
+                Wish::SetUp(_) => CARRIES,
+                _ => PATIENCE,
+            };
+            return now - task.began < patience;
         };
         let since = now - arrived;
         match task.wish {
@@ -1016,6 +1054,7 @@ impl Rival {
                 since < PICK_UP
             }
             Wish::Load(item) | Wish::SwitchOn(item) => self.serve(item, task, scene, intent, since),
+            Wish::SetUp(item) => self.set_up(item, task, scene, intent, since),
             Wish::Shield(item) => self.carry_shield(item, task, scene, intent, since),
             Wish::SaveRoom | Wish::FixMachine | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
@@ -1214,7 +1253,7 @@ impl Rival {
     // --- Movement ---------------------------------------------------------------------------
 
     /// Turns towards a direction. Returns true once there.
-    fn turn(&mut self, yaw: f32, pitch: f32) -> bool {
+    pub(crate) fn turn(&mut self, yaw: f32, pitch: f32) -> bool {
         let most = TURN * STEP;
         let left = (yaw - self.yaw + PI).rem_euclid(TAU) - PI;
         self.yaw += left.clamp(-most, most);
@@ -1241,7 +1280,7 @@ impl Rival {
             self.finder
                 .find(&mut self.nav, self.at, goal, &mut self.path);
         }
-        let mut reach = if run { self.who.run } else { self.who.walk } * STEP;
+        let mut reach = if run { self.who.run } else { self.who.walk } * self.pace * STEP;
         let start = self.at;
         while let Some(&point) = self.path.get(self.path_next) {
             let distance = self.at.ground_distance(point);
@@ -1324,7 +1363,8 @@ fn low(weapon: Weapon, target: Vec3) -> Vec3 {
 fn foe_machines(scene: &Scene, foe: Owner) -> Vec<Vec3> {
     let tools = scene.tools;
     let there = |item: &Item| {
-        item.way() == Way::Machine && tools.readiness(foe, *item) != Readiness::Broken
+        let state = tools.readiness(foe, *item);
+        item.way() == Way::Machine && !matches!(state, Readiness::Broken | Readiness::Stowed)
     };
     let middle = |item| match item {
         Item::Catapult => Some(tools.catapult(foe).middle()),

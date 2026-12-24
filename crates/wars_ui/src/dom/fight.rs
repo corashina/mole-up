@@ -57,6 +57,9 @@ pub(super) struct FightDisplay {
     planks_count: Element,
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
+    /// What the player has in both arms.
+    haul: HtmlElement,
+    haul_name: Element,
     hand: Bar<HAND_PLACES>,
     calls: Bar<CALL_PLACES>,
     garden: Bar<GARDEN_PLACES>,
@@ -79,6 +82,7 @@ pub(super) struct FightDisplay {
     prompt_done: HtmlElement,
     threats: [Threat; MAX_THREATS],
     bearing: HtmlElement,
+    top: Element,
     hints: Element,
     messages: Element,
     refusal: HtmlElement,
@@ -150,6 +154,10 @@ impl FightDisplay {
         let (planks, planks_count) = supply(pictures::PLANKS, words::PLANKS)?;
         let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
+
+        let haul = add_html(&garden.root, "p", "supply haul")?;
+        haul.set_hidden(true);
+        let haul_name = add(&haul, "b", "")?;
 
         let messages = add(&root, "div", "messages")?;
         let refusal = add_html(&messages, "p", "panel refusal")?;
@@ -225,6 +233,8 @@ impl FightDisplay {
             planks,
             planks_count,
             carried,
+            haul,
+            haul_name,
             hand,
             calls,
             garden,
@@ -244,6 +254,7 @@ impl FightDisplay {
             prompt_done,
             threats,
             bearing,
+            top,
             hints,
             messages,
             refusal,
@@ -251,6 +262,11 @@ impl FightDisplay {
             down,
             down_text,
         })
+    }
+
+    /// The lane below the damage of both houses.
+    pub fn top(&self) -> &Element {
+        &self.top
     }
 
     /// Where the cards for new players go.
@@ -317,6 +333,11 @@ impl FightDisplay {
                 kind.set_hidden(many == 0);
                 count.set_text_content(Some(&format!("\u{d7}{many}")));
             }
+        }
+        if changed(&values, shown, |v| v.haul) {
+            self.haul.set_hidden(values.haul.is_none());
+            let name = values.haul.map(words::haul);
+            self.haul_name.set_text_content(name.as_deref());
         }
         if changed(&values, shown, |v| v.tools) {
             self.show_tools(&values, shown)?;
@@ -571,7 +592,7 @@ impl Place {
             Readiness::OnItsWay(seconds) => ("coming", 0, seconds.to_string()),
             Readiness::Broken => ("broken", 0, String::new()),
             Readiness::Empty => ("empty", 0, String::new()),
-            Readiness::Off => ("off", 0, String::new()),
+            Readiness::Off | Readiness::Stowed => ("off", 0, String::new()),
         };
         self.root.set_attribute("data-state", state)?;
         self.root
@@ -579,6 +600,7 @@ impl Place {
         self.seconds.set_text_content(Some(&seconds));
         let ammo = match values.readiness {
             Readiness::Off => Some(words::OFF.to_owned()),
+            Readiness::Stowed => Some(words::STOWED.to_owned()),
             _ => values.ammo.map(words::ammo),
         };
         self.ammo.set_text_content(ammo.as_deref());

@@ -71,7 +71,7 @@ pub fn shelf(w: f32, jars: bool) -> Item {
             }
         }
     }
-    wall(s)
+    wall(("shelf", 50.0), s)
 }
 
 fn globe(s: Shape, at: Vec3) -> Shape {
@@ -194,7 +194,7 @@ pub fn television() -> Item {
         8,
         paint(p::INK),
     );
-    wall(s)
+    wall(("television", 30.0), s)
 }
 
 pub fn lamp(shade: Rgb) -> Item {
@@ -259,7 +259,7 @@ pub fn lamp(shade: Rgb) -> Item {
             cloth(shade),
         );
     }
-    wall(s)
+    wall(("lamp", 7.0), s)
 }
 
 /// Pot plant with bent leaves.
@@ -319,7 +319,7 @@ pub fn plant(h: f32) -> Item {
             .drape((2, 4), leaf(1.0), |_, _| tone)
             .drape((2, 4), leaf(-1.0), |_, _| tone);
     }
-    wall(s)
+    wall(("potted plant", 10.0), s)
 }
 
 pub fn piano() -> Item {
@@ -399,7 +399,7 @@ pub fn piano() -> Item {
     s = candle(s, v(-0.58, 1.245, -0.05), 0.16);
     s = photo(s, v(0.5, 1.245, -0.05), p::WALL_CORAL);
     s = super::seats::stool(s, v(0.0, 0.0, 0.86), p::DOOR_RED);
-    wall(s)
+    wall(("piano", 220.0), s)
 }
 
 /// Grandfather clock.
@@ -495,7 +495,7 @@ pub fn clock() -> Item {
             8,
             gold,
         );
-    wall(s)
+    wall(("grandfather clock", 45.0), s)
 }
 
 /// Suit of armour that nobody is in.
@@ -615,7 +615,7 @@ pub fn armour() -> Item {
             ],
             cloth(p::WALL_NAVY),
         );
-    wall(s)
+    wall(("suit of armour", 30.0), s)
 }
 
 pub fn chandelier() -> Item {
@@ -674,12 +674,13 @@ pub fn chandelier() -> Item {
                 glass,
             );
     }
-    ceiling(s)
+    ceiling(("chandelier", 25.0), s)
 }
 
 /// A lamp that hangs on a wire.
 pub fn pendant(c: Rgb) -> Item {
     ceiling(
+        ("ceiling lamp", 4.0),
         Shape::new()
             .turned(
                 v(0.0, -0.05, 0.0),
@@ -827,7 +828,7 @@ pub fn picture(c: Rgb) -> Item {
                 paint(p::INK),
             ),
     };
-    wall(s)
+    wall(("picture", 4.0), s)
 }
 
 /// Fireplace with logs, a mantel and things on it.
@@ -900,5 +901,5 @@ pub fn fireplace() -> Item {
     s = candle(s, v(-0.62, 1.2, 0.1), 0.2);
     s = candle(s, v(-0.52, 1.2, 0.14), 0.13);
     s = flowers(s, v(0.6, 1.2, 0.08), p::WALL_TEAL, p::BLOSSOM);
-    wall(s)
+    wall(("fireplace", 200.0), s)
 }

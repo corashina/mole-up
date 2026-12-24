@@ -240,12 +240,14 @@ pub enum Fight {
         seconds: f32,
     },
     /// Something runs and is here now: an engine, a hose, a swarm. Report it as often as it moves
-    /// or changes its pitch, always with the same `id` below 1000, until [`Fight::Stops`].
+    /// or changes its pitch, always with the same `id` below 1000, until [`Fight::Stops`]. `level`
+    /// is how much of it there is, 0 to 1.
     Runs {
         id: u32,
         sound: Sound,
         at: Vec3,
         pitch: f32,
+        level: f32,
     },
     /// It does not run any more.
     Stops { id: u32 },
@@ -348,7 +350,7 @@ impl Director {
                 voice,
                 seconds,
             } => self.warn(tool, at, voice, seconds),
-            Fight::Winding { side, at } => self.loop_on(winch(side), Sound::Winch, at, 1.0),
+            Fight::Winding { side, at } => self.loop_on(winch(side), Sound::Winch, at, 1.0, 1.0),
             Fight::Wound { side, at, ready } => {
                 self.loop_off(winch(side));
                 if ready {
@@ -377,7 +379,7 @@ impl Director {
                 }
                 self.play(Sound::PhonePilot, Bus::Effects, voice, 1.35);
             }
-            Fight::PlaneAt { side, at } => self.loop_on(plane(side), Sound::Plane, at, 1.0),
+            Fight::PlaneAt { side, at } => self.loop_on(plane(side), Sound::Plane, at, 1.0, 1.0),
             Fight::PlaneGone { side } => {
                 let id = plane(side);
                 if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
@@ -405,7 +407,8 @@ impl Director {
                 sound,
                 at,
                 pitch,
-            } => self.loop_on(LoopId(id), sound, at, sane_pitch(pitch)),
+                level,
+            } => self.loop_on(LoopId(id), sound, at, sane_pitch(pitch), unit(level)),
             Fight::Stops { id } => self.loop_off(LoopId(id)),
             Fight::Greets { who, at } => self.speaks(
                 who.greeting(),

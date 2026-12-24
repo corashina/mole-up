@@ -359,9 +359,17 @@ fn send(
                 sound,
                 at,
                 pitch: amount,
+                level: voice,
             })
         }),
         "stops" => sound(kind).map(|sound| Event::Fight(Fight::Stops { id: sound as u32 })),
+        // `kind` is "in" or "out", and the place holds rain and wind.
+        "weather" => Some(Event::Weather {
+            rain: at[0],
+            wind: at[1],
+            indoors: kind == "in",
+        }),
+        "thunder" => Some(Event::Thunder),
         "greets" => Person::ALL
             .get(amount as usize)
             .map(|&who| Event::Fight(Fight::Greets { who, at })),

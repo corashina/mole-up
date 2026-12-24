@@ -5,7 +5,7 @@ pub use wars_core::Owner;
 use wars_core::Parcel;
 use wars_levels::Plot;
 use wars_sim::{
-    Board, Burst, BurstKind, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike,
+    Board, Burst, BurstKind, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike, Whirl,
 };
 use wars_tools::{
     Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
@@ -16,6 +16,12 @@ pub const YOU: Owner = Owner::You;
 pub const THEM: Owner = Owner::Neighbour;
 
 pub struct Houses<'a>(&'a Sim);
+
+impl<'a> Houses<'a> {
+    pub fn of(sim: &'a Sim) -> Self {
+        Self(sim)
+    }
+}
 
 impl World for Houses<'_> {
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
@@ -28,6 +34,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
         self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vec3, look: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
+        self.0.parcel(self.0.furniture_ahead(eye, look, reach)?)
     }
 
     fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
@@ -100,6 +110,7 @@ impl Fight {
         let furniture: Vec<_> = furniture
             .map(|b| Furniture {
                 hangs: b.hangs.map(|at| at.to_array().into()),
+                name: b.name,
                 ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
             })
             .collect();
@@ -164,7 +175,9 @@ impl Fight {
                             velocity,
                         });
                     }
-                    Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                    Order::Carry { object, at, yaw } => {
+                        self.sim.hold_furniture(object.into(), at, yaw);
+                    }
                     Order::Drop { object } => self.sim.drop_furniture(object.into()),
                     Order::Give { from: THEM, coins } => self.given += coins,
                     Order::Strike {
@@ -203,6 +216,17 @@ impl Fight {
                         radius,
                         seconds,
                     } => self.sim.eat(at, radius, seconds),
+                    Order::Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    } => self.sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    }),
                     _ => {}
                 }
             }
@@ -274,6 +298,22 @@ impl Fight {
         self.run(seconds);
         self.people[who.index()].intent.fire = false;
         self.run(STEP);
+    }
+
+    /// Puts a thing from your house into your catapult, wherever it is.
+    pub fn serve(&mut self, object: usize) {
+        self.sim
+            .hold_furniture(object, Vec3::new(-4.0, 1.0, 5.0), 0.0);
+        self.sim.drop_furniture(object);
+        let person = &mut self.people[0];
+        person.eye = Vec3::new(-4.0, 1.6, 6.8);
+        person.intent.lifts = true;
+        self.look(YOU, Vec3::new(-4.0, 1.0, 5.0));
+        for act in [true, false, true, false] {
+            self.people[0].intent.act = act;
+            self.run(STEP);
+        }
+        assert_eq!(self.tools.waiting(YOU, Item::Catapult).count(), 1);
     }
 
     /// Puts a person beside their machine, and presses the use key once.

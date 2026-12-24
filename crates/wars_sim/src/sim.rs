@@ -5,7 +5,8 @@ use wars_levels::{House, Plot, Rules};
 
 use crate::{
     Blow, Board, Build, Burst, Doll, Event, Flood, Flying, Furniture, Hole, Intent, Missile,
-    MissileKind, Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Who,
+    MissileKind, Parcel, Person, Piece, RoomState, SimBuilder, Soil, Solid, Strain, Strike, Whirl,
+    Who,
     collapse::Collapse,
     flood::Floods,
     missile,
@@ -19,6 +20,9 @@ use crate::{
 const SHOCK_REACH: f32 = 2.5;
 /// Falling walls throw people as if they weighed this much, in kilograms.
 const FALLING: f32 = 25.0;
+/// Furniture throws people into the air only if it lands with this much energy, in joules. A machine
+/// gives a fridge about twice as much, and arms half of it.
+const SHAKES: f32 = 4000.0;
 /// A [`Strike`] breaks what is this close to its place, in metres.
 const TOUCH: f32 = 0.35;
 /// Half the width of the leaf blower's wind, as the cosine of an angle. Close by it is wider.
@@ -55,6 +59,8 @@ pub struct Sim {
     flying: Vec<Flying>,
     strikes: Vec<Strike>,
     swings: Vec<(Vector, Vector, f32)>,
+    /// Tornadoes of the next step.
+    whirls: Vec<Whirl>,
     /// Leaf blowers of the next step: whose, from where, which way and how far.
     winds: Vec<(Owner, Vector, Vector, f32)>,
     next_id: u32,
@@ -106,6 +112,7 @@ impl Sim {
             flying: Vec::new(),
             strikes: Vec::new(),
             swings: Vec::new(),
+            whirls: Vec::new(),
             winds: Vec::new(),
             next_id: 0,
             boards: Vec::new(),
@@ -152,6 +159,9 @@ impl Sim {
         for (at, direction, energy) in std::mem::take(&mut self.swings) {
             self.hit(at, direction, energy);
         }
+        for whirl in std::mem::take(&mut self.whirls) {
+            self.house.whirl(&whirl);
+        }
         for (owner, from, direction, reach) in std::mem::take(&mut self.winds) {
             self.blow_back(owner, from, direction, reach);
         }
@@ -169,8 +179,10 @@ impl Sim {
         self.people
             .tumble(&self.soil, &mut self.house, &self.solids, &mut self.scratch);
         let you = Who::You;
-        if let Some((feet, _)) = self.people.landed(you) {
-            self.person.lie(feet);
+        if let Some(doll) = self.people.doll(you) {
+            let rises = doll.rises();
+            let feet = self.people.feet(you).unwrap_or(self.person.feet);
+            self.person.lie(feet, rises);
             self.people.stand_at(you, Some(feet), intent.yaw);
         } else {
             let fell_on = self
@@ -207,6 +219,12 @@ impl Sim {
     /// Heavy things that come down close by throw people into the air.
     fn shake_people(&mut self) {
         let shock = |event: &Event| match *event {
+            // A fridge that somebody only pushes away must not throw them over.
+            Event::Hit {
+                kind: MissileKind::Furniture(_),
+                energy,
+                ..
+            } if energy < SHAKES => None,
             Event::Hit { kind, at, .. } => kind.shock().map(|(reach, power)| (at, reach, power)),
             _ => None,
         };
@@ -244,8 +262,8 @@ impl Sim {
         for one in &flying {
             if let MissileKind::Furniture(parcel) = one.missile.kind {
                 let object = usize::from(parcel.object);
-                let pose = Pose::from_parts(one.missile.at, one.rotation());
-                self.house.hold_furniture(object, pose);
+                self.house
+                    .hold_furniture(object, one.missile.at, one.rotation());
                 if one.is_over() {
                     self.house.drop_furniture(object, one.missile.velocity);
                 }
@@ -345,6 +363,11 @@ impl Sim {
         stands
     }
 
+    /// Puts you somewhere else before a fight. [`Sim::go_home`] still leads to the front garden.
+    pub fn start_at(&mut self, feet: Vector) {
+        self.person = Person::new(feet, Owner::You);
+    }
+
     /// Says where somebody besides you stands and which way they look, so that things can hit them.
     /// `None` if nobody is there. While they are down it waits, and [`Sim::landed`] says where they
     /// are instead.
@@ -431,6 +454,12 @@ impl Sim {
     /// Does what [`Sim::hit`] does in the next step, which then also reports it.
     pub fn swing(&mut self, at: Vector, direction: Vector, energy: f32) {
         self.swings.push((at, direction, energy));
+    }
+
+    /// Lets a tornado take loose things along in the next step. Call it in every step for as long as
+    /// it is there.
+    pub fn whirl(&mut self, whirl: Whirl) {
+        self.whirls.push(whirl);
     }
 
     /// Breaks a house where something hits it, as [`Missile`]s do. `energy` is in joules. Returns
@@ -663,24 +692,59 @@ impl Sim {
     }
 
     /// Where a piece of furniture is now, as something to throw.
+    /// `None` if it is broken.
     #[must_use]
     pub fn parcel(&self, object: usize) -> Option<(Parcel, Vector)> {
         let furniture = self.furniture().nth(object)?;
+        if self.house.furniture_broken(object) {
+            return None;
+        }
         let half = furniture.half;
         let radius = libm::cbrtf(half.x * half.y * half.z) * 100.0;
         let parcel = Parcel {
             object: u16::try_from(object).ok()?,
             radius: radius.clamp(15.0, 70.0) as u8,
             kilograms: furniture.mass.clamp(1.0, 250.0) as u8,
+            flat: (furniture.flat() * 100.0).clamp(2.0, 120.0) as u8,
         };
         Some((parcel, self.furniture_pose(object).translation))
     }
 
+    /// The piece of furniture that a straight look meets first, up to `reach` metres away, if somebody
+    /// could take it. `direction` has length 1. Walls hide what is behind them.
+    #[must_use]
+    pub fn furniture_ahead(&self, from: Vector, direction: Vector, reach: f32) -> Option<usize> {
+        /// Pictures and lamps are partly inside their wall or ceiling, in metres.
+        const IN_WALL: f32 = 0.15;
+        let (object, far) = self.house.furniture_ahead(from, direction, reach)?;
+        let hidden = self.look_at(from, direction, (far - IN_WALL).max(0.01));
+        hidden.is_none().then_some(object)
+    }
+
+    /// Whether somebody could take a piece of furniture: it is whole, and nobody holds or throws it.
+    #[must_use]
+    pub fn furniture_usable(&self, object: usize) -> bool {
+        self.house.usable(object)
+    }
+
+    /// Whether a piece of furniture broke, so that nobody can use it any more.
+    #[must_use]
+    pub fn furniture_broken(&self, object: usize) -> bool {
+        self.house.furniture_broken(object)
+    }
+
+    /// How large a piece of furniture looks, as a share of its full size. Broken ones shrink.
+    #[must_use]
+    pub fn furniture_size(&self, object: usize) -> f32 {
+        self.house.furniture_size(object)
+    }
+
     /// Takes a piece of furniture out of the house and holds its middle at a place, for as long as
-    /// somebody carries it. A [`Missile`] with its [`Parcel`] throws it.
-    pub fn hold_furniture(&mut self, object: usize, at: Vector) {
-        let upright = Pose::from_parts(at, Rotation::IDENTITY);
-        self.house.hold_furniture(object, upright);
+    /// somebody carries it. `yaw` is the turn to the right of whoever does. A [`Missile`] with its
+    /// [`Parcel`] throws it.
+    pub fn hold_furniture(&mut self, object: usize, at: Vector, yaw: f32) {
+        self.house
+            .hold_furniture(object, at, Rotation::from_rotation_y(-yaw));
     }
 
     /// Lets go of what somebody holds.
@@ -714,6 +778,12 @@ impl Sim {
             normal,
             owner: Some(self.pieces()[piece].owner),
         })
+    }
+
+    /// Whether any part of a house is less than `reach` metres away.
+    #[must_use]
+    pub fn beside_house(&self, at: Vector, reach: f32) -> bool {
+        self.house.piece_close_to(at, reach).is_some()
     }
 
     /// Points where a house rests on soil. Digging below them brings it down.

@@ -48,6 +48,8 @@ pub enum ToolState {
     Empty,
     /// It works by itself, but nobody has switched it on.
     Off,
+    /// It waits in the shed until somebody carries it to the front garden.
+    Stowed,
 }
 
 /// One tool of the player.
@@ -124,6 +126,15 @@ pub enum Aim {
     },
 }
 
+/// Something from the player's own house.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Named {
+    /// In lower case, such as "fridge".
+    pub name: &'static str,
+    /// How heavy it is.
+    pub kilograms: u8,
+}
+
 /// What the use key does here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it all")]
@@ -131,6 +142,14 @@ pub enum Prompt {
     HoldMachine(Item),
     Load(Item),
     SwitchOn(Item),
+    /// A machine that waits in the shed.
+    CarryOut(Item),
+    /// These four are for whoever carries one: it works from here, there is no room for it, it
+    /// points the wrong way, or this is not the front garden.
+    SetUp,
+    NoRoom,
+    TurnAround,
+    TooFarBack,
     LetGo,
     /// A shield, in front of the player.
     PutDown,
@@ -138,6 +157,12 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    /// Something large that the player carries in both arms from then on.
+    Take(Named),
+    /// Holds the machine that shoots it.
+    PutInto(Item),
+    /// The fire button throws it instead.
+    DropOrThrow,
     OpenDoor,
     CloseDoor,
 }
@@ -150,9 +175,17 @@ impl Prompt {
             Self::HoldMachine(_)
             | Self::Load(_)
             | Self::SwitchOn(_)
+            | Self::CarryOut(_)
+            | Self::SetUp
+            | Self::NoRoom
+            | Self::TurnAround
+            | Self::TooFarBack
             | Self::LetGo
             | Self::PutDown
             | Self::TakePlanks
+            | Self::Take(_)
+            | Self::PutInto(_)
+            | Self::DropOrThrow
             | Self::OpenDoor
             | Self::CloseDoor => false,
         }
@@ -183,6 +216,9 @@ pub enum Refusal {
     NoPlanks,
     /// Holds the machine that needs something.
     NothingToLoad(Item),
+    /// Hold the machine that does not take what the player carries.
+    TooBig(Item),
+    Full(Item),
     PlaneOnItsWay,
     LineBusy,
     NothingToSuck,
@@ -190,6 +226,8 @@ pub enum Refusal {
     AnimalsOut,
     AnimalsRest,
     NoWood,
+    NoRoomThere,
+    FacesAway,
 }
 
 /// Everything the display needs to know about this frame.
@@ -207,6 +245,8 @@ pub struct FightView<'a> {
     pub planks: Option<u8>,
     /// Things for the machines that the player carries, by [`Supply::index`].
     pub carried: [u8; 3],
+    /// What the player carries in both arms.
+    pub haul: Option<Named>,
     /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
@@ -229,6 +269,7 @@ impl Default for FightView<'_> {
             coins: 0,
             planks: None,
             carried: [0; 3],
+            haul: None,
             tools: &[],
             aim: Aim::Look,
             prompt: None,
@@ -296,6 +337,7 @@ pub enum Readiness {
     Broken,
     Empty,
     Off,
+    Stowed,
 }
 
 /// A [`ToolView`] rounded to what the player can see.
@@ -448,6 +490,7 @@ pub struct FightValues {
     pub coins: u32,
     pub planks: Option<u8>,
     pub carried: [u8; 3],
+    pub haul: Option<Named>,
     pub tools: Tools,
     pub phone: Option<PhoneValues>,
     pub aim: AimValue,
@@ -485,6 +528,7 @@ impl FightValues {
             coins: view.coins,
             planks: view.planks,
             carried: view.carried,
+            haul: view.haul,
             tools: Tools::new(view),
             phone,
             aim: match view.aim {
@@ -520,9 +564,11 @@ fn phone_counts_coins(phone: Option<PhoneValues>) -> bool {
 fn phone_line(readiness: Readiness, missing: u32, aim: Aim) -> PhoneLine {
     match readiness {
         Readiness::OnItsWay(seconds) => PhoneLine::OnItsWay(seconds),
-        Readiness::Waiting(_) | Readiness::Broken | Readiness::Empty | Readiness::Off => {
-            PhoneLine::Wait
-        }
+        Readiness::Waiting(_)
+        | Readiness::Broken
+        | Readiness::Empty
+        | Readiness::Off
+        | Readiness::Stowed => PhoneLine::Wait,
         Readiness::Ready if missing > 0 => PhoneLine::CoinsMissing(missing),
         Readiness::Ready if aim == (Aim::Mark { allowed: true }) => PhoneLine::ReadyToCall,
         Readiness::Ready => PhoneLine::PointAtTheirSide,
@@ -544,6 +590,7 @@ impl From<ToolState> for Readiness {
             ToolState::Broken => Self::Broken,
             ToolState::Empty => Self::Empty,
             ToolState::Off => Self::Off,
+            ToolState::Stowed => Self::Stowed,
         }
     }
 }

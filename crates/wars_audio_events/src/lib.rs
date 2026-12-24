@@ -18,7 +18,7 @@ mod used;
 use wars_audio::{
     Director, Ear, Event as Heard, Fight, Line, Material, Missile, Person, Scene, Side, Sound,
 };
-use wars_core::Owner;
+use wars_core::{Air, Owner};
 use wars_rival::Event as Did;
 use wars_sim::{Event, MissileKind, STEP, Sim, Vector};
 use wars_tools::{Item, Solid, Tools};
@@ -43,6 +43,11 @@ const SPLIT: f32 = 150.0;
 /// Joules for the ear when a fallen piece breaks up into rubble.
 const CRUMBLES: f32 = 40.0;
 
+/// Weaker wind than this is not heard, so that a sunny, a foggy and a snowy day are quiet.
+const BREEZE: f32 = 0.3;
+/// The player looks for a roof above them once in so many steps.
+const LOOKS_UP: u32 = 15;
+
 /// Carries events from one fight to the [`Director`]. Make a new one for every fight.
 #[derive(Debug)]
 pub struct SoundLink {
@@ -60,6 +65,11 @@ pub struct SoundLink {
     greets: f32,
     /// Whether they say their own line when they dance next, instead of laughing.
     own_line: bool,
+    /// Whether the player is under a roof, and the steps until they look up again.
+    indoors: bool,
+    looks_up: u32,
+    /// Somebody has won.
+    over: bool,
     /// Who the neighbour is.
     pub person: Person,
 }
@@ -79,8 +89,17 @@ impl SoundLink {
             win_share,
             greets: GREETS,
             own_line: false,
+            indoors: false,
+            looks_up: 0,
+            over: false,
             person: Person::default(),
         }
+    }
+
+    /// The neighbour speaks up only after so many seconds, and laughs the next time they dance.
+    pub fn greets_in(&mut self, seconds: f32) {
+        self.greets = seconds;
+        self.own_line = true;
     }
 
     /// Reports everything that happened in the last step. Call it after each step, also when one
@@ -106,6 +125,12 @@ impl SoundLink {
                 director.event(there.greets());
             }
         }
+        self.over = tools.is_none();
+        if self.looks_up == 0 {
+            self.looks_up = LOOKS_UP;
+            self.indoors = steps::indoors(sim, sim.person().eye());
+        }
+        self.looks_up -= 1;
         if let Some(step) = self.feet.step(sim) {
             director.event(step.into());
         }
@@ -293,6 +318,21 @@ impl SoundLink {
         }
         if size >= ROOM && owner == Owner::Neighbour {
             director.event(there.says(Line::Despair));
+        }
+    }
+
+    /// What the weather sounds like. Call it after each [`Self::step`], also when somebody has won:
+    /// the weather falls silent then and leaves the end to the music. `thunder` tells whether one
+    /// hears thunder far away now.
+    pub fn weather(&mut self, air: Air, thunder: bool, director: &mut Director) {
+        let heard = |strength: f32| if self.over { 0.0 } else { strength };
+        director.event(Heard::Weather {
+            rain: heard(air.rain),
+            wind: heard(((air.wind - BREEZE) / (1.0 - BREEZE)).max(0.0)),
+            indoors: self.indoors,
+        });
+        if thunder && !self.over {
+            director.event(Heard::Thunder);
         }
     }
 

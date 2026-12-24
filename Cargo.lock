@@ -874,6 +874,7 @@ dependencies = [
  "glow",
  "rustc-hash",
  "wars_art",
+ "wars_core",
 ]
 
 [[package]]

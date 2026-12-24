@@ -5,13 +5,15 @@ use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Burst, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike,
-    Vector, Who,
+    Vector, Whirl, Who,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent, obstacles};
+use wars_render::Kind;
+
+use crate::{Dust, Intent, Sky, neighbours, obstacles, opening::Cue, truce::Truce, tumble};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -24,6 +26,8 @@ const TARGETS: usize = 60;
 const LAST_CHANCE: f32 = 2.0;
 /// From the neighbour's feet to their eyes.
 const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
+/// Seconds from the end of the truce until the neighbour may attack.
+const ANSWERS: f32 = 1.5;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -61,7 +65,7 @@ fn load(kind: MissileKind) -> Load {
 }
 
 fn threw(event: &Used) -> bool {
-    matches!(event, Used::Threw { owner, .. } if *owner == Owner::Neighbour)
+    matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
 }
 
 /// What the tools may ask about the houses.
@@ -81,6 +85,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
         self.sim.parcel(self.sim.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vector, look: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.sim.parcel(self.sim.furniture_ahead(eye, look, reach)?)
     }
 
     fn door(&self, owner: Owner) -> Vector {
@@ -122,6 +130,7 @@ pub struct Fight {
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
     dust: Dust,
+    sky: Sky,
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
@@ -140,6 +149,10 @@ pub struct Fight {
     /// Seconds since your house was down.
     lost_for: f32,
     winner: Option<Owner>,
+    /// While both sides still get ready.
+    truce: Option<Truce>,
+    /// How the neighbour acts in the scene before the fight.
+    acts: Option<Seen>,
     /// Seconds since the end.
     over: f32,
 }
@@ -148,9 +161,18 @@ impl Fight {
     /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
     /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
+    pub fn new(
+        mut sim: Sim,
+        houses: [&House; 2],
+        rules: &Rules,
+        kits: [Kit; 2],
+        seed: u64,
+    ) -> Self {
         let plot = Plot::new(houses, rules);
-        let character = Character::of(&houses[Owner::Neighbour.index()].id);
+        let id = &houses[Owner::Neighbour.index()].id;
+        sim.set_build(Owner::You, tumble::build(Kind::Player));
+        sim.set_build(Owner::Neighbour, tumble::build(neighbours::body(id)));
+        let character = Character::of(id);
         let mut tools = Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32);
         tools.stare(Owner::Neighbour, character.machines_stare);
         let rival = Rival::new(
@@ -165,6 +187,7 @@ impl Fight {
             since_throw: f32::INFINITY,
             rival,
             dust: Dust::new(&sim),
+            sky: Sky::new(seed),
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
@@ -177,9 +200,52 @@ impl Fight {
             win_share: rules.win_share,
             lost_for: 0.0,
             winner: None,
+            truce: None,
+            acts: None,
             over: 0.0,
             sim,
         }
+    }
+
+    /// Begins at the back of your garden, with the machines of both sides in their sheds. Call it
+    /// before the first step, with the same houses.
+    pub fn get_ready(&mut self, houses: [&House; 2], rules: &Rules) {
+        let plot = Plot::new(houses, rules);
+        let stalls = |owner: Owner| plot.stalls(owner, houses[owner.index()]);
+        self.tools
+            .stow(Owner::BOTH.map(|owner| stalls(owner).map(Vector::from)));
+        let [x, z] = plot.back(Owner::You);
+        self.sim.start_at(Vector::new(x, 0.0, z));
+        self.rival.keep_peace();
+        self.truce = Some(Truce::new(&self.tools));
+    }
+
+    /// One step of the scene before the fight. Nobody uses a tool, and only what is thrown moves.
+    pub fn play(&mut self, cue: &Cue) {
+        self.since_throw += STEP;
+        self.acts = Some(cue.neighbour);
+        if let Some(missile) = cue.throws {
+            self.sim.launch(missile);
+            self.since_throw = 0.0;
+        }
+        self.sim.set_machines(obstacles::machines(&self.tools));
+        self.sim.step(&wars_sim::Intent::default());
+        self.dust.step(&self.sim, &[], &[]);
+        self.count();
+    }
+
+    /// The scene is over. `missile` is what was still to be thrown in it.
+    pub fn end_scene(&mut self, missile: Option<Missile>) {
+        self.acts = None;
+        if let Some(missile) = missile {
+            self.sim.launch(missile);
+        }
+    }
+
+    /// Seconds for which the neighbour certainly holds fire, while both sides get ready.
+    #[must_use]
+    pub fn truce(&self) -> Option<f32> {
+        self.truce.map(|truce| truce.left())
     }
 
     /// Moves the fight on by one step of the simulation.
@@ -232,13 +298,18 @@ impl Fight {
             self.since_throw = 0.0;
         }
         self.dust.step(&self.sim, used, self.tools.clouds());
+        self.sky.step(&self.tools);
         self.count();
     }
 
     /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
-        let walk = intent.walk();
+        let mut walk = intent.walk();
+        let pace = self.tools.pace(Owner::You);
+        walk.forward *= pace;
+        walk.right *= pace;
+        walk.jump &= self.tools.moves(Owner::You).is_none();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
         let Some(stand) = self.tools.stand(Owner::You) else {
             return walk;
@@ -263,7 +334,9 @@ impl Fight {
     /// Opens or closes the door that you look at. The key then does nothing else.
     fn use_doors(&mut self, intent: &Intent) -> Intent {
         let you = Owner::You;
-        let busy = self.tools.holds(you).is_some() || self.tools.work(you).is_some();
+        let busy = self.tools.holds(you).is_some()
+            || self.tools.moves(you).is_some()
+            || self.tools.work(you).is_some();
         let free = !busy && self.sim.down(you) <= 0.0;
         let look = intent.walk().look();
         self.door = free.then(|| self.sim.door_ahead(look)).flatten();
@@ -320,6 +393,14 @@ impl Fight {
         };
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
+        if self
+            .truce
+            .as_mut()
+            .is_some_and(|truce| truce.step(&self.tools))
+        {
+            self.truce = None;
+            self.rival.end_peace(ANSWERS);
+        }
         let rival = self.rival.view();
         self.sim
             .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
@@ -394,7 +475,9 @@ impl Fight {
                     look,
                     reach,
                 } => self.sim.blow(owner, from, look, reach),
-                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => {
+                    self.sim.hold_furniture(object.into(), at, yaw);
+                }
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
@@ -416,6 +499,17 @@ impl Fight {
                     radius,
                     seconds,
                 } => self.sim.eat(at, radius, seconds),
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => self.sim.whirl(Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                }),
             }
         }
     }
@@ -480,6 +574,8 @@ impl Fight {
 
     /// Brings you back to your garden, for a player who is stuck. Returns whether it did.
     pub fn go_home(&mut self) -> bool {
+        // The short way home is not for machines.
+        self.tools.leave_behind(Owner::You);
         self.sim.go_home()
     }
 
@@ -499,6 +595,15 @@ impl Fight {
 
     pub fn dust_mut(&mut self) -> &mut Dust {
         &mut self.dust
+    }
+
+    #[must_use]
+    pub fn sky(&self) -> &Sky {
+        &self.sky
+    }
+
+    pub fn sky_mut(&mut self) -> &mut Sky {
+        &mut self.sky
     }
 
     #[must_use]
@@ -545,6 +650,9 @@ impl Fight {
     /// The neighbour, `blend` of the way from the step before to the last one.
     #[must_use]
     pub fn neighbour(&self, blend: f32) -> Seen {
+        if let Some(acts) = self.acts {
+            return acts;
+        }
         let (before, now) = (self.rival_before, self.rival.view());
         Seen {
             at: before.at.lerp(now.at, blend),
@@ -636,10 +744,12 @@ fn ground(plot: &Plot, house: &House) -> Ground {
     let [x, z] = plot.half;
     let [west, back, east, front] = house.outline();
     let (low, high) = plot.place_box(owner, [west, 0.0, back], [east, 3.0, front]);
+    let [x0, z0, x1, z1] = house.shed().footprint();
+    let shed = plot.place_box(owner, [x0, 0.0, z0], [x1, 2.0, z1]);
     let [start_x, start_z] = plot.start(owner);
     Ground {
         ground: (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
-        walls: vec![(low.into(), high.into())],
+        walls: vec![(low.into(), high.into()), (shed.0.into(), shed.1.into())],
         start: Vector::new(start_x, 0.0, start_z),
     }
 }

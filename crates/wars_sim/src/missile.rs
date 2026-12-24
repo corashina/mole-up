@@ -42,6 +42,10 @@ const APART: [f32; 2] = [0.14, 0.42];
 /// Things that a leaf blower turns around fly at least this fast, in metres per second.
 const BLOWN: f32 = 13.0;
 
+/// Furniture that flies against a wall or the lawn loses this share of its own energy.
+const WALL_HURTS: f32 = 0.45;
+const LAWN_HURTS: f32 = 0.2;
+
 mod roll;
 
 /// Everything that can fly. A new one needs its numbers here and a model.
@@ -198,6 +202,8 @@ pub struct Flying {
     /// Nothing is left of it.
     gone: bool,
     age: f32,
+    /// Turn to the right of whoever sent it.
+    facing: f32,
     before: Vector,
     /// The shield that it went through last.
     passed: Option<u32>,
@@ -215,6 +221,7 @@ impl Flying {
             spent: false,
             gone: false,
             age: 0.0,
+            facing: libm::atan2f(missile.velocity.x, -missile.velocity.z),
             before: missile.at,
             passed: None,
         }
@@ -233,12 +240,12 @@ impl Flying {
         // Big things turn slowly.
         let speed = 0.9 / self.missile.kind.radius().sqrt();
         let axis = Vector::new(1.0, 0.3, libm::sinf(self.id as f32)).normalize();
-        // Furniture leaves upright, the way somebody held it.
-        let begin = match self.missile.kind {
-            MissileKind::Furniture(_) => 0.0,
-            _ => self.id as f32,
-        };
-        Rotation::from_axis_angle(axis, begin + flown * speed)
+        // Furniture leaves the way somebody held it.
+        if matches!(self.missile.kind, MissileKind::Furniture(_)) {
+            let yaw = Rotation::from_rotation_y(-self.facing);
+            return Rotation::from_axis_angle(axis, flown * speed) * yaw;
+        }
+        Rotation::from_axis_angle(axis, self.id as f32 + flown * speed)
     }
 
     pub(crate) fn is_over(&self) -> bool {
@@ -475,5 +482,13 @@ pub(crate) fn strike(
         energy,
         material: piece.map(|piece| house.structure.pieces[piece].material),
     });
+    if let MissileKind::Furniture(parcel) = blow.kind {
+        let share = if piece.is_some() {
+            WALL_HURTS
+        } else {
+            LAWN_HURTS
+        };
+        house.wear_furniture(parcel.object.into(), energy * share, events);
+    }
     piece.is_some() && house.hit(blow.at, direction, energy, events)
 }

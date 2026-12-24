@@ -1,16 +1,21 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
+use wars_levels::Neighbour;
+use wars_sim::Sim;
 use wars_tools::{
-    Item, JobKind, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool, Use,
+    Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Spot, Supply, Threat as Coming,
+    Tool, Use,
 };
 use wars_ui::fight::{
-    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Prompt, Refusal, Threat, ToolState,
+    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Named, Prompt, Refusal, Threat, ToolState,
     ToolView,
 };
 use wars_ui::guide::Way;
+use wars_ui::opening::{OpeningView, SceneLine};
 
-use crate::Fight;
+use crate::opening::Line;
+use crate::{Fight, Playing};
 
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
@@ -53,12 +58,17 @@ impl Display {
                 coins: fight.coins(you),
                 planks: Some(tools.planks(you) as u8),
                 carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
+                haul: tools.hauls(you).and_then(|haul| match haul.cargo {
+                    Cargo::Thing(thing) => Some(named(sim, thing)),
+                    // The words for the use key say it.
+                    Cargo::Machine(_) => None,
+                }),
                 tools: &[],
                 aim,
                 prompt: match fight.opens_door() {
                     Some(true) => Some((Prompt::OpenDoor, 0.0)),
                     Some(false) => Some((Prompt::CloseDoor, 0.0)),
-                    None => tools.offer(you).map(|offer| (prompt(offer), work)),
+                    None => tools.offer(you).map(|offer| (prompt(sim, offer), work)),
                 },
                 threats,
                 down_s: sim.down(you),
@@ -102,6 +112,7 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
             Readiness::Broken => ToolState::Broken,
             Readiness::Empty => ToolState::Empty,
             Readiness::Off => ToolState::Off,
+            Readiness::Stowed => ToolState::Stowed,
         },
         in_use: match tools.holds(you) {
             Some(machine) => machine == item,
@@ -112,14 +123,33 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
     }
 }
 
-fn prompt(offer: Use) -> Prompt {
+/// What people call a thing from a house, and its weight in kilograms.
+fn named(sim: &Sim, thing: Parcel) -> Named {
+    let known = sim.furniture().nth(thing.object.into());
+    Named {
+        name: known.map_or("thing", |one| one.name),
+        kilograms: thing.kilograms,
+    }
+}
+
+fn prompt(sim: &Sim, offer: Use) -> Prompt {
     match offer {
         Use::TakeHold(item) => Prompt::HoldMachine(item),
         Use::Load(item) => Prompt::Load(item),
         Use::SwitchOn(item) => Prompt::SwitchOn(item),
+        Use::Carry(item) => Prompt::CarryOut(item),
+        Use::SetUp(_, spot) => match spot {
+            Spot::Ready => Prompt::SetUp,
+            Spot::Crowded => Prompt::NoRoom,
+            Spot::Turned => Prompt::TurnAround,
+            Spot::Away => Prompt::TooFarBack,
+        },
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
+        Use::Take(thing) => Prompt::Take(named(sim, thing)),
+        Use::Put(item) => Prompt::PutInto(item),
+        Use::PutDown => Prompt::DropOrThrow,
         Use::Repair(job) => match job.kind {
             JobKind::Hole => Prompt::NailPlanks,
             JobKind::Cracking => Prompt::HoldUpRoom,
@@ -169,6 +199,34 @@ fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
     }
 }
 
+/// What shows before the first attack. `who` is the neighbour.
+#[must_use]
+pub fn before_fight<'a>(playing: &Playing, who: Option<&'a Neighbour>) -> OpeningView<'a> {
+    let waiting = playing.fight.tools().stowed(Owner::You).count();
+    if playing.in_scene() {
+        return OpeningView::Scene(playing.line().and_then(|line| {
+            Some(match line {
+                Line::Street => SceneLine::Street,
+                Line::Quarrel => who.map(|who| SceneLine::Quarrel {
+                    who: &who.who,
+                    says: &who.quarrel,
+                })?,
+                Line::War => SceneLine::War {
+                    machines: waiting > 0,
+                },
+            })
+        }));
+    }
+    match playing.fight.truce() {
+        Some(left) => OpeningView::GettingReady {
+            seconds: left.ceil() as u32,
+            waiting,
+        },
+        None if playing.begins() && playing.fight.winner().is_none() => OpeningView::Begins,
+        None => OpeningView::Nothing,
+    }
+}
+
 /// Why the player's last press did nothing, if that is news.
 #[must_use]
 pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
@@ -183,12 +241,16 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::PlaneOnItsWay => Refusal::PlaneOnItsWay,
             Refused::NoPlanks => Refusal::NoPlanks,
             Refused::NothingToLoad(item) => Refusal::NothingToLoad(item),
+            Refused::TooBig(item) => Refusal::TooBig(item),
+            Refused::Full(item) => Refusal::Full(item),
             Refused::LineBusy => Refusal::LineBusy,
             Refused::NothingToSuck => Refusal::NothingToSuck,
             Refused::NoMetal => Refusal::NoMetal,
             Refused::AnimalsOut => Refusal::AnimalsOut,
             Refused::AnimalsRest => Refusal::AnimalsRest,
             Refused::NoWood => Refusal::NoWood,
+            Refused::NoRoomThere => Refusal::NoRoomThere,
+            Refused::FacesAway => Refusal::FacesAway,
         }),
         _ => None,
     })

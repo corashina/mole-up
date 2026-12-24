@@ -8,16 +8,17 @@ use crate::detail;
 use crate::mesh::Material;
 use crate::palette::{self, Rgb};
 use crate::texture;
+use crate::weather;
 use glam::Vec3;
 
 /// Joints a single draw can use. Rigid models use joint 0 only.
-pub const MAX_JOINTS: usize = 16;
+pub const MAX_JOINTS: usize = 19;
 
 /// Rooms with a lamp that one picture can have.
 pub const LAMPS: usize = 12;
 
 /// Moving parts of a character, or the single place of a fixed model.
-const JOINTS: &str = "uniform mat4 u_joints[16];
+const JOINTS: &str = "uniform mat4 u_joints[19];
 mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
 float crack() { return 0.0; }";
 
@@ -73,7 +74,7 @@ fn with_placing(source: &str, p: Placing) -> String {
         Placing::Joints => JOINTS,
         Placing::Pieces => PIECES,
     };
-    source.replace("//JOINT", code)
+    weather::with_shelter(&source.replace("//JOINT", code))
 }
 
 /// Side length of the one shadow map, in texels.
@@ -103,7 +104,12 @@ uniform mat4 u_shadow_proj;
 uniform mat4 u_rooms[12];
 // Seconds, strength, and half the size of the plot.
 uniform vec4 u_wind;
+// How wet and how white the ground is, and how much of the danger shows through fog.
+uniform vec4 u_cover;
 //JOINT
+//SHELTER
+// How far the sky is open to rain and snow.
+out float v_sky;
 out vec3 v_world;
 out vec3 v_local;
 out vec3 v_normal;
@@ -128,6 +134,8 @@ void main() {
         float t = u_wind.x * 1.7 + dot(w.xz, vec2(0.55, 0.35));
         float gust = 0.6 + 0.4 * sin(u_wind.x * 0.37 + w.x * 0.11);
         w.xz += u_wind.y * leaves * gust * vec2(sin(t) + 0.5 * sin(t * 2.7 + w.y * 3.0), cos(t * 0.8));
+        // A strong wind bends the tops over.
+        w.x += (u_wind.y - 1.0) * leaves * (1.2 + gust * sin(u_wind.x * 0.9 + w.x * 0.2));
     }
     v_world = w.xyz;
     v_normal = mat3(m) * a_normal.xyz;
@@ -160,6 +168,7 @@ void main() {
         if (all(greaterThan(before, u_rooms[i][0].xyz)) && all(lessThan(before, u_rooms[i][1].xyz)))
             v_lamp = vec4(u_rooms[i][2].xyz, 1.0);
     }
+    v_sky = u_cover.x + u_cover.y > 0.0 ? 1.0 - roof(before) : 0.0;
     gl_Position = u_view_proj * w;
 }";
 
@@ -217,6 +226,7 @@ in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_shadow;
 in vec4 v_lamp;
+in float v_sky;
 flat in float v_material;
 flat in float v_crack;
 flat in int v_side;
@@ -248,6 +258,7 @@ uniform sampler2D u_yard;
 uniform vec4 u_plot;
 // Metres from the eye that have the finest detail. 0 on a slow PC.
 uniform vec4 u_near;
+uniform vec4 u_cover;
 out vec4 frag;
 
 const int GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
@@ -260,6 +271,9 @@ void main() {
     vec3 v = to_eye / dist;
     float open = v_color.a;
     int kind = int(v_material + 0.5);
+    // How much of the haze a warning on the ground breaks through.
+    float warns = 0.0;
+    float puddle = 0.0;
 
     if (kind == GLOW) {
         base *= 1.7;
@@ -309,6 +323,27 @@ void main() {
         // Lean the normal against the slope.
         n = normalize(n - (look.x * 4.0 - 2.0) * v_across - (look.y * 4.0 - 2.0) * v_up);
         float shiny = GLOSS[kind];
+        float wet = u_cover.x * v_sky * smoothstep(0.25, 0.75, open);
+        if (wet > 0.0) {
+            // Darker and a little shiny, most of all on what faces up. Puddles stand on the lawn.
+            float up = smoothstep(-0.2, 0.9, v_normal.y);
+            base *= 1.0 - wet * (0.16 + 0.26 * up);
+            shiny = max(shiny, wet * (0.12 + 0.38 * up));
+            if (abs(v_world.y) < 0.02 && v_normal.y > 0.95 && (kind == GRASS || kind == GRIT || kind == SOFT)) {
+                float deep = textureLod(u_pattern, v_world.xz * 0.15 + 0.37, 0.0).r;
+                float still = smoothstep(0.645, 0.67, deep + (stain - 0.5) * 0.08);
+                puddle = still * min(wet * 1.4, 1.0);
+                base *= 1.0 - 0.4 * puddle;
+                n = normalize(mix(n, vec3(0.0, 1.0, 0.0), still));
+            }
+        }
+        float white = u_cover.y * v_sky * smoothstep(0.30, 0.65, open);
+        if (white > 0.0) {
+            // Snow lies on what faces up, with a ragged edge.
+            float lies = smoothstep(0.0, 0.16, white * 1.1 - 0.34 * stain - 1.1 * (1.0 - smoothstep(0.1, 0.75, v_normal.y)));
+            base = mix(base, vec3(0.62, 0.69, 0.80) * (0.84 + 0.32 * look.z), lies);
+            shiny *= 1.0 - lies;
+        }
 
         // Things stand on the ground, not over it: the lawn is darker around them, and so is
         // the foot of a wall.
@@ -371,8 +406,8 @@ void main() {
         glint += shiny * (u_sun * lit * key * pow(max(dot(n, h), 0.0), tight) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
         base = base * light + glint * 0.6;
-        // Glass, metal and enamel show the sky, its clouds and the meadow.
-        if (kind == SHINY) {
+        // Glass, metal, enamel and puddles show the sky, its clouds and the meadow.
+        if (kind == SHINY || puddle > 0.0) {
             vec3 r = reflect(-v, n);
             float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
             vec3 seen = mix(u_horizon, u_zenith, smoothstep(0.0, 0.6, r.y));
@@ -380,7 +415,7 @@ void main() {
             seen = mix(u_ground * 0.45, seen, smoothstep(-0.06, 0.03, r.y));
             float bent = 1.0 - clamp(dot(n, v), 0.0, 1.0);
             float share = (0.26 + 0.60 * bent * bent * bent) * mix(0.4, 1.0, open) * (1.0 - 0.75 * min(v_lamp.w, 1.0)) * (1.0 - deep);
-            base = mix(base, seen, share);
+            base = mix(base, seen, kind == SHINY ? share : min(share * 2.2, 0.8) * puddle);
         }
 
         float top = smoothstep(0.1, 0.4, v_normal.y);
@@ -390,13 +425,21 @@ void main() {
             base *= 1.0 - 0.8 * mark.w * (1.0 - smoothstep(0.55, 1.0, r));
             float ring = 1.0 - smoothstep(0.02, 0.05, abs(r - 1.0));
             base = mix(base, vec3(0.85, 0.10, 0.04), ring * top * mark.w);
+            warns = max(warns, ring * top);
         }
+    }
+
+    // Below 0 it is something that the player can take, and glows, most of all at its edges.
+    if (v_crack < -0.01) {
+        float edge = 1.0 - clamp(dot(normalize(v_normal), v), 0.0, 1.0);
+        float beat = 0.65 + 0.35 * sin(u_air.z * 4.5);
+        base += vec3(1.0, 0.72, 0.30) * -v_crack * beat * (0.36 + 0.75 * edge * edge);
     }
 
     // Haze, brighter towards the sun. What is near stays clear.
     float sunward = max(dot(-v, u_sun_dir), 0.0);
     vec3 haze = u_fog.rgb + u_sun * u_air.y * sunward * sunward * sunward * sunward;
-    base = mix(haze, base, exp(-max(dist - u_air.x, 0.0) * u_fog.w));
+    base = mix(haze, base, max(exp(-max(dist - u_air.x, 0.0) * u_fog.w), warns * u_cover.z));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
     // The distance is for the light in the air. A canvas ignores it.
     frag = vec4(grade(base), sqrt(min(dist / REACH_METRES, 1.0)));
@@ -446,6 +489,10 @@ uniform vec3 u_horizon;
 uniform vec3 u_sun;
 // As for solid things. The last number is how dark the night is.
 uniform vec4 u_air;
+// Colour of the fog as it is on solid things, and how much of it there is.
+uniform vec4 u_mist;
+// How overcast it is.
+uniform vec4 u_clouds;
 out vec4 frag;
 
 void main() {
@@ -463,7 +510,7 @@ void main() {
         float h = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
         float r = length(fract(g) - 0.5);
         float twinkle = 0.7 + 0.3 * sin(u_air.z * 2.0 + h * 900.0);
-        c += u_air.w * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
+        c += u_air.w * (1.0 - u_clouds.x) * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
     }
     // The disc of the sun or moon.
     vec3 disc = mix(vec3(1.0, 0.93, 0.72), vec3(0.93, 0.95, 1.0), u_air.w);
@@ -473,15 +520,18 @@ void main() {
         vec2 p = (d.xz / (d.y + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19;
         float thick = texture(u_sheet, p).r;
         // The sun finds a gap.
-        float cover = smoothstep(0.50, 0.585, thick) * (1.0 - 0.85 * smoothstep(0.90, 0.99, s));
+        float cover = smoothstep(0.50 - 0.52 * u_clouds.x, 0.585 - 0.34 * u_clouds.x, thick) * (1.0 - 0.85 * (1.0 - u_clouds.x) * smoothstep(0.90, 0.99, s));
         // Thicker towards the sun means shade on this side.
         float shade = clamp((texture(u_sheet, p + u_sun_dir.xz * 0.03).r - thick) * 5.0 + 0.42 + (thick - 0.55) * 1.6, 0.0, 1.0);
+        // Heaps in a full sky run into each other.
+        shade += (0.5 - shade) * 0.35 * u_clouds.x;
         vec3 bright = min(u_sun * 0.42 + c * 0.35 + 0.16 * day, vec3(1.15));
         vec3 dark = mix(c, u_top * 0.55 + u_horizon * 0.42, 0.75);
         vec3 body = mix(bright, dark, shade);
         body += u_sun * 0.25 * pow(s, 6.0) * (1.0 - cover * 0.5);
         c = mix(c, body, cover * smoothstep(0.015, 0.14, d.y) * 0.94);
     }
+    c = mix(c, u_mist.rgb, u_mist.a * (1.0 - 0.45 * smoothstep(0.05, 0.8, d.y)));
     frag = vec4(grade(c), 1.0);
 }";
 

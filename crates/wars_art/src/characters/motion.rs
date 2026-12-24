@@ -5,13 +5,23 @@
 
 use super::fight::{self, carry};
 use super::people::{
-    CAMPER, DOG_OWNER, FARMER, GARDENER, HOMEOWNER, MILLIONAIRE, PENSIONER, PEST, SURFER, TV_FAN,
+    CAMPER, DOG_OWNER, FARMER, GARDENER, GRANDPA, HOMEOWNER, MILLIONAIRE, PENSIONER, PEST, PLAYER,
+    SON, SURFER, TV_FAN,
 };
 use super::rig::*;
 use super::{Action, Kind, Turn};
 use crate::shader::MAX_JOINTS;
-use glam::{Quat, Vec3, vec3};
+use glam::{EulerRot, Quat, Vec3, vec3};
 use std::f32::consts::{PI, TAU};
+
+/// The measurements of everybody on two legs.
+pub(super) fn rig(kind: Kind) -> Option<&'static Rig> {
+    match kind {
+        Kind::Dog => None,
+        Kind::Homeowner => Some(&HOMEOWNER),
+        _ => Some(manner(kind).rig),
+    }
+}
 
 /// Position in a loop, 0 to 1. Works for negative times too.
 pub fn phase(t: f32, period: f32) -> f32 {
@@ -549,6 +559,39 @@ fn manner(kind: Kind) -> Manner {
             busy: [true, false],
             fidget: Vec3::ZERO,
         },
+        // Slow, stiff steps. Strokes his beard while he thinks about the target.
+        Kind::Grandpa => Manner {
+            rig: &GRANDPA,
+            walk: [1.45, 0.13, 0.05, 0.012, 0.09],
+            stoop: 0.12,
+            loose: 1.0,
+            hands: [vec3(0.10, 1.02, 0.44), vec3(0.225, 0.83, 0.02)],
+            grips: [Vec3::Y, HIP],
+            busy: [false, true],
+            fidget: vec3(0.0, 0.05, 0.0),
+        },
+        // Skips along. Both hands behind the head, as if nothing could go wrong.
+        Kind::Son => Manner {
+            rig: &SON,
+            walk: [0.56, 0.19, 0.12, 0.034, 0.12],
+            stoop: -0.06,
+            loose: 1.0,
+            hands: [vec3(0.10, 0.99, -0.16); 2],
+            grips: [Vec3::Y; 2],
+            busy: [false; 2],
+            fidget: Vec3::ZERO,
+        },
+        // You stand ready for the next throw.
+        Kind::Player => Manner {
+            rig: &PLAYER,
+            walk: [0.56, 0.22, 0.05, 0.02, 0.05],
+            stoop: 0.0,
+            loose: 1.0,
+            hands: [vec3(0.30, 0.72, 0.10); 2],
+            grips: [Vec3::Z; 2],
+            busy: [false; 2],
+            fidget: Vec3::ZERO,
+        },
         // A proper waddle, and a pat on the belly.
         _ => Manner {
             rig: &PEST,
@@ -642,6 +685,28 @@ fn neighbour(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
                     }
                 }
                 Kind::TvFan => s.lids = 0.30,
+                Kind::Grandpa => peer(&mut s, rig, t),
+                Kind::Son => {
+                    // Leans back, and kicks at the grass with one foot.
+                    let kick = key(
+                        phase(t, 2.3),
+                        &[
+                            (0.0, 0.0),
+                            (0.2, -0.6),
+                            (0.32, 1.0),
+                            (0.55, 0.0),
+                            (1.0, 0.0),
+                        ],
+                    );
+                    let sway = wave(t, 2.3, 0.3);
+                    s.shift.x -= 0.02;
+                    s.lean.x -= 0.04;
+                    s.lean.z += 0.05 * sway;
+                    s.head.z -= 0.08 * sway;
+                    s.feet[0].at = vec3(0.02, 0.05 * kick.abs(), 0.03 + 0.11 * kick);
+                    s.feet[0].pitch = -0.35 * kick;
+                    s.elbows = [vec3(1.0, 0.25, 0.1); 2];
+                }
                 // Chews the straw.
                 Kind::Gardener => s.mouth.y = 1.0 + 0.35 * wave(t, 0.62, 0.15),
                 _ => {}
@@ -716,7 +781,9 @@ fn neighbour(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
         rot: Quat::IDENTITY.slerp(lag.rot, k),
         ..Turn::default()
     };
-    s.sway = if kind == Kind::TvFan {
+    s.sway = if Kind::FAMILY.contains(&kind) {
+        tail(action, t, lag.rot)
+    } else if kind == Kind::TvFan {
         // The quilt folds up on the lawn when they crouch.
         let low = 1.0 + 1.2 * s.shift.y.min(0.0);
         Turn {
@@ -734,6 +801,57 @@ fn neighbour(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
     let mut turns = solve(rig, &s);
     turns[0] = root;
     turns
+}
+
+/// Grandpa strokes his beard, and now and then shades his eyes and looks for the next target.
+fn peer(s: &mut Stance, rig: &Rig, t: f32) {
+    let p = phase(t, 6.6);
+    let up = key(
+        p,
+        &[
+            (0.0, 0.0),
+            (0.24, 0.0),
+            (0.33, 1.0),
+            (0.84, 1.0),
+            (0.93, 0.0),
+            (1.0, 0.0),
+        ],
+    );
+    if let Hand::Free { at, grip } = s.hands[0] {
+        // Beside the temple, so that the face stays free.
+        let shade = vec3(rig.ear.x + 0.03, rig.eyes.y + 0.04, rig.eyes.z - 0.02);
+        s.hands[0] = Hand::Free {
+            at: at.lerp(shade, up),
+            grip: grip.lerp(vec3(-0.5, 0.0, 1.0), up),
+        };
+        s.elbows[0] = s.elbows[0].lerp(vec3(1.0, 0.1, 0.0), up);
+    }
+    s.lean.x += 0.08 * up;
+    s.head.x -= 0.05 * up;
+    s.lids = 0.35 * up;
+}
+
+/// The end of the scarf hangs down the back and flies behind whoever is quick. It never goes
+/// forward, because the back is there.
+fn tail(action: Action, t: f32, lag: Quat) -> Turn {
+    let (out, beat) = match action {
+        Action::Run | Action::Panic => (0.80, 0.25),
+        Action::Walk => (0.22, 0.56),
+        Action::Gloat => (0.35, 0.45),
+        Action::Fall | Action::Hide => (0.0, 1.0),
+        _ => (0.06, 2.6),
+    };
+    let flap = out * (1.0 + 0.25 * wave(t, beat, 0.0));
+    let (_, _, roll) = lag.to_euler(EulerRot::YXZ);
+    let rot = euler(vec3(
+        flap,
+        0.0,
+        1.5 * roll + 0.18 * out * wave(t, beat * 2.0, 0.1),
+    ));
+    Turn {
+        rot,
+        ..Turn::default()
+    }
 }
 
 /// Anger lowers the brows, and surprise lifts them.

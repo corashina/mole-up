@@ -1,7 +1,7 @@
 use glam::Vec3;
-use wars_core::{GRAVITY, Owner};
+use wars_core::{GRAVITY, Owner, Parcel};
 
-use crate::{STEP, Tuning, aim, over};
+use crate::{Cargo, Pile, STEP, Tuning, aim, over};
 
 /// Every shot goes up at this angle, in radians. Only the turn and the power change.
 /// It is steep, so that stones clear the fence and shields and come down on roofs.
@@ -11,6 +11,11 @@ pub const ANGLE: f32 = 0.96;
 pub const SPEED: [f32; 2] = [8.5, 18.5];
 /// The stone leaves this high above the place where the catapult stands, in metres.
 const MUZZLE: f32 = 1.6;
+/// The arm is down so many seconds after a shot, and then something takes so long to get into the pot.
+const WOUND: f32 = 8.0;
+const FILLS: f32 = 0.5;
+/// The pot is this far behind the middle and this high, in metres.
+const POT: [f32; 2] = [2.0, 0.7];
 /// It turns this far to each side from looking straight over the fence.
 const TURN: f32 = 1.2;
 /// How fast it turns to the next place, in radians per second.
@@ -46,6 +51,8 @@ pub struct Catapult {
     next: Option<[f32; 2]>,
     /// Stones that lie ready for it.
     pub loads: u32,
+    /// Things from a house that go before them. The first one lies in the pot.
+    pub things: Pile,
     pub state: CatapultState,
     pub health: u32,
     /// Seconds between two shots, from one stone leaving until the next can be aimed.
@@ -68,6 +75,7 @@ impl Catapult {
             power: 0.0,
             next: None,
             loads: 0,
+            things: Pile::default(),
             state: CatapultState::Ready,
             health: Self::HEALTH + tuning.health,
             load: Self::LOAD * tuning.wait,
@@ -84,6 +92,34 @@ impl Catapult {
     #[must_use]
     pub fn middle(&self) -> Vec3 {
         self.at + Vec3::Y * 0.8
+    }
+
+    /// Everything that it can shoot.
+    #[must_use]
+    pub fn stored(&self) -> u32 {
+        self.loads + self.things.count()
+    }
+
+    /// How far the first thing is on its way into the pot, from 0 to 1. Somebody has to wind the arm
+    /// down first.
+    pub(crate) fn filled(&self) -> f32 {
+        match self.state {
+            CatapultState::Loading { left } => ((self.load - left - WOUND) / FILLS).clamp(0.0, 1.0),
+            _ => 1.0,
+        }
+    }
+
+    /// Whether the first thing lies in the pot.
+    #[must_use]
+    pub fn is_filled(&self) -> bool {
+        self.filled() >= 1.0
+    }
+
+    /// The middle of a thing that lies in the pot, while the arm is down.
+    pub(crate) fn pot(&self, thing: Parcel) -> Vec3 {
+        let [back, up] = POT;
+        let flat = Cargo::Thing(thing).flat();
+        self.at - aim::launch(self.yaw, 0.0, back) + Vec3::Y * (up + flat)
     }
 
     /// Share of the wait that is left, from 1 to 0.

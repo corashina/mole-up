@@ -125,7 +125,7 @@ pub fn bath() -> Item {
         },
         |_, j| cloth(if j == 1 { p::EYE_WHITE } else { p::WALL_CORAL }),
     );
-    wall(s)
+    wall(("bathtub", 90.0), s)
 }
 
 pub fn toilet() -> Item {
@@ -216,7 +216,7 @@ pub fn toilet() -> Item {
         0.17,
         cloth(p::EYE_WHITE),
     );
-    wall(s)
+    wall(("toilet", 35.0), s)
 }
 
 /// Wash-stand with a mirror, a toothbrush and a towel.
@@ -314,15 +314,18 @@ pub fn washstand() -> Item {
             5,
             gold,
         );
-    wall(s.drape(
-        (6, 6),
-        |a, b| {
-            v(
-                0.33 + a * 0.18,
-                0.5 + b * 0.51,
-                -0.16 + 0.014 * (a * 12.0).cos(),
-            )
-        },
-        |_, j| cloth(if j == 1 { p::EYE_WHITE } else { p::WALL_TEAL }),
-    ))
+    wall(
+        ("washstand", 40.0),
+        s.drape(
+            (6, 6),
+            |a, b| {
+                v(
+                    0.33 + a * 0.18,
+                    0.5 + b * 0.51,
+                    -0.16 + 0.014 * (a * 12.0).cos(),
+                )
+            },
+            |_, j| cloth(if j == 1 { p::EYE_WHITE } else { p::WALL_TEAL }),
+        ),
+    )
 }

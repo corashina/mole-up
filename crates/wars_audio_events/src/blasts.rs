@@ -20,7 +20,7 @@ pub fn sound(kind: BurstKind) -> Sound {
         BurstKind::Stars => Sound::RocketBangs,
         BurstKind::Backfire => Sound::Backfire,
         BurstKind::Foam => Sound::Foam,
-        BurstKind::Lightning => Sound::Lightning,
+        BurstKind::Lightning => Sound::MagnetZaps,
         BurstKind::Dust => Sound::DustBag,
     }
 }

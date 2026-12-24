@@ -10,7 +10,7 @@ use super::{Doll, PIECE, whole, wobble};
 pub(super) const STIFF: f32 = 7.0;
 /// How strong muscles are: for a body that was just hit and stands, in the air, and lying.
 const STANDS: f32 = 160.0;
-const FLIES: f32 = 75.0;
+const FLIES: f32 = 130.0;
 const LIES: f32 = 5.0;
 /// For this many seconds after a hit they still try to stand.
 const SHOCKED: f32 = 0.16;

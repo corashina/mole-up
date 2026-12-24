@@ -70,6 +70,19 @@ Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads a
 
 The dog cannot fight. It has fewer moves.
 
+### Your family
+
+`Kind::FAMILY` lists the people who fight for you. They have the same moves as the neighbours. The player mostly sees them from behind, 3 to 12 m away, so judge them from there.
+
+| `Kind` | Look | Idle |
+|---|---|---|
+| `Grandpa` | long and bent like a hook, bald with two white wings of hair, pointed beard, monocle, brown trousers up to the hump | strokes the beard, then shades one eye and looks for a target |
+| `Son` | 1.25 m, stick legs, yellow cap on backwards, cream shorts, red sneakers | hands behind the head, kicks at the grass |
+
+- The mark of the family is a yellow scarf with teal stripes (`scarf` in `characters/people.rs`) over a teal checked shirt, like your own sleeves. No neighbour may wear it, and every new member of the family must.
+- Its end hangs down the back and flies up when they run (`tail` in `characters/motion.rs`).
+- They come on top of a neighbour, so they stay cheaper than any of them: at most 2,700 triangles, about 900 from afar and about 400 in the shadow.
+
 ### Moves
 
 | Action | Use it for |
@@ -86,7 +99,7 @@ The dog cannot fight. It has fewer moves.
 - The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
 - A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies. `clear`, `belly` and `back` keep hands out of hats and bellies, and people on top of the lawn when they lie.
 - How somebody walks and stands is a `Manner` in `characters/motion.rs`.
-- To see them, open the scenes "Neighbour" and "All ten" of the viewer.
+- To see them, open the scenes "Neighbour", "Everybody" and "Your family" of the viewer.
 
 ## Animals
 
@@ -135,6 +148,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
 - The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
+- A storm (`tools/storm.rs`) is one model with joints: heaps of cloud, a bolt, rings that turn, dust and planks. It is light enough to stand out from its own dark sky.
 - The test `models_stay_small` has a triangle limit for each tool.
 
 ![Hands](../../docs/art/hands.jpg)
@@ -160,6 +174,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
+| Weather: overcast, rain, snow, fog, wind, wet and white ground | `weather.rs`, `shader.rs`, `wars_render/src/weather.rs` | yes |
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
 | God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
 

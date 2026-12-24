@@ -3,6 +3,8 @@
 //! that this measures.
 //! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here]
 //!
+//! Both sides begin behind their houses with their machines in the shed, as in the game.
+//!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has the same number of tools, bought in the order of the shop. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses.
@@ -12,12 +14,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use wars_core::{Owner, Parcel, Who};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Foe, Rival, Scene, Yard};
-use wars_sim::{Burst, Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
+use wars_sim::{Burst, Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
 use wars_tools::{
     BurstKind, Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tools, Vec3, Wall, World,
 };
 
 const WIN: f32 = 0.7;
+/// As in the game: nobody attacks for so many seconds, and longer for each machine in the shed.
+const PEACE: [f32; 2] = [20.0, 14.0];
 const COINS_FOR_A_HOUSE: f32 = 700.0;
 /// Fights that take longer end without a winner, in seconds.
 const LIMIT: f32 = 900.0;
@@ -184,6 +188,9 @@ fn fight(
     let mut sim = Sim::new(houses, &campaign.rules);
     let on_side = |owner: Owner, x: f32, z: f32| Vec3::new(x * owner.sign(), 0.0, z * owner.sign());
     let mut tools = Tools::with_kits(Owner::BOTH.map(wars_tools::Yard::new), kits, seed as u32);
+    let stalls = |owner: Owner| plot.stalls(owner, houses[owner.index()]);
+    tools.stow(Owner::BOTH.map(|owner| stalls(owner).map(Vec3::from_array)));
+    let peace = PEACE[0] + PEACE[1] * tools.stowed(Owner::You).count() as f32;
     for owner in Owner::BOTH {
         tools.stare(owner, people[owner.index()].machines_stare);
     }
@@ -192,14 +199,17 @@ fn fight(
         let (a, b) = (on_side(owner, -x, 0.5), on_side(owner, x, z));
         let [west, back, east, front] = houses[owner.index()].outline();
         let (min, max) = plot.place_box(owner, [west, 0.0, back], [east, 0.0, front]);
-        let [sx, sz] = plot.start(owner);
+        let [sx, sz] = plot.back(owner);
         let yard = Yard {
             ground: (a.min(b), a.max(b)),
             walls: vec![(min.into(), max.into())],
             start: Vec3::new(sx, 0.0, sz),
         };
         let who = people[owner.index()].clone();
-        Rival::new(owner, who, yard, seed * 2 + owner.index() as u64)
+        let mut rival = Rival::new(owner, who, yard, seed * 2 + owner.index() as u64);
+        rival.keep_peace();
+        rival.end_peace(peace);
+        rival
     });
 
     let mut coins = [0.0_f32; 2];
@@ -316,7 +326,7 @@ fn fight(
                 Order::KnockOver { who, push } => {
                     sim.knock_over(WHO[who.side().index()], push);
                 }
-                Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => sim.hold_furniture(object.into(), at, yaw),
                 Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
                     from,
@@ -355,9 +365,32 @@ fn fight(
                     radius,
                     seconds,
                 } => sim.eat(at, radius, seconds),
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => {
+                    last_hit[Owner::of_side(at.z).index()] = Item::Storm.id();
+                    sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    });
+                }
             }
         }
         for seen in tools.events() {
+            if let Event::Used {
+                owner,
+                item: Item::Storm,
+                moment: Moment::Works,
+                ..
+            } = *seen
+            {
+                counts[owner.index()].uses(Item::Storm.id());
+            }
             if let Event::Used {
                 owner,
                 item: item @ (Item::Moles | Item::Dog | Item::Goats | Item::Bees),
