@@ -9,8 +9,11 @@ test("a player who throws rocks and calls planes wins, and the win is saved", as
   await attack(page);
   // The neighbour may win too. A real player would try again.
   for (let again = 0; again < 3 && (await state(page)).winner === "neighbour"; again += 1) {
+    await checkFrameWork(page, "work in a lost fight");
     await page.getByRole("button", { name: "Try again" }).click();
+    // Loading has a limit of its own.
     await page.waitForFunction(() => window.gameState().winner === null && window.gameState().drawn);
+    await startTiming(page);
     await attack(page);
   }
   expect(await state(page)).toMatchObject({ winner: "you" });
