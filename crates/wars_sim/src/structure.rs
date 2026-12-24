@@ -254,7 +254,7 @@ fn bounds(points: impl Iterator<Item = Vector>) -> (Vector, Vector) {
 }
 
 fn overlap(a: (Vector, Vector), b: (Vector, Vector)) -> bool {
-    a.0.cmple(b.1).all() && b.0.cmple(a.1).all()
+    (0..3).all(|i| a.0[i] <= b.1[i] && b.0[i] <= a.1[i])
 }
 
 /// A piece while bonds are sought.
@@ -286,22 +286,14 @@ impl Shape {
 
 /// Pieces whose bounds overlap, each pair from low to high index and in this order.
 fn close_pairs(shapes: &[Shape]) -> Vec<(usize, usize)> {
-    // From front to back, most pieces are past each other after a few steps.
-    let mut order: Vec<usize> = (0..shapes.len()).collect();
-    order.sort_by(|&a, &b| shapes[a].bounds.0.z.total_cmp(&shapes[b].bounds.0.z));
     let mut pairs = Vec::new();
-    for (n, &a) in order.iter().enumerate() {
-        let one = shapes[a].bounds;
-        for &b in &order[n + 1..] {
-            if shapes[b].bounds.0.z > one.1.z {
-                break;
-            }
-            if overlap(one, shapes[b].bounds) {
-                pairs.push((a.min(b), a.max(b)));
+    for (a, one) in shapes.iter().enumerate() {
+        for (b, other) in shapes.iter().enumerate().skip(a + 1) {
+            if overlap(one.bounds, other.bounds) {
+                pairs.push((a, b));
             }
         }
     }
-    pairs.sort_unstable();
     pairs
 }
 

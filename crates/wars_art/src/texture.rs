@@ -158,7 +158,6 @@ impl Noise {
     }
 
     /// The height from 0 to 1. `u` and `v` go from 0 to 1 too.
-    #[inline]
     pub(crate) fn at(&self, u: f32, v: f32) -> f32 {
         let (x, y) = (u * self.size[0], v * self.size[1]);
         let (xi, yi) = (x as i32, y as i32);
