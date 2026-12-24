@@ -411,18 +411,44 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     grass(&mut m, p, grounds, &mut rng);
     scatter(&mut m, p, grounds);
     fence_around(&mut m, p, grounds.fence);
-    let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
-        if !grounds.clear_at(x, z, 0.8) {
-            return;
-        }
-        m.start(x, z);
+    for one in planted(p, grounds) {
+        m.start(one.at.x, one.at.y);
         m.mesh.append_at(
-            piece,
+            &one.mesh,
             Affine3A::from_rotation_translation(
-                Quat::from_rotation_y(yaw),
-                v(x, p.height(x, z), z),
+                Quat::from_rotation_y(one.yaw),
+                v(one.at.x, p.height(one.at.x, one.at.y), one.at.y),
             ),
         );
+    }
+    m
+}
+
+/// A tree, a hedge or something that people left on the lawn. Its foot is at the origin of its mesh.
+pub struct Planted {
+    pub mesh: Mesh,
+    pub at: Vec2,
+    pub yaw: f32,
+}
+
+impl Lot<'_> {
+    /// Trees, hedges and what lies about, on the plot. `half` is as in [`surroundings`].
+    pub fn planted(&self, half: (f32, f32)) -> Vec<Planted> {
+        let mut all = planted(&self.plot(half), self.grounds);
+        for one in &mut all {
+            (one.at, one.yaw) = self.on_plot(one.at, one.yaw);
+        }
+        all
+    }
+}
+
+fn planted(p: &Plot, grounds: &Grounds) -> Vec<Planted> {
+    let mut all = Vec::new();
+    let mut put = |mesh: Mesh, x: f32, z: f32, yaw: f32| {
+        if grounds.clear_at(x, z, 0.8) {
+            let at = Vec2::new(x, z);
+            all.push(Planted { mesh, at, yaw });
+        }
     };
     let (w, front, h) = (p.hx - 1.3, p.hz - 1.3, p.back - 1.3);
     let grow = |h: f32, seed: u32, lollipop: bool| match grounds.trees {
@@ -433,13 +459,13 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
         Trees::Clipped => clipped(h * 0.75, lollipop),
     };
     // Trees and hedges: behind the house and on its left.
-    put(&grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
-    put(&grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
-    put(&grow(3.9, 3, false), -w + 0.2, front * 0.12, 2.0);
+    put(grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
+    put(grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
+    put(grow(3.9, 3, false), -w + 0.2, front * 0.12, 2.0);
     if w > 10.7 {
-        put(&grow(5.4, 4, false), w * 0.38, -h, 3.0);
-        put(&grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
-        put(&grow(3.0, 6, true), -w + 0.3, front * 0.72, 0.2);
+        put(grow(5.4, 4, false), w * 0.38, -h, 3.0);
+        put(grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
+        put(grow(3.0, 6, true), -w + 0.3, front * 0.72, 0.2);
     }
     let bushes: &[(f32, f32, f32)] = &[
         (-0.55, -0.98, 1.3),
@@ -457,44 +483,44 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     };
     for (i, &(x, z, k)) in bushes.iter().enumerate() {
         put(
-            &hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
+            hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
             x * w,
             z * if z < 0.0 { h } else { front },
             if x.abs() > 0.9 { PI * 0.5 } else { 0.0 },
         );
     }
     if !grounds.clutter {
-        return m;
+        return all;
     }
     // Things people leave lying about.
     let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.back - p.hd) * 0.3);
-    put(&washing_line(3.2), right, back + 1.2, 0.5);
-    put(&mailbox(), 2.35, p.hz - 1.0, 0.25);
+    put(washing_line(3.2), right, back + 1.2, 0.5);
+    put(mailbox(), 2.35, p.hz - 1.0, 0.25);
     put(
-        &gnome(),
+        gnome(),
         -p.hw - if p.hw > 0.0 { 1.6 } else { 2.2 },
         (p.hd - 0.6).max(-1.2),
         0.5,
     );
     put(
-        &bird_bath(),
+        bird_bath(),
         -(p.hw + (p.hx - p.hw) * 0.5),
         -p.hd * 0.4 - 1.6,
         0.0,
     );
     put(
-        &wheelbarrow(),
+        wheelbarrow(),
         p.hw + 1.9,
         (p.hd * 0.2).max(-3.0) - 1.2,
         -0.7,
     );
     put(
-        &watering_can(),
+        watering_can(),
         -p.hw * 0.62 - 1.3,
         (p.hd + 0.7).min(p.hz * 0.5) - if p.hw > 0.0 { 0.0 } else { 3.0 },
         2.2,
     );
-    m
+    all
 }
 
 /// Mown stripes with wavy edges; each stripe keeps its own colour.

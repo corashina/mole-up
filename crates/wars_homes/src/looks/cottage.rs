@@ -81,7 +81,7 @@ pub fn brick_cottage(house: &House) -> Home {
                 |d| {
                     d.wall(East, 3.45, clock())
                         .wall(East, 0.0, picture(p::WALL_CORAL))
-                        .wall(West, -2.0, picture(p::WALL_TEAL))
+                        .wall(West, -1.7, picture(p::WALL_TEAL))
                         .stand(0.45, 0.4, FRAC_PI_2, rug(3.6, 0.9, p::DOOR_RED))
                         .ceiling(0.3, 2.7, pendant(p::WALL_TEAL))
                 },

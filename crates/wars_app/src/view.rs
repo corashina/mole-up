@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use wars_art::home::Body;
+use wars_art::{garden::Lot, home::Body};
 use wars_core::Owner;
 use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
@@ -11,13 +11,13 @@ use wars_render::{
     PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
 };
 use wars_rival::Doing;
-use wars_sim::{Furniture, MissileKind, Pose, SoilMesh, Vector};
+use wars_sim::{Furniture, MissileKind, Pose, SoilMesh, Solid, Vector};
 use wars_tools::{
     Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
 
 use crate::things::{flies, thing};
-use crate::{Fight, animals, neighbours};
+use crate::{Fight, animals, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -68,6 +68,8 @@ pub struct View {
     parts: Vec<Part>,
     /// Furniture of both houses that falls by itself, where it stands at the start.
     furniture: Vec<Body>,
+    /// What else is in your way in your house and garden.
+    solids: Vec<Solid>,
     /// The two houses whose models the renderer has, by their ids.
     houses: Option<[String; 2]>,
     /// Houses that the renderer does not have yet.
@@ -88,6 +90,7 @@ impl View {
             things: Vec::new(),
             parts: Vec::new(),
             furniture: Vec::new(),
+            solids: Vec::new(),
             houses: None,
             houses_due: 0,
             neighbour: Kind::Homeowner,
@@ -113,18 +116,25 @@ impl View {
             self.furniture
                 .extend(wars_homes::furniture(home, &plot, owner));
         }
+        // Only you walk through a house, and the fence keeps you on your side.
+        let you = Owner::You;
+        let (own, home) = (houses[you.index()], &homes[you.index()]);
+        self.solids = wars_homes::solids(home, own, &plot, you)
+            .iter()
+            .map(solid)
+            .collect();
         let mut homes = homes.into_iter();
         self.renderer.set_level(Level {
             half: (x, z),
             fence_height: plot.fence_height,
             sites: Owner::BOTH.map(|owner| {
-                let house = houses[owner.index()];
-                let [west, back, east, front] = house.outline();
+                let home = homes.next().expect("each house has a look");
+                let Lot { house, middle, .. } =
+                    wars_homes::lot(&home, houses[owner.index()], &plot, owner);
                 Site {
-                    // The garden leaves room for a house around the middle.
-                    house: (2.0 * east.max(-west), 2.0 * front.max(-back)),
-                    middle: plot.middle[owner.index()] * owner.sign(),
-                    home: homes.next().expect("each house has a look"),
+                    house,
+                    middle,
+                    home,
                 }
             }),
         });
@@ -134,6 +144,12 @@ impl View {
     #[must_use]
     pub fn furniture(&self) -> Vec<Furniture> {
         self.furniture.iter().map(boxed).collect()
+    }
+
+    /// What else is in your way, for [`wars_sim::Sim::stand`].
+    #[must_use]
+    pub fn solids(&self) -> &[Solid] {
+        &self.solids
     }
 
     /// Loads the next part of a fight: some of the soil, or one house. Returns whether there was

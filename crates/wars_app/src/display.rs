@@ -52,7 +52,11 @@ impl Display {
                 planks: Some(tools.planks(you) as u8),
                 tools: &[],
                 aim,
-                prompt: tools.offer(you).map(|offer| (prompt(offer), work)),
+                prompt: match fight.opens_door() {
+                    Some(true) => Some((Prompt::OpenDoor, 0.0)),
+                    Some(false) => Some((Prompt::CloseDoor, 0.0)),
+                    None => tools.offer(you).map(|offer| (prompt(offer), work)),
+                },
                 threat: first,
                 down_s: sim.down(you),
             },

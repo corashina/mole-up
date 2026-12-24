@@ -66,6 +66,7 @@ impl Loading {
                 Some(mut sim) => {
                     view.load(houses, rules);
                     sim.furnish(&view.furniture());
+                    sim.stand(view.solids());
                     let playing = Box::new(Playing::new(
                         sim,
                         houses,

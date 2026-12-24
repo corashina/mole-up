@@ -19,6 +19,7 @@ use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
 use crate::tools::{Animal, Catapult, Drawn, Hands, Mark, Plane, Shed, Thing, held, marks};
+use crate::trim::{self, Filling};
 
 use crate::zones::Zones;
 
@@ -219,6 +220,9 @@ struct House {
     open: bool,
     /// No piece has moved enough for a gap.
     tight: bool,
+    /// Which pieces are doors, and whether one of them stands open now.
+    doors: Vec<bool>,
+    ajar: bool,
     /// Middle and radius of a ball around the whole house on the plot.
     ball: (Vec3, f32),
     poses: Poses,
@@ -364,7 +368,7 @@ impl Renderer {
         self.garden_settled = false;
         self.cast = Cast::default();
         for house in &mut self.houses {
-            (house.open, house.tight) = (false, true);
+            (house.open, house.tight, house.ajar) = (false, true, false);
             house.patched.fill(false);
         }
         self.effects = Effects::default();
@@ -714,13 +718,15 @@ impl Renderer {
                 }
                 let eye = site.inside(eye);
                 let inside = site.home.holds(eye);
-                let rooms = if inside || house.open {
+                let rooms = if inside || house.open || house.ajar {
                     &house.rooms[..]
                 } else {
                     &[]
                 };
                 // From inside one sees through the windows.
-                let solid = house.skin.seen(house.tight && !inside, !inside);
+                let solid = house
+                    .skin
+                    .seen(house.tight && !house.ajar && !inside, !inside);
                 house.poses.bind(gl);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
@@ -938,6 +944,11 @@ impl House {
             rooms,
             open: false,
             tight: true,
+            doors: pieces
+                .iter()
+                .map(|piece| trim::filling(piece) == Some(Filling::Door))
+                .collect(),
+            ajar: false,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
             cast: vec![0.0; poses.len()],
@@ -977,6 +988,7 @@ impl House {
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
     fn move_to(&mut self, gl: &glow::Context, pieces: &[Place], furniture: &[Place]) -> bool {
         let (mut moved, mut changed) = (false, false);
+        self.ajar = false;
         let places = (0..).zip(pieces).chain((self.pieces..).zip(furniture));
         for (number, place) in places {
             let rest = &self.rest[number];
@@ -998,8 +1010,14 @@ impl House {
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
             let away = place_at.distance(rest.at);
-            self.open |= away > 0.05;
-            self.tight &= away < GAP;
+            let level = (place_at.y - rest.at.y).abs() < GAP;
+            if away > GAP && level && self.doors.get(number) == Some(&true) {
+                // It only turns, and somebody may close it again.
+                self.ajar = true;
+            } else {
+                self.open |= away > 0.05;
+                self.tight &= away < GAP;
+            }
             out.copy_from_slice(&new);
         }
         if changed {

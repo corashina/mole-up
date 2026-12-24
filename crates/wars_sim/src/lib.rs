@@ -33,6 +33,7 @@ mod sim;
 mod slab;
 mod soil;
 mod soil_mesh;
+mod solid;
 mod structure;
 
 pub use board::Board;
@@ -47,6 +48,7 @@ pub use sim::{Aim, Sim};
 pub use slab::{Corner, Slab};
 pub use soil::{CELL, Soil};
 pub use soil_mesh::{SoilCorner, SoilMesh};
+pub use solid::{Hold, Solid};
 pub use structure::Piece;
 pub use wars_core::{Owner, Parcel};
 

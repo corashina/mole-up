@@ -8,6 +8,7 @@
 
 mod blast;
 mod burn;
+mod doors;
 mod furniture;
 mod hit;
 mod people;
@@ -137,6 +138,8 @@ struct PieceState {
     footing: f32,
     /// Share of the footing lost because the soil gave way.
     sunk: f32,
+    /// The turn of the door that it is part of, once somebody opened it.
+    swing: Option<Pose>,
     /// Visual offset left over from sagging when the piece let go. Fades out.
     settle: f32,
     /// Seconds for which a fallen piece still counts as lying on something.
@@ -324,6 +327,7 @@ pub struct Collapse {
     pub damage_share: [f32; 2],
     check_support: bool,
     objects: Vec<furniture::Object>,
+    doors: Vec<doors::Door>,
     /// What furniture sounds like when it lands.
     furniture_material: Option<usize>,
     pub rooms: Vec<RoomState>,
@@ -410,6 +414,7 @@ impl Collapse {
                     rest_sag: 0.0,
                     footing: p.foot_area,
                     sunk: 0.0,
+                    swing: None,
                     settle: 0.0,
                     touch: 0.0,
                     group: 0,
@@ -485,6 +490,7 @@ impl Collapse {
         }
         let room_of = structure.pieces.iter().map(|p| p.room).collect();
         let mut house = Self {
+            doors: doors::find(&structure),
             structure,
             world,
             soil: ground,
@@ -1056,15 +1062,16 @@ impl Collapse {
         self.before.push(before);
         let (mut centre, mut mass) = (Vector::ZERO, 0.0);
         for &i in group {
+            let place = self.place_of(i);
             let piece = &self.structure.pieces[i];
             let collider = self.pieces[i].collider;
             self.world
                 .colliders
                 .set_parent(collider, Some(handle), &mut self.world.bodies);
-            self.world.colliders[collider].set_position_wrt_parent(piece.slab.pose);
+            self.world.colliders[collider].set_position_wrt_parent(place);
             self.pieces[i].body = handle;
             self.pieces[i].group = group.len();
-            centre += piece.centre() * piece.mass;
+            centre += place.translation * piece.mass;
             mass += piece.mass;
         }
         let centre = pose.transform_point(centre / mass);
@@ -1243,12 +1250,12 @@ impl Collapse {
 
     /// Where a piece is now.
     pub fn position(&self, i: usize) -> Pose {
-        let (state, rest) = (&self.pieces[i], &self.structure.pieces[i].slab.pose);
+        let (state, rest) = (&self.pieces[i], self.place_of(i));
         if self.standing(i) {
             let sunk = Vector::Y * (state.rest_sag - state.sag);
             return Pose::from_parts(rest.translation + sunk, rest.rotation);
         }
-        let mut pose = *self.world.bodies[state.body].position() * *rest;
+        let mut pose = *self.world.bodies[state.body].position() * rest;
         pose.translation -=
             self.world.bodies[state.body].position().rotation * Vector::Y * state.settle;
         pose
@@ -1258,7 +1265,7 @@ impl Collapse {
     pub fn position_between(&self, i: usize, blend: f32) -> Pose {
         let now = self.position(i);
         if self.standing(i) {
-            return now;
+            return self.leaf_between(i, blend).unwrap_or(now);
         }
         let handle = self.pieces[i].body;
         let body = self.world.bodies[handle].position();

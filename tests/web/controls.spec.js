@@ -31,6 +31,33 @@ test("the fence stops the player, and R leads back to the garden", async ({ page
   await expect.poll(async () => (await state(page)).you).toEqual(start);
 });
 
+test("a closed door stops the player until E opens it", async ({ page }) => {
+  await startFight(page);
+  const { you: start } = await state(page);
+  const zNow = async () => (await state(page)).you[2];
+  // The door is in the middle of the house. The fight starts to the right of it, with the back to it.
+  await page.keyboard.down("KeyA");
+  await page.waitForFunction(() => window.gameState().you[0] < 0.4);
+  await page.keyboard.up("KeyA");
+  await page.waitForTimeout(300);
+  const { you } = await state(page);
+  const turn = Math.atan2(-you[0], you[2] - 8.5);
+  // The game does not trust a mouse that jumps too far at once.
+  for (let part = 0; part < 4; part++) {
+    await look(page, turn / 4, 0);
+  }
+  await page.keyboard.down("KeyW");
+  await expect(page.locator(".hud")).toContainText("Open the door");
+  await page.waitForTimeout(700);
+  const outside = await zNow();
+  expect(outside, "the player walked up to the door").toBeGreaterThan(start[2] + 2);
+  await page.waitForTimeout(300);
+  expect(await zNow(), "the door holds").toBeCloseTo(outside, 1);
+  await page.keyboard.press("KeyE", { delay: 100 });
+  await expect.poll(zNow, "the player is in the hall").toBeGreaterThan(outside + 1.5);
+  await page.keyboard.up("KeyW");
+});
+
 test("the number keys take a tool in the hand", async ({ page }) => {
   await startFight(page, { tools: { plane: 1 } });
   await page.keyboard.press("Digit2");
