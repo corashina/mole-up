@@ -15,7 +15,7 @@ export const test = base.extend({
     async ({ page }, use) => {
       const problems = [];
       page.on("pageerror", (error) => problems.push(String(error)));
-      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
+      page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}, ${request.failure()?.errorText}`));
       page.on("console", (message) => {
         // Chromium reports wrong WebGL calls as warnings.
         if (message.type() === "error" || /GL_INVALID|WebGL: INVALID/.test(message.text())) {
