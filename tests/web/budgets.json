@@ -3,5 +3,6 @@
   "firstFrameMs": 3000,
   "largestHouseMs": 3000,
   "frameWorkP95Ms": 8,
-  "frameWorkMaxMs": 33
+  "frameWorkMaxMs": 33,
+  "drawCalls": 100
 }
