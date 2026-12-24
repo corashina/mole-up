@@ -7,7 +7,7 @@ use crate::characters::shape::{HALF, Ring, Sculpt, toward};
 use crate::house::kit::noise;
 use crate::mesh::{Grain, Material, Mesh, Surface};
 use crate::palette::{self, Rgb};
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Quat, Vec3};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Height of the gnome.
@@ -147,8 +147,12 @@ pub fn gnome() -> Mesh {
     m
 }
 
+/// How much larger a little gnome is drawn.
+const LARGER: f32 = 1.9;
+
 /// A little gnome with a lit fuse in the tip of its hat. The origin is its middle. It is as wide as
-/// it can be and has no face, because it only shows in flight.
+/// it can be and has no face, because it only shows in flight. It is drawn larger than it is, so that
+/// one sees it from the garden across the fence.
 #[inline(never)]
 pub fn shard() -> Mesh {
     let mut m = Mesh::new();
@@ -195,6 +199,7 @@ pub fn shard() -> Mesh {
         3,
         glow(palette::FIRE_HOT),
     );
+    m.transform_from(0, Affine3A::from_scale(Vec3::splat(LARGER)));
     m
 }
 

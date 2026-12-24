@@ -85,7 +85,7 @@ things! {
     /// Up to 0.35 m high. What flies has its origin in its middle.
     Gnome: ([0.0, 0.0, 0.0], 0.2), garden::gnome();
     /// A little gnome with a lit fuse.
-    Shard: ([0.0, 0.0, 0.0], 0.12), garden::shard();
+    Shard: ([0.0, 0.0, 0.0], 0.23), garden::shard();
     BowlingBall: ([0.0, 0.0, 0.0], 0.12), garden::bowling_ball();
     FlowerPot: ([0.0, 0.0, 0.0], 0.32), garden::flower_pot();
     /// Lies flat, with the handle to +Z.

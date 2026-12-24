@@ -32,7 +32,7 @@ const PLOUGHS: f32 = 80.0;
 
 /// A gnome comes apart this far before the place where it would land, in metres, but not in the
 /// first moments after the throw, in seconds.
-const POPS: f32 = 3.2;
+const POPS: f32 = 4.5;
 const EARLIEST: f32 = 0.4;
 /// Little gnomes in one large one, the share of its speed that they keep, and how fast they fly
 /// apart, as shares of the same speed.
