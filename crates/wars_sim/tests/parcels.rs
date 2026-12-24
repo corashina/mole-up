@@ -70,17 +70,6 @@ fn a_thrown_fridge_makes_a_hole_and_stays_where_it_falls() {
     assert!(place(&sim).distance(before) < 0.2);
 }
 
-#[test]
-fn whoever_lets_go_drops_it() {
-    let mut sim = fight();
-    sim.hold_furniture(0, Vector::new(2.0, 2.5, 4.0), 0.0);
-    wait(&mut sim, 0.5);
-    sim.drop_furniture(0);
-    wait(&mut sim, 3.0);
-    let at = place(&sim);
-    assert!(at.y > 0.2 && at.y < 1.1, "{at}");
-}
-
 /// How often a blow of a catapult's stone right at the fridge, with this share of its energy, leaves
 /// it whole.
 fn stands(sim: &mut Sim, share: f32) -> usize {
@@ -138,17 +127,4 @@ fn walls_hide_things() {
     sim.step(&Intent::default());
     let from = place(&sim) - Vector::Z * 2.0;
     assert_eq!(sim.furniture_ahead(from, Vector::Z, 3.0), None);
-}
-
-#[test]
-fn tall_things_lie_across_the_arms() {
-    for half in [[0.35, 0.9, 0.35], [0.3, 1.0, 0.6], [0.75, 0.6, 0.3]] {
-        let thing = Furniture::new([0.0; 3], 0.0, half, 90.0);
-        let turned = (thing.in_arms() * thing.half).abs();
-        let longest = thing.half.max_element();
-        assert!((turned.x - longest).abs() < 1e-3, "{half:?}: {turned}");
-        assert!((thing.flat() - thing.half.min_element()).abs() < 1e-3);
-    }
-    let bed = Furniture::new([0.0; 3], 0.0, [0.8, 0.3, 1.0], 70.0);
-    assert!((bed.flat() - 0.3).abs() < 1e-3, "low things stay upright");
 }

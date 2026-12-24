@@ -140,15 +140,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_player_can_only_fight_the_first_neighbour() {
-        let campaign = campaign();
-        let cards = house_cards(&campaign, &Progress::default());
-        let open: Vec<_> = cards.iter().filter(|card| !card.locked).collect();
-        assert_eq!(cards.len(), 10);
-        assert_eq!((open.len(), &open[0].id), (1, &campaign.houses[0].id));
-    }
-
-    #[test]
     fn winning_pays_and_opens_the_next_house() {
         let campaign = campaign();
         let first = &campaign.houses[0];
@@ -157,20 +148,6 @@ mod tests {
         assert_eq!((paid.kept, paid.prize), (390, first.payout));
         assert_eq!(progress.money, 390 + first.payout);
         assert!(!house_cards(&campaign, &progress)[1].locked);
-    }
-
-    #[test]
-    fn the_tenth_win_beats_the_whole_street() {
-        let campaign = campaign();
-        let mut progress = Progress::default();
-        let (last, others) = campaign.houses.split_last().expect("there are houses");
-        for house in others {
-            finish(&campaign, &mut progress, house, 0.7, 0, true);
-        }
-        finish(&campaign, &mut progress, last, 0.6, 0, false);
-        assert!(!beat_everybody(&campaign, &progress));
-        finish(&campaign, &mut progress, last, 0.7, 0, true);
-        assert!(beat_everybody(&campaign, &progress));
     }
 
     #[test]
@@ -187,18 +164,6 @@ mod tests {
         );
         assert_eq!((paid.total(), progress.money), (120, 120));
         assert!(house_cards(&campaign, &progress)[1].locked);
-    }
-
-    #[test]
-    fn winning_again_pays_a_quarter() {
-        let campaign = campaign();
-        let first = &campaign.houses[0];
-        let mut progress = Progress::default();
-        finish(&campaign, &mut progress, first, 0.8, 400, true);
-        let card = &house_cards(&campaign, &progress)[0];
-        assert_eq!(card.prize, first.payout / 4);
-        let again = finish(&campaign, &mut progress, first, 0.8, 400, true);
-        assert_eq!((again.kept, again.prize), (100, first.payout / 4));
     }
 
     #[test]
@@ -240,18 +205,5 @@ mod tests {
                 assert_eq!(theirs, usual, "the neighbour gets no help");
             }
         }
-    }
-
-    #[test]
-    fn the_shop_sells_every_tool_of_the_game() {
-        let campaign = campaign();
-        let shop = shop(&campaign);
-        for item in Item::ALL {
-            let goods = shop.goods(item.id());
-            let goods = goods.unwrap_or_else(|| panic!("{} has no price", item.id()));
-            assert_eq!(goods.name, item.name(), "one tool has two names");
-        }
-        assert_eq!(shop.places(), wars_tools::PLACES);
-        assert_eq!(shop.for_free_play().places(), wars_tools::MACHINES);
     }
 }

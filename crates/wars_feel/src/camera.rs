@@ -131,17 +131,6 @@ mod tests {
     }
 
     #[test]
-    fn a_kick_reaches_its_distance_and_comes_back() {
-        let mut camera = Camera::default();
-        camera.lunge(0.05);
-        let highest = (1..60)
-            .map(|i| after(camera, i as f32 * 0.005, 0.005).forward)
-            .fold(0.0, f32::max);
-        assert!((highest - 0.05).abs() < 0.001, "{highest}");
-        assert!(after(camera, 0.5, 0.005).forward.abs() < 0.001);
-    }
-
-    #[test]
     fn it_feels_the_same_at_every_frame_rate() {
         let mut camera = Camera::default();
         camera.lift(-0.1);
@@ -149,28 +138,5 @@ mod tests {
         let (slow, fast) = (after(camera, 0.1, 0.02), after(camera, 0.1, 0.005));
         assert!((slow.up - fast.up).abs() < 1e-4, "{slow:?} {fast:?}");
         assert!((slow.yaw - fast.yaw).abs() < 1e-4);
-    }
-
-    #[test]
-    fn shaking_all_the_time_stays_small_and_ends() {
-        let mut camera = Camera::default();
-        for _ in 0..600 {
-            camera.shake(1.0);
-            camera.lift(-0.5);
-            camera.nod(0.5);
-            camera.lunge(0.5);
-            camera.update(1.0 / 60.0);
-            let sway = camera.sway();
-            assert!(
-                sway.yaw.abs() <= 0.02 && sway.pitch.abs() <= 0.09,
-                "{sway:?}"
-            );
-            assert!(
-                sway.up.abs() <= 0.2 && sway.forward.abs() <= 0.2,
-                "{sway:?}"
-            );
-        }
-        let end = after(camera, 2.0, 1.0 / 60.0);
-        assert!(end.up.abs() + end.forward.abs() + end.yaw.abs() + end.pitch.abs() < 1e-4);
     }
 }

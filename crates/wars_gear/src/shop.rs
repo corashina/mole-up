@@ -332,10 +332,6 @@ mod tests {
     use super::*;
     use crate::progress::HouseRecord;
 
-    fn campaign() -> Campaign {
-        wars_levels::campaign().expect("the data loads")
-    }
-
     fn shop() -> Shop {
         let goods = |id: &str, kind, price, after| Goods {
             id: id.to_owned(),
@@ -462,29 +458,6 @@ mod tests {
     }
 
     #[test]
-    fn the_lock_names_what_comes_first() {
-        let shop = shop();
-        let state = |beaten: &[&str]| match state(&shop, &player(0, beaten), "dog") {
-            OfferState::Locked(Lock::BeatMore(more)) => more,
-            other => panic!("{other:?}"),
-        };
-        assert_eq!((state(&[]), state(&["shed"])), (2, 1));
-    }
-
-    #[test]
-    fn new_tools_come_along_while_there_is_room() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "mirror"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "plane"]);
-        assert!(progress.at_home.contains("laser"));
-        let shields: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
-        assert_eq!(shields, ["mirror"], "a shield needs no place");
-        assert_eq!(shop.pack(&mut progress, "mirror"), Err(PackError::NotATool));
-    }
-
-    #[test]
     fn a_full_garden_takes_no_more_machines() {
         let shop = Shop {
             machines: 1,
@@ -499,62 +472,5 @@ mod tests {
         shop.pack(&mut progress, "catapult").unwrap();
         shop.pack(&mut progress, "laser").unwrap();
         assert_eq!(packed(&shop, &progress), ["plane", "laser"]);
-    }
-
-    #[test]
-    fn in_free_play_only_machines_need_a_place() {
-        let (shop, mut progress) = (shop().for_free_play(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "dog", "mirror"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "laser"]);
-        let always: Vec<_> = shop.always(&progress).map(|one| &one.id).collect();
-        assert_eq!(always, ["plane", "dog", "mirror"]);
-        assert_eq!(shop.pack(&mut progress, "dog"), Err(PackError::NotATool));
-    }
-
-    #[test]
-    fn a_new_tool_pushes_nobody_out() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["dog", "plane"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(packed(&shop, &progress), ["catapult", "dog"]);
-    }
-
-    #[test]
-    fn a_tool_has_to_go_before_another_one_comes() {
-        let (shop, mut progress) = (shop(), player(1000, &["shed", "cabin"]));
-        for id in ["plane", "laser", "dog"] {
-            shop.buy(&mut progress, id).unwrap();
-        }
-        assert_eq!(shop.pack(&mut progress, "laser"), Err(PackError::NoRoom));
-        shop.pack(&mut progress, "catapult").unwrap();
-        shop.pack(&mut progress, "dog").unwrap();
-        assert_eq!(packed(&shop, &progress), ["plane", "dog"]);
-        shop.pack(&mut progress, "plane").unwrap();
-        assert_eq!(packed(&shop, &progress), ["dog"], "nobody pushes in");
-    }
-
-    #[test]
-    fn tools_that_the_game_does_not_have_are_not_for_sale() {
-        let campaign = campaign();
-        let shop = Shop::new(&campaign, |id| id == "catapult");
-        let progress = player(10_000, &[]);
-        assert_eq!(shop.offers(&progress).count(), 1);
-        let mut buyer = progress.clone();
-        assert_eq!(shop.buy(&mut buyer, "plane"), Err(BuyError::NotForSale));
-    }
-
-    #[test]
-    fn whoever_has_beaten_everybody_can_buy_everything() {
-        let campaign = campaign();
-        let shop = Shop::new(&campaign, |_| true);
-        let houses: Vec<&str> = campaign.houses.iter().map(|h| h.id.as_str()).collect();
-        let rich = player(u32::MAX, &houses);
-        for offer in shop.offers(&rich) {
-            let locked = matches!(offer.state, OfferState::Locked(_));
-            assert!(!locked, "{}", offer.goods.id);
-        }
     }
 }

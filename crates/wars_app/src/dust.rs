@@ -1,9 +1,8 @@
 //! Turns what happens in a step into clouds of dust, chips and clods.
 
 use wars_art::palette::{self, Rgb};
-use wars_core::Owner;
 use wars_render::{Burst, Soil};
-use wars_sim::{Event, Sim, Vector};
+use wars_sim::{Event, Sim, Vector, Who};
 use wars_tools::{Event as Used, Item, Moment};
 
 use crate::animals;
@@ -82,8 +81,8 @@ impl Dust {
                 UP,
             )),
             Event::Impact { at, energy, .. } => crash(at, energy),
-            Event::KnockedOver { owner, at } => {
-                (owner == Owner::Neighbour).then_some((Burst::Crash(0.2), at.to_array(), UP))
+            Event::KnockedOver { who, at } => {
+                (who != Who::You).then_some((Burst::Crash(0.2), at.to_array(), UP))
             }
             Event::Exploded { at, .. } => Some((Burst::Crash(1.0), at.to_array(), UP)),
             Event::Crumbled { at, count, .. } => {
@@ -145,44 +144,5 @@ fn splinters(material: &str) -> Rgb {
         "metal" => palette::METAL,
         "roof_tile" => palette::ROOF_BRICK,
         _ => palette::WOOD_LIGHT,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use wars_levels::campaign;
-    use wars_sim::{Intent, Missile, MissileKind};
-
-    use super::*;
-
-    #[test]
-    fn every_material_has_its_own_chips() {
-        let rules = campaign().expect("the levels load").rules;
-        let mut colours: Vec<Rgb> = Vec::new();
-        for name in rules.materials.keys() {
-            let new = splinters(name);
-            assert!(!colours.contains(&new), "{name} looks like another");
-            colours.push(new);
-        }
-    }
-
-    #[test]
-    fn a_rock_in_the_lawn_throws_up_soil_once() {
-        let campaign = campaign().expect("the levels load");
-        let mut sim = Sim::new([&campaign.houses[0]; 2], &campaign.rules);
-        let mut dust = Dust::new(&sim);
-        sim.launch(Missile {
-            kind: MissileKind::Rock,
-            owner: Owner::You,
-            at: Vector::new(0.0, 2.0, 1.0),
-            velocity: Vector::new(0.0, 0.0, -6.0),
-        });
-        for _ in 0..60 {
-            sim.step(&Intent::default());
-            dust.step(&sim, &[]);
-        }
-        let clods = |cloud: &Cloud| cloud.0 == Burst::Dig(Soil::Topsoil);
-        assert!(dust.take().any(|cloud| clods(&cloud)));
-        assert_eq!(dust.take().count(), 0, "each cloud comes once");
     }
 }

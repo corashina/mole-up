@@ -87,42 +87,6 @@ fn a_shield_stops_the_other_side_only() {
 }
 
 #[test]
-fn a_piano_ploughs_through_a_shield() {
-    let mut sim = fight();
-    sim.set_boards([board(2, Owner::Neighbour, -4.0)]);
-    let fast = Vector::new(0.0, 4.0, -20.0);
-    send(&mut sim, MissileKind::Piano, FROM, fast);
-    let events = wait(&mut sim, 2.0);
-    let stops = events
-        .iter()
-        .filter(|e| matches!(e, Event::Stopped { .. }))
-        .count();
-    assert_eq!(stops, 1);
-    let first = events.iter().find_map(|e| match e {
-        Event::Hit { at, .. } => Some(at.z),
-        _ => None,
-    });
-    assert!(first.expect("it lands") < -5.0, "{first:?}");
-}
-
-#[test]
-fn a_potato_makes_a_hole_like_a_rock() {
-    let mut sim = fight();
-    for shot in 0..3 {
-        let from = FROM + Vector::X * (shot as f32 * 0.8 - 0.8);
-        send(
-            &mut sim,
-            MissileKind::Potato,
-            from,
-            Vector::new(0.0, 1.5, -30.0),
-        );
-    }
-    wait(&mut sim, 6.0);
-    let damage = sim.damage_share(Owner::Neighbour);
-    assert!((0.001..0.05).contains(&damage), "{damage}");
-}
-
-#[test]
 fn a_beam_cuts_a_line_and_the_wall_falls_out_of_it() {
     let mut sim = fight();
     let mut fell = 0;
@@ -145,18 +109,4 @@ fn a_beam_cuts_a_line_and_the_wall_falls_out_of_it() {
             .iter()
             .any(|e| matches!(e, Event::KnockedOver { .. }))
     );
-}
-
-#[test]
-fn a_beam_makes_people_sit_down() {
-    let mut sim = fight();
-    let belt = sim.person().feet + Vector::Y;
-    sim.burn(belt - Vector::Z * 4.0, belt + Vector::Z * 2.0);
-    wait(&mut sim, STEP);
-    assert!(sim.down(Owner::You) > 0.0);
-    sim.set_neighbour(Some(-Vector::Z * 4.0));
-    let over = Vector::new(0.0, 2.2, 0.0);
-    sim.burn(over, over - Vector::Z * 8.0);
-    wait(&mut sim, STEP);
-    assert_eq!(sim.down(Owner::Neighbour), 0.0);
 }

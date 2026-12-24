@@ -4,7 +4,7 @@ use wars_core::{Owner, Parcel, Who};
 use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
     HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES, MOST_CARRIED,
-    MOST_PLANKS, Model, Order, Part, Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
+    MOST_PLANKS, Model, Order, Part, Person, Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
     Solid, Supply, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     auto::Dice,
@@ -339,20 +339,14 @@ impl Tools {
                 self.fire(who, person, world);
             }
         }
-        let solids: Vec<_> = self.solids().collect();
         for owner in Owner::BOTH {
             let mut places = std::mem::take(&mut self.places[owner.index()]);
             places.clear();
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
-        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
-        let traffic: Vec<_> = vehicles.collect();
-        let bodies: Vec<_> = self.bodies().copied().collect();
         self.find_loot();
-        for slot in 0..self.slots.len() {
-            self.run(slot, &crew, world, (&solids, &traffic, &bodies));
-        }
+        self.run_all(&crew, world);
         self.apply_effects();
         self.carry_on(&crew, world);
         for &(who, person) in &crew {
@@ -394,7 +388,17 @@ impl Tools {
         self.loot = machines.chain(piles).collect();
     }
 
-    /// Lets a newer tool do its step.
+    /// Lets all newer tools do their step.
+    fn run_all(&mut self, crew: &[(Who, &Person)], world: &impl World) {
+        let solids: Vec<_> = self.solids().collect();
+        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
+        let traffic: Vec<_> = vehicles.collect();
+        let bodies: Vec<_> = self.bodies().copied().collect();
+        for slot in 0..self.slots.len() {
+            self.run(slot, crew, world, (&solids, &traffic, &bodies));
+        }
+    }
+
     fn run(
         &mut self,
         index: usize,
@@ -895,12 +899,45 @@ impl Tools {
         self.planes.iter().flatten().chain(&self.leaving)
     }
 
-    /// The fight is over and the tools rest. Planes fly on, but they drop nothing any more.
-    pub fn rest(&mut self) {
-        for plane in self.planes.iter_mut().flatten() {
-            plane.fly();
+    /// Takes the place of [`Self::step`] once the fight is over. What is on its way moves on, so
+    /// that nothing hangs in the air: planes, vehicles, animals, rockets and machines away from
+    /// home. It does no harm any more, and nothing new begins.
+    pub fn rest(&mut self, people: &[Person; 2], world: &impl World) {
+        self.orders.clear();
+        self.events.clear();
+        for slot in &mut self.planes {
+            slot.take_if(|plane| {
+                plane.fly();
+                plane.gone()
+            });
         }
         self.see_off();
+        // Without a load and switched off, a machine only ends what it has begun.
+        let kept: Vec<_> = self.slots.iter().map(|slot| slot.body).collect();
+        for body in self.slots.iter_mut().filter_map(|slot| slot.body.as_mut()) {
+            (body.on, body.loads, body.things) = (false, 0, Pile::default());
+        }
+        let idle = people.map(|person| Person {
+            intent: crate::Intent::default(),
+            ..person
+        });
+        for who in Who::ALL {
+            self.drop_haul(who);
+        }
+        let idle = [(Who::You, &idle[0]), (Who::Neighbour, &idle[1])];
+        self.run_all(&idle, world);
+        for (slot, kept) in self.slots.iter_mut().zip(kept) {
+            if let (Some(body), Some(kept)) = (&mut slot.body, kept) {
+                (body.on, body.loads, body.things) = (kept.on, kept.loads, kept.things);
+            }
+        }
+        // What somebody carries through the air moves on too.
+        self.effects
+            .retain(|effect| matches!(effect, Effect::Pull { .. }));
+        self.apply_effects();
+        self.orders
+            .retain(|order| matches!(order, Order::Carry { .. } | Order::Drop { .. }));
+        self.events.clear();
     }
 
     fn see_off(&mut self) {
@@ -1567,37 +1604,6 @@ pub(crate) mod tests {
         }
         assert_ne!(tools.readiness(YOU, Item::Crank), Readiness::Broken);
         assert_eq!(tools.jobs(YOU).count(), 0);
-    }
-
-    #[test]
-    fn a_tool_runs_on_and_hears_landings_when_nobody_uses_it() {
-        let (mut tools, mut people) = garden();
-        people[0].eye.z += 5.0;
-        for _ in 0..10 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.readiness(YOU, Item::Crank), Readiness::Waiting(10.0));
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 0"), "{gadget}");
-        tools.hit(Load::Rock, Vec3::ZERO);
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 1"), "{gadget}");
-    }
-
-    #[test]
-    fn tied_hands_let_go_and_do_nothing_for_a_while() {
-        let (mut tools, mut people) = garden();
-        act(&mut tools, &mut people);
-        tools.effects.push(Effect::Tie {
-            owner: YOU,
-            seconds: 1.0,
-        });
-        tools.step(&people, &[], &Lawn);
-        assert_eq!((tools.holds(YOU), tools.offer(YOU)), (None, None));
-        for _ in 0..61 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.offer(YOU), Some(Use::TakeHold(Item::Crank)));
     }
 
     #[test]

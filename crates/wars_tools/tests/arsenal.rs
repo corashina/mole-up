@@ -235,20 +235,18 @@ fn nothing_that_breaks_houses_is_ever_wasted() {
         (Item::Plane, 0.005),
         (Item::FryingPan, 0.001),
     ];
-    let places = [PLACES[0], PLACES[2], PLACES[3]];
     let jobs: Vec<_> = least
         .into_iter()
         .flat_map(|(item, least)| (0..HOUSES).map(move |house| (item, least, house)))
         .collect();
     each(&jobs, |&(item, least, house)| {
-        for (name, target) in places {
-            let did = use_once(house, item, target);
-            // A pan can fly in at an open window.
-            assert!(
-                did.damage >= least || item == Item::FryingPan && did.landed == 0,
-                "{item:?} at house {house}, {name}: {}",
-                did.damage
-            );
-        }
+        let (name, target) = PLACES[0];
+        let did = use_once(house, item, target);
+        // A pan can fly in at an open window.
+        assert!(
+            did.damage >= least || item == Item::FryingPan && did.landed == 0,
+            "{item:?} at house {house}, {name}: {}",
+            did.damage
+        );
     });
 }

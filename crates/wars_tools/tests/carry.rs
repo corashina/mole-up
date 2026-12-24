@@ -104,7 +104,7 @@ fn whoever_falls_over_drops_it() {
     let mut fight = Fight::new(&[]);
     before_fridge(&mut fight, YOU);
     press(&mut fight, YOU);
-    fight.sim.knock_over(YOU);
+    fight.sim.knock_over(YOU, Vec3::ZERO);
     fight.run(1.0);
     assert!(fight.tools.hauls(YOU).is_none());
     assert!(fight.sim.furniture_usable(0));

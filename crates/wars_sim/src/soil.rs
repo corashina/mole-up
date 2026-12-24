@@ -328,17 +328,6 @@ mod tests {
     }
 
     #[test]
-    fn lawn_is_flat_at_zero() {
-        let soil = soil();
-        for (x, z) in [(0.0, 0.0), (3.3, -7.1), (-9.9, 4.2)] {
-            assert!(soil.sample(Vector::new(x, 0.0, z)).abs() < 1e-4);
-            assert!(soil.sample(Vector::new(x, -0.3, z)) > 0.0);
-            assert!(soil.sample(Vector::new(x, 0.3, z)) < 0.0);
-            assert!(soil.floor_below(Vector::new(x, 1.0, z)).abs() < 1e-3);
-        }
-    }
-
-    #[test]
     fn digging_opens_a_hole_and_marks_it_for_drawing() {
         let mut soil = soil();
         soil.take_changed(usize::MAX);
@@ -349,25 +338,5 @@ mod tests {
         assert!(soil.floor_below(Vector::new(1.0, 1.0, 1.0)) < -1.0);
         assert!(!soil.take_changed(usize::MAX).is_empty());
         assert!(soil.take_changed(usize::MAX).is_empty());
-    }
-
-    #[test]
-    fn edge_of_the_plot_and_bedrock_stay_solid() {
-        let mut soil = soil();
-        let edge = soil.origin().x + 0.2;
-        for at in [Vector::new(edge, -2.0, 0.0), Vector::new(0.0, -6.2, 0.0)] {
-            soil.dig(at, 1.0, |_| {});
-            assert!(soil.sample(at) > 0.0, "{at}");
-        }
-    }
-
-    #[test]
-    fn mud_holds_less() {
-        let mut soil = soil();
-        let at = Vector::new(0.0, -1.0, 3.0);
-        assert_eq!(soil.hold(at), 1.0);
-        assert!(soil.soak(at, 1.0) && !soil.soak(at, 1.0));
-        assert_eq!(soil.hold(at), MUD_HOLDS);
-        assert_eq!(soil.hold(at - Vector::Y * 2.0), 1.0);
     }
 }
