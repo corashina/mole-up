@@ -4,10 +4,10 @@
 //! the compiler can't tell that the game never makes a soft body, and the library has no switch
 //! for it either. This was about a sixth of the whole download.
 //!
-//! The list names parts that need a thing the game never makes. Check it again when `wars_sim`
-//! starts to use a new shape, a joint or fast-moving bodies (CCD), and after an update of rapier.
-//! If a part is needed after all, the game stops with "unreachable" and the name of the function
-//! is on top of the error in a build without wasm-opt.
+//! The list names parts that need a thing the game never makes. `clippy.toml` refuses code that
+//! makes such a thing, so take a part out of both lists before you use it. Check the list again
+//! after an update of rapier. If a part is needed after all, the game stops with "unreachable", and
+//! the name of the function is on top of the error in a build without wasm-opt.
 
 use walrus::{Module, ir::Unreachable};
 
@@ -16,7 +16,7 @@ const LARGE: u64 = 400;
 
 /// The game makes boxes, one block of voxels for the soil, and balls for questions. Each entry is
 /// a piece of the path of a function in rapier or parry.
-const UNUSED: [&str; 17] = [
+const UNUSED: [&str; 16] = [
     "::dynamics::joint::",
     "::dynamics::soft_body::",
     "::dynamics::solver::joint_constraint::",
@@ -33,7 +33,6 @@ const UNUSED: [&str; 17] = [
     "_heightfield",
     "_polyline",
     "_trimesh",
-    "_voxels_voxels",
 ];
 
 /// These run in every step, also when there is no soft body.
@@ -104,7 +103,7 @@ mod tests {
         for name in [
             "<rapier3d[b8be7480157719e4]::dynamics::soft_body::soft_body::SoftBody>::split_fan",
             "<parry3d[1f]::shape::trimesh::TriMesh as core[2a]::clone::Clone>::clone",
-            "parry3d::query::contact_manifolds::contact_manifolds_voxels_voxels::shapes::<(), ()>",
+            "parry3d::query::contact_manifolds::contact_manifolds_trimesh_shape::shapes::<(), ()>",
         ] {
             assert!(is_unused(name), "{name}");
         }
