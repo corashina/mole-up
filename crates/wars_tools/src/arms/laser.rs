@@ -5,8 +5,8 @@ use wars_core::Owner;
 
 use super::{TURN, first_met, others, turn};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness,
-    STEP, Solid, Threat, Tuning, World, aim::launch, over,
+    Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness, STEP,
+    Solid, Threat, Tuning, World, aim::launch, over,
 };
 
 /// The lens is this high above the lawn and this far ahead of the middle, in metres.
@@ -193,12 +193,13 @@ impl Gadget for Laser {
                 let pitch = libm::atan2f(way.y, libm::hypotf(way.x, way.z));
                 turn(body, &mut self.pitch, [yaw, pitch], TURN);
             }
-            State::Burning { .. } => {
+            // It stays where a shield stops it.
+            State::Burning { .. } if !self.met => {
                 let yaw = body.yaw + self.side;
                 let pitch = self.pitch;
                 turn(body, &mut self.pitch, [yaw, pitch], SWEEP * STEP);
             }
-            State::Ready | State::Cooling { .. } => {}
+            State::Ready | State::Burning { .. } | State::Cooling { .. } => {}
         }
         let body = *body;
         self.wait(body.middle(), cx);

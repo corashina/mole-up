@@ -31,9 +31,7 @@ fn sits(fight: &mut Fight, seconds: f32, mut walk: impl FnMut(f32) -> f32) -> f3
 fn the_tennis_machine_keeps_people_on_the_ground_and_houses_whole() {
     let mut fight = Fight::new(&[Item::TennisMachine]);
     fight.people[THEM.index()].eye = Vec3::new(-3.0, 1.6, -5.0);
-    fight.hold(YOU, Item::TennisMachine);
-    fight.look(YOU, Vec3::new(-3.0, 1.0, -5.0));
-    fight.fire(YOU, STEP);
+    fight.press_key(YOU, Item::TennisMachine);
     let warned = fight.tools.threats(THEM).next().expect("it warns").left;
     assert!(warned > 1.5, "{warned}");
     // It goes on by itself.
@@ -46,19 +44,17 @@ fn the_tennis_machine_keeps_people_on_the_ground_and_houses_whole() {
         fight.tools.readiness(YOU, Item::TennisMachine),
         Readiness::Waiting(_)
     ));
-    fight.run(16.0);
-    assert_eq!(
-        fight.tools.readiness(YOU, Item::TennisMachine),
-        Readiness::Ready
-    );
+    // After a while it begins again.
+    let warnings = fight.when(Moment::Warns).len();
+    fight.run(60.0);
+    assert!(fight.when(Moment::Warns).len() > warnings);
 }
 
 #[test]
 fn whoever_hides_from_the_tennis_machine_stays_on_their_feet() {
     let mut fight = Fight::new(&[Item::TennisMachine]);
     fight.people[THEM.index()].eye = Vec3::new(0.0, 1.6, -18.0);
-    fight.hold(YOU, Item::TennisMachine);
-    fight.fire(YOU, STEP);
+    fight.press_key(YOU, Item::TennisMachine);
     let down = sits(&mut fight, 15.0, |_| 0.0);
     assert_eq!(down, 0.0);
 }
@@ -151,29 +147,28 @@ fn the_washing_machine_hops_over_and_shakes_the_wall() {
     for (who, foe) in [(YOU, THEM), (THEM, YOU)] {
         let mut fight = Fight::new(&[Item::Washer]);
         fight.people[foe.index()].eye = Vec3::new(9.0, 1.6, -6.0 * who.sign());
-        fight.hold(who, Item::Washer);
-        fight.look(who, Vec3::new(-4.0 * who.sign(), 1.0, -WALL * who.sign()));
+        let wall = Vec3::new(-4.0 * who.sign(), 1.0, -WALL * who.sign());
+        fight.tools.fix_target(foe, Some(wall));
+        fight.press_key(who, Item::Washer);
         fight.run(STEP);
-        fight.fire(who, STEP);
         let warned = fight.tools.threats(foe).next().expect("it warns").left;
         assert!(warned > 3.0, "{warned}");
         fight.run(warned + 6.0);
         let damage = fight.sim.damage_share(foe);
         println!("the washing machine of {who:?}: {damage:.3}");
         assert!(damage > 0.01, "{damage}");
-        fight.run(24.0);
-        assert_eq!(fight.tools.readiness(who, Item::Washer), Readiness::Ready);
-        assert!(!fight.tools.body(who, Item::Washer).expect("is there").away);
+        // It comes home, dries, and goes again.
+        fight.run(40.0);
+        assert!(fight.when(Moment::Fires).len() >= 2);
     }
 }
 
 #[test]
 fn rocks_stop_the_washing_machine() {
     let mut fight = Fight::new(&[Item::Washer]);
-    fight.hold(YOU, Item::Washer);
-    fight.look(YOU, Vec3::new(-4.0, 1.0, -WALL));
-    fight.run(STEP);
-    fight.fire(YOU, STEP);
+    let wall = Vec3::new(-4.0, 1.0, -WALL);
+    fight.tools.fix_target(THEM, Some(wall));
+    fight.press_key(YOU, Item::Washer);
     while fight.when(Moment::Warns).is_empty() {
         fight.run(STEP);
         assert!(fight.seconds < 15.0, "it never arrives");
@@ -201,10 +196,9 @@ fn the_magnet_borrows_a_machine() {
             .expect("is there")
     };
     let home = machine(&fight).at;
-    fight.hold(YOU, Item::Magnet);
-    fight.look(YOU, home);
-    fight.fire(YOU, STEP);
-    assert_eq!(fight.refused, []);
+    fight.tools.fix_target(THEM, Some(home));
+    fight.press_key(YOU, Item::Magnet);
+    fight.run(STEP);
     let warned = fight.tools.threats(THEM).next().expect("it warns").left;
     assert!(warned > 2.0, "{warned}");
     fight.run(5.0);
@@ -219,9 +213,10 @@ fn the_magnet_borrows_a_machine() {
 fn without_machines_the_magnet_pulls_furniture_through_the_wall() {
     let mut fight = Fight::new(&[Item::Magnet]);
     fight.people[THEM.index()].eye = Vec3::new(-9.0, 1.6, -5.0);
-    fight.hold(YOU, Item::Magnet);
-    fight.look(YOU, Vec3::new(3.0, 1.0, -WALL));
-    fight.fire(YOU, STEP);
+    let wall = Vec3::new(3.0, 1.0, -WALL);
+    fight.tools.fix_target(THEM, Some(wall));
+    fight.press_key(YOU, Item::Magnet);
+    fight.run(STEP);
     fight.run(6.0);
     let at = fight.sim.furniture_pose(1).translation;
     assert_eq!(Owner::of_side(at.z), YOU, "{at}");
@@ -233,9 +228,10 @@ fn without_machines_the_magnet_pulls_furniture_through_the_wall() {
 #[test]
 fn a_broken_magnet_lets_go() {
     let mut fight = Fight::new(&[Item::Magnet]);
-    fight.hold(YOU, Item::Magnet);
-    fight.look(YOU, Vec3::new(3.0, 1.0, -WALL));
-    fight.fire(YOU, STEP);
+    let wall = Vec3::new(3.0, 1.0, -WALL);
+    fight.tools.fix_target(THEM, Some(wall));
+    fight.press_key(YOU, Item::Magnet);
+    fight.run(STEP);
     let at = fight
         .tools
         .body(YOU, Item::Magnet)
@@ -266,10 +262,8 @@ fn balance() {
                             fight.look(who, wall + Vec3::Y * 4.0);
                             fight.fire(who, 1.0);
                         } else {
-                            fight.hold(who, item);
-                            fight.look(who, wall);
-                            fight.run(STEP);
-                            fight.fire(who, STEP);
+                            fight.tools.fix_target(foe, Some(wall));
+                            fight.tools.make_ready(who, item);
                         }
                         fight.run(25.0);
                         let rooms = fight.sim.rooms().iter();

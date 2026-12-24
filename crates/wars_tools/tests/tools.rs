@@ -4,8 +4,9 @@ use std::f32::consts::PI;
 
 use wars_core::{GRAVITY, Owner};
 use wars_tools::{
-    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load, MOST_PLANKS,
-    Order, Person, Refusal, STEP, Tool, Tools, Use, Vec3, Weapon, World, Yard,
+    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load,
+    MOST_CARRIED, MOST_PLANKS, Order, Person, Readiness, Refusal, STEP, Supply, Tool, Tools, Use,
+    Vec3, Weapon, World, Yard,
     aim::{self, aim},
 };
 
@@ -36,6 +37,7 @@ impl World for Lawn {
     }
 }
 
+const YOU: Owner = Owner::You;
 const CATAPULT: Vec3 = Vec3::new(-3.0, 0.0, 5.0);
 const PLANKS: Vec3 = Vec3::new(4.0, 0.0, 7.0);
 
@@ -85,10 +87,41 @@ impl Fight {
         }
     }
 
-    fn take_catapult(&mut self) {
-        self.you().eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
-        self.press();
-        assert!(self.tools.on_catapult(Owner::You));
+    /// Your catapult has stones, and shoots them at a place.
+    fn load_catapult(&mut self, target: Vec3) {
+        self.tools.make_ready(Owner::You, Item::Catapult);
+        self.tools.fix_target(Owner::Neighbour, Some(target));
+    }
+
+    /// Runs until the catapult creaks.
+    fn creaks(&mut self) {
+        let you = Owner::You;
+        for _ in 0..1000 {
+            self.run(STEP);
+            if matches!(
+                self.tools.catapult(you).state,
+                CatapultState::WindingUp { .. }
+            ) {
+                return;
+            }
+        }
+        panic!("it does not shoot");
+    }
+
+    /// How many stones have left.
+    fn stones(&self) -> usize {
+        let stone = |o: &&Order| matches!(o, Order::Launch { load, .. } if *load == Load::Stone);
+        self.orders.iter().filter(stone).count()
+    }
+
+    /// Lets you walk to a place in a straight line.
+    fn walk(&mut self, to: Vec3) {
+        let to = to.with_y(1.6);
+        while self.people[0].eye.distance(to) > 0.05 {
+            let way = to - self.people[0].eye;
+            self.you().eye += way.clamp_length_max(4.0 * STEP);
+            self.run(STEP);
+        }
     }
 
     /// Presses the use key once.
@@ -126,8 +159,7 @@ impl Fight {
 }
 
 #[test]
-fn an_aimed_catapult_hits_roof_wall_and_garden() {
-    let muzzle = Fight::new().tools.catapult(Owner::You).muzzle();
+fn a_loaded_catapult_hits_the_place_that_it_chose() {
     for target in [
         Vec3::new(2.0, 6.0, -13.0),
         Vec3::new(0.0, 3.0, -8.0),
@@ -135,9 +167,11 @@ fn an_aimed_catapult_hits_roof_wall_and_garden() {
         Vec3::new(-4.0, 6.0, -15.5),
     ] {
         let mut fight = Fight::new();
-        fight.take_catapult();
-        fight.shoot(aim(Weapon::Catapult, muzzle, target).expect("in reach"));
+        fight.load_catapult(target);
+        fight.creaks();
         let warned = fight.tools.threats(Owner::Neighbour).next().expect("warns");
+        assert!(warned.left >= 2.0, "{warned:?}");
+        assert_eq!(fight.tools.threats(Owner::You).count(), 0);
         fight.run(Catapult::WIND_UP);
         let (from, velocity) = fight.launched(Load::Stone).expect("a stone flies");
         let landed = aim::landing(&Lawn, from, velocity);
@@ -148,121 +182,165 @@ fn an_aimed_catapult_hits_roof_wall_and_garden() {
 }
 
 #[test]
-fn even_the_weakest_shot_clears_the_fence_and_warns_for_two_seconds() {
+fn the_catapult_shoots_all_over_the_other_house_until_it_is_empty() {
     let mut fight = Fight::new();
-    fight.take_catapult();
-    fight.shoot(Aim {
-        yaw: 0.0,
-        pitch: 0.0,
-        hold: 0.0,
-    });
-    let threat = fight.tools.threats(Owner::Neighbour).next().expect("warns");
-    assert_eq!(threat.item, Item::Catapult);
-    assert!(threat.left >= 2.0, "{threat:?}");
-    assert_eq!(fight.tools.threats(Owner::You).count(), 0);
-    fight.run(threat.left);
-    assert_eq!(fight.tools.threats(Owner::Neighbour).count(), 0);
-}
-
-#[test]
-fn full_power_reaches_the_far_side_of_the_other_roof() {
-    let muzzle = Fight::new().tools.catapult(Owner::You).muzzle();
-    assert!(aim(Weapon::Catapult, muzzle, Vec3::new(4.0, 8.0, -15.0)).is_some());
-    assert!(aim(Weapon::Catapult, muzzle, Vec3::new(0.0, 0.0, -40.0)).is_none());
-    assert!(aim(Weapon::Catapult, muzzle, Vec3::new(-3.0, 0.0, 3.0)).is_none());
-}
-
-#[test]
-fn the_catapult_needs_eight_seconds_to_load() {
-    let mut fight = Fight::new();
-    fight.take_catapult();
-    let aim = Aim {
-        yaw: 0.3,
-        pitch: 0.0,
-        hold: 0.5,
-    };
-    fight.shoot(aim);
-    fight.run(Catapult::WIND_UP);
-    fight.shoot(aim);
-    assert_eq!(fight.refusals(), [Refusal::Loading]);
-    let wait = fight.tools.catapult(Owner::You).wait();
-    assert!((0.9..1.0).contains(&wait), "{wait}");
-    fight.run(Catapult::LOAD);
-    assert_eq!(fight.tools.catapult(Owner::You).state, CatapultState::Ready);
-    let stones = |f: &Fight| {
-        let stone = |o: &&Order| {
-            matches!(
-                o,
-                Order::Launch {
-                    load: Load::Stone,
-                    ..
-                }
-            )
-        };
-        f.orders.iter().filter(stone).count()
-    };
-    assert_eq!(stones(&fight), 1);
-    fight.shoot(aim);
-    fight.run(Catapult::WIND_UP);
-    assert_eq!(stones(&fight), 2);
-}
-
-#[test]
-fn walking_away_or_falling_over_lets_go_without_a_shot() {
-    for fall in [false, true] {
-        let mut fight = Fight::new();
-        fight.take_catapult();
-        fight.want().fire = true;
-        fight.run(0.5);
-        assert!(fight.tools.power(Owner::You).expect("fills") > 0.3);
-        fight.you().down = fall;
-        if !fall {
-            fight.you().eye.x += 5.0;
+    assert_eq!(fight.tools.readiness(YOU, Item::Catapult), Readiness::Empty);
+    fight.run(20.0);
+    assert_eq!(fight.stones(), 0, "nobody has loaded it");
+    let mut places = Vec::new();
+    for _ in 0..5 {
+        fight.tools.make_ready(YOU, Item::Catapult);
+        for _ in 0..Item::Catapult.most_loads() {
+            fight.creaks();
+            let threat = fight.tools.threats(Owner::Neighbour).next();
+            places.push(threat.expect("warns").at);
+            fight.run(Catapult::WIND_UP + 0.1);
         }
-        fight.run(0.1);
-        fight.want().fire = false;
-        fight.run(2.0);
-        assert!(!fight.tools.on_catapult(Owner::You));
-        assert_eq!(fight.tools.catapult(Owner::You).power, 0.0);
-        assert_eq!(fight.launched(Load::Stone), None);
+    }
+    assert_eq!(fight.stones(), 20);
+    fight.run(Catapult::LOAD + 5.0);
+    assert_eq!(fight.stones(), 20);
+    assert_eq!(fight.tools.readiness(YOU, Item::Catapult), Readiness::Empty);
+    let on_house = |at: &&Vec3| at.x.abs() <= 5.3 && (-16.3..=-7.7).contains(&at.z);
+    assert_eq!(places.iter().filter(on_house).count(), 20, "{places:?}");
+    let left = places.iter().filter(|at| at.x < 0.0).count();
+    let high = places.iter().filter(|at| at.y > 4.0).count();
+    assert!((5..=15).contains(&left), "{left} of 20 on the left");
+    assert!((5..=18).contains(&high), "{high} of 20 high up");
+}
+
+#[test]
+fn stones_from_the_garden_go_into_the_catapult() {
+    let mut fight = Fight::new();
+    fight.run(1.0);
+    let stones = |fight: &Fight| {
+        let lying = fight.tools.lying(YOU).iter();
+        lying.map(|one| one.at).collect::<Vec<_>>()
+    };
+    assert_eq!(stones(&fight).len(), Supply::Stones.lies());
+    let things = [CATAPULT, PLANKS];
+    for at in stones(&fight) {
+        assert!(at.z > 0.5 && at.z < 7.5 && at.x.abs() < 10.0, "{at}");
+        assert!(things.iter().all(|thing| thing.distance(at) > 1.0), "{at}");
+    }
+    // With empty hands the catapult says what it needs.
+    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.2);
+    fight.run(STEP);
+    let offer = fight.tools.offer(YOU);
+    assert_eq!(offer, Some(Use::Load(Item::Catapult)));
+    fight.press();
+    assert_eq!(fight.refusals(), [Refusal::NothingToLoad]);
+
+    for at in stones(&fight).into_iter().take(2) {
+        fight.walk(at);
+    }
+    assert!(fight.tools.carries(YOU, Supply::Stones) >= 2);
+    let carried = fight.tools.carries(YOU, Supply::Stones);
+    fight.walk(CATAPULT + Vec3::Z * 1.2);
+    fight.press();
+    let most = Item::Catapult.most_loads();
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 0);
+    let left = fight.tools.ammo(YOU, Item::Catapult);
+    // The first one is on its way at once.
+    assert!(matches!(left, Some([n, all]) if n + 1 >= carried && all == most));
+    fight.run(Catapult::WIND_UP + 3.0);
+    assert_eq!(fight.stones(), 1);
+}
+
+#[test]
+fn nobody_carries_more_than_their_arms_can_hold_and_the_garden_fills_again() {
+    let mut fight = Fight::new();
+    fight.run(1.0);
+    for _ in 0..12 {
+        let next = fight.tools.lying(YOU).first().map(|one| one.at);
+        if let Some(at) = next {
+            fight.walk(at);
+        }
+        fight.run(5.0);
+    }
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), MOST_CARRIED);
+    assert_eq!(fight.tools.lying(YOU).len(), Supply::Stones.lies());
+    // Whoever falls over keeps them.
+    fight.you().down = true;
+    fight.run(3.0);
+    fight.you().down = false;
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), MOST_CARRIED);
+}
+
+#[test]
+fn a_stone_of_the_other_side_is_yours_when_it_lies_still() {
+    let mut fight = Fight::new();
+    fight.run(1.0);
+    let usual = fight.tools.lying(YOU).len();
+    let at = Vec3::new(1.0, 0.1, 3.0);
+    fight.tools.hit(Load::Stone, at);
+    fight.tools.hit(Load::Stone, at + Vec3::X * 0.8);
+    assert_eq!(fight.tools.lying(YOU).len(), usual + 1, "it only bounced");
+    fight.you().eye = at.with_y(1.6);
+    fight.run(1.0);
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 0, "still rolling");
+    fight.run(3.0);
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 1);
+    fight.tools.hit(Load::Rock, at);
+    assert_eq!(fight.tools.lying(YOU).len(), usual, "rocks break");
+}
+
+#[test]
+fn a_catapult_reaches_the_far_side_of_the_other_roof() {
+    for (target, reached) in [
+        (Vec3::new(4.0, 6.0, -15.0), true),
+        (Vec3::new(0.0, 0.0, -60.0), false),
+    ] {
+        let mut fight = Fight::new();
+        fight.load_catapult(target);
+        fight.run(8.0);
+        assert_eq!(fight.stones() > 0, reached, "{target}");
     }
 }
 
 #[test]
-fn a_broken_catapult_loses_its_shot_and_can_be_repaired() {
+fn the_catapult_needs_eight_seconds_between_two_stones() {
     let mut fight = Fight::new();
-    fight.take_catapult();
-    fight.shoot(Aim {
-        yaw: 0.0,
-        pitch: 0.0,
-        hold: 0.5,
-    });
+    fight.load_catapult(Vec3::new(0.0, 3.0, -8.0));
+    fight.creaks();
+    fight.run(Catapult::WIND_UP + STEP);
+    let wait = fight.tools.catapult(YOU).wait();
+    assert!((0.9..=1.0).contains(&wait), "{wait}");
+    fight.run(Catapult::LOAD - 0.5);
+    assert_eq!(fight.stones(), 1);
+    fight.run(Catapult::WIND_UP + 1.0);
+    assert_eq!(fight.stones(), 2);
+}
+
+#[test]
+fn a_broken_catapult_loses_its_shot_and_goes_on_after_a_repair() {
+    let mut fight = Fight::new();
+    fight.load_catapult(Vec3::new(0.0, 3.0, -8.0));
+    fight.creaks();
     let place = CATAPULT + Vec3::X * 0.5;
     fight.tools.hit(Load::Rock, place);
-    assert!(
-        fight.tools.on_catapult(Owner::You),
-        "one rock is not enough"
-    );
+    let state = fight.tools.catapult(YOU).state;
+    assert_ne!(state, CatapultState::Broken, "one rock is not enough");
     fight.tools.hit(Load::Stone, place);
-    assert_eq!(
-        fight.tools.catapult(Owner::You).state,
-        CatapultState::Broken
-    );
+    let state = fight.tools.catapult(YOU).state;
+    assert_eq!(state, CatapultState::Broken);
     assert_eq!(fight.tools.threats(Owner::Neighbour).count(), 0);
     let neighbours = fight.tools.catapult(Owner::Neighbour);
     assert_eq!(neighbours.health, Catapult::HEALTH);
     fight.run(2.0);
     assert_eq!(fight.launched(Load::Stone), None);
 
-    assert_eq!(fight.tools.jobs(Owner::You).count(), 1);
+    assert_eq!(fight.tools.jobs(YOU).count(), 1);
+    fight.you().eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
     fight.want().act = true;
     fight.run(3.9);
-    assert!(fight.tools.work(Owner::You).expect("busy") > 0.9);
+    assert!(fight.tools.work(YOU).expect("busy") > 0.9);
     fight.run(0.2);
     fight.want().act = false;
-    fight.run(Catapult::LOAD);
-    assert_eq!(fight.tools.catapult(Owner::You).state, CatapultState::Ready);
-    assert_eq!(fight.tools.jobs(Owner::You).count(), 0);
+    assert_eq!(fight.tools.jobs(YOU).count(), 0);
+    // The other stones are still in it.
+    fight.run(Catapult::LOAD + Catapult::WIND_UP + 1.0);
+    assert_eq!(fight.stones(), 1);
 }
 
 #[test]
@@ -383,23 +461,6 @@ fn planks_close_holes_until_none_are_left() {
 }
 
 #[test]
-fn taking_the_phone_lets_go_of_the_catapult() {
-    let mut fight = Fight::new();
-    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.5);
-    fight.press();
-    assert!(fight.tools.on_catapult(Owner::You));
-    let eye = fight.people[0].eye;
-    let aim = aim(Weapon::Phone, eye, Vec3::new(0.0, 4.0, -8.0)).expect("in sight");
-    (fight.want().yaw, fight.want().pitch) = (aim.yaw, aim.pitch);
-    fight.want().tool = Tool::PLANE;
-    fight.run(STEP);
-    assert!(!fight.tools.on_catapult(Owner::You));
-    fight.want().fire = true;
-    fight.run(STEP);
-    assert!(fight.tools.plane(Owner::You).is_some());
-}
-
-#[test]
 fn a_hole_behind_your_back_does_not_get_in_the_way() {
     let mut fight = Fight::new();
     fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.5);
@@ -408,7 +469,7 @@ fn a_hole_behind_your_back_does_not_get_in_the_way() {
     fight.run(STEP);
     assert_eq!(
         fight.tools.offer(Owner::You),
-        Some(Use::TakeHold(Item::Catapult))
+        Some(Use::Load(Item::Catapult))
     );
     fight.want().yaw = PI;
     fight.run(STEP);
@@ -527,19 +588,12 @@ fn an_aimed_rock_hits() {
 fn both_sides_play_by_the_same_rules() {
     let mut fight = Fight::new();
     let turned = |p: Vec3| Vec3::new(-p.x, p.y, -p.z);
-    let eye = CATAPULT + Vec3::new(0.8, 1.6, 0.8);
-    (fight.people[0].eye, fight.people[1].eye) = (eye, turned(eye));
-    for step in 0..200 {
-        for (person, back) in fight.people.iter_mut().zip([0.0, PI]) {
-            person.intent = Intent {
-                yaw: back + 0.2,
-                act: step == 0,
-                fire: (10..60).contains(&step),
-                ..Intent::default()
-            };
-        }
-        fight.run(STEP);
+    let target = Vec3::new(1.0, 4.0, -9.0);
+    for (who, place) in [(YOU, target), (Owner::Neighbour, turned(target))] {
+        fight.tools.make_ready(who, Item::Catapult);
+        fight.tools.fix_target(who.other(), Some(place));
     }
+    fight.run(8.0);
     let shots: Vec<(Vec3, Vec3)> = fight
         .orders
         .iter()

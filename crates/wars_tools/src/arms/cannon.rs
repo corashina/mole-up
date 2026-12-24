@@ -64,7 +64,7 @@ impl Cannon {
     /// Where the next round goes.
     fn choose(cx: &mut Context, from: Vec3) -> Option<Vec3> {
         let machines = cx.foe_machines;
-        if !machines.is_empty() && cx.roll() < SPITE {
+        if !cx.dice.is_fixed(cx.owner.other()) && !machines.is_empty() && cx.roll() < SPITE {
             let one = (cx.roll() * machines.len() as f32) as usize;
             return machines.get(one).copied();
         }

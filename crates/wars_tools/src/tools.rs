@@ -4,7 +4,7 @@ use wars_core::{Owner, Parcel};
 use crate::{
     Animal, Body, Catapult, CatapultState, Context, Control, Effect, Event, Gadget, HOLD_REACH,
     Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MOST_PLANKS, Model, Order, PLACES, Part,
-    Person, Plane, Readiness, Reach, Refusal, SHIELDS, STEP, Solid, Supply, Threat, Tool, Tuning,
+    Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Solid, Supply, Threat, Tool, Tuning,
     Use, Way,
     aim::{self, Landing},
     auto::Dice,
@@ -528,7 +528,8 @@ impl Tools {
         }
         for slot in &mut self.slots {
             // A stone goes to the catapult, if there is one.
-            let stays = load == Load::Stone && self.stocks[slot.owner.index()].wants(Supply::Stones);
+            let stays =
+                load == Load::Stone && self.stocks[slot.owner.index()].wants(Supply::Stones);
             if !(stays && slot.item == Item::Slingshot) {
                 slot.gadget.landed(load, at);
             }
@@ -662,6 +663,20 @@ impl Tools {
     /// at random places. For tests and measurements.
     pub fn fix_target(&mut self, foe: Owner, place: Option<Vec3>) {
         self.dice.fixed[foe.index()] = place;
+    }
+
+    /// Fills a machine to the brim or switches it on, without anybody beside it. For tests and
+    /// measurements.
+    pub fn make_ready(&mut self, owner: Owner, item: Item) {
+        if item == Item::Catapult {
+            self.catapults[owner.index()].loads = item.most_loads();
+        }
+        let mut slots = self.slots.iter_mut();
+        let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+        if let Some(body) = slot.and_then(|slot| slot.body.as_mut()) {
+            body.loads = item.most_loads();
+            body.on = true;
+        }
     }
 
     /// The machine that this person holds on to.

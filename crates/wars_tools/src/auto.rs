@@ -47,6 +47,11 @@ impl Dice {
         }
     }
 
+    /// Whether every machine shoots at one place of this person's house.
+    pub fn is_fixed(&self, foe: Owner) -> bool {
+        self.fixed[foe.index()].is_some()
+    }
+
     /// From 0 to 1.
     pub fn roll(&mut self) -> f32 {
         self.rolls += 1;

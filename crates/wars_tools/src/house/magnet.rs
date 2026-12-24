@@ -12,6 +12,8 @@ const PULLS: f32 = 1.4;
 /// It keeps a machine for this long, in seconds.
 const KEEPS: f32 = 14.0;
 const COOLS: f32 = 16.0;
+/// Share of the times that it goes for a machine, if there is one.
+const BORROWS: f32 = 0.5;
 /// Seconds until it looks again after it found nothing.
 const LOOKS: f32 = 2.0;
 /// It finds metal this close to the place that it points at, in metres.
@@ -95,7 +97,7 @@ fn front(body: &Body) -> Vec3 {
 }
 
 impl Magnet {
-    /// Goes for a random machine, or for furniture if there is none.
+    /// Goes for a random machine or for furniture, about as often.
     fn start(&mut self, cx: &mut Context, at: Vec3) {
         let foe = cx.owner.other();
         let metal_ones = |body: &&Body| {
@@ -104,7 +106,8 @@ impl Magnet {
         let machines = cx.bodies.iter().filter(metal_ones);
         let machines: Vec<Vec3> = machines.map(|body| body.at).collect();
         let one = (cx.roll() * machines.len() as f32) as usize;
-        let near = match machines.get(one) {
+        let borrows = !cx.dice.is_fixed(foe) && cx.roll() < BORROWS;
+        let near = match machines.get(one).filter(|_| borrows) {
             Some(place) => Some(*place),
             None => cx.target(at, Reach::Straight),
         };

@@ -145,7 +145,10 @@ impl Stock {
             let [x, z] = GARDEN.map(|[low, high]| low + (high - low) * roll());
             let at = Vec3::new(x, 0.0, z * self.owner.sign());
             let lying = self.lying.iter().map(|one| one.at.with_y(0.0));
-            let near = yard.things().chain(lying).any(|other| other.distance(at) < APART);
+            let near = yard
+                .things()
+                .chain(lying)
+                .any(|other| other.distance(at) < APART);
             if near {
                 return None;
             }

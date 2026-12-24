@@ -209,8 +209,7 @@ impl Context<'_> {
 
     /// A random place of the other house that still stands, for a machine that shoots from `from`.
     pub fn target(&mut self, from: Vec3, reach: Reach) -> Option<Vec3> {
-        self.dice
-            .place(self.world, self.owner.other(), from, reach)
+        self.dice.place(self.world, self.owner.other(), from, reach)
     }
 
     /// A new number from 0 to 1. It is the same in every run of the same fight.
