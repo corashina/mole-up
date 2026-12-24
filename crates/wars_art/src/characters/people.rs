@@ -9,6 +9,7 @@ mod homeowner;
 mod millionaire;
 mod pensioner;
 mod pest;
+mod player;
 mod surfer;
 mod tv_fan;
 
@@ -20,6 +21,7 @@ pub use homeowner::{HOMEOWNER, homeowner};
 pub use millionaire::{MILLIONAIRE, millionaire};
 pub use pensioner::{PENSIONER, pensioner};
 pub use pest::{PEST, pest_controller};
+pub use player::{PLAYER, player};
 pub use surfer::{SURFER, surfer};
 pub use tv_fan::{TV_FAN, tv_fan};
 
@@ -264,16 +266,17 @@ fn leg(
     stripes: &dyn Fn(usize) -> Rgb,
 ) {
     let (a, b) = (sided(rig.hip, i), rig.foot(i).with_y(rig.cuff));
-    let n = if stripes(0) == stripes(1) && stripes(1) == stripes(2) {
-        2
+    let plain = stripes(0) == stripes(1) && stripes(1) == stripes(2);
+    // Plain legs only need slices on both sides of the knee, where they bend.
+    let knee = (a.y - rig.knee(i).y) / (a.y - b.y);
+    let slices: &[f32] = if plain {
+        &[0.0, knee - 0.08, knee + 0.08, 1.0]
     } else {
-        5
+        &[0.0, 0.25, 0.5, 0.75, 1.0]
     };
-    let path: Vec<_> = (0..n)
-        .map(|j| {
-            let t = j as f32 / (n - 1) as f32;
-            (a.lerp(b, t), r.0 + (r.1 - r.0) * t)
-        })
+    let path: Vec<_> = slices
+        .iter()
+        .map(|&t| (a.lerp(b, t), r.0 + (r.1 - r.0) * t))
         .collect();
     m.limb_painted(&path, 8, s.joint(LEG[i]), stripes);
 }

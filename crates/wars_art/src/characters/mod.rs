@@ -5,12 +5,14 @@
 
 pub(crate) mod dog;
 mod fight;
+mod limp;
 pub(crate) mod motion;
 mod people;
 pub(crate) mod rig;
 pub(crate) mod shape;
 
 pub use fight::{FALL_SECONDS, RELEASE_SECONDS};
+pub use limp::{Limp, Measures, PARTS, measures};
 
 use crate::mesh::Mesh;
 use crate::shader::MAX_JOINTS;
@@ -29,6 +31,8 @@ pub enum Kind {
     TvFan,
     Farmer,
     Millionaire,
+    /// You, as others see you.
+    Player,
 }
 
 impl Kind {
@@ -143,6 +147,8 @@ pub struct Character {
     /// Vertices are in model space in the rest pose; `info[1]` is the joint.
     pub mesh: Mesh,
     pub joints: Vec<Joint>,
+    /// Feet and shins move as one.
+    high_boots: bool,
 }
 
 /// How long a change from one action to the next takes.
@@ -245,8 +251,19 @@ pub fn build(kind: Kind) -> Character {
         Kind::TvFan => (people::tv_fan(), people::TV_FAN.joints()),
         Kind::Farmer => (people::farmer(), people::FARMER.joints()),
         Kind::Millionaire => (people::millionaire(), people::MILLIONAIRE.joints()),
+        Kind::Player => (people::player(), people::PLAYER.joints()),
     };
-    Character { kind, mesh, joints }
+    let mut character = Character {
+        kind,
+        mesh,
+        joints,
+        high_boots: false,
+    };
+    if let Some(rig) = motion::rig(kind) {
+        character.high_boots = limp::high_boots(rig);
+        limp::split(&mut character, rig);
+    }
+    character
 }
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {

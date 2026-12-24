@@ -5,13 +5,23 @@
 
 use super::fight::{self, carry};
 use super::people::{
-    CAMPER, DOG_OWNER, FARMER, GARDENER, HOMEOWNER, MILLIONAIRE, PENSIONER, PEST, SURFER, TV_FAN,
+    CAMPER, DOG_OWNER, FARMER, GARDENER, HOMEOWNER, MILLIONAIRE, PENSIONER, PEST, PLAYER, SURFER,
+    TV_FAN,
 };
 use super::rig::*;
 use super::{Action, Kind, Turn};
 use crate::shader::MAX_JOINTS;
 use glam::{Quat, Vec3, vec3};
 use std::f32::consts::{PI, TAU};
+
+/// The measurements of everybody on two legs.
+pub(super) fn rig(kind: Kind) -> Option<&'static Rig> {
+    match kind {
+        Kind::Dog => None,
+        Kind::Homeowner => Some(&HOMEOWNER),
+        _ => Some(manner(kind).rig),
+    }
+}
 
 /// Position in a loop, 0 to 1. Works for negative times too.
 pub fn phase(t: f32, period: f32) -> f32 {
@@ -547,6 +557,17 @@ fn manner(kind: Kind) -> Manner {
             hands: [vec3(0.300, 0.73, 0.05), vec3(0.13, 1.06, 0.40)],
             grips: [HIP, Vec3::Y],
             busy: [true, false],
+            fidget: Vec3::ZERO,
+        },
+        // You stand ready for the next throw.
+        Kind::Player => Manner {
+            rig: &PLAYER,
+            walk: [0.56, 0.22, 0.05, 0.02, 0.05],
+            stoop: 0.0,
+            loose: 1.0,
+            hands: [vec3(0.30, 0.72, 0.10); 2],
+            grips: [Vec3::Z; 2],
+            busy: [false; 2],
             fidget: Vec3::ZERO,
         },
         // A proper waddle, and a pat on the belly.

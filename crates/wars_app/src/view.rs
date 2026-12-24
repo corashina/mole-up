@@ -18,6 +18,7 @@ use wars_tools::{
 };
 
 use crate::things::{flies, thing};
+use crate::tumble::{self, Sight, Tumble};
 use crate::{Fight, animals, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
@@ -81,6 +82,10 @@ pub struct View {
     houses_due: usize,
     /// What the neighbour looks like.
     neighbour: Kind,
+    /// The camera during your own fall.
+    tumble: Tumble,
+    /// Number of limp bodies in the last picture.
+    limp: usize,
 }
 
 impl View {
@@ -100,6 +105,8 @@ impl View {
             homes_due: None,
             houses_due: 0,
             neighbour: Kind::Homeowner,
+            tumble: Tumble::default(),
+            limp: 0,
         })
     }
 
@@ -108,6 +115,7 @@ impl View {
     pub fn load(&mut self, houses: [&House; 2]) {
         let ids = houses.map(|house| house.id.clone());
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
+        self.tumble = Tumble::default();
         if self.houses.as_ref() == Some(&ids) && self.homes_due.is_none() && self.houses_due == 0 {
             self.renderer.restart();
             return;
@@ -194,6 +202,7 @@ impl View {
             return Ok(true);
         }
         self.renderer.expect(self.neighbour)?;
+        self.renderer.expect(Kind::Player)?;
         Ok(false)
     }
 
@@ -255,11 +264,17 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
-        let eye = moment.eye(sim.person().eye_between(blend));
-        let look = [
-            moment.look[0] + moment.sway.yaw,
-            moment.look[1] + moment.sway.pitch,
-        ];
+        let own = Sight {
+            eye: moment.eye(sim.person().eye_between(blend)),
+            look: [
+                moment.look[0] + moment.sway.yaw,
+                moment.look[1] + moment.sway.pitch,
+            ],
+        };
+        let Sight { eye, look } = self.tumble.sight(sim, own, blend, moment.seconds);
+        let mut people = vec![neighbour(self.neighbour, fight, blend)];
+        people.extend(self.tumble.you(sim, eye, blend));
+        self.limp = people.iter().filter(|one| one.limp.is_some()).count();
         // Your own hands show your vacuum cleaner.
         self.parts
             .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
@@ -296,13 +311,13 @@ impl View {
             pitch: look[1],
             dt: moment.seconds,
             places: &self.places,
-            people: &[neighbour(self.neighbour, fight, blend)],
+            people: &people,
             things: &self.things,
             animals: &animals,
             catapults: &catapults,
             planes: &planes,
             marks: &marks,
-            hands: moment.hands,
+            hands: moment.hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
         })
     }
@@ -311,6 +326,12 @@ impl View {
     #[must_use]
     pub fn ready(&self) -> bool {
         self.homes_due.is_none() && self.houses_due == 0 && self.renderer.ready()
+    }
+
+    /// How many limp bodies the last picture showed.
+    #[must_use]
+    pub fn limp(&self) -> usize {
+        self.limp
     }
 
     /// What the last picture cost.
@@ -363,7 +384,8 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         Doing::Gloating => Action::Gloat,
         Doing::Resting => Action::Fall,
         Doing::Fetching => Action::Hide,
-        Doing::Down => Action::Fall,
+        // Their limp body is drawn instead.
+        Doing::Down => Action::Idle,
     };
     let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
     let (action, seconds) = if throws {
@@ -380,6 +402,7 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         position: seen.at.to_array(),
         // The models face the other way.
         yaw: PI - seen.yaw,
+        limp: tumble::limp(fight.sim(), Owner::Neighbour, blend),
     }
 }
 

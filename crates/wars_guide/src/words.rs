@@ -62,7 +62,7 @@ pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
         Lesson::Hit => (
             "Ouch",
             &[Say(
-                "You sit for 3 seconds. After that, nothing knocks you over for 3 seconds.",
+                "You lie there for 3 seconds. After that, nothing knocks you over for 3 seconds.",
             )],
         ),
         Lesson::Stones => (

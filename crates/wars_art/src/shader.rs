@@ -11,13 +11,13 @@ use crate::texture;
 use glam::Vec3;
 
 /// Joints a single draw can use. Rigid models use joint 0 only.
-pub const MAX_JOINTS: usize = 16;
+pub const MAX_JOINTS: usize = 19;
 
 /// Rooms with a lamp that one picture can have.
 pub const LAMPS: usize = 12;
 
 /// Moving parts of a character, or the single place of a fixed model.
-const JOINTS: &str = "uniform mat4 u_joints[16];
+const JOINTS: &str = "uniform mat4 u_joints[19];
 mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
 float crack() { return 0.0; }";
 

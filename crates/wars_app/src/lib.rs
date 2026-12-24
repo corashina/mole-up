@@ -12,6 +12,7 @@
 //! | `loading` | Builds a fight in small parts, behind a sign |
 //! | `view`, `things` | Hands a fight to the renderer |
 //! | `obstacles` | What people run into besides walls and furniture |
+//! | `tumble` | Limp bodies for the renderer, and the camera during your own fall |
 //! | `neighbours` | The body and the voice of whoever lives in a house |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
@@ -41,6 +42,7 @@ mod speaker;
 #[cfg(target_arch = "wasm32")]
 mod state;
 mod things;
+mod tumble;
 mod view;
 
 pub use controls::{Controls, Intent};

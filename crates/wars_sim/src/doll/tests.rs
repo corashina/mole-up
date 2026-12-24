@@ -93,7 +93,9 @@ fn a_blast_sends_somebody_flying_and_they_come_to_rest() {
         assert!(top > 1.8, "{top} m high");
         assert!((at - START).with_y(0.0).length() > 2.0, "{at}");
         assert!((0.1..0.6).contains(&at.y), "they lie: {at}");
-        assert!(fall.fastest() < 1.2, "{} m/s", fall.fastest());
+        // Arms may still twitch or roll after the body.
+        assert!(fall.doll.mood.speed < 0.7, "{} m/s", fall.doll.mood.speed);
+        assert!(fall.fastest() < 1.6, "{} m/s", fall.fastest());
         assert!(gap < 0.03, "a joint opens by {gap} m");
         assert!(over < 0.35, "a joint bends {over} too far");
     }

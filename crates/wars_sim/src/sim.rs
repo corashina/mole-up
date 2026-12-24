@@ -156,8 +156,10 @@ impl Sim {
         self.people
             .tumble(&self.soil, &mut self.house, &self.solids, &mut self.scratch);
         let you = Who::You;
-        if let Some((feet, _)) = self.people.landed(you) {
-            self.person.lie(feet);
+        if let Some(doll) = self.people.doll(you) {
+            let rises = doll.rises();
+            let feet = self.people.feet(you).unwrap_or(self.person.feet);
+            self.person.lie(feet, rises);
             self.people.stand_at(you, Some(feet), intent.yaw);
         } else {
             let fell_on = self
@@ -699,6 +701,12 @@ impl Sim {
             normal,
             owner: Some(self.pieces()[piece].owner),
         })
+    }
+
+    /// Whether any part of a house is less than `reach` metres away.
+    #[must_use]
+    pub fn beside_house(&self, at: Vector, reach: f32) -> bool {
+        self.house.piece_close_to(at, reach).is_some()
     }
 
     /// Points where a house rests on soil. Digging below them brings it down.

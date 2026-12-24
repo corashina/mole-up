@@ -3,7 +3,7 @@
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use wars_art::ao::Baker;
-use wars_art::characters::{self, Action, Character, Kind};
+use wars_art::characters::{self, Action, Character, Kind, Limp};
 use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
@@ -19,6 +19,7 @@ use crate::finish::{Air, Finish};
 use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, YARD, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
+use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
@@ -119,6 +120,8 @@ pub struct Person {
     pub position: [f32; 3],
     /// At 0 they face +Z, at a quarter turn (+PI / 2) they face +X.
     pub yaw: f32,
+    /// Their body while somebody else moves it. Then only this counts, and not the action.
+    pub limp: Option<Limp>,
 }
 
 /// Everything that changes from one frame to the next.
@@ -303,6 +306,7 @@ pub struct Renderer {
     /// All of them are there.
     tooled: bool,
     cast: Cast<Kind, Action>,
+    bodies: Bodies,
     effects: Effects,
     shadows: Shadows,
     shadow_view: Mat4,
@@ -347,6 +351,7 @@ impl Renderer {
             shed: Shed::default(),
             tooled: false,
             cast: Cast::default(),
+            bodies: Bodies::default(),
             effects: Effects::default(),
             shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
@@ -399,6 +404,7 @@ impl Renderer {
         self.props.reset();
         self.garden_settled = false;
         self.cast = Cast::default();
+        self.bodies = Bodies::default();
         for house in &mut self.houses {
             (house.open, house.tight, house.ajar) = (false, true, false);
             house.stands = 1.0;
@@ -572,6 +578,7 @@ impl Renderer {
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         tools.extend(self.shed.animals(frame.animals, frame.dt));
         self.cast.follow(frame.people, frame.dt);
+        self.bodies.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
             .people
             .iter()
@@ -583,7 +590,8 @@ impl Renderer {
                     .position(|a| a.character.kind == p.kind)?;
                 let character = &self.models[model].character;
                 let joints = self.cast.pose(i, p, character);
-                if let Some(thing) = p.action.holds(p.seconds)
+                let joints = self.bodies.pose(i, character, joints);
+                if let Some(thing) = p.action.holds(p.seconds).filter(|_| p.limp.is_none())
                     && let Some(hand) = character.in_hand(&joints)
                 {
                     tools.push(held(thing, hand));
@@ -591,7 +599,7 @@ impl Renderer {
                 Some(Posed {
                     joints,
                     model,
-                    middle: Vec3::from(p.position) + Vec3::Y,
+                    middle: limp::middle(p),
                 })
             })
             .collect();

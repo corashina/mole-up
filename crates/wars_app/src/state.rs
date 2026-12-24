@@ -46,6 +46,7 @@ fn page_fields(page: &Page) -> Vec<Field> {
         ("paused", page.menus.is_paused().to_string()),
         ("draw_calls", page.view.stats().draws.to_string()),
         ("triangles", page.view.stats().triangles.to_string()),
+        ("limp", page.view.limp().to_string()),
         ("scale", page.resolution.scale().to_string()),
         ("sounds", format!("{:.3}", page.speaker.ready())),
         (

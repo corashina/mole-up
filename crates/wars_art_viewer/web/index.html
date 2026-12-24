@@ -42,10 +42,10 @@ import init, { Viewer } from "./wars_art_viewer.js";
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
   const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "All ten", hands: "Your hands", garden: "Your garden", room: "Your room" };
   const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", corner: "Dig under a corner", both: "Dig under both houses", rebuild: "Rebuild" };
-  const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", alert: "Fists up", point: "Point" };
+  const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", blast: "Blow up", alert: "Fists up", point: "Point" };
   const holds = { rock: "Rock", gnome: "Gnome", ball: "Bowling ball", pan: "Frying pan", hose: "Hose", blower: "Leaf blower", vacuum: "Vacuum cleaner", phone: "Phone", plank: "Plank", hammer: "Hammer" };
   const beasts = { stand: "Stand", trot: "Walk", gallop: "Run", jump: "Jump", eat: "Eat", dig: "Dig", peek: "Look about", startle: "Scare them" };
-  const people = ["Homeowner", "Camper", "Pensioner", "Dog owner", "Surfer", "Gardener", "TV fan", "Farmer", "Millionaire", "Pest controller"];
+  const people = ["Homeowner", "Camper", "Pensioner", "Dog owner", "Surfer", "Gardener", "TV fan", "Farmer", "Millionaire", "Pest controller", "You"];
   const start = async () => {
     const t0 = performance.now();
     await init(window.WASM_BYTES ? { module_or_path: window.WASM_BYTES } : undefined);
