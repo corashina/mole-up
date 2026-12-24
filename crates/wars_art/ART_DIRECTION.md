@@ -67,7 +67,7 @@ Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads a
 | Glass villa | `Millionaire` | huge shoulders on thin legs, whipped-up hair, fluffy collar, sunglasses, gold chain |
 | Grand mansion | `PestController` | round orange suit, snout, tank and a dish on a pole |
 
-The dog and the two residents are from the old game. They cannot fight.
+The dog cannot fight. It has fewer moves.
 
 ### Moves
 

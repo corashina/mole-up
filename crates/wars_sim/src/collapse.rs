@@ -1294,29 +1294,6 @@ impl Collapse {
             .fold(0.0, f32::max)
     }
 
-    /// Whether anything of a house stands in the way between two points.
-    pub fn blocks_sight(&self, a: Vector, b: Vector) -> bool {
-        let way = b - a;
-        let distance = way.length();
-        if distance < 1e-3 {
-            return false;
-        }
-        self.query()
-            .cast_ray(&Ray::new(a, way / distance), distance, true)
-            .is_some()
-    }
-
-    /// Looks for house pieces and rubble, but not soil.
-    fn query(&self) -> QueryPipeline<'_> {
-        let w = &self.world;
-        w.broad_phase.as_query_pipeline(
-            w.narrow_phase.query_dispatcher(),
-            &w.bodies,
-            &w.colliders,
-            QueryFilter::default().exclude_collider(self.soil),
-        )
-    }
-
     /// Bodies that are falling, rolling or sliding.
     pub fn moving_bodies(&self) -> usize {
         let bodies = self.world.bodies.iter();

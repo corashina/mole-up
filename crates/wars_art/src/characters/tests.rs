@@ -1,13 +1,11 @@
 use super::*;
 use crate::mesh::Vertex;
 
-const KINDS: [Kind; 13] = [
+const KINDS: [Kind; 11] = [
     Kind::Homeowner,
     Kind::Dog,
     Kind::Gardener,
     Kind::PestController,
-    Kind::ResidentTall,
-    Kind::ResidentSmall,
     Kind::Camper,
     Kind::Pensioner,
     Kind::DogOwner,
@@ -84,8 +82,6 @@ fn heights_match_the_brief() {
         (Kind::Homeowner, 1.75),
         (Kind::Gardener, 2.0),
         (Kind::PestController, 1.9),
-        (Kind::ResidentTall, 1.8),
-        (Kind::ResidentSmall, 1.1),
         (Kind::Camper, 1.7),
         (Kind::Pensioner, 1.45),
         (Kind::DogOwner, 1.9),

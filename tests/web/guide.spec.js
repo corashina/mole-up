@@ -47,12 +47,46 @@ test("the card names the keys that the player chose, and the settings turn it of
   await expect(card(page)).toBeHidden();
 });
 
-test("the sounds of the fight are written on the screen", async ({ page }) => {
+test("the sounds of the fight are written on the screen for whoever wants them", async ({ page }) => {
   test.setTimeout(90_000);
   // In a low window the lines wait while a card is up.
   await page.setViewportSize({ width: 960, height: 600 });
+  // They are off until the player wants them.
+  await page.goto("./");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("switch", { name: "Warning sounds as text" }).click();
   await startFight(page);
   const lines = page.locator(".caption:not([hidden])");
   await expect(lines.filter({ hasText: /Their catapult creaks/ })).toBeVisible({ timeout: 80_000 });
   await expect(lines.filter({ hasText: /Their catapult creaks/ }).locator(".side")).not.toBeEmpty();
+});
+
+test("messages never lie on top of each other", async ({ page }) => {
+  test.setTimeout(90_000);
+  await startFight(page);
+  await expect(card(page)).toBeVisible();
+  await page.locator(".threat:not([hidden])").first().waitFor({ timeout: 80_000 });
+  for (const [width, height] of [[1280, 720], [1024, 768], [800, 600], [640, 480]]) {
+    await page.setViewportSize({ width, height });
+    const overlaps = await page.evaluate(() => {
+      const parts = ".score, .threat, .tip, .purse, .messages, .hands, .prompt";
+      // Starts the movement of new messages again and holds it at its first moment, where a message
+      // is farthest from its place.
+      for (const message of document.querySelectorAll(".fight :is(.threat, .tip)")) {
+        message.dataset.kick = message.dataset.kick === "a" ? "b" : "a";
+        for (const movement of message.getAnimations()) {
+          movement.pause();
+          movement.currentTime = 0;
+        }
+      }
+      const shown = [...document.querySelectorAll(`.fight :is(${parts})`)]
+        .map((element) => [element.className, element.getBoundingClientRect()])
+        .filter(([, box]) => box.width > 0 && box.height > 0);
+      const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return shown.flatMap(([a, one], index) =>
+        shown.slice(index + 1).flatMap(([b, other]) => (meet(one, other) ? [`${a} and ${b}`] : [])),
+      );
+    });
+    expect(overlaps, `${width} by ${height}`).toEqual([]);
+  }
 });

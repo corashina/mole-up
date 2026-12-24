@@ -35,7 +35,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Damage => (
             "That is a start",
             &[Say(
-                "The two houses at the top show the damage. The one that loses 70% first has lost.",
+                "The two bars at the top show the damage. The one that loses 70% first has lost.",
             )],
         ),
         Lesson::Dodge => ("Look out!", &[Say("Something heavy lands here. Run!")]),
