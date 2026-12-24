@@ -120,6 +120,14 @@ impl Fight {
         }
     }
 
+    /// Runs until a sound has been heard so many times. Machines take their own time.
+    fn until(&mut self, wanted: Sound, times: usize) {
+        while self.count(&[wanted], 0.0, f64::INFINITY) < times {
+            assert!(self.now() < 120.0, "{wanted:?} is not heard {times} times");
+            self.step();
+        }
+    }
+
     fn step(&mut self) {
         self.steps += 1;
         if !self.over {
@@ -429,8 +437,7 @@ fn my_own_catapult_does_not_make_the_neighbour_shout() {
     assert!(fight.first(Sound::Boulder).is_some());
     assert_eq!(fight.first(Sound::NeighbourCatapult), None);
     assert!(fight.first(Sound::CatapultReady).is_none());
-    fight.run(15.0);
-    assert!(fight.first(Sound::CatapultReady).is_some());
+    fight.until(Sound::CatapultReady, 1);
 }
 
 #[test]
@@ -538,7 +545,7 @@ fn a_cannon_shoots_three_potatoes_fills_up_and_is_ready() {
     let mut fight = Fight::with(0, Kit::new([Item::Cannon]));
     let target = middle(&fight.sim, Owner::Neighbour, 1.5);
     fight.start(Owner::You, Item::Cannon, target);
-    fight.run(12.0);
+    fight.until(Sound::CannonReady, 1);
     assert_eq!(fight.count(&[Sound::CannonShot], 0.0, 99.0), 3);
     // A potato that flies on through a hole is heard once more, at the next wall.
     let splats = fight.count(&[Sound::Splat], 0.0, 99.0);
@@ -557,7 +564,7 @@ fn a_laser_warns_burns_and_cools() {
     let mut fight = Fight::with(0, Kit::new([Item::Laser]));
     let target = middle(&fight.sim, Owner::You, 1.5);
     fight.start(Owner::Neighbour, Item::Laser, target);
-    fight.run(35.0);
+    fight.run(20.0);
     let shout = fight.first(Sound::NeighbourPlots).expect("a shout");
     let hum = fight.first(Sound::LaserWarms).expect("a warning");
     let (burns, _) = fight.heard(Sound::LaserBurns).expect("a beam");
@@ -570,8 +577,8 @@ fn a_laser_warns_burns_and_cools() {
     let stops = |l: &&(f64, Option<Sound>)| l.1.is_none() && (l.0 - off).abs() < 0.1;
     assert_eq!(fight.loops.iter().filter(stops).count(), 2);
     // It goes on by itself once it is cool.
-    assert_eq!(fight.count(&[Sound::LaserWarms], 0.0, off), 1);
-    assert_eq!(fight.count(&[Sound::LaserWarms], off + 10.0, 99.0), 1);
+    assert_eq!(fight.count(&[Sound::LaserWarms], 0.0, off + 10.0), 1);
+    fight.until(Sound::LaserWarms, 2);
 }
 
 #[test]

@@ -440,6 +440,10 @@ fn the_surfer_naps_after_some_attacks_and_hears_nothing() {
         "{naps} naps after {attacks} attacks"
     );
 
+    // The start of a nap, because one that is about to end proves nothing.
+    while garden.doing() == Doing::Resting {
+        garden.step(&Plot);
+    }
     while garden.doing() != Doing::Resting {
         garden.step(&Plot);
     }
