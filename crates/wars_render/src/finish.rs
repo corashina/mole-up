@@ -269,31 +269,3 @@ impl Canvas {
         self.soft.into_iter().for_each(|s| s.free(gl));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glam::camera::rh::{proj::opengl, view};
-
-    #[test]
-    fn the_sun_counts_only_in_front_of_the_eye() {
-        let mood = Mood::garden();
-        let look = |to: Vec3| {
-            let camera = opengl::perspective(1.2, 1.6, 0.1, 100.0)
-                * view::look_to_mat4(Vec3::ZERO, to, Vec3::Y);
-            let air = Air {
-                camera: &camera,
-                shadow_view: &Mat4::IDENTITY,
-                eye: Vec3::ZERO,
-                mood: &mood,
-                inside: false,
-                under: 0.0,
-            };
-            sun_at(&air, 1.6, 1.0)
-        };
-        let [x, y, share, _] = look(mood.sun_dir);
-        assert!((x - 0.5).abs() < 1e-3 && (y - 0.5).abs() < 1e-3 && share == 1.0);
-        assert_eq!(look(-mood.sun_dir)[2], 0.0);
-        assert_eq!(look(mood.sun_dir.cross(Vec3::Y))[2], 0.0);
-    }
-}

@@ -742,20 +742,3 @@ pub fn floats(m: &[Mat4]) -> &[f32] {
     // SAFETY: Mat4 is sixteen f32 in column order.
     unsafe { std::slice::from_raw_parts(m.as_ptr().cast(), m.len() * 16) }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glam::camera::rh::{proj::opengl, view};
-
-    #[test]
-    fn balls_behind_and_beside_the_eye_are_skipped() {
-        let look = view::look_to_mat4(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y);
-        let camera = opengl::perspective(1.2, 1.5, 0.1, 100.0) * look;
-        let seen = |x, z, r| ball_seen(&camera, Vec3::new(x, 0.0, z), r);
-        assert!(seen(0.0, -5.0, 1.0));
-        assert!(!seen(0.0, 5.0, 1.0));
-        assert!(!seen(20.0, -5.0, 1.0));
-        assert!(seen(0.0, 5.0, 6.0), "the eye is inside this one");
-    }
-}

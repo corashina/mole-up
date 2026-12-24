@@ -30,6 +30,8 @@ cargo test --workspace
 cd tests/web && npm ci && npx playwright install chromium && npm test
 ```
 
+GitHub runs these on Linux for each pull request, and everybody waits for them. So keep only tests that guard something important: that the game starts and can be won, that saves survive, that houses break by the rules, that each tool works, and the limits below. Test one thing once, and in the cheapest place: a rule in Rust, and only what needs a browser in `tests/web`. A check of every house in every way does not belong here.
+
 `npm test` builds the game first. It checks that the game starts, keeps running without errors and stays within `tests/web/budgets.json`:
 
 | Limit | Value |

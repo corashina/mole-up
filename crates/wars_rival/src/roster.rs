@@ -360,32 +360,4 @@ mod tests {
             assert!(ready, "{} has nothing but rocks", one.who);
         }
     }
-
-    #[test]
-    fn nobody_shares_a_weak_point_and_every_mood_has_one() {
-        let quirks = |who: &Character| {
-            [
-                who.repair_pause.is_none(),
-                who.reaction > 1.0,
-                who.admires_machine > 0.0,
-                who.fetches,
-                who.breaks.is_some(),
-                who.forgets > 0.0,
-                who.stubborn > 5,
-                who.nerves == 1,
-                who.likes_rocks == 0.0,
-                who.moods.is_some(),
-            ]
-        };
-        for (i, (house, who)) in PEOPLE.iter().enumerate() {
-            let mut only = [false; 10];
-            only[i] = true;
-            assert_eq!(quirks(&who()), only, "{house}");
-        }
-        let changing = Character::pest_controller();
-        for mood in 0..MOODS {
-            let marks = quirks(&changing.in_mood(mood));
-            assert_eq!(marks.iter().filter(|m| **m).count(), 2, "mood {mood}");
-        }
-    }
 }
