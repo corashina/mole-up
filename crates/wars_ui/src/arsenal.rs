@@ -49,8 +49,8 @@ impl Group {
     pub fn place(self) -> Place {
         match self {
             Self::Hand => Place::Hand,
-            Self::Phone | Self::Animals => Place::Call,
-            Self::Machines | Self::Defence | Self::Family => Place::Garden,
+            Self::Phone | Self::Animals | Self::Family => Place::Call,
+            Self::Machines | Self::Defence => Place::Garden,
         }
     }
 }
@@ -182,7 +182,9 @@ pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Vec<Cell> {
     let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
     // The fight hands out the number keys in this order. Rocks have the first one.
     let along = || shop.packed(progress).chain(shop.always(progress));
-    let of = |place| along().filter(move |one| Group::from(one.kind).place() == place);
+    // The family have keys of their own.
+    let tools = || along().filter(|one| one.kind != GoodsKind::Family);
+    let of = |place| tools().filter(move |one| Group::from(one.kind).place() == place);
     let with_key: Vec<&str> = of(Place::Hand)
         .chain(of(Place::Call))
         .take(GameAction::TOOLS.len() - 1)

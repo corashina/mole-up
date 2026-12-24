@@ -35,9 +35,10 @@ pub enum Deed {
     LackedPlanks,
     /// They went back to their garden at once.
     WentHome,
+    AskedFamily,
 }
 
-const DEEDS: usize = Deed::WentHome as usize + 1;
+const DEEDS: usize = Deed::AskedFamily as usize + 1;
 
 pub struct Facts {
     last_yaw: Option<f32>,
@@ -55,6 +56,8 @@ pub struct Facts {
     pub has_catapult: bool,
     /// The number of the key that takes the plane. A plane without a key is only in the arsenal.
     pub plane_key: Option<usize>,
+    /// The key that asks somebody of the family who has come along.
+    pub family_key: Option<GameAction>,
     /// Stones in the catapult, and in the player's arms.
     pub loaded: u32,
     pub stones: u32,
@@ -95,6 +98,7 @@ impl Facts {
             plane_price: 0,
             has_catapult: false,
             plane_key: None,
+            family_key: None,
             loaded: 0,
             stones: 0,
             catapult_broken: false,
@@ -213,7 +217,7 @@ impl Facts {
         self.cracking = nearest(JobKind::Cracking);
     }
 
-    fn note(&mut self, deed: Deed) {
+    pub fn note(&mut self, deed: Deed) {
         self.since[deed as usize] = 0.0;
     }
 

@@ -42,6 +42,8 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
                 && facts.coins >= facts.plane_price
                 && !facts.plane
         }
+        Lesson::Ask => can_throw && facts.family_key.is_some(),
+        Lesson::Chores => lessons.knows(Lesson::Ask) && facts.family_key.is_some(),
     }
 }
 
@@ -59,8 +61,9 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Stones => facts.just(Deed::PickedUpStone),
         Lesson::Load => facts.just(Deed::Loaded),
         Lesson::Phone => facts.just(Deed::Called),
+        Lesson::Ask => facts.just(Deed::AskedFamily),
         // News is not done but read.
-        Lesson::Hit | Lesson::Damage => false,
+        Lesson::Hit | Lesson::Damage | Lesson::Chores => false,
     }
 }
 
@@ -107,20 +110,26 @@ pub fn can_wait(lesson: Lesson) -> bool {
             | Lesson::Stones
             | Lesson::Load
             | Lesson::Phone
+            | Lesson::Ask
     )
 }
 
 /// Where the arrow of a card points, if it has one.
 pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
     match lesson {
-        Lesson::Throw | Lesson::Phone => Some(facts.their_house),
+        Lesson::Throw | Lesson::Phone | Lesson::Ask => Some(facts.their_house),
         Lesson::Load | Lesson::Fix => Some(facts.catapult),
         Lesson::Stones => facts.stone,
         Lesson::Pile => Some(facts.pile),
         Lesson::Planks => facts.hole,
         Lesson::Prop => facts.cracking,
         // An arrow would point at the danger, and people run where arrows point.
-        Lesson::Dodge | Lesson::Hit | Lesson::Stuck | Lesson::Walk | Lesson::Damage => None,
+        Lesson::Dodge
+        | Lesson::Hit
+        | Lesson::Stuck
+        | Lesson::Walk
+        | Lesson::Damage
+        | Lesson::Chores => None,
     }
 }
 

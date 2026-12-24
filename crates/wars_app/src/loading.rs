@@ -124,7 +124,7 @@ impl Loading {
                         lessons,
                     } = start;
                     let mut playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
-                    playing.fight.invite(&family);
+                    playing.invite(&family);
                     (Stage::Draw, Progress::Ready(Box::new(playing)))
                 }
             },

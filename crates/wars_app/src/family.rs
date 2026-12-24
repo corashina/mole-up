@@ -16,8 +16,9 @@ const NEAR_THEM: f32 = 0.9;
 const NEAR_PLACE: f32 = 3.5;
 /// Middle of a body, above the feet.
 const CHEST: Vector = Vector::new(0.0, 0.9, 0.0);
-/// Between two of them at the start, in metres.
-const APART: f32 = 2.4;
+/// So far beside you and ahead of you they start, in metres, where you see them.
+const BESIDE: f32 = 2.4;
+const AHEAD: f32 = 2.6;
 
 /// Somebody who comes along to a fight.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,7 +94,7 @@ impl Family {
             character.rest.1 *= helper.rest;
             let side = [-1.0, 1.0][number % 2];
             let yard = Ground {
-                start: self.yard.start + Vector::X * side * APART,
+                start: self.yard.start + Vector::new(side * BESIDE, 0.0, -AHEAD),
                 ..self.yard.clone()
             };
             let rival = Rival::helper(number, character, yard, self.seed + 1 + number as u64);

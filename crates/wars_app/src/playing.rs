@@ -9,10 +9,11 @@ use wars_guide::{Guide, Lessons};
 use wars_levels::{House, Rules};
 use wars_sim::Sim;
 use wars_tools::Kit;
+use wars_ui::GameAction;
 use wars_ui::fight::Refusal;
 use wars_ui::guide::{GuideView, Tip};
 
-use crate::{Fight, Intent, display, hands::Follow, lead::Lead, neighbours};
+use crate::{Fight, Helper, Intent, display, hands::Follow, lead::Lead, neighbours};
 
 pub struct Playing {
     pub fight: Fight,
@@ -91,9 +92,22 @@ impl Playing {
         }
     }
 
+    /// Takes some of the family along. Call it once, before the first step.
+    pub fn invite(&mut self, helpers: &[Helper]) {
+        self.fight.invite(helpers);
+        for helper in helpers {
+            self.guide.family_comes(GameAction::ask(helper.who));
+        }
+    }
+
     /// Asks one of the family for what fits to the place that the player looks at.
     pub fn ask(&mut self, who: Relative, intent: &Intent) {
-        if self.fight.family().has(who) && !self.fight.call(who, intent) {
+        if !self.fight.family().has(who) {
+            return;
+        }
+        if self.fight.call(who, intent) {
+            self.guide.family_asked();
+        } else {
             self.refusal = Some(Refusal::NothingForFamily);
         }
     }
