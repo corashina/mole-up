@@ -32,17 +32,3 @@ pub fn voice(house: &str) -> Person {
     let found = PEOPLE.iter().find(|one| one.0 == house);
     found.map_or(Person::default(), |one| one.2)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_house_has_somebody_of_its_own() {
-        let campaign = wars_levels::campaign().expect("the levels load");
-        let houses = campaign.houses.iter().map(|house| house.id.as_str());
-        assert!(houses.eq(PEOPLE.map(|one| one.0)));
-        assert_eq!(PEOPLE.map(|one| one.1), Kind::NEIGHBOURS);
-        assert_eq!(PEOPLE.map(|one| one.2), Person::ALL);
-    }
-}

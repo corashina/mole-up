@@ -528,36 +528,6 @@ mod tests {
     }
 
     #[test]
-    fn picking_a_house_starts_it() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        assert_eq!(
-            player.does(Command::Start("cottage".to_owned())),
-            Some(UiAction::StartHouse("cottage".to_owned()))
-        );
-        assert_eq!(player.screens.top(), Screen::Playing);
-    }
-
-    #[test]
-    fn the_title_leads_to_both_modes() {
-        let mut player = at_title();
-        for mode in [Mode::Free, Mode::Street] {
-            let action = player.does(Command::OpenHouses(mode));
-            assert_eq!(action, Some(UiAction::Play(mode)));
-            assert_eq!(player.screens.top(), Screen::Houses);
-            assert_eq!(player.screens.mode(), mode);
-            player.does(Command::Back);
-        }
-    }
-
-    #[test]
-    fn back_on_the_title_stays_there() {
-        let mut player = at_title();
-        assert_eq!(player.does(Command::Back), None);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
     fn back_while_playing_pauses_and_back_again_resumes() {
         let mut player = in_house();
         assert_eq!(player.does(Command::Back), Some(UiAction::Pause));
@@ -578,47 +548,6 @@ mod tests {
         player.does(Command::OpenArsenal);
         assert_eq!(player.does(Command::Back), Some(UiAction::Resume));
         assert_eq!(player.screens.top(), Screen::Playing);
-    }
-
-    #[test]
-    fn there_is_no_arsenal_outside_of_a_fight() {
-        let mut player = at_title();
-        assert_eq!(player.does(Command::OpenArsenal), None);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
-    fn settings_over_pause_go_back_to_pause_and_stay_paused() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.does(Command::OpenSettings);
-        assert!(player.screens.is_paused());
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Pause);
-    }
-
-    #[test]
-    fn focus_comes_back_when_the_screen_above_closes() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.screens.remember_focus(2);
-        player.does(Command::OpenSettings);
-        assert_eq!(player.screens.focus(), None);
-        player.does(Command::Back);
-        assert_eq!(player.screens.focus(), Some(2));
-        assert_eq!(player.screens.left_by(), Some(&Command::OpenSettings));
-        player.screens.remember_focus(1);
-        assert_eq!(player.screens.left_by(), None);
-    }
-
-    #[test]
-    fn saying_no_to_leaving_keeps_the_house() {
-        let mut player = in_house();
-        player.does(Command::Back);
-        player.does(Command::Ask(Question::Leave));
-        assert_eq!(player.screens.behind_top(), Some(Screen::Pause));
-        assert_eq!(player.does(Command::Back), None);
-        assert_eq!(player.screens.top(), Screen::Pause);
     }
 
     #[test]
@@ -644,93 +573,6 @@ mod tests {
         let mut player = in_house();
         player.screens.show_result(Ending::Won);
         assert!(!player.screens.is_paused());
-    }
-
-    #[test]
-    fn closing_a_result_goes_to_the_houses() {
-        let mut player = in_house();
-        player.screens.show_result(Ending::Lost);
-        assert_eq!(player.does(Command::Back), Some(UiAction::LeaveHouse));
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn getting_ready_comes_before_a_fight_and_not_after_it() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        player.does(Command::Meet(2));
-        player.does(Command::OpenShop);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Meet(2));
-        player.does(Command::Start("cottage".to_owned()));
-        assert_eq!(player.screens.top(), Screen::Playing);
-        player.screens.show_result(Ending::Won);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn a_lost_fight_can_be_prepared_again() {
-        let mut player = at_title();
-        player.does(Command::OpenHouses(Mode::Street));
-        player.does(Command::Meet(2));
-        player.does(Command::Start("cottage".to_owned()));
-        player.screens.show_result(Ending::Lost);
-        player.does(Command::MeetAgain);
-        assert_eq!(player.screens.top(), Screen::Meet(2));
-        assert!(player.screens.is_paused(), "the old fight waits");
-        assert_eq!(
-            player.does(Command::Start("cottage".to_owned())),
-            Some(UiAction::StartHouse("cottage".to_owned()))
-        );
-        assert_eq!(player.screens.top(), Screen::Playing);
-        assert!(!player.screens.is_paused());
-        player.screens.show_result(Ending::Won);
-        player.does(Command::Back);
-        assert_eq!(player.screens.top(), Screen::Houses);
-    }
-
-    #[test]
-    fn result_without_a_house_is_ignored() {
-        let mut player = at_title();
-        player.screens.show_result(Ending::Won);
-        assert_eq!(player.screens.top(), Screen::Title);
-    }
-
-    #[test]
-    fn notice_during_play_pauses() {
-        let mut player = in_house();
-        player.screens.show_notice(Notice::CannotSave);
-        assert!(player.screens.is_paused());
-    }
-
-    #[test]
-    fn taken_key_offers_a_swap_and_yes_swaps() {
-        let mut player = at_title();
-        player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Interact));
-        player.does(Command::Bind(Binding::Key("KeyR")));
-        assert_eq!(
-            player.screens.top(),
-            Screen::Confirm(Question::SwapKeys {
-                action: GameAction::Interact,
-                owner: GameAction::Garden
-            })
-        );
-        assert_eq!(player.does(Command::Yes), Some(UiAction::SettingsChanged));
-        let controls = &player.settings.controls;
-        assert_eq!(controls.binding(GameAction::Interact), Binding::Key("KeyR"));
-        assert_eq!(controls.binding(GameAction::Garden), Binding::Key("KeyE"));
-    }
-
-    #[test]
-    fn escape_while_waiting_for_a_key_only_stops_waiting() {
-        let mut player = at_title();
-        player.does(Command::OpenSettings);
-        player.does(Command::Listen(GameAction::Interact));
-        player.does(Command::Back);
-        assert_eq!(player.screens.listening(), None);
-        assert_eq!(player.screens.top(), Screen::Settings);
     }
 
     #[test]

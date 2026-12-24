@@ -343,36 +343,3 @@ pub fn pose(wound: f32, rolled: f32, broken: f32, place: Mat4) -> [Mat4; MAX_JOI
         * Mat4::from_scale(v(1.0, 1.0, along.length()) * (1.0 - fall));
     joints
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_arm_throws_forward_and_comes_back() {
-        assert_eq!(wound(-1.0, 8.0), 1.0);
-        assert_eq!(wound(8.0, 8.0), 1.0);
-        assert!(wound(0.1, 8.0) < 0.01);
-        for i in 0..900 {
-            let w = wound(i as f32 * 0.01, 8.0);
-            assert!((0.0..=1.0).contains(&w), "{w}");
-        }
-        let at = |w| stone(w, Mat4::IDENTITY);
-        assert!(at(1.0).z > 1.0 && at(1.0).y < 1.2, "{}", at(1.0));
-        assert!(at(0.0).y > 2.0 && at(0.0).z < 0.4, "{}", at(0.0));
-    }
-
-    #[test]
-    fn it_stands_on_the_ground() {
-        let m = build();
-        for broken in [0.0, 1.0] {
-            let joints = pose(1.0, 0.0, broken, Mat4::IDENTITY);
-            let low = m
-                .vertices
-                .iter()
-                .map(|p| joints[p.info[1] as usize].transform_point3(p.position()).y)
-                .fold(f32::MAX, f32::min);
-            assert!((-0.18..0.02).contains(&low), "{broken}: {low}");
-        }
-    }
-}

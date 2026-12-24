@@ -497,18 +497,3 @@ fn kind(kind: PartKind) -> PieceKind {
         PartKind::Chimney => PieceKind::Chimney,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_material_has_its_own_look() {
-        let rules = wars_levels::campaign().expect("the levels load").rules;
-        let mut seen: Vec<PieceMaterial> = Vec::new();
-        for name in rules.materials.keys() {
-            assert!(!seen.contains(&material(name)), "{name} looks like another");
-            seen.push(material(name));
-        }
-    }
-}

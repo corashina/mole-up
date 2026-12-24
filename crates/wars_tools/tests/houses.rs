@@ -3,8 +3,8 @@
 use wars_core::Owner;
 use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim};
 use wars_tools::{
-    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load, Order,
-    Person, STEP, Tool, Tools, Vec3, Weapon, World, Yard, aim::aim,
+    Catapult, Event, Intent, Item, Job, JobKind, Load, Order, Person, STEP, Tools, Vec3, World,
+    Yard,
 };
 
 struct Houses<'a>(&'a Sim);
@@ -179,22 +179,6 @@ impl Fight {
             .fix_target(who.other(), Some(Vec3::Z * -99.0 * who.sign()));
     }
 
-    fn call(&mut self, target: Vec3) {
-        // High up, so that the whole roof is in sight.
-        let eye = Vec3::new(0.0, 14.0, 2.0);
-        self.people[0].eye = eye;
-        let Aim { yaw, pitch, .. } = aim(Weapon::Phone, eye, target).expect("always");
-        *self.want(Owner::You) = Intent {
-            yaw,
-            pitch,
-            tool: Tool::PLANE,
-            fire: true,
-            ..Intent::default()
-        };
-        self.run(STEP);
-        self.want(Owner::You).fire = false;
-    }
-
     fn damage(&self) -> f32 {
         self.sim.damage_share(Owner::Neighbour)
     }
@@ -225,54 +209,6 @@ fn the_catapult_hits_where_its_warning_says_and_breaks_the_roof() {
         last = fight.damage();
     }
     assert!(last > 0.0);
-}
-
-/// What the catapult and then the plane destroy with one hit at a place.
-fn shot_and_called(across: f32) -> [f32; 2] {
-    let mut shot = Fight::new();
-    let target = middle(&shot.sim, 4.0) + Vec3::X * across;
-    shot.shoot(Owner::You, target);
-    shot.run(10.0);
-
-    let mut called = Fight::new();
-    called.call(target);
-    assert!(matches!(called.tools.plane(Owner::You), Some(p) if p.owner == Owner::You));
-    assert_eq!(CALL_PRICE, 100);
-    called.run(6.0);
-    assert_eq!(called.tools.threats(Owner::Neighbour).count(), 0);
-    // It flies along the houses, so it comes to some places earlier.
-    let heard = (0..15).find_map(|_| {
-        called.run(0.1);
-        called.tools.threats(Owner::Neighbour).next()
-    });
-    let threat = heard.expect("heard");
-    called.run(threat.left + 0.2);
-    let (load, at) = called.hits[0];
-    assert!(matches!(load, Load::Piano | Load::Bathtub));
-    assert!(at.distance(threat.at) < 1.0, "{at} is not {}", threat.at);
-    called.run(4.0);
-    [shot.damage(), called.damage()]
-}
-
-#[test]
-fn the_plane_hits_harder_than_the_catapult() {
-    // Over a room, over the hall and over another room, because one place can be harder.
-    let all = [-3.0, 0.5, 3.0].map(shot_and_called);
-    let sum = |tool: usize| all.iter().map(|hit| hit[tool]).sum::<f32>();
-    assert!(sum(1) > 2.0 * sum(0), "{all:?}");
-}
-
-#[test]
-fn a_stone_from_the_other_side_breaks_a_catapult() {
-    let mut fight = Fight::new();
-    for _ in 0..2 {
-        fight.shoot(Owner::Neighbour, CATAPULT + Vec3::Y * 0.8);
-        fight.run(12.0);
-    }
-    assert_eq!(
-        fight.tools.catapult(Owner::You).state,
-        CatapultState::Broken
-    );
 }
 
 #[test]

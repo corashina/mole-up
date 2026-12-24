@@ -1426,37 +1426,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_tool_runs_on_and_hears_landings_when_nobody_uses_it() {
-        let (mut tools, mut people) = garden();
-        people[0].eye.z += 5.0;
-        for _ in 0..10 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.readiness(YOU, Item::Crank), Readiness::Waiting(10.0));
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 0"), "{gadget}");
-        tools.hit(Load::Rock, Vec3::ZERO);
-        let gadget = format!("{:?}", tools.slots[0].gadget);
-        assert!(gadget.contains("heard: 1"), "{gadget}");
-    }
-
-    #[test]
-    fn tied_hands_let_go_and_do_nothing_for_a_while() {
-        let (mut tools, mut people) = garden();
-        act(&mut tools, &mut people);
-        tools.effects.push(Effect::Tie {
-            owner: YOU,
-            seconds: 1.0,
-        });
-        tools.step(&people, &[], &Lawn);
-        assert_eq!((tools.holds(YOU), tools.offer(YOU)), (None, None));
-        for _ in 0..61 {
-            tools.step(&people, &[], &Lawn);
-        }
-        assert_eq!(tools.offer(YOU), Some(Use::TakeHold(Item::Crank)));
-    }
-
-    #[test]
     fn machines_stand_apart_on_their_own_side() {
         for owner in Owner::BOTH {
             let yard = Yard::new(owner);

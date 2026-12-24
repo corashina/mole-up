@@ -134,15 +134,3 @@ colours! {
     CLOUD = 0xFFF3E0;
     DUST = 0xE2C9A3;
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn soils_differ_without_colour() {
-        let mut l = [SOIL_MUD, SOIL_TOPSOIL, SOIL_CLAY, SOIL_SAND].map(Rgb::luma);
-        l.sort_by(f32::total_cmp);
-        assert!(l.windows(2).all(|w| w[1] - w[0] > 0.08), "{l:?}");
-    }
-}

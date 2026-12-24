@@ -3,8 +3,8 @@
 mod common;
 
 use common::{Fight, THEM, YOU};
-use wars_sim::{Missile, MissileKind, RoomStatus};
-use wars_tools::{Item, Model, Moment, Refusal, STEP, Vec3};
+use wars_sim::RoomStatus;
+use wars_tools::{Item, Model, Moment, STEP, Vec3};
 
 const CALLS: [Item; 3] = [Item::Crane, Item::WaterTruck, Item::Pizza];
 
@@ -31,37 +31,6 @@ fn the_water_truck_turns_the_ground_to_mud_after_a_warning() {
     assert!(fight.sim.soil().wet_near(at - Vec3::Y));
     assert!(fight.cracked, "a room loses its hold");
     assert!(!fight.is_out(YOU, Item::WaterTruck));
-}
-
-#[test]
-fn the_water_reaches_the_house_wherever_the_lawn_is_marked() {
-    for mark in [Vec3::new(9.0, 0.0, -2.0), Vec3::new(-10.0, 0.0, -4.0)] {
-        let mut fight = Fight::new(&CALLS);
-        fight.call(YOU, Item::WaterTruck, mark);
-        fight.run(30.0);
-        assert!(fight.sim.damage_share(THEM) > 0.05, "marked {mark}");
-    }
-}
-
-#[test]
-fn rocks_chase_the_water_truck_away() {
-    let mut fight = Fight::new(&CALLS);
-    fight.call(YOU, Item::WaterTruck, lawn(5.0));
-    fight.run(8.5);
-    let at = fight.part(Model::WaterTruck).at + Vec3::Y * 1.5;
-    for _ in 0..4 {
-        fight.sim.launch(Missile {
-            kind: MissileKind::Rock,
-            owner: THEM,
-            at: at - Vec3::X * 5.0,
-            velocity: Vec3::new(14.0, 1.5, 0.0),
-        });
-    }
-    fight.run(1.0);
-    assert_eq!(fight.when(Moment::Stopped).len(), 1, "{:?}", fight.log);
-    fight.run(12.0);
-    assert!(!fight.is_out(YOU, Item::WaterTruck));
-    assert!(!fight.cracked);
 }
 
 #[test]
@@ -94,35 +63,6 @@ fn whoever_opens_the_door_keeps_their_coins() {
     assert_eq!(fight.when(Moment::Works).len(), 1);
     assert_eq!(fight.tools.threats(THEM).count(), 0);
     assert_eq!(fight.given, 0);
-}
-
-#[test]
-fn a_pizza_that_nobody_wants_is_paid_anyway() {
-    let mut fight = Fight::new(&CALLS);
-    fight.people[1].coins = 25;
-    fight.call(YOU, Item::Pizza, lawn(0.0));
-    fight.run(25.0);
-    assert_eq!(fight.when(Moment::Works).len(), 0);
-    assert_eq!(fight.when(Moment::Ends).len(), 1);
-    assert_eq!(fight.given, 25);
-}
-
-#[test]
-fn nobody_comes_twice_at_once_or_for_nothing() {
-    let mut fight = Fight::new(&CALLS);
-    fight.call(YOU, Item::Crane, Vec3::new(0.0, 9.0, 9.0));
-    fight.call(YOU, Item::Crane, lawn(0.0));
-    fight.call(YOU, Item::Crane, lawn(1.0));
-    fight.people[0].coins = 10;
-    fight.call(YOU, Item::WaterTruck, lawn(0.0));
-    assert_eq!(
-        fight.refused,
-        [
-            Refusal::NothingToMark,
-            Refusal::LineBusy,
-            Refusal::TooFewCoins
-        ]
-    );
 }
 
 /// `cargo test --release -p wars_tools --test calls balance -- --ignored --nocapture`

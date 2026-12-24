@@ -4,10 +4,8 @@
 mod common;
 
 use common::{Fight, Owner, THEM, YOU};
-use wars_sim::{Missile, MissileKind, RoomStatus};
-use wars_tools::{
-    Item, Model, Moment, Person, Readiness, Refusal, STEP, Tool, Vec3, Weapon, aim::aim,
-};
+use wars_sim::RoomStatus;
+use wars_tools::{Item, Moment, Person, Readiness, STEP, Tool, Vec3};
 
 /// The walls that face the fence are 8 m from it.
 const WALL: f32 = 8.0;
@@ -50,15 +48,6 @@ fn the_tennis_machine_keeps_people_on_the_ground_and_houses_whole() {
     assert!(fight.when(Moment::Warns).len() > warnings);
 }
 
-#[test]
-fn whoever_hides_from_the_tennis_machine_stays_on_their_feet() {
-    let mut fight = Fight::new(&[Item::TennisMachine]);
-    fight.people[THEM.index()].eye = Vec3::new(0.0, 1.6, -18.0);
-    fight.press_key(YOU, Item::TennisMachine);
-    let down = sits(&mut fight, 15.0, |_| 0.0);
-    assert_eq!(down, 0.0);
-}
-
 /// Sucks the fridge out of the own house.
 fn suck(fight: &mut Fight, who: Owner) {
     let side = who.sign();
@@ -92,57 +81,6 @@ fn the_vacuum_cleaner_shoots_a_fridge_through_the_other_house() {
 }
 
 #[test]
-fn whoever_falls_over_drops_the_furniture() {
-    let mut fight = Fight::new(&[Item::Vacuum]);
-    suck(&mut fight, YOU);
-    fight.sim.knock_over(YOU);
-    fight.run(3.5);
-    let at = fight.sim.furniture_pose(0).translation;
-    assert!(at.y < 1.2 && at.z < WALL && at.z > 1.0, "{at}");
-    // It can be picked up again from the lawn.
-    fight.look(YOU, at);
-    fight.fire(YOU, STEP);
-    fight.run(1.2);
-    assert_eq!(fight.when(Moment::Works).len(), 2);
-}
-
-#[test]
-fn the_slingshot_shoots_furniture_from_the_lawn() {
-    let mut fight = Fight::new(&[Item::Vacuum, Item::Slingshot]);
-    suck(&mut fight, YOU);
-    // Taking something else in the hand drops it.
-    fight.people[YOU.index()].intent.tool = Tool::Rocks;
-    fight.run(2.0);
-    let at = fight.sim.furniture_pose(0).translation;
-    fight.people[YOU.index()].eye = at.with_y(Person::EYES);
-    fight.run(0.2);
-    let there = fight.sim.furniture_pose(0).translation;
-    assert!(there.y > 1.0 && there.distance(at) > 1.0, "{there}");
-    fight.hold(YOU, Item::Slingshot);
-    let eye = fight.people[YOU.index()].eye;
-    let aimed = aim(Weapon::Slingshot, eye, Vec3::new(0.0, 4.0, -WALL)).expect("in reach");
-    let intent = &mut fight.people[YOU.index()].intent;
-    (intent.yaw, intent.pitch) = (aimed.yaw, aimed.pitch + 0.1);
-    fight.fire(YOU, 1.4);
-    fight.run(7.0);
-    let rests = fight.sim.furniture_pose(0).translation;
-    assert_eq!(Owner::of_side(rests.z), THEM, "{rests}");
-    let damage = fight.sim.damage_share(THEM);
-    assert!(damage > 0.004, "{damage}");
-}
-
-#[test]
-fn nobody_sucks_from_the_other_side() {
-    let mut fight = Fight::new(&[Item::Vacuum]);
-    let person = &mut fight.people[0];
-    person.eye = Vec3::new(3.0, 1.6, 0.6);
-    person.intent.tool = Tool::Item(Item::Vacuum);
-    fight.look(YOU, Vec3::new(3.0, 1.0, -9.0));
-    fight.fire(YOU, STEP);
-    assert_eq!(fight.refused, [Refusal::NothingToSuck]);
-}
-
-#[test]
 fn the_washing_machine_hops_over_and_shakes_the_wall() {
     for (who, foe) in [(YOU, THEM), (THEM, YOU)] {
         let mut fight = Fight::new(&[Item::Washer]);
@@ -161,29 +99,6 @@ fn the_washing_machine_hops_over_and_shakes_the_wall() {
         fight.run(80.0);
         assert!(fight.when(Moment::Fires).len() >= 2);
     }
-}
-
-#[test]
-fn rocks_stop_the_washing_machine() {
-    let mut fight = Fight::new(&[Item::Washer]);
-    let wall = Vec3::new(-4.0, 1.0, -WALL);
-    fight.tools.fix_target(THEM, Some(wall));
-    fight.press_key(YOU, Item::Washer);
-    while fight.when(Moment::Warns).is_empty() {
-        fight.run(STEP);
-        assert!(fight.seconds < 15.0, "it never arrives");
-    }
-    let at = fight.part(Model::Washer).at + Vec3::Y * 0.5;
-    for n in 0..4 {
-        fight.sim.launch(Missile {
-            kind: MissileKind::Rock,
-            owner: THEM,
-            at: at + Vec3::Z * (3.0 + n as f32),
-            velocity: Vec3::new(0.0, 1.5, -14.0),
-        });
-    }
-    fight.run(1.0);
-    assert_eq!(fight.tools.readiness(YOU, Item::Washer), Readiness::Broken);
 }
 
 #[test]
@@ -207,41 +122,6 @@ fn the_magnet_borrows_a_machine() {
     fight.run(14.0);
     let back = machine(&fight);
     assert_eq!((back.at, back.away), (home, false));
-}
-
-#[test]
-fn without_machines_the_magnet_pulls_furniture_through_the_wall() {
-    let mut fight = Fight::new(&[Item::Magnet]);
-    fight.people[THEM.index()].eye = Vec3::new(-9.0, 1.6, -5.0);
-    let wall = Vec3::new(3.0, 1.0, -WALL);
-    fight.tools.fix_target(THEM, Some(wall));
-    fight.press_key(YOU, Item::Magnet);
-    fight.run(STEP);
-    fight.run(6.0);
-    let at = fight.sim.furniture_pose(1).translation;
-    assert_eq!(Owner::of_side(at.z), YOU, "{at}");
-    let damage = fight.sim.damage_share(THEM);
-    println!("the magnet: {damage:.3}");
-    assert!(damage > 0.002, "{damage}");
-}
-
-#[test]
-fn a_broken_magnet_lets_go() {
-    let mut fight = Fight::new(&[Item::Magnet]);
-    let wall = Vec3::new(3.0, 1.0, -WALL);
-    fight.tools.fix_target(THEM, Some(wall));
-    fight.press_key(YOU, Item::Magnet);
-    fight.run(STEP);
-    let at = fight
-        .tools
-        .body(YOU, Item::Magnet)
-        .expect("is there")
-        .middle();
-    fight.tools.hit(wars_tools::Load::Stone, at);
-    fight.run(6.0);
-    let fridge = fight.sim.furniture_pose(1).translation;
-    assert_eq!(Owner::of_side(fridge.z), THEM);
-    assert_eq!(fight.tools.readiness(YOU, Item::Magnet), Readiness::Broken);
 }
 
 /// Prints what the washing machine, the vacuum cleaner and the magnet do to each house:

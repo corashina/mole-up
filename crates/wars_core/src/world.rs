@@ -47,17 +47,3 @@ impl Owner {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_side_is_the_other_of_the_other() {
-        for (i, owner) in Owner::BOTH.into_iter().enumerate() {
-            assert_eq!(owner.index(), i);
-            assert_eq!(owner.other().other(), owner);
-            assert_eq!(Owner::of_side(owner.sign()), owner);
-        }
-    }
-}

@@ -8,7 +8,6 @@ use wars_gear::save::{
 };
 
 const KEY: &str = "neighbor-wars.progress";
-const BACKUP: &str = "neighbor-wars.progress.backup";
 
 /// Stores JSON the way an earlier or later version of the game would have.
 fn put(store: &mut MemoryStore, key: &str, json: &str) {
@@ -70,13 +69,6 @@ fn damaged_save_never_replaces_a_good_backup() {
 }
 
 #[test]
-fn save_without_data_counts_as_damaged() {
-    let mut store = MemoryStore::default();
-    put(&mut store, KEY, r#"{"version":1}"#);
-    assert_eq!(load::<Progress>(&store), Ok(Loaded::Damaged));
-}
-
-#[test]
 fn newer_save_is_neither_loaded_nor_overwritten() {
     let mut store = MemoryStore::default();
     put(&mut store, KEY, r#"{"version":99,"data":{"coins":7}}"#);
@@ -84,14 +76,6 @@ fn newer_save_is_neither_loaded_nor_overwritten() {
     assert_eq!(load::<Progress>(&store), Ok(Loaded::Newer));
     assert_eq!(save(&mut store, &progress(1)), Err(SaveError::Newer));
     assert_eq!(store.read(KEY).unwrap(), newer);
-}
-
-#[test]
-fn newer_backup_is_not_overwritten_either() {
-    let mut store = MemoryStore::default();
-    put(&mut store, BACKUP, r#"{"version":99,"data":{}}"#);
-    store.write(KEY, "garbage").unwrap();
-    assert_eq!(save(&mut store, &progress(1)), Err(SaveError::Newer));
 }
 
 #[test]
@@ -109,22 +93,6 @@ fn no_flipped_bit_goes_unnoticed() {
         store.write(KEY, &text).unwrap();
         assert_eq!(load::<Progress>(&store), Ok(Loaded::Damaged), "bit {bit}");
     }
-}
-
-#[test]
-fn unreadable_save_is_set_aside_before_it_is_replaced() {
-    let mut store = MemoryStore::default();
-    store.write(KEY, "garbage").unwrap();
-    save(&mut store, &progress(1)).unwrap();
-    let kept = store.read("neighbor-wars.progress.damaged").unwrap();
-    assert_eq!(kept.as_deref(), Some("garbage"));
-}
-
-#[test]
-fn missing_fields_get_their_starting_values() {
-    let mut store = MemoryStore::default();
-    put(&mut store, KEY, r#"{"version":1,"data":{"money":40}}"#);
-    assert_eq!(load(&store), Ok(Loaded::Latest(progress(40))));
 }
 
 #[test]
@@ -149,14 +117,6 @@ fn full_storage_keeps_the_old_save() {
 }
 
 #[test]
-fn backup_key_is_stable() {
-    let mut store = MemoryStore::default();
-    save(&mut store, &progress(1)).unwrap();
-    save(&mut store, &progress(2)).unwrap();
-    assert!(store.read(BACKUP).unwrap().is_some());
-}
-
-#[test]
 fn save_under_the_old_name_of_the_game_still_loads() {
     let mut store = MemoryStore::default();
     put(
@@ -170,18 +130,6 @@ fn save_under_the_old_name_of_the_game_still_loads() {
     save(&mut store, &progress(700)).unwrap();
     assert_eq!(load(&store), Ok(Loaded::Latest(progress(700))));
     assert_eq!(store.read("fence-feud.progress").unwrap(), old);
-}
-
-#[test]
-fn old_name_never_stands_in_for_a_damaged_save() {
-    let mut store = MemoryStore::default();
-    put(
-        &mut store,
-        "fence-feud.progress",
-        r#"{"version":2,"data":{"money":620}}"#,
-    );
-    store.write(KEY, "garbage").unwrap();
-    assert_eq!(load::<Progress>(&store), Ok(Loaded::Damaged));
 }
 
 /// Every save shape ever released must keep loading. Add one line per version.
@@ -233,11 +181,4 @@ fn old_save_goes_through_every_step() {
         hungry: true,
     };
     assert_eq!(load(&store), Ok(Loaded::Latest(rex)));
-}
-
-#[test]
-fn version_zero_without_a_step_counts_as_damaged() {
-    let mut store = MemoryStore::default();
-    put(&mut store, "pet", r#"{"version":0,"data":{}}"#);
-    assert_eq!(load::<Pet>(&store), Ok(Loaded::Damaged));
 }

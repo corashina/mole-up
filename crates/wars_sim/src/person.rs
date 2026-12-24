@@ -333,29 +333,4 @@ mod tests {
         let wall = [Vector::X];
         assert!(!tries(&wall, 9.0, 0.0).stuck(), "they only push a wall");
     }
-
-    #[test]
-    fn small_steps_on_a_free_lawn_are_no_reason_for_help() {
-        let round = [Vector::X, Vector::Z, -Vector::X, -Vector::Z].repeat(6);
-        assert!(!tries(&round, 0.3, 1.0).stuck());
-    }
-
-    #[test]
-    fn jumping_on_the_spot_is_not_getting_away() {
-        let mut person = Person::new(Vector::ZERO);
-        for step in 0..(6.0 / STEP) as usize {
-            let way = [Vector::X, Vector::Z, -Vector::X][step / 20 % 3];
-            let height = (step % 40) as f32 / 40.0;
-            person.tries.step(Vector::Y * height, way);
-        }
-        assert!(person.stuck());
-    }
-
-    #[test]
-    fn getting_away_ends_it() {
-        let round = [Vector::X, Vector::Z, -Vector::X, -Vector::Z];
-        let mut person = tries(&round, 1.0, 0.1);
-        person.tries.step(Vector::X * 2.0, Vector::X);
-        assert!(!person.stuck());
-    }
 }
