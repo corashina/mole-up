@@ -34,7 +34,7 @@ impl Character {
         Self {
             walk: 1.5,
             run: 2.8,
-            rest: (4.5, 4.5),
+            rest: (8.0, 8.0),
             spread: 1.6,
             learning: 0.6,
             reaction: 0.7,
@@ -42,20 +42,22 @@ impl Character {
         }
     }
 
-    /// Quick and never tired, but throws all over the place.
+    /// Quick on his feet, but throws all over the place.
     #[must_use]
     pub fn son() -> Self {
         Self {
             walk: 3.4,
             run: 4.6,
-            rest: (1.7, 1.7),
-            spread: 2.6,
+            rest: (6.5, 6.5),
+            spread: 4.0,
             learning: 0.8,
             reaction: 0.3,
             ..Self::helper()
         }
     }
 
+    // Long rests, because a fight with both must not be more than a quarter shorter. The example
+    // `duel` measures that.
     fn helper() -> Self {
         Self {
             alertness: 0.9,

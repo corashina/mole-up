@@ -1,12 +1,13 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
-//! `family` the player buys their family as soon as they can, and gives orders in the fight.
+//! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
+//! `grandpa` or `son` only that one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -470,7 +471,7 @@ fn fight(
 
 /// What a player can have bought when they have beaten so many neighbours: of all that is in the
 /// shop and that the prizes pay for, the ten tools and two shields that they like best.
-fn bought(campaign: &Campaign, beaten: usize, family: bool) -> (Kit, Vec<Relative>) {
+fn bought(campaign: &Campaign, beaten: usize, family: &[Relative]) -> (Kit, Vec<Relative>) {
     let player = Character::average();
     let goods = campaign.stock.goods.iter().filter(|one| {
         let mut past = campaign.neighbours[..beaten].iter();
@@ -487,8 +488,8 @@ fn bought(campaign: &Campaign, beaten: usize, family: bool) -> (Kit, Vec<Relativ
         enough
     };
     let mut come = Vec::new();
-    for one in goods.iter().filter(|_| family) {
-        let relative = Relative::ALL.into_iter().find(|who| who.id() == one.id);
+    for one in goods.iter() {
+        let relative = family.iter().copied().find(|who| who.id() == one.id);
         come.extend(relative.filter(|_| pay(one.price)));
     }
     let items = goods
@@ -539,7 +540,11 @@ fn measure(
     let lives = &campaign.houses[number].id;
     let neighbour = campaign.neighbour(lives).expect("somebody lives there");
     let brings = neighbour.brings.iter().filter_map(|id| Item::from_id(id));
-    let (yours, family) = bought(campaign, number, how == Some("family"));
+    let wanted: Vec<_> = Relative::ALL
+        .into_iter()
+        .filter(|who| how == Some("family") || how == Some(who.id()))
+        .collect();
+    let (yours, family) = bought(campaign, number, &wanted);
     let kits = [yours, Kit::new(brings)];
     if how == Some("here") {
         houses[1] = houses[0];

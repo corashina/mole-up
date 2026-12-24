@@ -86,7 +86,7 @@ fn grandpa_throws_where_you_point_while_you_do_nothing() {
     let wall = at(&fight, Vector::new(-2.0, 1.5, -8.0));
     assert!(fight.call(Relative::Grandpa, &wall));
     let threw = throws(&mut fight, 40.0);
-    assert!(threw[GRANDPA.index()] >= 5, "{threw:?}");
+    assert!(threw[GRANDPA.index()] >= 3, "{threw:?}");
     assert_eq!((threw[0], threw[3]), (0, 0), "nobody asked the others");
     assert!(fight.damage(Owner::Neighbour) > 0.01);
 }

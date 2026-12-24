@@ -107,7 +107,7 @@
       "how": "Look at a target or at your own things and press {grandpa}.",
       "improvements": [{ "price": 200, "wait": 0.85 }, { "price": 300, "wait": 0.7 }] },
     { "id": "son", "name": "Son", "kind": "family", "price": 600, "after": 5,
-      "about": "Fast and never tired, but he aims badly. He does everything that Grandpa does.",
+      "about": "Quick on his feet, but he aims badly. He does everything that Grandpa does.",
       "how": "Look at a target or at your own things and press {son}.",
       "improvements": [{ "price": 250, "wait": 0.85 }, { "price": 350, "wait": 0.7 }] }
   ]

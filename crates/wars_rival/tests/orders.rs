@@ -28,6 +28,11 @@ struct Garden {
 
 impl Garden {
     fn new(who: Character, items: &[Item]) -> Self {
+        // They rest as short as the player does, whatever the balance says.
+        let who = Character {
+            rest: (1.7, 1.7),
+            ..who
+        };
         Self {
             helper: Rival::helper(0, who, yard(YOU), 3),
             tools: tools_with_kits(1, [Kit::new(items.iter().copied()), Kit::new([])]),
