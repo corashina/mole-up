@@ -35,6 +35,10 @@ const DISTANT_ANIMAL: f32 = 13.0;
 const AT_ONCE: usize = 1_500;
 /// Shadows that the shader draws at once.
 const MARKS: usize = 4;
+/// Nothing is drawn farther from the eye than this, in metres. The camera ends a little behind it.
+const EDGE: f32 = 100.0;
+/// A plane begins to fade into the haze at the first distance and is gone at the second, in metres.
+const HAZE: [f32; 2] = [120.0, 240.0];
 
 /// Something stiff that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +75,8 @@ pub struct Plane {
     pub yaw: f32,
     /// Seconds until the drop, below 0 after it.
     pub left: f32,
+    /// The load still hangs below it.
+    pub loaded: bool,
     pub load: ThingKind,
 }
 
@@ -165,6 +171,25 @@ pub struct Drawn {
     pub joints: [Mat4; MAX_JOINTS],
     /// Middle and radius of a ball around it.
     pub ball: (Vec3, f32),
+}
+
+impl Drawn {
+    /// How clearly one sees it, from 1 to 0 where it is lost in the haze. The camera sees only
+    /// [`EDGE`] metres far, so something beyond that comes closer and gets smaller by the same
+    /// share, which looks the same.
+    pub fn bring_near(&mut self, eye: Vec3) -> f32 {
+        let away = eye.distance(self.ball.0);
+        if away > EDGE {
+            let share = EDGE / away;
+            let pull = Mat4::from_translation(eye)
+                * Mat4::from_scale(Vec3::splat(share))
+                * Mat4::from_translation(-eye);
+            self.joints = self.joints.map(|joint| pull * joint);
+            self.ball = (pull.transform_point3(self.ball.0), self.ball.1 * share);
+        }
+        let [clear, lost] = HAZE;
+        ((lost - away) / (lost - clear)).clamp(0.0, 1.0)
+    }
 }
 
 struct Stock {
@@ -326,7 +351,8 @@ impl Shed {
             let hang = plane::hook(Mat4::IDENTITY) - Vec3::Y * high * 0.5;
             let sway = 0.10 * (p.left * 1.6).sin();
             // Without its load it jumps up.
-            let light = (-p.left).clamp(0.0, 1.0);
+            let light = if p.loaded { 0.0 } else { -p.left };
+            let light = light.clamp(0.0, 1.0);
             let rise = Vec3::Y * 1.5 * light * light * (3.0 - 2.0 * light);
             let level = front(p.position.into(), p.yaw);
             let place = level * Mat4::from_translation(rise - hang);
@@ -335,7 +361,7 @@ impl Shed {
                 joints: plane::pose(self.clock, sway, place),
                 ball: (place.transform_point3(Vec3::ZERO), 4.6),
             });
-            if p.left > 0.0 {
+            if p.loaded {
                 out.push(stiff(p.load, level * Mat4::from_rotation_z(sway)));
             }
         }

@@ -129,9 +129,11 @@ impl Street {
                 assert!(way < 0.6, "{one:?} jumps {way} m after {when} s");
             }
         }
-        let plane = |owner| self.tools.plane(owner)?.position();
-        if let (Some(one), Some(other)) = (plane(Owner::You), plane(Owner::Neighbour)) {
-            assert!(!meet((one, PLANE), (other, PLANE)), "after {when} s");
+        let planes: Vec<_> = self.tools.planes().map(|one| one.position(1.0)).collect();
+        for (i, one) in planes.iter().enumerate() {
+            for other in &planes[i + 1..] {
+                assert!(!meet((*one, PLANE), (*other, PLANE)), "after {when} s");
+            }
         }
         self.before = vehicles;
     }

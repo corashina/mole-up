@@ -280,6 +280,49 @@ fn a_called_plane_comes_after_ten_seconds_and_hits_the_mark() {
     assert!(fight.tools.plane(Owner::You).is_none());
 }
 
+/// Calls a plane for the neighbour's roof.
+fn call_a_plane(fight: &mut Fight) {
+    let look = aim(
+        Weapon::Phone,
+        fight.people[0].eye,
+        Vec3::new(1.0, 6.0, -8.5),
+    )
+    .expect("always");
+    let want = fight.want();
+    (want.tool, want.yaw, want.pitch) = (Tool::PLANE, look.yaw, look.pitch);
+    fight.run(STEP);
+    fight.want().fire = true;
+    fight.run(STEP);
+    fight.want().fire = false;
+}
+
+/// Nobody sees a plane that is farther away, in metres.
+const OUT_OF_SIGHT: f32 = 300.0;
+
+#[test]
+fn a_plane_comes_out_of_the_distance_and_goes_back_into_it() {
+    let mut fight = Fight::new();
+    fight.you().eye.y = 9.0;
+    call_a_plane(&mut fight);
+    let place = |fight: &Fight| fight.tools.planes().next().map(|one| one.position(1.0));
+    let first = place(&fight).expect("it is on its way");
+    let (mut before, mut steps) = (first, 0);
+    while let Some(now) = {
+        fight.run(STEP);
+        place(&fight)
+    } {
+        let way = now.distance(before);
+        assert!((0.2..2.0).contains(&way), "{way} m in step {steps}");
+        assert!(now.z < before.z, "it never turns back");
+        (before, steps) = (now, steps + 1);
+        assert!(steps < 2000, "it never leaves");
+    }
+    let eye = fight.people[0].eye;
+    for end in [first, before] {
+        assert!(end.distance(eye) > OUT_OF_SIGHT, "it pops up at {end}");
+    }
+}
+
 fn job(kind: JobKind, id: u32, at: Vec3) -> Job {
     Job {
         id,
