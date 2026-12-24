@@ -1,13 +1,16 @@
 //! The display during a fight. Elements are made once; afterwards only values that changed on
 //! screen are written.
+//!
+//! Every kind of message has a lane of its own, and the lanes are cells of one grid. So messages
+//! push each other away instead of lying on top of each other, at every window and text size.
 
 use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
-use super::guide::{ARROW, turn};
+use super::guide::turn;
 use super::pictures::{self, Icon};
 use crate::controls::{Controls, GameAction};
 use crate::fight::{
-    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_TOOLS, PhoneLine,
-    PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
+    AimValue, Condition, Earnings, FightValues, FightView, HouseValues, MAX_THREATS, MAX_TOOLS,
+    PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS, ThreatValues, Tool, ToolValues,
 };
 use crate::text::{self, KeyLayout, fight as words};
 use wasm_bindgen::JsValue;
@@ -15,18 +18,13 @@ use web_sys::{Element, HtmlElement};
 
 type Drawn = Result<(), JsValue>;
 
-/// The outline of a house, in a square of 60. The stylesheet cuts the filling to the same shape.
-const HOUSE: &str = "M30 3 57 27 51 28 52 57 8 57 9 28 3 28z";
-const CRACKS: [&str; 3] = [
-    "M41 57l-5-9 6-6-3-8",
-    "M18 24l5 7-5 7 6 6",
-    "M31 5l-4 9 7 5-4 8 6 5",
-];
 /// A circle around the middle of a square of 100.
 const RING: &str = "M50 10a40 40 0 1 1-.01 0z";
 /// Four corners around the place that a call would hit.
 const CORNERS: &str = "M22 36V22h14M64 22h14v14M78 64v14H64M36 78H22V64";
 const CROSS: &str = "M34 34l32 32M66 34 34 66";
+/// Points away from the middle of the screen, to where an attack lands.
+const BEARING: &str = "M20 6 34 28 20 22 6 28z";
 
 fn tool_icon(tool: Tool) -> Icon {
     match tool {
@@ -51,8 +49,9 @@ pub(super) struct FightDisplay {
     places: Vec<Place>,
     /// What is printed on the key of each carried tool.
     keys: [String; GameAction::TOOLS.len()],
+    /// The name of what the player has just taken in the hand.
+    in_hand: HtmlElement,
     phone: HtmlElement,
-    phone_picture: Element,
     phone_name: Element,
     price: Element,
     call_key: HtmlElement,
@@ -63,7 +62,10 @@ pub(super) struct FightDisplay {
     prompt_key: Element,
     prompt_text: Element,
     prompt_done: HtmlElement,
-    threat: Threat,
+    threats: [Threat; MAX_THREATS],
+    bearing: HtmlElement,
+    hints: Element,
+    messages: Element,
     refusal: HtmlElement,
     knock: Element,
     down: HtmlElement,
@@ -72,8 +74,9 @@ pub(super) struct FightDisplay {
 
 struct House {
     root: Element,
-    standing: HtmlElement,
+    damage: HtmlElement,
     destroyed: Element,
+    target: Element,
     condition: Element,
 }
 
@@ -81,13 +84,13 @@ struct Place {
     root: HtmlElement,
     picture: Element,
     cover: HtmlElement,
-    tell: Element,
+    seconds: Element,
     key: HtmlElement,
 }
 
 struct Threat {
     root: HtmlElement,
-    arrow: Element,
+    picture: Element,
     seconds: Element,
     what: Element,
     advice: Element,
@@ -98,36 +101,48 @@ impl FightDisplay {
         let root = add_html(parent, "div", "fight")?;
         root.set_hidden(true);
         let knock = add(&root, "div", "knock")?;
-        let yours = House::new(&root, "yours", words::YOUR_HOUSE)?;
-        let theirs = House::new(&root, "theirs", words::THEIR_HOUSE)?;
+        let top = add(&root, "div", "top")?;
+        let score = add(&top, "div", "panel score")?;
+        let yours = House::new(&score, "yours", words::YOU)?;
+        let theirs = House::new(&score, "theirs", words::THEM)?;
+        let attacks = add(&top, "div", "attacks")?;
+        let threat = || Threat::new(&attacks);
+        let threats = [threat()?, threat()?, threat()?];
+        let hints = add(&root, "div", "hints")?;
 
-        let purse = add_html(&root, "div", "sheet-card purse")?;
+        let purse = add_html(&root, "div", "panel purse")?;
         pictures::icon(&purse, "icon", pictures::COIN)?;
         let coins = add(&purse, "b", "")?;
         coins.set_attribute("aria-label", words::COINS)?;
-        let change = add(&purse, "span", "change")?;
         let planks = add_html(&purse, "span", "planks")?;
         planks.set_attribute("aria-label", words::PLANKS)?;
         pictures::icon(&planks, "icon", pictures::PLANKS)?;
         let planks_count = add(&planks, "b", "")?;
+        let change = add(&purse, "span", "change")?;
 
-        let bar = add(&root, "div", "tool-bar")?;
-        let places = (0..MAX_TOOLS)
-            .map(|_| Place::new(&bar))
-            .collect::<Result<_, _>>()?;
+        let messages = add(&root, "div", "messages")?;
+        let refusal = add_html(&messages, "p", "panel refusal")?;
+        refusal.set_attribute("role", "status")?;
+        refusal.set_hidden(true);
 
-        let phone = add_html(&root, "div", "sheet-card phone")?;
+        let hands = add(&root, "div", "hands")?;
+        let phone = add_html(&hands, "div", "panel phone")?;
         phone.set_hidden(true);
-        let phone_picture = add(&phone, "span", "picture")?;
-        let says = add(&phone, "div", "")?;
-        let head = add(&says, "p", "head")?;
+        let head = add(&phone, "p", "head")?;
         let phone_name = add(&head, "b", "")?;
         let cost = add(&head, "span", "cost")?;
         pictures::icon(&cost, "icon", pictures::COIN)?;
         let price = add(&cost, "b", "")?;
-        let next = add(&says, "p", "")?;
+        let next = add(&phone, "p", "")?;
         let call_key = add_html(&next, "kbd", "cap")?;
         let line = add(&next, "span", "")?;
+        let in_hand = add_html(&hands, "span", "panel in-hand")?;
+        // Every place says its own name.
+        in_hand.set_attribute("aria-hidden", "true")?;
+        let bar = add(&hands, "div", "tool-bar")?;
+        let places = (0..MAX_TOOLS)
+            .map(|_| Place::new(&bar))
+            .collect::<Result<_, _>>()?;
 
         let aim = add_svg(&root, "aim", "0 0 100 100")?;
         for (class, path) in [
@@ -144,24 +159,20 @@ impl FightDisplay {
         let power = [("class", "ring fill"), ("d", RING), ("pathLength", "100")];
         let power = add_shape(&aim, "path", &power)?;
 
-        let prompt = add_html(&root, "div", "prompt")?;
+        let bearing = add_html(&root, "div", "bearing")?;
+        bearing.set_hidden(true);
+        let arrow = add_svg(&bearing, "", "0 0 40 40")?;
+        add_shape(&arrow, "path", &[("class", "y"), ("d", BEARING)])?;
+
+        let prompt = add_html(&root, "div", "panel prompt")?;
         prompt.set_hidden(true);
         let prompt_key = add(&prompt, "kbd", "cap")?;
         let prompt_text = add(&prompt, "span", "")?;
         let done = add(&prompt, "div", "done")?;
         let prompt_done = add_html(&done, "i", "")?;
 
-        let threat = Threat::new(&root)?;
-        let refusal = add_html(&root, "p", "refusal")?;
-        refusal.set_attribute("role", "status")?;
-        refusal.set_hidden(true);
-
-        let down = add_html(&root, "div", "down")?;
+        let down = add_html(&root, "div", "panel down")?;
         down.set_hidden(true);
-        let stars = add(&down, "div", "stars")?;
-        for _ in 0..3 {
-            pictures::icon(&stars, "icon", pictures::STAR)?;
-        }
         let down_text = add(&down, "b", "")?;
         Ok(Self {
             root,
@@ -178,8 +189,8 @@ impl FightDisplay {
             bar,
             places,
             keys: Default::default(),
+            in_hand,
             phone,
-            phone_picture,
             phone_name,
             price,
             call_key,
@@ -190,12 +201,25 @@ impl FightDisplay {
             prompt_key,
             prompt_text,
             prompt_done,
-            threat,
+            threats,
+            bearing,
+            hints,
+            messages,
             refusal,
             knock,
             down,
             down_text,
         })
+    }
+
+    /// Where the cards for new players go.
+    pub fn hints(&self) -> &Element {
+        &self.hints
+    }
+
+    /// Where lines at the bottom of the screen go.
+    pub fn messages(&self) -> &Element {
+        &self.messages
     }
 
     /// Clears everything from the previous fight.
@@ -259,9 +283,8 @@ impl FightDisplay {
         if changed(&values, shown, |v| v.prompt) {
             self.show_prompt(values.prompt)?;
         }
-        if changed(&values, shown, |v| v.threat) {
-            self.threat
-                .show(values.threat, shown.and_then(|s| s.threat))?;
+        if changed(&values, shown, |v| v.threats) {
+            self.show_threats(values.threats, shown.map(|s| s.threats).unwrap_or_default())?;
         }
         if changed(&values, shown, |v| v.down_s) {
             self.show_down(values.down_s, shown.map_or(0, |s| s.down_s))?;
@@ -300,15 +323,44 @@ impl FightDisplay {
                 place.show(values.tools[index], before[index], key.map(String::as_str))?;
             }
         }
+        let in_hand = |tools: &[Option<ToolValues>]| {
+            let held = tools.iter().flatten().find(|tool| tool.in_use);
+            held.map(|held| held.tool)
+        };
+        if let Some(tool) = in_hand(&values.tools)
+            && in_hand(&before) != Some(tool)
+        {
+            self.in_hand.set_text_content(Some(words::tool(tool)));
+            kick(&self.in_hand)?;
+        }
         Ok(())
+    }
+
+    fn show_threats(
+        &self,
+        threats: [Option<ThreatValues>; MAX_THREATS],
+        before: [Option<ThreatValues>; MAX_THREATS],
+    ) -> Drawn {
+        let known = |attack| before.iter().flatten().any(|old| old.attack == attack);
+        for (index, lane) in self.threats.iter().enumerate() {
+            if threats[index] != before[index] {
+                let new = threats[index].is_some_and(|threat| !known(threat.attack));
+                lane.show(threats[index], before[index], new)?;
+            }
+        }
+        // It points to the next one that lands. Whoever stands under it has to run anywhere.
+        let way = threats[0].filter(|threat| !threat.on_you);
+        self.bearing.set_hidden(way.is_none());
+        match way {
+            Some(threat) => turn(&self.bearing, threat.degrees),
+            None => Ok(()),
+        }
     }
 
     fn show_phone(&self, phone: Option<PhoneValues>, before: Option<PhoneValues>) -> Drawn {
         self.phone.set_hidden(phone.is_none());
         let Some(phone) = phone else { return Ok(()) };
         if before.map(|before| before.item) != Some(phone.item) {
-            self.phone_picture.set_text_content(None);
-            pictures::icon(&self.phone_picture, "icon", pictures::tool(phone.item.id()))?;
             self.phone_name.set_text_content(Some(phone.item.name()));
         }
         self.price
@@ -366,42 +418,37 @@ impl FightDisplay {
 
 impl House {
     fn new(parent: &Element, side: &str, name: &str) -> Result<Self, JsValue> {
-        let root = add(parent, "div", &format!("sheet-card home {side}"))?;
-        let shape = add(&root, "div", "shape")?;
-        let filling = add(&shape, "div", "filling")?;
-        let standing = add_html(&filling, "i", "")?;
-        let picture = add_svg(&shape, "", "0 0 60 60")?;
-        add_shape(&picture, "path", &[("class", "n"), ("d", HOUSE)])?;
-        for path in CRACKS {
-            add_shape(&picture, "path", &[("class", "n crack"), ("d", path)])?;
-        }
-        let says = add(&root, "div", "")?;
+        let root = add(parent, "div", &format!("home {side}"))?;
+        let says = add(&root, "p", "")?;
         add_text(&says, "b", "", name)?;
-        let destroyed = add(&says, "span", "")?;
         let condition = add(&says, "span", "condition")?;
+        let share = add(&says, "span", "share")?;
+        let destroyed = add(&share, "b", "")?;
+        let target = add(&share, "span", "")?;
+        let bar = add(&root, "div", "bar")?;
+        let damage = add_html(&bar, "i", "")?;
         Ok(Self {
             root,
-            standing,
+            damage,
             destroyed,
+            target,
             condition,
         })
     }
 
     fn show(&self, now: HouseValues, target: u8, before: Option<HouseValues>) -> Drawn {
-        let height = f32::from(now.left_percent) / 100.0;
-        self.standing
+        let width = f32::from(now.lost_percent) / 100.0;
+        self.damage
             .style()
-            .set_property("transform", &format!("scaleY({height})"))?;
+            .set_property("transform", &format!("scaleX({width})"))?;
         self.destroyed
-            .set_text_content(Some(&words::destroyed(now, target)));
+            .set_text_content(Some(&words::destroyed(now)));
+        self.target
+            .set_text_content(Some(&words::target(now, target)));
         self.condition
             .set_text_content(Some(&words::condition(now.condition)));
-        let cracking = matches!(now.condition, Condition::Cracking(_));
-        self.root
-            .toggle_attribute_with_force("data-cracking", cracking)?;
-        let trouble = matches!(now.condition, Condition::Trouble | Condition::Lost);
-        self.root
-            .toggle_attribute_with_force("data-trouble", trouble)?;
+        let news = !matches!(now.condition, Condition::Quiet);
+        self.root.toggle_attribute_with_force("data-news", news)?;
         if before.is_some_and(|before| now.destroyed_percent > before.destroyed_percent) {
             kick(&self.root)?;
         }
@@ -416,13 +463,13 @@ impl Place {
         root.set_attribute("role", "img")?;
         let picture = add(&root, "span", "")?;
         let cover = add_html(&root, "i", "cover")?;
-        let tell = add(&root, "b", "tell")?;
-        let key = add_html(&root, "kbd", "cap")?;
+        let seconds = add(&root, "b", "seconds")?;
+        let key = add_html(&root, "kbd", "")?;
         Ok(Self {
             root,
             picture,
             cover,
-            tell,
+            seconds,
             key,
         })
     }
@@ -444,17 +491,17 @@ impl Place {
         self.key.set_text_content(key);
         let label = words::tool_state(values);
         self.root.set_attribute("aria-label", &label)?;
-        let (state, covered, note) = match values.readiness {
+        let (state, covered, seconds) = match values.readiness {
             Readiness::Ready if values.too_expensive => ("poor", 0, String::new()),
             Readiness::Ready => ("ready", 0, String::new()),
             Readiness::Waiting(left) => ("waiting", left, String::new()),
             Readiness::OnItsWay(seconds) => ("coming", 0, seconds.to_string()),
-            Readiness::Broken => ("broken", 0, words::BROKEN.to_owned()),
+            Readiness::Broken => ("broken", 0, String::new()),
         };
         self.root.set_attribute("data-state", state)?;
         self.root
             .toggle_attribute_with_force("data-in-use", values.in_use)?;
-        self.tell.set_text_content(Some(&note));
+        self.seconds.set_text_content(Some(&seconds));
         scale(&self.cover, "scaleY", covered)?;
         let ready_again = values.readiness == Readiness::Ready
             && before.is_some_and(|before| before.readiness != Readiness::Ready);
@@ -470,9 +517,8 @@ impl Threat {
     fn new(parent: &Element) -> Result<Self, JsValue> {
         let root = add_html(parent, "div", "threat")?;
         root.set_hidden(true);
-        let arrow = add_svg(&root, "arrow", "0 0 40 40")?;
-        add_shape(&arrow, "path", &[("class", "p"), ("d", ARROW)])?;
-        let says = add(&root, "div", "")?;
+        let picture = add(&root, "span", "picture")?;
+        let says = add(&root, "p", "")?;
         // The seconds are left out, or a screen reader would never stop.
         says.set_attribute("role", "alert")?;
         let what = add(&says, "b", "")?;
@@ -480,14 +526,15 @@ impl Threat {
         let seconds = add(&root, "b", "seconds")?;
         Ok(Self {
             root,
-            arrow,
+            picture,
             seconds,
             what,
             advice,
         })
     }
 
-    fn show(&self, threat: Option<ThreatValues>, before: Option<ThreatValues>) -> Drawn {
+    /// `new` says that nothing on the screen has warned of this attack yet.
+    fn show(&self, threat: Option<ThreatValues>, before: Option<ThreatValues>, new: bool) -> Drawn {
         self.root.set_hidden(threat.is_none());
         let Some(threat) = threat else { return Ok(()) };
         // It is there already.
@@ -496,16 +543,19 @@ impl Threat {
             seconds => seconds.to_string(),
         };
         self.seconds.set_text_content(Some(&seconds));
-        turn(&self.arrow, threat.degrees)?;
+        if before.map(|before| before.attack) != Some(threat.attack) {
+            self.picture.set_text_content(None);
+            pictures::icon(&self.picture, "icon", pictures::tool(threat.attack.id()))?;
+        }
         let words = |threat| (words::threat(threat), words::threat_advice(threat));
         if before.map(words) != Some(words(threat)) {
             let (what, advice) = words(threat);
             self.what.set_text_content(Some(what));
-            self.advice.set_text_content(Some(advice));
+            self.advice.set_text_content(advice);
         }
         self.root
             .toggle_attribute_with_force("data-on-you", threat.on_you)?;
-        if before.is_none_or(|before| before.attack != threat.attack) {
+        if new {
             kick(&self.root)?;
         }
         Ok(())

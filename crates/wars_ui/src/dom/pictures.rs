@@ -81,18 +81,18 @@ pub(super) fn logo(parent: &Element) -> Result<(), JsValue> {
     const A: &str = "M40 2 78 0 114 114 78 122 70 100 44 102 38 122 0 116ZM58 34 67 73 48 74Z";
     const S: &str = "M50 0 90 8 94 36 64 40 52 32 40 42 86 56 98 88 78 116 38 124 4 108 2 80 34 78 48 92 60 86 12 64 2 32 18 8Z";
     const LETTERS: [(&str, &str, &str); 12] = [
-        ("p", "translate(14 26) rotate(-4)", N),
-        ("p", "translate(126 18) rotate(3)", E),
-        ("p", "translate(224 22) rotate(-3)", I),
-        ("p", "translate(282 16) rotate(2)", G),
-        ("p", "translate(394 22) rotate(-3)", H),
-        ("p", "translate(506 16) rotate(3)", B),
-        ("p", "translate(614 20) rotate(-3)", O),
-        ("p", "translate(734 16) rotate(3)", R),
-        ("a", "translate(116 166) rotate(-3) scale(1.3)", W),
-        ("a", "translate(304 164) rotate(3) scale(1.3)", A),
-        ("a", "translate(458 166) rotate(-2) scale(1.3)", R),
-        ("a", "translate(589 160) rotate(3) scale(1.3)", S),
+        ("p", "translate(14 26)", N),
+        ("p", "translate(126 18)", E),
+        ("p", "translate(224 22)", I),
+        ("p", "translate(282 16)", G),
+        ("p", "translate(394 22)", H),
+        ("p", "translate(506 16)", B),
+        ("p", "translate(614 20)", O),
+        ("p", "translate(734 16)", R),
+        ("a", "translate(116 166) scale(1.3)", W),
+        ("a", "translate(304 164) scale(1.3)", A),
+        ("a", "translate(458 166) scale(1.3)", R),
+        ("a", "translate(589 160) scale(1.3)", S),
     ];
     let svg = add_svg(parent, "logo", "0 0 850 340")?;
     for layer in ["drop", "face"] {
