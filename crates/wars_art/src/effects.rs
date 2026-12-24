@@ -33,10 +33,6 @@ pub enum Burst {
     Splinters(Rgb),
     /// A cut power cable.
     Sparks,
-    /// A burning fuse. Call it about 20 times a second.
-    Fuse,
-    /// Water from a hose or a broken pipe.
-    Splash,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -125,26 +121,6 @@ impl Effects {
                     let vel = d * 2.0 + self.rng.jitter(2.6);
                     let p = self.particle(2, pos, vel, palette::PIPE_GAS, 0.09, 0.45);
                     self.add(Particle { gravity: 6.0, ..p });
-                }
-            }
-            Burst::Fuse => {
-                let vel = d * 0.9 + self.rng.jitter(1.1);
-                let p = self.particle(2, pos, vel, palette::PIPE_GAS, 0.035, 0.35);
-                self.add(Particle { gravity: 3.0, ..p });
-                if self.rng.unit() < 0.25 {
-                    self.puffs(1, pos, Vec3::Y * 0.4, palette::DUST, 0.03, 0.10, 0.6);
-                }
-            }
-            Burst::Splash => {
-                for _ in 0..8 {
-                    let vel = d * 3.2 + self.rng.jitter(0.8);
-                    let c = palette::PIPE_WATER.mix(palette::EYE_WHITE, self.rng.range(0.1, 0.7));
-                    let p = self.particle(0, pos, vel, c, 0.06, 0.8);
-                    self.add(Particle {
-                        gravity: 8.0,
-                        grow: 0.12,
-                        ..p
-                    });
                 }
             }
         }

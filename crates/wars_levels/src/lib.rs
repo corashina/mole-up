@@ -20,7 +20,7 @@ pub use parts::{Opening, Part, PartKind};
 pub use plot::Plot;
 pub use rooms::Room;
 pub use shop::{Goods, GoodsKind, Improvement, Neighbour, Stock};
-pub use support::{Support, WeakPoint};
+pub use support::Support;
 
 const HOUSES: [&str; 10] = [
     include_str!("../data/houses/01_garden_shed.json"),

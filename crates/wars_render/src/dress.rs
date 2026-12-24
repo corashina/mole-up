@@ -44,7 +44,6 @@ pub enum PieceMaterial {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PieceKind {
     Footing,
-    Post,
     Floor,
     Wall,
     Roof,
@@ -565,7 +564,6 @@ fn look(coat: &Coat, material: PieceMaterial, kind: PieceKind, along: Grain) -> 
         PieceKind::Floor if material == PieceMaterial::Wood => {
             Surface::new(coat.floor, Material::Boards)
         }
-        PieceKind::Post => Surface::wood(palette::WOOD_DARK, along),
         PieceKind::Floor | PieceKind::Footing => broken(material, along),
     }
 }
