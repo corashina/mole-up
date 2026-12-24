@@ -20,7 +20,7 @@ pub use kitchen::{counter, fridge, stove, washer};
 pub use parlour::{
     armour, chandelier, clock, fireplace, lamp, pendant, piano, picture, plant, shelf, television,
 };
-pub use seats::{armchair, banquet, coffee_table, hammock, lounge, rug, sofa, table};
+pub use seats::{armchair, coffee_table, hammock, lounge, rug, sofa, table};
 pub use stores::{bale, barrel, car, crates, hay, mower, sacks, wheel, workbench};
 
 use wars_art::mesh::Mesh;
@@ -93,7 +93,6 @@ mod tests {
         vec![
             ("armchair", 600, armchair(c)),
             ("armour", 1000, armour()),
-            ("banquet", 4400, banquet(3.0)),
             ("barrel", 400, barrel()),
             ("bath", 1000, bath()),
             ("bed", 1000, bed(1.6, c)),

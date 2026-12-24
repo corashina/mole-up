@@ -204,6 +204,8 @@ pub struct Tools {
     hands: [Hands; 2],
     catapults: [Catapult; 2],
     planes: [Option<Plane>; 2],
+    /// Planes that have done their work and fly away.
+    leaving: Vec<Plane>,
     stones: Vec<Stone>,
     slots: Vec<Slot>,
     effects: Vec<Effect>,
@@ -281,6 +283,7 @@ impl Tools {
                 Catapult::new(o, yards[o.index()].catapult, tuning)
             }),
             planes: [None; 2],
+            leaving: Vec::new(),
             stones: Vec::new(),
             jobs: Vec::new(),
             seed,
@@ -408,8 +411,8 @@ impl Tools {
             tuning: slot.tuning,
             foe_plane: self.planes[owner.other().index()]
                 .as_ref()
-                .filter(|plane| plane.left > 0.0)
-                .and_then(Plane::position),
+                .filter(|plane| plane.close() && plane.left > 0.0)
+                .map(|plane| plane.position(1.0)),
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
@@ -823,10 +826,30 @@ impl Tools {
         catapult.into_iter().chain(others)
     }
 
-    /// The plane that this person has called, until it is out of sight.
+    /// The plane that this person has called, until it has done its work.
     #[must_use]
     pub fn plane(&self, owner: Owner) -> Option<&Plane> {
         self.planes[owner.index()].as_ref()
+    }
+
+    /// All planes in the air, also those that fly away.
+    pub fn planes(&self) -> impl Iterator<Item = &Plane> {
+        self.planes.iter().flatten().chain(&self.leaving)
+    }
+
+    /// The fight is over and the tools rest. Planes fly on, but they drop nothing any more.
+    pub fn rest(&mut self) {
+        for plane in self.planes.iter_mut().flatten() {
+            plane.fly();
+        }
+        self.see_off();
+    }
+
+    fn see_off(&mut self) {
+        self.leaving.retain_mut(|plane| {
+            plane.fly();
+            !plane.gone()
+        });
     }
 
     /// Whether the person points the phone or an animal at a place on the other side.
@@ -1077,12 +1100,14 @@ impl Tools {
     }
 
     fn fly_planes(&mut self, world: &impl World) {
+        self.see_off();
         for slot in &mut self.planes {
             let Some(plane) = slot else { continue };
             let owner = plane.owner;
             let heard = plane.heard();
             if plane.fly() {
                 plane.look_down(world);
+                plane.loaded = false;
                 self.orders.push(Order::Launch {
                     load: plane.load,
                     owner,
@@ -1102,8 +1127,8 @@ impl Tools {
                     left: plane.lands_in(),
                 });
             }
-            if plane.gone() {
-                *slot = None;
+            if plane.done() {
+                self.leaving.extend(slot.take());
             }
         }
     }
