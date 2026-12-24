@@ -26,7 +26,7 @@ pub use repair::Hole;
 pub use rooms::{RoomState, RoomStatus};
 pub use whirl::Whirl;
 
-use std::sync::Mutex;
+use std::{ops::Range, sync::Mutex};
 
 use rapier3d::prelude::*;
 use wars_core::{GRAVITY, Owner};
@@ -126,8 +126,8 @@ struct BondState {
     rest: f32,
     /// From 0 to 1. At 1 it breaks.
     damage: f32,
-    /// How close it is to breaking, from 0 to 1, by load and by damage together.
-    strain: f32,
+    /// Its load as a share of what it can carry.
+    stress: f32,
     broken: bool,
     /// Joined again with nails.
     nailed: bool,
@@ -245,6 +245,10 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
     i
 }
 
+fn halves(middle: usize, end: usize) -> [Range<usize>; 2] {
+    [0..middle, middle..end]
+}
+
 /// Bodies are never removed, so the index alone names one.
 fn index(body: RigidBodyHandle) -> usize {
     body.into_raw_parts().0 as usize
@@ -323,11 +327,16 @@ pub struct Collapse {
     base: RigidBodyHandle,
     pieces: Vec<PieceState>,
     bonds: Vec<BondState>,
+    /// The first piece and the first bond of your neighbour's house. Those of yours come before.
+    second_house: (usize, usize),
     /// Links of piece `i` are `links[first_link[i]..first_link[i + 1]]`.
     links: Vec<Link>,
     first_link: Vec<usize>,
     /// For each house, by `Owner::index`. Kept between steps, to save memory work.
     loads: [load::Loads; 2],
+    rest: [load::Rest; 2],
+    /// Counts for each house the steps in which a standing piece may have got new looks.
+    pub looks: [u32; 2],
     /// These differ for each house, by `Owner::index`.
     soil_stiffness: [f32; 2],
     soil_bearing: [f32; 2],
@@ -472,12 +481,19 @@ impl Collapse {
                     stiffness: strength / GIVE,
                     rest: 0.0,
                     damage: 0.0,
-                    strain: 0.0,
+                    stress: 0.0,
                     broken: false,
                     nailed: false,
                 }
             })
             .collect();
+        let yours = |piece: usize| structure.pieces[piece].owner.index() == 0;
+        let second_house = (
+            (0..pieces.len()).filter(|&i| yours(i)).count(),
+            structure.bonds.iter().filter(|b| yours(b.a)).count(),
+        );
+        debug_assert!((0..second_house.0).all(yours));
+        debug_assert!(structure.bonds[..second_house.1].iter().all(|b| yours(b.a)));
         let mut first_link = vec![0; pieces.len() + 1];
         for b in &structure.bonds {
             first_link[b.a + 1] += 1;
@@ -515,9 +531,12 @@ impl Collapse {
             base,
             pieces,
             bonds,
+            second_house,
             links,
             first_link,
             loads: Default::default(),
+            rest: Default::default(),
+            looks: [0; 2],
             soil_stiffness: pressure.map(|p| p / REST_SAG),
             soil_bearing: pressure.map(|p| p * BEARING),
             weight,
@@ -589,6 +608,15 @@ impl Collapse {
         self.structure.pieces[i].owner.index()
     }
 
+    /// All pieces of a house, by `Owner::index`.
+    fn pieces_of(&self, house: usize) -> Range<usize> {
+        halves(self.second_house.0, self.pieces.len())[house].clone()
+    }
+
+    fn bonds_of(&self, house: usize) -> Range<usize> {
+        halves(self.second_house.1, self.bonds.len())[house].clone()
+    }
+
     pub fn standing(&self, i: usize) -> bool {
         self.pieces[i].body == self.base
     }
@@ -621,6 +649,7 @@ impl Collapse {
 
     /// Measures how much soil is left under each footing.
     fn measure_footing(&mut self, soil: &Soil) {
+        (0..self.rest.len()).for_each(|house| self.stir(house));
         for (state, piece) in self.pieces.iter_mut().zip(&self.structure.pieces) {
             if piece.feet.is_empty() || state.body != self.base {
                 continue;
@@ -678,6 +707,9 @@ impl Collapse {
         self.settle_rubble();
         self.land(&hits, events);
         self.crumble(events);
+        for (looks, rest) in self.looks.iter_mut().zip(self.rest) {
+            *looks += u32::from(rest != load::Rest::Quiet);
+        }
         for p in &mut self.pieces {
             p.settle *= 0.93;
             // Bodies at rest report no contacts, but they still lie on what they lay on.
@@ -820,6 +852,7 @@ impl Collapse {
     fn break_bond(&mut self, bond: usize) {
         self.bonds[bond].broken = true;
         let b = self.structure.bonds[bond];
+        self.stir(self.house(b.a));
         for i in [b.a, b.b] {
             for link in &mut self.links[self.first_link[i]..self.first_link[i + 1]] {
                 if link.bond == bond {
@@ -835,35 +868,46 @@ impl Collapse {
         let mut broken = Vec::new();
         let braced = self.braced_rooms();
         let braced = |i: usize| braced.get(self.room_of[i]) == Some(&true);
-        for (i, (state, bond)) in self.bonds.iter_mut().zip(&self.structure.bonds).enumerate() {
-            let (a, b) = (&self.pieces[bond.a], &self.pieces[bond.b]);
-            let standing = a.body == self.base;
-            if state.broken || !(standing || a.group > CHUNK_PIECES) {
+        for house in 0..self.rest.len() {
+            if self.rest[house] == load::Rest::Quiet {
                 continue;
             }
-            if !standing {
-                // A chunk out of true no longer carries itself the way it was built to.
-                state.rest *= 0.97;
-            }
-            let force = state.stiffness * (a.sag - b.sag) - state.rest;
-            let across = 1.0 - bond.stacked.abs();
-            let along = if force * bond.stacked > 0.0 {
-                SQUEEZE
-            } else {
-                PULL
-            };
-            let limit = state.strength * (across + along * bond.stacked.abs());
-            let stress = force.abs() / limit * if standing { 1.0 } else { CHUNK_WEAKNESS };
-            state.strain = stress.min(1.0) * 0.6 + state.damage * 0.4;
-            if stress > WEAR_FROM && standing && braced(bond.a) && braced(bond.b) {
-                // It gives a little and carries its new load from then on.
-                state.rest += force - force.signum() * limit * WEAR_FROM;
-            } else if stress > WEAR_FROM {
-                state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
-                if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
-                    chunk_breaks -= usize::from(!standing);
-                    broken.push(i);
+            let mut overloaded = false;
+            for i in self.bonds_of(house) {
+                let (state, bond) = (&mut self.bonds[i], &self.structure.bonds[i]);
+                let (a, b) = (&self.pieces[bond.a], &self.pieces[bond.b]);
+                let standing = a.body == self.base;
+                if state.broken || !(standing || a.group > CHUNK_PIECES) {
+                    continue;
                 }
+                if !standing {
+                    // A chunk out of true no longer carries itself the way it was built to.
+                    state.rest *= 0.97;
+                }
+                let force = state.stiffness * (a.sag - b.sag) - state.rest;
+                let across = 1.0 - bond.stacked.abs();
+                let along = if force * bond.stacked > 0.0 {
+                    SQUEEZE
+                } else {
+                    PULL
+                };
+                let limit = state.strength * (across + along * bond.stacked.abs());
+                let stress = force.abs() / limit * if standing { 1.0 } else { CHUNK_WEAKNESS };
+                state.stress = stress;
+                overloaded |= stress > WEAR_FROM;
+                if stress > WEAR_FROM && standing && braced(bond.a) && braced(bond.b) {
+                    // It gives a little and carries its new load from then on.
+                    state.rest += force - force.signum() * limit * WEAR_FROM;
+                } else if stress > WEAR_FROM {
+                    state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
+                    if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
+                        chunk_breaks -= usize::from(!standing);
+                        broken.push(i);
+                    }
+                }
+            }
+            if self.rest[house] == load::Rest::Balanced && !overloaded {
+                self.rest[house] = load::Rest::Quiet;
             }
         }
         for &bond in &broken {
@@ -886,7 +930,9 @@ impl Collapse {
         let level = |strain: f32| ((strain * STRAIN_LEVELS as f32) as usize).min(STRAIN_LEVELS - 1);
         for (state, bond) in self.bonds.iter().zip(&self.structure.bonds) {
             if !state.broken && self.standing(bond.a) {
-                levels[level(state.strain)].push((bond.a, bond.b));
+                // By load and by damage together.
+                let strain = state.stress.min(1.0) * 0.6 + state.damage * 0.4;
+                levels[level(strain)].push((bond.a, bond.b));
             }
         }
         let mut hanging = 0.0;
@@ -930,6 +976,11 @@ impl Collapse {
         if worst.worst > self.strain.worst {
             self.strain = worst;
         }
+    }
+
+    /// Notes that the joints of a standing piece have more or fewer cracks than before.
+    fn repaint(&mut self, piece: usize) {
+        self.looks[self.house(piece)] += 1;
     }
 
     /// Lets footings sink where the soil that is left carries too much.
@@ -1039,6 +1090,7 @@ impl Collapse {
     }
 
     fn make_body(&mut self, group: &[usize], pose: Pose, from: Option<RigidBodyHandle>) {
+        self.stir(self.house(group[0]));
         let body = RigidBodyBuilder::dynamic()
             .pose(pose)
             .linear_damping(0.05)
@@ -1163,6 +1215,7 @@ impl Collapse {
         broken: &mut Vec<usize>,
         touched: &mut Vec<RigidBodyHandle>,
     ) {
+        self.repaint(start);
         let mut front = std::collections::VecDeque::from([start]);
         let mut seen = vec![start];
         while let Some(i) = front.pop_front() {

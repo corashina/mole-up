@@ -158,6 +158,7 @@ impl Collapse {
     }
 
     fn put_back(&mut self, i: usize) {
+        self.stir(self.house(i));
         // The planks go where the pieces around them are now, which can have sunk a little.
         let around = self.links(i).iter().map(|l| &self.pieces[l.other]);
         let around: Vec<(f32, f32)> = around

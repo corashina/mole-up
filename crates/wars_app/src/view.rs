@@ -73,6 +73,10 @@ pub struct View {
     mesh: SoilMesh,
     vertices: Vec<SoilVertex>,
     places: Vec<Place>,
+    /// Those of the furniture alone. Kept between pictures, to save memory work.
+    furniture_places: Vec<Place>,
+    /// What [`Sim::looks`] said when `places` were worked out.
+    looks: [u32; 2],
     things: Vec<Thing>,
     /// The same for what newer tools show.
     parts: Vec<Part>,
@@ -103,6 +107,8 @@ impl View {
             mesh: SoilMesh::default(),
             vertices: Vec::new(),
             places: Vec::new(),
+            furniture_places: Vec::new(),
+            looks: [0; 2],
             things: Vec::new(),
             parts: Vec::new(),
             furniture: Vec::new(),
@@ -120,6 +126,7 @@ impl View {
     /// then [`View::load_next`] do the work.
     pub fn load(&mut self, houses: [&House; 2]) {
         let ids = houses.map(|house| house.id.clone());
+        self.places.clear();
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
         self.tumble = Tumble::default();
         if self.houses.as_ref() == Some(&ids) && self.homes_due.is_none() && self.houses_due == 0 {
@@ -263,21 +270,7 @@ impl View {
             self.renderer.patch(piece);
         }
         let sim = fight.sim();
-        self.places.clear();
-        self.places.extend((0..sim.pieces().len()).map(|piece| {
-            place(
-                sim.piece_pose_between(piece, blend),
-                sim.piece_cracks(piece),
-                sim.piece_size(piece),
-            )
-        }));
-        self.places.extend((0..sim.furniture().len()).map(|object| {
-            let crack = f32::from(sim.furniture_broken(object));
-            let size = sim.furniture_size(object);
-            place(sim.furniture_pose_between(object, blend), crack, size)
-        }));
-        let furniture = &mut self.places[sim.pieces().len()..];
-        carried::show(fight, moment.look[0], blend, furniture);
+        let moved = self.follow_pieces(fight, moment.look[0], blend);
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.parts.clear();
@@ -356,7 +349,12 @@ impl View {
             yaw: look[0],
             pitch: look[1],
             dt: moment.seconds,
-            places: &self.places,
+            // Houses that are still being built need them all.
+            places: if moved || !self.ready() {
+                &self.places
+            } else {
+                &[]
+            },
             people: &people,
             things: &self.things,
             animals: &animals,
@@ -368,6 +366,51 @@ impl View {
             air: fight.sky().air(),
             storms: &storms,
         })
+    }
+
+    /// Works out where all pieces and all furniture are now. Returns whether anything looks
+    /// different from the last picture. `yaw` is where you look.
+    fn follow_pieces(&mut self, fight: &Fight, yaw: f32, blend: f32) -> bool {
+        let sim = fight.sim();
+        let looks = Owner::BOTH.map(|owner| sim.looks(owner));
+        let pieces = sim.pieces();
+        let all_new = self.places.is_empty();
+        let mut moved = all_new || looks != self.looks;
+        let mut put = |places: &mut Vec<Place>, number: usize, new: Place| {
+            if let Some(place) = places.get_mut(number) {
+                moved |= *place != new;
+                *place = new;
+            } else {
+                places.push(new);
+            }
+        };
+        for (i, piece) in pieces.iter().enumerate() {
+            let house = piece.owner.index();
+            // Most of a house stands still for most of the time.
+            let still = looks[house] == self.looks[house] && sim.piece_stands(i) && !piece.door;
+            if still && !all_new {
+                continue;
+            }
+            let new = place(
+                sim.piece_pose_between(i, blend),
+                sim.piece_cracks(i),
+                sim.piece_size(i),
+            );
+            put(&mut self.places, i, new);
+        }
+        self.furniture_places.clear();
+        self.furniture_places
+            .extend((0..sim.furniture().len()).map(|object| {
+                let crack = f32::from(sim.furniture_broken(object));
+                let size = sim.furniture_size(object);
+                place(sim.furniture_pose_between(object, blend), crack, size)
+            }));
+        carried::show(fight, yaw, blend, &mut self.furniture_places);
+        for (object, new) in self.furniture_places.iter().enumerate() {
+            put(&mut self.places, pieces.len() + object, *new);
+        }
+        self.looks = looks;
+        moved
     }
 
     /// Whether everything has loaded. Until then the picture may lack shadows, garden or house.

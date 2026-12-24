@@ -643,6 +643,13 @@ impl Sim {
         self.house.standing(piece)
     }
 
+    /// A number that changes whenever the standing pieces of a house may have moved or cracked.
+    /// While it stays the same, only fallen pieces and doors need another look.
+    #[must_use]
+    pub fn looks(&self, owner: Owner) -> u32 {
+        self.house.looks[owner.index()]
+    }
+
     /// How cracked a piece looks, from 0 to 1.
     #[must_use]
     pub fn piece_cracks(&self, piece: usize) -> f32 {

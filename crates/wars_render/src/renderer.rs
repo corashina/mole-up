@@ -140,8 +140,8 @@ pub struct Frame<'a> {
     pub dt: f32,
     /// The pieces of your house and of the neighbour's, in the order of [`Renderer::set_pieces`].
     /// Then the furniture of your house and of the neighbour's, in the order of
-    /// [`wars_art::home::Home::bodies`]. What did not move costs very little. What the list leaves
-    /// out keeps its last place.
+    /// [`wars_art::home::Home::bodies`]. What did not move costs very little, and an empty list
+    /// costs nothing. What the list leaves out keeps its last place.
     pub places: &'a [Place],
     /// Keep the same order from frame to frame: a change of action blends by place in this list.
     pub people: &'a [Person],
@@ -561,8 +561,9 @@ impl Renderer {
         // Every wave starts again after an hour, before the numbers get too coarse for a shader.
         self.time = (self.time + frame.dt * weather::hurry(&frame.air)) % 3600.0;
         self.clock = (self.clock + frame.dt) % 3600.0;
+        let mut moved = false;
         if !frame.places.is_empty() {
-            let (mut moved, mut left) = (false, frame.places);
+            let mut left = frame.places;
             let mut next = |count: usize| {
                 let (own, others) = left.split_at(count.min(left.len()));
                 left = others;
@@ -573,8 +574,8 @@ impl Renderer {
                 let furniture = next(house.rest.len() - house.pieces);
                 moved |= house.move_to(&self.gl, pieces, furniture);
             }
-            self.shadows.house(moved, frame.dt);
         }
+        self.shadows.house(moved, frame.dt);
         if let Some(garden) = &mut self.garden
             && self.props.fall(frame.dt)
         {

@@ -476,6 +476,7 @@ impl Collapse {
             };
             let worn = CREAKING * room.creaked / (room.creaked + left);
             let clean = self.lost_its_hold(section.room, sections) && !self.is_small(section.room);
+            self.repaint(section.pieces[0]);
             for &i in &section.pieces {
                 for l in self.first_link[i]..self.first_link[i + 1] {
                     let link = self.links[l];
@@ -640,6 +641,7 @@ impl Collapse {
             return false;
         }
         self.rooms[room].post = Some(at);
+        self.stir(self.rooms[room].owner.index());
         for i in 0..self.pieces.len() {
             let near = self.structure.pieces[i].centre() - at;
             if self.room_of[i] != room || !self.standing(i) {
@@ -680,6 +682,7 @@ impl Collapse {
             };
             if self.rooms[r].status == RoomStatus::Fallen || !self.post_stands(soil, r, at) {
                 self.rooms[r].post = None;
+                self.stir(self.rooms[r].owner.index());
                 for i in 0..self.pieces.len() {
                     if self.room_of[i] == r {
                         self.pieces[i].post = 0.0;

@@ -45,6 +45,7 @@ impl Collapse {
             .filter(|link| link.stiffness > 0.0)
             .map(|link| link.bond)
             .collect();
+        self.repaint(piece);
         let seconds = QUICKEST + HARDER * self.cost_when_whole(piece);
         let mut cut = true;
         for &joint in &joints {

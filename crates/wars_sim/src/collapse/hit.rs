@@ -55,6 +55,7 @@ impl Collapse {
 
         let cost = self.cost(start);
         if energy < cost * FIRST {
+            self.repaint(start);
             for l in self.first_link[start]..self.first_link[start + 1] {
                 let damage = &mut self.bonds[self.links[l].bond].damage;
                 *damage = (*damage + energy / cost).min(0.95);

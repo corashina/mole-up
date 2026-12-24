@@ -23,6 +23,7 @@ const MAX_STEPS_PER_FRAME: u32 = 4;
 /// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
+const FRAMES_PER_MEASURE: u32 = 30;
 
 /// Right after opening, the page is busy making its sounds. Slow frames then say nothing about
 /// drawing, and changing the resolution costs a slow frame of its own.
@@ -61,6 +62,9 @@ pub(crate) struct Page {
     pub last_time_ms: Option<f64>,
     /// Size of the last picture, if the world stood still in it.
     pub still_picture: Option<(u32, u32)>,
+    /// Width and height of the canvas on the page, and the frames until that is measured again.
+    shown: [f64; 2],
+    measure_in: u32,
     /// How long the simulation took in the last frame.
     pub steps_ms: f64,
     pub steps_run: u64,
@@ -123,11 +127,16 @@ fn start() -> Result<(), JsValue> {
         speaker: Speaker::default(),
         last_time_ms: None,
         still_picture: None,
+        shown: [0.0; 2],
+        measure_in: 0,
         steps_ms: 0.0,
         steps_run: 0,
     };
     PAGE.set(Some(page));
     listen_to_player(&window, &document)?;
+    listen(&window, "resize", |_: Event| {
+        with_page(|page| page.measure_in = 0);
+    })?;
     start_frames(window)
 }
 
@@ -415,9 +424,15 @@ impl Page {
         self.speaker.play(seconds, &ear, &scene);
     }
 
-    fn fit_canvas(&self) {
-        let width = f64::from(self.canvas.client_width());
-        let height = f64::from(self.canvas.client_height());
+    fn fit_canvas(&mut self) {
+        // To answer, the browser lays the whole page out again. So this asks when the window
+        // changes, and now and then in case a page around the game changed it.
+        if self.measure_in == 0 {
+            self.measure_in = FRAMES_PER_MEASURE;
+            self.shown = [self.canvas.client_width(), self.canvas.client_height()].map(f64::from);
+        }
+        self.measure_in -= 1;
+        let [width, height] = self.shown;
         let ratio = self
             .window
             .device_pixel_ratio()
