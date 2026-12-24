@@ -252,5 +252,6 @@ mod tests {
             assert_eq!(goods.name, item.name(), "one tool has two names");
         }
         assert_eq!(shop.places(), wars_tools::PLACES);
+        assert_eq!(shop.for_free_play().places(), wars_tools::MACHINES);
     }
 }

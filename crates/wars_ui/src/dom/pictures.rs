@@ -4,6 +4,8 @@
 
 use super::build::{add_shape, add_svg};
 pub(super) use super::tools::picture as tool;
+use crate::arsenal::Group;
+use crate::settings::Page;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -50,6 +52,62 @@ pub(super) const PIANO: Icon = &[
     ("n", "M12 29v6M19 29v6M26 29v6M33 29v6M39 29v6"),
 ];
 pub(super) const STAR: Icon = &[("y", "M24 3l6 14 15 1-12 10 4 16-13-9-14 9 5-16L3 18l15-1z")];
+
+pub(super) const ARROW_LEFT: Icon = &[("a", "M5 24 24 7v11h19v12H24v11z")];
+
+/// The sign of a kind of tool.
+pub(super) fn group(group: Group) -> Icon {
+    match group {
+        Group::Hand => &[(
+            "p",
+            "M15 45 6 30c-2-4 3-6 5-3l5 6V10c0-5 6-5 6 0v14-18c0-5 6-5 6 0v18-15c0-5 6-5 6 0v17-11c0-5 6-5 6 0v18c0 7-3 9-5 14z",
+        )],
+        Group::Machines => &[
+            (
+                "light",
+                "M4 45V15l5-6 5 6v30zM19 45V15l5-6 5 6v30zM34 45V15l5-6 5 6v30z",
+            ),
+            ("light", "M2 21h44v6H2zM2 34h44v6H2z"),
+        ],
+        Group::Phone => &[(
+            "a",
+            "M6 12c0-4 5-9 8-8l6 10-5 6c2 5 7 10 13 13l6-5 10 6c1 4-4 9-8 9C20 43 6 27 6 12z",
+        )],
+        Group::Animals => &[
+            (
+                "s",
+                "M24 23c7 0 13 9 13 15 0 7-8 6-13 4-5 2-13 3-13-4 0-6 6-15 13-15z",
+            ),
+            (
+                "s",
+                "M9 27c-4 0-6-9-2-10s7 9 2 10zM39 27c4 0 6-9 2-10s-7 9-2 10zM18 18c-5 0-6-12-1-13s6 12 1 13zM30 18c5 0 6-12 1-13s-6 12-1 13z",
+            ),
+        ],
+        Group::Defence => &[
+            ("stone", "M24 3l18 6v14c0 11-8 18-18 22C14 41 6 34 6 23V9z"),
+            ("p", "M24 11v26c-6-3-10-8-10-14v-9z"),
+        ],
+    }
+}
+
+/// The sign of a page of the settings.
+pub(super) fn page(page: Page) -> Icon {
+    match page {
+        Page::Sound => &[
+            ("y", "M4 17h9L25 6v36L13 31H4z"),
+            ("n", "M32 16c5 5 5 11 0 16M38 10c9 8 9 20 0 28"),
+        ],
+        Page::Comfort => &[
+            ("p", "M12 18C12 0 36 0 36 18v12c0 18-24 18-24 0z"),
+            ("n", "M12 20h24M24 5v15"),
+        ],
+        Page::Keys => &[
+            ("p", "M5 9h38v30H5z"),
+            ("n", "M12 18h2M20 18h2M28 18h2M36 18h1M14 30h20"),
+        ],
+        Page::Game => &[("n", "M10 4v42"), ("a", "M10 6l30 6-9 8 9 8-30 2z")],
+    }
+}
 
 /// Adds an icon.
 pub(super) fn icon(parent: &Element, class: &str, icon: Icon) -> Result<Element, JsValue> {

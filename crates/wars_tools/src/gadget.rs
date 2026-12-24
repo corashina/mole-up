@@ -45,7 +45,7 @@ pub trait Gadget: Debug + Send + Sync {
     /// blows along `look`.
     fn blown(&mut self, _in_wind: &dyn Fn(Vec3) -> bool, _look: Vec3) {}
 
-    /// For the tool bar.
+    /// For the display.
     fn readiness(&self) -> Readiness {
         Readiness::Ready
     }
@@ -324,7 +324,7 @@ impl Body {
     }
 }
 
-/// What a tool is doing, for the tool bar.
+/// What a tool is doing, for the display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Readiness {
     Ready,

@@ -30,11 +30,15 @@ test("the right mouse button opens the arsenal, and the fight waits", async ({ p
 });
 
 test("the arsenal works with the keyboard alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await startFight(page, { tools: { plane: 1 } });
   await open(page);
+  // The garden is at the left of the hand, and the calls are at the right, as on the display.
   await expect(button(page, /^Rocks/)).toBeFocused();
-  await page.keyboard.press("KeyD");
+  await page.keyboard.press("KeyA");
   await expect(button(page, /^Catapult/)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(button(page, /^Rocks/)).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(button(page, /^Piano by plane/)).toBeFocused();
   await page.keyboard.press("Digit2");
@@ -60,13 +64,14 @@ test("a machine that the player chooses gets an arrow that leads to it", async (
   await expect(tip).toContainText(/\d+ m/);
 });
 
-test("a tool that is for sale leads to its place in the shop", async ({ page }) => {
+test("the arsenal shows only what the player has, and the shop the rest", async ({ page }) => {
   await drawNothing(page);
   await page.addInitScript(([key, save]) => localStorage.setItem(key, save), [PROGRESS, saveOf([], { money: 200 })]);
   await page.goto("./");
   await button(page, "Pick a house").click();
   await button(page, FIRST).click();
-  await button(page, /^Piano by plane/).click();
-  await expect(page.locator(".shop")).toBeVisible();
+  // Rocks, the catapult and planks.
+  await expect(page.locator(".cell")).toHaveCount(3);
+  await button(page, "Shop").click();
   await expect(button(page, /^Piano by plane: Buy/)).toBeFocused();
 });

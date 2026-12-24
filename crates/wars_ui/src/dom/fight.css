@@ -4,22 +4,20 @@
 .wars-ui .hud { position: absolute; inset: 0; container-type: size; }
 .wars-ui .fight {
   position: absolute; inset: 0; padding: .8em 1em; display: grid; gap: .5em 1em;
-  grid-template: "hints top ." auto "hints . ." minmax(0, 1fr) "purse messages hands" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template: "hints top ." auto "hints . ." auto "family messages ." minmax(0, 1fr) "garden hands ." auto / minmax(0, 1fr) auto minmax(0, 1fr);
   line-height: 1.25;
 }
 .wars-ui .panel { background: var(--panel); color: var(--on-panel); border-radius: var(--radius); }
 
-/* How much of both houses is down, and below it what comes over the fence */
+/* What both houses can still take, and below it what comes over the fence */
 .wars-ui .top { grid-area: top; display: flex; flex-direction: column; align-items: center; gap: .4em; }
-.wars-ui .score { display: flex; gap: 1.4em; padding: .35em .8em .5em; }
-.wars-ui .score .home { width: 14.5em; }
-.wars-ui .score .home p { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; }
+.wars-ui .score { display: flex; gap: 1.2em; padding: .45em 1em .65em; }
+.wars-ui .score .home { width: 18.5em; }
+.wars-ui .score .home p { display: flex; align-items: baseline; gap: .6em; white-space: nowrap; }
 .wars-ui .score .home b { font-weight: 700; }
-.wars-ui .score .home .share { margin-left: auto; font-size: .85em; color: var(--on-panel-quiet); white-space: pre; }
-.wars-ui .score .home .share b { font-size: 1.15em; color: var(--on-panel); }
+.wars-ui .score .home .share { margin-left: auto; font-size: .9em; color: var(--on-panel-quiet); font-variant-numeric: tabular-nums; }
 .wars-ui .score .home .condition { font-size: .85em; font-weight: 600; color: var(--yellow); }
-.wars-ui .score .home[data-news] .share > span { display: none; }
-.wars-ui .score .home .bar { height: .4em; margin-top: .2em; background: rgb(255 255 255 / .2); border-radius: .2em; overflow: hidden; }
+.wars-ui .score .home .bar { height: .75em; margin-top: .25em; background: rgb(255 255 255 / .16); border-radius: .25em; overflow: hidden; }
 .wars-ui .score .home .bar i { display: block; height: 100%; transform-origin: left; transition: transform .25s ease-out; }
 .wars-ui .score .home.yours .bar i { background: var(--yours); }
 .wars-ui .score .home.theirs .bar i { background: var(--theirs); }
@@ -36,34 +34,57 @@
 .wars-ui .threat + .threat p { display: none; }
 .wars-ui .threat + .threat .seconds { font-size: 1em; }
 
-/* Coins and planks */
-.wars-ui .purse { grid-area: purse; justify-self: start; align-self: end; position: relative; display: flex; align-items: center; gap: .4em; padding: .3em .7em .35em .5em; }
-.wars-ui .purse b { font-weight: 700; font-variant-numeric: tabular-nums; }
-.wars-ui .purse .icon { width: 1.4em; height: 1.4em; }
-.wars-ui .purse .planks { display: flex; align-items: center; gap: .3em; margin-left: .5em; }
-.wars-ui .purse .change { position: absolute; left: 0; bottom: calc(100% + .3em); padding: 0 .5em .05em; background: var(--yellow); color: var(--ink); border-radius: var(--radius-small); font-weight: 700; opacity: 0; transition: opacity .3s; }
+/* The tools, in three places that never mix: what stands in the garden is at the left, what the hand
+   holds is in the middle, and beside it are those who come when they are called. */
+.wars-ui .family { grid-area: family; justify-self: start; align-self: end; }
+.wars-ui .garden { grid-area: garden; justify-self: start; align-self: end; }
+.wars-ui .hands { grid-area: hands; justify-self: center; align-self: end; display: flex; flex-direction: column; align-items: center; gap: .4em; }
+.wars-ui .belt { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: .5em 1em; }
+.wars-ui .bar-of { padding: .3em .5em .5em; border-top: .2em solid var(--mark); }
+.wars-ui .bar-of.garden { --tint: var(--machines); --mark: #8fb56e; }
+.wars-ui .bar-of.hand { --tint: var(--hand); --mark: var(--yellow); }
+.wars-ui .bar-of.calls { --tint: var(--phone); --mark: #6fb0d2; }
+.wars-ui .bar-of .head { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; min-height: 1.7em; }
+.wars-ui .bar-of .kind { font-size: .9em; font-weight: 700; }
+.wars-ui .bar-of[data-empty] .kind { display: none; }
+.wars-ui .bar-of[data-empty] { padding-bottom: .3em; }
+.wars-ui .garden[data-empty]:not(:has(.supply:not([hidden]))) { display: none; }
+.wars-ui .tool-bar { display: flex; flex-wrap: wrap; gap: .3em; margin-top: .25em; }
+.wars-ui .bar-of[data-empty] .tool-bar { display: none; }
+.wars-ui .all-tools { display: flex; align-items: center; gap: .4em; font-size: .85em; }
+.wars-ui .all-tools .cap { line-height: 1.2; }
+.wars-ui :is(.supplies, .supply, .purse) { position: relative; display: flex; align-items: center; gap: .3em; }
+.wars-ui .supplies { gap: .7em; }
+.wars-ui :is(.supply, .purse) b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.wars-ui :is(.supply, .purse) .icon { width: 1.4em; height: 1.4em; }
+.wars-ui .purse b { font-size: 1.1em; }
+.wars-ui .purse .change { position: absolute; right: 0; bottom: calc(100% + .5em); padding: 0 .5em .05em; background: var(--yellow); color: var(--ink); border-radius: var(--radius-small); font-weight: 700; opacity: 0; transition: opacity .3s; }
 .wars-ui .purse[data-change] .change { opacity: 1; transition: none; }
 
-/* The tools, with the card of the phone above them. A machine has no key, because the player walks
-   up to it. The places are light, because the pictures have dark lines. */
-.wars-ui .hands { grid-area: hands; align-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: .4em; }
-.wars-ui .tool-bar { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: .3em; }
-.wars-ui .all-tools { display: flex; align-items: center; gap: .4em; padding: .2em .6em .2em .35em; font-size: .85em; font-weight: 600; }
-.wars-ui .place { position: relative; display: grid; place-items: center; width: 2.7em; height: 2.7em; background: var(--paper-dim); border-radius: var(--radius-small); overflow: hidden; }
-.wars-ui .place .icon { width: 1.8em; height: 1.8em; margin: .25em 0 0 .25em; }
+/* One tool. The ground is light, because the pictures have dark lines. */
+.wars-ui .place { position: relative; display: grid; place-items: center; width: 3.3em; height: 3.3em; background: var(--tint); color: var(--ink); border-radius: var(--radius-small); overflow: hidden; }
+.wars-ui .place .icon { width: 2.2em; height: 2.2em; }
+.wars-ui :is(.hand, .calls) .place .icon { margin: .2em 0 0 .3em; }
+.wars-ui .calls .place .icon { margin-bottom: .5em; }
 .wars-ui .place .cover { position: absolute; inset: 0; background: var(--panel); transform: scaleY(0); transform-origin: bottom; }
-.wars-ui .place kbd { position: absolute; top: 0; left: .3em; font: inherit; font-size: .78em; font-weight: 700; }
-.wars-ui .place .seconds { position: absolute; inset: auto 0 0; background: var(--yellow); text-align: center; font-size: .85em; line-height: 1.2; font-weight: 700; }
+.wars-ui .place kbd { position: absolute; top: 0; left: .3em; font: inherit; font-size: .85em; font-weight: 700; }
+.wars-ui .place .seconds { position: absolute; inset: auto 0 0; background: var(--yellow); text-align: center; font-size: .85em; line-height: 1.3; font-weight: 700; }
 .wars-ui .place .seconds:empty { display: none; }
-/* What is loaded, such as 3/5. The light ground keeps it readable over the cover. */
-.wars-ui .place .ammo { position: absolute; right: 0; bottom: 0; padding: 0 .25em; background: var(--paper-dim); border-top-left-radius: var(--radius-small); font-size: .75em; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* What is loaded, such as 3/5, and what a call costs. The light ground keeps it readable. */
+.wars-ui .place :is(.ammo, .cost) { position: absolute; right: 0; bottom: 0; padding: 0 .3em; background: var(--paper); border-top-left-radius: var(--radius-small); font-size: .78em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wars-ui .place .cost { display: flex; align-items: center; gap: .15em; }
+.wars-ui .place .cost b { font-weight: 700; }
+.wars-ui .place .coin { width: 1em; height: 1em; }
 .wars-ui .place .ammo:empty { display: none; }
-.wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .14em var(--on-panel); }
+.wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .16em var(--on-panel); }
 .wars-ui .place:is([data-state=broken], [data-state=poor], [data-state=empty], [data-state=off]) .icon { opacity: .35; }
+.wars-ui .place[data-state=poor] { background: var(--locked); }
+.wars-ui .place[data-state=empty] .ammo { background: var(--accent); color: var(--on-accent); }
 .wars-ui .place .hammer { display: none; }
-.wars-ui .place[data-state=broken] .hammer { display: block; position: absolute; right: .1em; bottom: .1em; width: 1.3em; height: 1.3em; opacity: 1; }
+.wars-ui .place[data-state=broken] .hammer { display: block; position: absolute; right: .1em; bottom: .1em; width: 1.5em; height: 1.5em; margin: 0; opacity: 1; }
 .wars-ui .phone { max-width: 100%; padding: .35em .7em .45em; }
-.wars-ui .phone p { display: flex; align-items: center; justify-content: flex-end; gap: .5em; }
+.wars-ui .phone { display: flex; align-items: center; gap: .2em 1em; }
+.wars-ui .phone p { display: flex; align-items: center; gap: .5em; }
 .wars-ui .phone b { font-weight: 700; }
 .wars-ui .phone .cost { display: flex; align-items: center; gap: .25em; }
 .wars-ui .phone .cost .icon { width: 1.1em; height: 1.1em; }
@@ -116,16 +137,19 @@
 
 /* A narrow window: the lanes go below each other. */
 @container (max-width: 72em) {
-  .wars-ui .fight { grid-template: "top top" auto "hints hints" auto ". ." minmax(0, 1fr) "messages messages" auto "purse hands" auto / auto minmax(0, 1fr); }
+  .wars-ui .fight { grid-template: "top top top" auto "hints hints hints" auto "garden messages family" minmax(0, 1fr) "hands hands hands" auto / minmax(0, 1fr) auto minmax(0, 1fr); }
   .wars-ui .hints { justify-self: center; }
-  .wars-ui .score { gap: 1em; }
+  .wars-ui .family { justify-self: end; }
+  .wars-ui .garden .head { flex-wrap: wrap; }
+  .wars-ui .garden .tool-bar, .wars-ui .supplies { max-width: 6.9em; flex-wrap: wrap; }
 }
-@container (max-width: 36em) {
+@container (max-width: 44em) {
+  .wars-ui .score { gap: 1em; }
   .wars-ui .score .home { width: calc(50cqw - 3em); }
-  .wars-ui .score .home .share > span { display: none; }
+  .wars-ui .score .home[data-news] .share { display: none; }
 }
 /* A low window or large text: the most important message takes the place of the others. */
-@container (max-height: 30em) {
+@container (max-height: 36em) {
   .wars-ui .fight { padding: .5em .6em; gap: .3em .6em; }
   .wars-ui .fight:has(.threat:not([hidden])) .tip,
   .wars-ui .fight:has(:is(.tip, .threat, .refusal, .prompt):not([hidden])) .captions { display: none; }

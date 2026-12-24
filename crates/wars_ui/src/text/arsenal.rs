@@ -1,7 +1,7 @@
 //! The words of the arsenal.
 
 use crate::arsenal::{Cell, CellState, Group};
-use crate::fight::Readiness;
+use crate::fight::{Place, Readiness};
 
 /// Above everything that there is, before a fight and during one.
 pub const TITLE: &str = "Your arsenal";
@@ -36,11 +36,34 @@ fn key_in_a_sentence(key: &str) -> String {
     }
 }
 
-/// Heading of a group.
+/// Heading of one of the three places.
+pub fn place(place: Place) -> &'static str {
+    match place {
+        Place::Garden => "In your garden",
+        Place::Hand => "In your hand",
+        Place::Call => "On call",
+    }
+}
+
+/// Under that heading.
+pub fn place_note(place: Place) -> &'static str {
+    match place {
+        Place::Garden => "Walk up to them",
+        Place::Hand => "Throw or hold them",
+        Place::Call => "They come when you point",
+    }
+}
+
+/// In a place without tools.
+pub const NOTHING: &str = "Nothing yet. Look in the shop.";
+/// Before the places for the tools that come along.
+pub const ALONG: &str = "You take along";
+
+/// Name of a kind of tool.
 pub fn group(group: Group) -> &'static str {
     match group {
-        Group::Hand => "In your hand",
-        Group::Machines => "In your garden",
+        Group::Hand => "Hand tools",
+        Group::Machines => "Machines",
         Group::Phone => "By phone",
         Group::Animals => "Animals",
         Group::Defence => "Defence",
@@ -60,11 +83,6 @@ pub fn state(state: &CellState) -> String {
         CellState::Stays => "Stays at home".to_owned(),
         CellState::NoRoom => "No room. Leave something else at home first".to_owned(),
         CellState::Always => "Always comes along".to_owned(),
-        CellState::ForSale { price, missing: 0 } => format!("For sale for {price} coins"),
-        CellState::ForSale { price, missing } => {
-            format!("For sale for {price} coins, you are {missing} short")
-        }
-        CellState::Locked(why) => format!("Locked. {why}"),
         CellState::Fight {
             readiness: Readiness::Ready | Readiness::Waiting(_),
             ammo: Some([loads, most]),
