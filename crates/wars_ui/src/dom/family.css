@@ -13,3 +13,10 @@
 .wars-ui .member .task { font-size: .85em; color: var(--on-panel-quiet); }
 .wars-ui .member:is([data-state=waits], [data-state=done]) .task { color: var(--yellow); }
 .wars-ui .member[data-state=down] .icon { transform: rotate(90deg); opacity: .6; }
+/* A low window: only pictures and keys, side by side. Who has nothing to do has a yellow frame. */
+@container (max-height: 36em) {
+  .wars-ui .family { display: flex; flex-wrap: wrap; column-gap: .8em; }
+  .wars-ui .family .head { width: 100%; }
+  .wars-ui .member p { display: none; }
+  .wars-ui .member:is([data-state=waits], [data-state=done]) .ground { outline: .15em solid var(--yellow); }
+}

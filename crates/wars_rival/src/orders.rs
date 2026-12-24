@@ -34,7 +34,7 @@ impl Character {
         Self {
             walk: 1.5,
             run: 2.8,
-            rest: (5.5, 5.5),
+            rest: (4.5, 4.5),
             spread: 1.6,
             learning: 0.6,
             reaction: 0.7,

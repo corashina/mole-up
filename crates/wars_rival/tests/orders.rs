@@ -139,7 +139,7 @@ fn they_attack_the_place_that_you_show_them_until_it_is_gone() {
 
 #[test]
 fn they_use_your_tool_and_throw_rocks_while_it_is_not_ready() {
-    let mut garden = Garden::new(Character::grandpa(), &[Item::Gnomes, Item::Hose]);
+    let mut garden = Garden::new(Character::son(), &[Item::Gnomes, Item::Hose]);
     garden.attack(Tool::Item(Item::Gnomes), TARGETS[1]);
     garden.run(60.0);
     let gnomes = garden.shots(Load::Gnome).len();
