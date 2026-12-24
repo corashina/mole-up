@@ -385,6 +385,7 @@ impl Fight {
             yaw: 0.0,
             power: 0.5,
             since: self.since,
+            loaded: true,
             broken: self.broken,
         };
         let theirs = Catapult {

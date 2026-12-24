@@ -46,7 +46,7 @@ impl Cannon {
     /// Quick shots in one round.
     pub const POTATOES: u32 = 3;
     /// Seconds from the end of a round to the next one.
-    pub const FILL: f32 = 7.0;
+    pub const FILL: f32 = 17.0;
 
     pub(crate) fn new(tuning: Tuning) -> Self {
         let full = Self::POTATOES + tuning.amount;

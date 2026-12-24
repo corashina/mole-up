@@ -353,8 +353,9 @@ fn no_neighbour_stands_around_for_long_and_every_fight_ends() {
             let end = fight(who, Character::average(), seed, 1200.0);
             assert!(end.winner.is_some(), "{} {seed} never ended", house.id);
             let idle = end.logs[Owner::Neighbour.index()].longest_idle;
-            // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds.
-            let most = 6.5 + nap;
+            // The longest wait is the one beside the shadow of a plane, which is seen for 5 seconds. A
+            // stone can come right after it, because catapults fire whenever they are loaded.
+            let most = 7.5 + nap;
             assert!(idle < most, "{}: stood for {idle} s in {seed}", house.id);
         }
     }

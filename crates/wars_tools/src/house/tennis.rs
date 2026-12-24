@@ -10,7 +10,7 @@ use crate::{
 /// Seconds that it hums before the first ball, between two balls, and to fill it again.
 const HUMS: f32 = 1.5;
 const EVERY: f32 = 0.4;
-const FILLS: f32 = 16.0;
+const FILLS: f32 = 42.0;
 /// Balls in one load, and how many each step of the improvement from the shop adds.
 const BALLS: u32 = 30;
 const MORE: u32 = 4;

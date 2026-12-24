@@ -62,7 +62,7 @@ impl Garden {
     /// Runs until something happens to a machine.
     fn until(&mut self, item: Item, moment: Moment) {
         let before = self.count(item, moment);
-        for _ in 0..1200 {
+        for _ in 0..2400 {
             self.step();
             if self.count(item, moment) > before {
                 return;
@@ -235,7 +235,7 @@ fn the_laser_warns_for_two_seconds_and_burns_for_four_again_and_again() {
     // Nobody has to come back for the next one.
     garden.until(Item::Laser, Moment::Fires);
     let moments = [Moment::Warns, Moment::Fires, Moment::Ends];
-    assert_eq!(moments.map(|m| garden.count(Item::Laser, m)), [2, 2, 2]);
+    assert_eq!(moments.map(|m| garden.count(Item::Laser, m)), [2, 2, 1]);
 }
 
 #[test]

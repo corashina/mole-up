@@ -416,6 +416,7 @@ fn catapult(machine: &Machine) -> Catapult {
             CatapultState::Loading { left } => machine.load - left,
             CatapultState::Ready | CatapultState::Broken => LONG_AGO,
         },
+        loaded: machine.loads > 0 || matches!(machine.state, CatapultState::WindingUp { .. }),
         broken: machine.state == CatapultState::Broken,
     }
 }
