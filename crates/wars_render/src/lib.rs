@@ -18,6 +18,7 @@
 
 mod cast;
 mod dress;
+mod finish;
 mod gl;
 mod ground;
 mod lamps;

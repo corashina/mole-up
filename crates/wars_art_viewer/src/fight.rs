@@ -24,6 +24,8 @@ const SHOT: (f32, f32) = (0.96, 14.0);
 const PLANE: f32 = 25.0;
 
 pub struct Fight {
+    /// With light in the air and a glow.
+    pub rich: bool,
     renderer: Renderer,
     sim: Sim,
     materials: Vec<PieceMaterial>,
@@ -101,6 +103,7 @@ impl Fight {
         let (yours, theirs) = pieces.split_at(yours);
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
+            rich: true,
             materials: sim.materials().map(level::material).collect(),
             renderer,
             sim,
@@ -431,6 +434,7 @@ impl Fight {
             planes: &planes,
             animals: if scene.name == "animals" { &herd } else { &[] },
             marks: &self.marks(),
+            rich: self.rich,
             hands: scene.inside.then_some(Hands {
                 hold,
                 ..Hands::default()

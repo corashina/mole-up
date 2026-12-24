@@ -44,6 +44,8 @@ pub struct Moment {
     pub seconds: f32,
     pub sway: Sway,
     pub hands: Option<Hands>,
+    /// Whether there is time for light in the air and a glow.
+    pub rich: bool,
 }
 
 impl Moment {
@@ -300,6 +302,7 @@ impl View {
             planes: &planes,
             marks: &marks,
             hands: moment.hands,
+            rich: moment.rich,
         })
     }
 

@@ -1,4 +1,4 @@
-//! Everything around the house: lawn, path, fence, hedge, trees and clouds.
+//! Everything around the house: lawn, path, fence, hedge and trees.
 //!
 //! The lawn is flat where the house and the characters stand, and only gently
 //! uneven elsewhere. Tall things keep to the back and the left, so the usual
@@ -547,7 +547,7 @@ fn lawn(p: &Plot) -> Mesh {
     m
 }
 
-/// Meadow, low hills, neighbours and clouds beyond the fence.
+/// Meadow, low hills, and neighbours beyond the fence.
 fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
     let mut m = Mesh::new();
     const SEGS: i32 = 48;
@@ -634,28 +634,6 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
             ),
         );
     }
-    for (i, (a, y, d, k)) in [
-        (-2.3, 13.0, 40.0, 1.3),
-        (-1.25, 12.5, 40.0, 1.5),
-        (-0.55, 16.0, 42.0, 1.1),
-        (1.2, 15.0, 44.0, 1.4),
-        (0.3, 13.0, 42.0, 1.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let (s, c) = f32::sin_cos(a);
-        let d = d + (half - 18.0).max(0.0);
-        let turn = Quat::from_rotation_y((-c).atan2(-s));
-        m.append_at(
-            &cloud(i as u32),
-            Affine3A::from_scale_rotation_translation(
-                Vec3::splat(k * 1.25),
-                turn,
-                v(c * d, y, s * d),
-            ),
-        );
-    }
     m
 }
 
@@ -726,31 +704,6 @@ fn neighbour(paint: Rgb, seed: u32) -> Mesh {
             Surface::new(palette::WINDOW_GLOW, Material::Glow),
         );
     }
-    m
-}
-
-/// Chunky cloud with a flat bottom, long side along X.
-pub fn cloud(seed: u32) -> Mesh {
-    let mut m = Mesh::new();
-    let puffs = 4 + seed % 2;
-    for i in 0..puffs {
-        let t = i as f32 / (puffs - 1) as f32 * 2.0 - 1.0;
-        let r = (1.0 - t * t * 0.6) * (1.25 + 0.55 * noise(seed, i as i32, 1));
-        m.ball(
-            v(t * 3.1, r * 0.45, 0.6 * (noise(seed, i as i32, 2) - 0.5)),
-            v(r * 1.25, r, r),
-            Quat::IDENTITY,
-            5,
-            Surface::paint(palette::CLOUD),
-        );
-    }
-    m.bend_from(0, |p| {
-        if p.y < 0.0 {
-            v(p.x, p.y * 0.12, p.z)
-        } else {
-            p
-        }
-    });
     m
 }
 
