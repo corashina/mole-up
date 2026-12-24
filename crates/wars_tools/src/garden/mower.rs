@@ -19,7 +19,7 @@ const LOUD: f32 = 1.4;
 const TURN: f32 = 1.0;
 /// Seconds for which it coughs before it starts, and until it is back after it gave up.
 const CORD: f32 = 0.8;
-const LOAD: f32 = 14.0;
+const LOAD: f32 = 26.0;
 /// Metres per second squared, and per second.
 const GAINS: f32 = 2.2;
 const FASTEST: f32 = 6.0;

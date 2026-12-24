@@ -15,7 +15,7 @@ const AHEAD: f32 = 0.55;
 /// How far the light reaches, in metres.
 const REACH: f32 = 60.0;
 /// How fast it moves along a wall while it burns, in radians per second, so that a cut takes time.
-const SWEEP: f32 = 0.16;
+const SWEEP: f32 = 0.09;
 /// The beam does as much harm as one rock each time this many seconds have passed.
 const SINGE: f32 = 0.5;
 /// It singes machines whose middle is closer to it than this, in metres.
@@ -70,7 +70,7 @@ impl Laser {
     /// Seconds for which it cuts.
     pub const BURN: f32 = 4.0;
     /// Seconds until it can be used again.
-    pub const COOL: f32 = 46.0;
+    pub const COOL: f32 = 60.0;
 
     pub(crate) fn new(owner: Owner, tuning: Tuning) -> Self {
         Self {
