@@ -54,6 +54,9 @@
 .wars-ui .place kbd { position: absolute; top: 0; left: .3em; font: inherit; font-size: .78em; font-weight: 700; }
 .wars-ui .place .seconds { position: absolute; inset: auto 0 0; background: var(--yellow); text-align: center; font-size: .85em; line-height: 1.2; font-weight: 700; }
 .wars-ui .place .seconds:empty { display: none; }
+/* What is loaded, such as 3/5 */
+.wars-ui .place .ammo { position: absolute; right: .25em; bottom: 0; font-size: .75em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wars-ui .place .ammo:empty { display: none; }
 .wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .14em var(--on-panel); }
 .wars-ui .place:is([data-state=broken], [data-state=poor]) .icon { opacity: .35; }
 .wars-ui .place .hammer { display: none; }
