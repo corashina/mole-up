@@ -16,7 +16,6 @@ fn fight(yours: Kit) -> Fight {
     let sim = Sim::new(houses, &campaign.rules);
     let mut fight = Fight::new(sim, houses, &campaign.rules, [yours, Kit::new([])], 1);
     fight.invite(&Relative::ALL.map(|who| Helper { who, rest: 1.0 }));
-    fight.step(&Intent::default());
     fight
 }
 

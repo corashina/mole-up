@@ -209,6 +209,8 @@ impl Fight {
         for one in self.family.shown(1.0) {
             self.sim.set_build(one.who, tumble::build(one.kind));
         }
+        // So that they understand an order before the first step.
+        self.look_at_houses();
     }
 
     /// Asks one of your family for what fits to the place that you look at. Returns false if there is
