@@ -415,6 +415,7 @@ impl World {
             coins: self.coins,
             planks: Some(self.planks),
             carried: [0; 3],
+            haul: None,
             tools,
             aim: if self.power > 0.0 {
                 Aim::Power(self.power)

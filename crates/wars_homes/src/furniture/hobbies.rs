@@ -75,7 +75,7 @@ pub fn rods() -> Item {
             9,
             cloth(p::HAY.shade(0.8)),
         );
-    wall(s)
+    wall(("fishing rods", 8.0), s)
 }
 
 /// Three surfboards that lean in a rack.
@@ -113,7 +113,7 @@ pub fn surf_rack() -> Item {
             .tilt(-0.12, 0.0, 0.03 - 0.04 * i as f32);
         s = s.with(&one.0, v(-0.53 + 0.53 * i as f32, 0.1, 0.12), 0.0);
     }
-    wall(s)
+    wall(("surfboards", 25.0), s)
 }
 
 /// A game in a tall box, with a screen that glows.
@@ -171,7 +171,7 @@ pub fn arcade(c: Rgb) -> Item {
     for (x, c) in [(0.05, p::MONEY), (0.15, p::WALL_CORAL)] {
         s = s.slab(v(x, 0.985, 0.29), v(0.06, 0.05, 0.06), shiny(c));
     }
-    wall(s)
+    wall(("arcade machine", 110.0), s)
 }
 
 /// Table with a net, two bats and a ball. It is long along Z.
@@ -208,7 +208,7 @@ pub fn ping_pong(c: Rgb) -> Item {
             .slab(v(0.0, 0.01, 0.14), v(0.035, 0.022, 0.12), wood(p::ROOT));
         s = s.with(&bat.0, v(x, 0.752, z), turn);
     }
-    middle(s)
+    middle(("ping-pong table", 65.0), s)
 }
 
 /// A bench with a barbell over it, and dumbbells beside it.
@@ -250,7 +250,7 @@ pub fn weights(c: Rgb) -> Item {
         }
         s = s.slab(v(0.5, 0.07, z), v(0.12, 0.04, 0.04), shiny(p::METAL));
     }
-    wall(s)
+    wall(("weights", 120.0), s)
 }
 
 /// Heavy bag on a chain, with a patch and somebody's face on it.
@@ -281,7 +281,7 @@ pub fn punchbag(c: Rgb) -> Item {
         .slab(v(0.06, -0.85, 0.185), v(0.03, 0.06, 0.02), ink)
         .slab(v(0.0, -1.0, 0.195), v(0.14, 0.025, 0.02), ink)
         .slab(v(0.03, -1.25, 0.2), v(0.14, 0.12, 0.012), cloth(p::PAPER));
-    ceiling(s)
+    ceiling(("punchbag", 35.0), s)
 }
 
 /// Round wooden tub full of bubbles, with steps and a duck.
@@ -330,7 +330,7 @@ pub fn hot_tub(c: Rgb) -> Item {
         // A towel over the rim.
         .slab(v(-0.45, h - 0.12, 0.68), v(0.36, 0.3, 0.04), cloth(c))
         .slab(v(-0.42, h + 0.02, 0.62), v(0.36, 0.03, 0.18), cloth(c));
-    middle(s)
+    middle(("hot tub", 240.0), s)
 }
 
 /// A painting on three legs, a palette and a pot with brushes on a stool.
@@ -381,7 +381,7 @@ pub fn easel(c: Rgb) -> Item {
                 paint(c),
             );
     }
-    middle(s)
+    middle(("easel", 8.0), s)
 }
 
 /// Wheel, thread and a stool to sit on.
@@ -458,7 +458,7 @@ pub fn spinning_wheel() -> Item {
     ] {
         s = s.ball(v(x, 0.22, z), 0.09, cloth(c));
     }
-    middle(s)
+    middle(("spinning wheel", 12.0), s)
 }
 
 /// A trough with hay behind bars, and a bucket.
@@ -501,7 +501,7 @@ pub fn manger() -> Item {
         9,
         shiny(p::METAL),
     );
-    wall(s)
+    wall(("manger", 40.0), s)
 }
 
 /// Coats, dresses and a hat on a rail with wheels.
@@ -565,7 +565,7 @@ pub fn clothes_rail() -> Item {
     for x in [-0.75f32, 0.75] {
         s = s.slab(v(x * 0.5, 0.075, 0.0), v(0.75, 0.03, 0.26), steel);
     }
-    wall(s)
+    wall(("clothes rail", 15.0), s)
 }
 
 /// Shelves full of cups. A garden gnome from across the fence stands on top.
@@ -639,7 +639,7 @@ pub fn trophies() -> Item {
             8,
             cloth(p::DOOR_RED),
         );
-    wall(s)
+    wall(("trophies", 60.0), s)
 }
 
 /// Sewing machine on a table, with cloth that runs over the edge.
@@ -698,7 +698,7 @@ pub fn sewing(c: Rgb) -> Item {
             cloth(c),
         );
     }
-    wall(s)
+    wall(("sewing machine", 35.0), s)
 }
 
 /// A little train that runs around a hill. The table is long along X.
@@ -761,7 +761,7 @@ pub fn railway() -> Item {
     for (x, z) in [(-0.7, 0.34), (0.68, -0.35), (0.72, 0.33)] {
         s = s.turned(v(x, y, z), &[(0.07, 0.03), (0.0, 0.2)], 5, leaves(p::HEDGE));
     }
-    middle(s)
+    middle(("model railway", 40.0), s)
 }
 
 /// Little bed on two curved rockers, with a hood.
@@ -805,5 +805,5 @@ pub fn cradle(c: Rgb) -> Item {
     for (x, z) in [(-0.14, 0.3), (0.14, 0.3), (0.0, 0.1)] {
         s = s.slab(v(x, 0.605, z), v(0.07, 0.01, 0.07), cloth(p::MONEY));
     }
-    middle(s)
+    middle(("cradle", 15.0), s)
 }

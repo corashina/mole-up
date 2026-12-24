@@ -15,6 +15,12 @@ pub const THEM: Owner = Owner::Neighbour;
 
 pub struct Houses<'a>(&'a Sim);
 
+impl<'a> Houses<'a> {
+    pub fn of(sim: &'a Sim) -> Self {
+        Self(sim)
+    }
+}
+
 impl World for Houses<'_> {
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
         let way = to - from;
@@ -26,6 +32,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
         self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vec3, look: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
+        self.0.parcel(self.0.furniture_ahead(eye, look, reach)?)
     }
 
     fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
@@ -96,6 +106,7 @@ impl Fight {
         let furniture: Vec<_> = furniture
             .map(|b| Furniture {
                 hangs: b.hangs.map(|at| at.to_array().into()),
+                name: b.name,
                 ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
             })
             .collect();
@@ -158,7 +169,9 @@ impl Fight {
                             velocity,
                         });
                     }
-                    Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                    Order::Carry { object, at, yaw } => {
+                        self.sim.hold_furniture(object.into(), at, yaw);
+                    }
                     Order::Drop { object } => self.sim.drop_furniture(object.into()),
                     Order::Give { from: THEM, coins } => self.given += coins,
                     Order::Strike {

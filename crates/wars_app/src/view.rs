@@ -247,10 +247,11 @@ impl View {
                 sim.piece_size(piece),
             )
         }));
-        self.places.extend(
-            (0..sim.furniture().len())
-                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0, 1.0)),
-        );
+        self.places.extend((0..sim.furniture().len()).map(|object| {
+            let crack = f32::from(sim.furniture_broken(object));
+            let size = sim.furniture_size(object);
+            place(sim.furniture_pose_between(object, blend), crack, size)
+        }));
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.parts.clear();
@@ -464,6 +465,7 @@ fn boxed(body: &Body) -> Furniture {
     let (middle, half) = (body.middle.to_array(), body.half.to_array());
     Furniture {
         hangs: body.hangs.map(|at| at.to_array().into()),
+        name: body.name,
         ..Furniture::new(middle, body.yaw, half, body.mass)
     }
 }
