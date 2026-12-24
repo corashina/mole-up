@@ -383,3 +383,31 @@ fn the_hose_sends_moles_home() {
     };
     assert!(fight.events.iter().any(home));
 }
+
+#[test]
+fn animals_go_on_and_do_no_harm_after_the_end() {
+    for (item, seconds) in [
+        (Item::Moles, 1.0),
+        (Item::Dog, 1.0),
+        (Item::Goats, 1.0),
+        (Item::Goats, 6.0),
+        (Item::Bees, 1.0),
+    ] {
+        let mut fight = Fight::against(SHED);
+        fight.send(YOU, item, Vec3::new(0.0, 1.0, -8.0));
+        fight.run(seconds);
+        assert!(!fight.tools.animals().is_empty(), "{item:?}");
+        let mut stood = 0;
+        let mut steps = 0;
+        while !fight.tools.animals().is_empty() {
+            let before = fight.tools.animals();
+            let people = fight.people;
+            fight.tools.rest(&people, &Houses(&fight.sim));
+            assert_eq!(fight.tools.orders(), [], "{item:?}");
+            stood += u32::from(fight.tools.animals() == before);
+            steps += 1;
+            assert!(steps < 6000, "{item:?} never goes home");
+        }
+        assert_eq!(stood, 0, "{item:?} freezes");
+    }
+}

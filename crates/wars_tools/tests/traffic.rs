@@ -41,6 +41,8 @@ struct Street {
     tools: Tools,
     people: [Person; 2],
     seconds: f32,
+    /// The fight has ended.
+    over: bool,
     /// Vehicles in the step before.
     before: Vec<(u32, Solid)>,
 }
@@ -57,6 +59,7 @@ impl Street {
             tools: Tools::with_kits(Owner::BOTH.map(Yard::new), [kit; 2], 1),
             people: Owner::BOTH.map(person),
             seconds: 0.0,
+            over: false,
             before: Vec::new(),
         }
     }
@@ -81,7 +84,12 @@ impl Street {
 
     fn step(&mut self) {
         self.seconds += wars_tools::STEP;
-        self.tools.step(&self.people, &[], &Lawn);
+        if self.over {
+            self.tools.rest(&self.people, &Lawn);
+            assert_eq!(self.tools.orders(), [], "it does something after the end");
+        } else {
+            self.tools.step(&self.people, &[], &Lawn);
+        }
         self.check();
     }
 
@@ -201,4 +209,26 @@ fn nothing_on_the_road_ever_goes_through_another() {
         }
     }
     assert_eq!(most, 4, "all four at once at some time");
+}
+
+#[test]
+fn all_that_is_on_the_road_leaves_after_the_end() {
+    for seed in 0..40 {
+        let mut dice = Dice(seed);
+        let mut street = Street::new();
+        for item in CALLS {
+            for owner in Owner::BOTH {
+                let x = dice.between(-9.0, 9.0);
+                street.call(owner, item, Vec3::new(x, 0.0, -9.0 * owner.sign()));
+                street.run(dice.between(0.0, 3.0));
+            }
+        }
+        street.over = true;
+        street.run(60.0);
+        assert_eq!(street.vehicles(), []);
+        assert_eq!(street.tools.planes().count(), 0);
+        let mut parts = Vec::new();
+        street.tools.show(&mut parts);
+        assert!(parts.iter().all(|part| part.model != Model::Courier));
+    }
 }

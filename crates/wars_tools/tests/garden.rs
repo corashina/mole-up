@@ -493,3 +493,50 @@ fn a_broken_slingshot_does_not_shoot() {
         Readiness::Broken
     );
 }
+
+#[test]
+fn rockets_and_a_mower_do_not_stop_in_the_middle_when_the_fight_is_over() {
+    let mut fight = Fight::new(&[Item::Fireworks, Item::Lawnmower], &[]);
+    fight.people[1].eye.x = 4.5;
+    fight.start(YOU, Item::Fireworks, WALL);
+    fight.start(YOU, Item::Lawnmower, WALL);
+    let places = |fight: &Fight, model: Model| -> Vec<Vec3> {
+        let mut parts = Vec::new();
+        fight.tools.show(&mut parts);
+        // Rockets for the next box lie on the lawn.
+        let lies = |part: &Part| model == Model::Rocket && part.at.y < 0.5;
+        let those = parts.iter().filter(|part| part.model == model);
+        those
+            .filter(|part| !lies(part))
+            .map(|part| part.at)
+            .collect()
+    };
+    let home = fight.tools.body(YOU, Item::Lawnmower).expect("yours").at;
+    while places(&fight, Model::Rocket).is_empty() || places(&fight, Model::Lawnmower) == [home] {
+        fight.step();
+    }
+    let loads = fight.tools.body(YOU, Item::Fireworks).expect("yours").loads;
+    let mut mower = 0;
+    for step in 0..(60.0 / STEP) as u32 {
+        let before = [Model::Rocket, Model::Lawnmower].map(|model| places(&fight, model));
+        fight.tools.rest(&fight.people, &Lawn);
+        assert_eq!(fight.tools.orders(), []);
+        for (model, before) in [Model::Rocket, Model::Lawnmower].into_iter().zip(before) {
+            let now = places(&fight, model);
+            let moved = now != before || now.is_empty() || now == [home];
+            // The mower stands for a moment between a wall and its way back.
+            mower += u32::from(!moved);
+            assert!(
+                moved || model == Model::Lawnmower,
+                "{model:?} hangs, step {step}"
+            );
+        }
+    }
+    assert!(mower < 10, "the mower stands around for {mower} steps");
+    assert_eq!(places(&fight, Model::Rocket), []);
+    assert_eq!(places(&fight, Model::Lawnmower), [home]);
+    // Nothing new began, and nothing is lost from the display.
+    let body = fight.tools.body(YOU, Item::Fireworks).expect("yours");
+    assert_eq!(body.loads, loads);
+    assert!(fight.tools.body(YOU, Item::Lawnmower).expect("yours").on);
+}

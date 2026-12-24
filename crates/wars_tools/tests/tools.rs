@@ -455,7 +455,7 @@ fn planes_fly_on_when_the_fight_is_over() {
         };
         for _ in 0..360 {
             let before = place(&fight);
-            fight.tools.rest();
+            fight.tools.rest(&fight.people, &Lawn);
             assert!(place(&fight).distance(before) > 0.2, "it hangs in the air");
         }
         assert_eq!(fight.orders.len(), orders);
