@@ -121,8 +121,9 @@
 /* Title */
 .wars-ui .title { justify-self: start; align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 1.1em; padding: 3vh 0 0 3vw; }
 .wars-ui .title h1 { line-height: 0; transform: rotate(-2deg); }
-.wars-ui .logo { width: min(36vw, 58vh); min-width: 13rem; }
+.wars-ui .logo { width: min(40vw, 78vh); }
 .wars-ui .logo path { stroke-width: 9; }
+.wars-ui .logo .face { fill-rule: evenodd; }
 .wars-ui .logo .drop { transform: translate(9px, 12px); }
 .wars-ui .logo .drop path { fill: var(--ink); stroke-width: 14; }
 .wars-ui .tagline { padding: .35em .9em .4em; background: var(--paper); border: var(--line); border-radius: .9em .4em 1em .5em; transform: rotate(-1deg); font-size: 1.1em; }
@@ -254,16 +255,29 @@
   .wars-ui .free .sheets { grid-template-columns: 17em minmax(0, 1fr); }
 }
 
+@container (max-height: 33em) {
+  .wars-ui .title { gap: .5em; padding-top: 0; }
+  .wars-ui .title .signpost { gap: .5em; font-size: 1.1em; }
+}
+
 /* Large text in a low window: the words matter more than the picture. */
 @container (max-height: 26em) {
-  .wars-ui .title { gap: .6em; padding-top: 0; }
-  .wars-ui .title .tagline { display: none; }
-  .wars-ui .title .signpost { gap: .5em; font-size: 1.1em; }
+  .wars-ui .title .signpost { gap: .4em; font-size: 1em; }
   .wars-ui .meet .about .house { display: none; }
   .wars-ui .result { gap: .5em; padding: .9em 1.4em; }
   .wars-ui .result .picture { display: none; }
   .wars-ui .result .words { gap: .4em; }
   .wars-ui .result h1, .wars-ui .result.won h1 { font-size: 1.8em; }
+}
+
+/* Too low for one column: the buttons go beside the name. */
+@container (max-height: 17em) {
+  .wars-ui .title { display: grid; grid-template-columns: auto auto; align-items: center; gap: .3em 1em; padding-left: 0; }
+  .wars-ui .title .tagline { grid-area: 2 / 1 / auto / span 2; justify-self: start; font-size: .9em; }
+  .wars-ui .title .signpost { gap: .3em; min-width: 0; grid-area: 1 / 2; white-space: nowrap; }
+  .wars-ui .title .sign { padding-block: .2em .25em; }
+  /* Leaves room for the buttons. An em here is a heading's, twice the text. */
+  .wars-ui .title .logo { width: min(40vw, 78vh, 100vw - 7em); }
 }
 
 /* Movement: short, and only things the browser can move without a new layout */

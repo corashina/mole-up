@@ -26,6 +26,8 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await expect(button(page, "Shop")).toHaveCount(0);
   await button(page, /^Piano by plane/).click();
   await button(page, /^Wrecking ball/).click();
+  // The game acts on a click in its next frame, so a reload must not come before that.
+  await expect(button(page, /^Wrecking ball/)).toHaveAttribute("aria-pressed", "true");
 
   // The choice is still there after a reload.
   await page.reload();
