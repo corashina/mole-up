@@ -58,7 +58,7 @@
 /* During a fight it is a dark panel over the fight, which waits. */
 .wars-ui .over-fight {
   display: flex; flex-direction: column; gap: .8em; width: min(76em, 100%); padding: 1em 1.3em 1.2em;
-  background: rgb(27 36 44 / .94); color: var(--on-panel); border-radius: calc(var(--radius) * 1.5); box-shadow: var(--shadow);
+  background: rgb(27 36 44 / .97); color: var(--on-panel); border-radius: calc(var(--radius) * 1.5); box-shadow: var(--shadow);
 }
 .wars-ui .close { display: flex; align-items: center; gap: .5em; }
 

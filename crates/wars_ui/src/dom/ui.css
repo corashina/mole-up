@@ -290,6 +290,7 @@
 /* A narrower window: the shelves go above the goods, then the close-up below them. */
 @container (max-width: 72em) {
   .wars-ui .shelves { grid-template-columns: minmax(0, 1fr) 20em; }
+  .wars-ui .tiles { grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); }
   .wars-ui .pages { grid-template-columns: minmax(0, 1fr); }
   .wars-ui .rail { position: static; grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .wars-ui .rail .tab { padding: .35em .7em; }
