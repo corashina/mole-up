@@ -5,7 +5,7 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Cargo, Event, Haul, Item, PLACES, Person, Refusal, Tools, Use, Way, World, aim::launch,
+    Body, Cargo, Event, Haul, Item, MACHINES, Person, Refusal, Tools, Use, Way, World, aim::launch,
     arms::put_down, tools::Yard,
 };
 
@@ -38,7 +38,7 @@ pub enum Spot {
 
 /// The machines of one side that nobody has set up yet.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Waiting([Option<Item>; PLACES + 1]);
+pub(crate) struct Waiting([Option<Item>; MACHINES + 1]);
 
 impl Waiting {
     pub(crate) fn has(&self, item: Item) -> bool {
@@ -69,11 +69,11 @@ fn in_front(owner: Owner, person: &Person) -> Vec3 {
 impl Tools {
     /// Puts the machines of both sides into their sheds. `stalls` are the places there, by
     /// [`Owner::index`], and the first one is for a catapult. Call it before the first step.
-    pub fn stow(&mut self, stalls: [[Vec3; PLACES + 1]; 2]) {
+    pub fn stow(&mut self, stalls: [[Vec3; MACHINES + 1]; 2]) {
         for owner in Owner::BOTH {
             let machines = self.kit(owner).items().filter(|i| i.way() == Way::Machine);
-            // The catapult is the first item of a kit, if there is one.
-            let machines: Vec<Item> = machines.collect();
+            let mut machines: Vec<Item> = machines.collect();
+            machines.sort_by_key(|item| *item != Item::Catapult);
             let mut free = stalls[owner.index()].into_iter();
             if !machines.contains(&Item::Catapult) {
                 free.next();
@@ -258,7 +258,7 @@ mod tests {
 
     const YOU: Owner = Owner::You;
 
-    fn stalls(owner: Owner) -> [Vec3; PLACES + 1] {
+    fn stalls(owner: Owner) -> [Vec3; MACHINES + 1] {
         std::array::from_fn(|i| Vec3::new(i as f32 * 1.2 - 6.0, 0.0, 19.5) * owner.sign())
     }
 

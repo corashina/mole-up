@@ -1,9 +1,8 @@
 //! Turns what happens in a step into clouds of dust, chips and clods.
 
 use wars_art::palette::{self, Rgb};
-use wars_core::Owner;
 use wars_render::{Burst, Soil};
-use wars_sim::{Event, Sim, Vector};
+use wars_sim::{Event, Sim, Vector, Who};
 use wars_tools::{Event as Used, Item, Moment};
 
 use crate::animals;
@@ -82,8 +81,8 @@ impl Dust {
                 UP,
             )),
             Event::Impact { at, energy, .. } => crash(at, energy),
-            Event::KnockedOver { owner, at } => {
-                (owner == Owner::Neighbour).then_some((Burst::Crash(0.2), at.to_array(), UP))
+            Event::KnockedOver { who, at } => {
+                (who != Who::You).then_some((Burst::Crash(0.2), at.to_array(), UP))
             }
             Event::Exploded { at, .. } => Some((Burst::Crash(1.0), at.to_array(), UP)),
             Event::Crumbled { at, count, .. } => {

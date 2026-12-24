@@ -44,6 +44,31 @@ const fn house(destroyed: f32, cracking: u8) -> HouseView {
     }
 }
 
+const FULL: &[ToolView] = &[
+    held(ROCKS),
+    ToolView {
+        price: 90,
+        ..tool(Tool::Item(Item::Crane), ToolState::Ready)
+    },
+    ToolView {
+        price: 160,
+        ..tool(Tool::Item(Item::WaterTruck), ToolState::Ready)
+    },
+    tool(Tool::PLANE, ToolState::OnItsWay { seconds: 4.2 }),
+    tool(Tool::Item(Item::Bees), ToolState::Waiting { left: 0.6 }),
+    tool(Tool::Item(Item::Gnomes), ToolState::Ready),
+    tool(Tool::Item(Item::Hose), ToolState::Waiting { left: 0.4 }),
+    CATAPULT,
+    ToolView {
+        ammo: Some([0, 6]),
+        ..tool(Tool::Item(Item::Cannon), ToolState::Empty)
+    },
+    tool(Tool::Item(Item::Laser), ToolState::Off),
+    tool(Tool::Item(Item::Washer), ToolState::Broken),
+    tool(Tool::Item(Item::Mattress), ToolState::Ready),
+    tool(Tool::Item(Item::Mirror), ToolState::Ready),
+];
+
 /// How the fight ended, their share and then your share that fell, for the names of a result.
 pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
     match name {
@@ -199,6 +224,12 @@ impl Sample {
                 yours: house(0.58, 0),
                 theirs: house(0.71, 0),
                 coins: 1284,
+                ..middle
+            },
+            // A player who has bought a lot: ten tools and both shields.
+            "full" => FightView {
+                tools: FULL,
+                carried: [3, 6, 2],
                 ..middle
             },
             // Everything that can show at once.

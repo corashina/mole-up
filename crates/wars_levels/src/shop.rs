@@ -28,6 +28,8 @@ pub struct Neighbour {
 pub struct Stock {
     /// Tools that a player takes into a fight. Rocks and shields need no place.
     pub places: usize,
+    /// How many of them can be machines, because the garden has no more room.
+    pub machines: usize,
     /// In the order of the shelves.
     pub goods: Vec<Goods>,
 }

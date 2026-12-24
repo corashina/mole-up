@@ -148,7 +148,7 @@ impl Guide {
     pub fn view(&self, sim: &Sim, yaw: f32) -> GuideView {
         let eye = sim.person().eye().to_array();
         let tip = self.shown.map(|shown| {
-            let (title, words) = words::of(shown.lesson);
+            let (title, words) = words::of(shown.lesson, self.facts.plane_key.unwrap_or(1));
             let goal = rules::goal(shown.lesson, &self.facts);
             let goal = match shown.lesson {
                 // Nobody walks to the other house.

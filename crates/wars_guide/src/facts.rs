@@ -2,10 +2,11 @@
 
 use std::f32::consts::TAU;
 
-use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector};
+use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector, Who};
 use wars_tools::{
-    Catapult, CatapultState, Event, Item, JobKind, Refusal, Spot, Supply, Tools, Use,
+    Catapult, CatapultState, Event, Item, JobKind, Refusal, Spot, Supply, Tool, Tools, Use,
 };
+use wars_ui::GameAction;
 
 use crate::route::Walls;
 
@@ -61,7 +62,8 @@ pub struct Facts {
     pub plane_price: u32,
     /// What the player has brought, once it is out of the shed.
     pub has_catapult: bool,
-    pub has_plane: bool,
+    /// The number of the key that takes the plane. A plane without a key is only in the arsenal.
+    pub plane_key: Option<usize>,
     /// Stones in the catapult, and in the player's arms.
     pub loaded: u32,
     pub stones: u32,
@@ -115,7 +117,7 @@ impl Facts {
             coins: 0,
             plane_price: 0,
             has_catapult: false,
-            has_plane: false,
+            plane_key: None,
             loaded: 0,
             stones: 0,
             catapult_broken: false,
@@ -173,9 +175,7 @@ impl Facts {
                     material: Some(_),
                     ..
                 } if Owner::of_side(at.z) == Owner::Neighbour => self.note(Deed::HitHouse),
-                Seen::KnockedOver {
-                    owner: Owner::You, ..
-                } => self.note(Deed::WasHit),
+                Seen::KnockedOver { who: Who::You, .. } => self.note(Deed::WasHit),
                 _ => {}
             }
         }
@@ -213,10 +213,7 @@ impl Facts {
         self.catapult = catapult.middle();
         self.catapult_broken = catapult.state == CatapultState::Broken;
         let kit = tools.kit(YOU);
-        (self.has_catapult, self.has_plane) = (
-            kit.has(Item::Catapult) && !tools.waits(YOU, Item::Catapult),
-            kit.has(Item::Plane),
-        );
+        self.has_catapult = kit.has(Item::Catapult) && !tools.waits(YOU, Item::Catapult);
         self.carries_machine = tools.moves(YOU).is_some();
         // Whoever is in the front garden only has to look the right way.
         let far = matches!(tools.offer(YOU), Some(Use::SetUp(_, Spot::Away)));
@@ -228,6 +225,9 @@ impl Facts {
                 self.their_house
             }
         });
+        let keys = GameAction::TOOLS.len();
+        let mut carried = kit.carried().take(keys);
+        self.plane_key = carried.position(|tool| tool == Tool::PLANE);
         self.plane_price = tools.price(YOU, Item::Plane);
         self.loaded = catapult.loads;
         self.stones = tools.carries(YOU, Supply::Stones);

@@ -9,10 +9,30 @@ use crate::Lesson;
 
 const FIRE: GameAction = GameAction::Use;
 const USE: GameAction = GameAction::Interact;
-const PHONE: GameAction = GameAction::Tool2;
 
-/// Title and text of a card.
-pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
+/// How to call a plane, for each key that it can have. The key depends on what else the player has
+/// brought.
+const CALLS: [[Word; 4]; GameAction::TOOLS.len()] = {
+    let mut calls = [call(GameAction::Tool1); GameAction::TOOLS.len()];
+    let mut key = 0;
+    while key < calls.len() {
+        calls[key] = call(GameAction::TOOLS[key]);
+        key += 1;
+    }
+    calls
+};
+
+const fn call(phone: GameAction) -> [Word; 4] {
+    [
+        Say("Press"),
+        Key(phone),
+        Say("and look at their roof. The price is on the phone. Call with"),
+        Key(FIRE),
+    ]
+}
+
+/// Title and text of a card. `plane` is the number of the key that takes the plane.
+pub fn of(lesson: Lesson, plane: usize) -> (&'static str, &'static [Word]) {
     match lesson {
         Lesson::Walk => (
             "Good morning, neighbour",
@@ -57,7 +77,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
         Lesson::Damage => (
             "That is a start",
             &[Say(
-                "The two bars at the top show the damage. The one that loses 70% first has lost.",
+                "The bars at the top show what is left. At 70% down, a house has lost.",
             )],
         ),
         Lesson::Dodge => ("Look out!", &[Say("Something heavy lands here. Run!")]),
@@ -81,15 +101,7 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
                 Say("It fires by itself until it is empty."),
             ],
         ),
-        Lesson::Phone => (
-            "Call a plane",
-            &[
-                Say("Press"),
-                Key(PHONE),
-                Say("and look at their roof. The price is on the phone. Call with"),
-                Key(FIRE),
-            ],
-        ),
+        Lesson::Phone => ("Call a plane", CALLS.get(plane).unwrap_or(&CALLS[1])),
         Lesson::Planks => (
             "A hole in your house",
             &[
@@ -139,7 +151,7 @@ pub fn is_news(lesson: Lesson) -> bool {
 
 /// Enough to read a card twice while doing something else.
 pub fn reading_seconds(lesson: Lesson) -> f32 {
-    let (title, words) = of(lesson);
+    let (title, words) = of(lesson, 1);
     let count = |text: &str| text.split_whitespace().count();
     let words: usize = words
         .iter()

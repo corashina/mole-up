@@ -1,7 +1,7 @@
 
 /* The card for new players, in the left corner at the top. It waits while the player has to run. */
 .wars-ui .hints { grid-area: hints; justify-self: start; align-self: start; }
-.wars-ui .tip { display: flex; align-items: center; gap: .7em; width: max-content; max-width: min(21em, 100%); padding: .45em .8em .55em; }
+.wars-ui .tip { display: flex; align-items: center; gap: .7em; width: max-content; max-width: min(21em, 50cqw - 21.5em); padding: .45em .8em .55em; }
 .wars-ui .fight:has(.threat[data-on-you]:not([hidden])) .tip { display: none; }
 .wars-ui .tip .says > b { display: block; font-weight: 700; }
 .wars-ui .tip .says p { font-size: .94em; line-height: 1.4; }

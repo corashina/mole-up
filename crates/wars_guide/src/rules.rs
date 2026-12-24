@@ -42,7 +42,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Phone => {
             // Without a catapult there is no first one.
             (lessons.knows(Lesson::Load) || lessons.knows(Lesson::Damage) && !facts.has_catapult)
-                && facts.has_plane
+                && facts.plane_key.is_some()
                 && facts.coins >= facts.plane_price
                 && !facts.plane
         }

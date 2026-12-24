@@ -16,7 +16,7 @@ test("a catapult takes stones from the garden and fires them by itself", async (
   await expect(place.locator(".ammo")).toHaveText("0/4");
 
   await walkTo(page, nearest, 0);
-  await expect(page.locator(".purse")).toContainText(/\u00d7[12]/);
+  await expect(page.locator(".supplies")).toContainText(/\u00d7[12]/);
   await walkTo(page, () => [-4, 0, 4.5], 1.6);
   await expect(page.locator(".prompt")).toContainText("Load the catapult");
   // Two can lie so close together that both come along.

@@ -1,9 +1,9 @@
 //! Things that only people run into: rails, small furniture, trees and machines. Nothing else needs
 //! them, so they are no bodies of the physics.
 
-use rapier3d::math::{Rotation, Vector};
+use rapier3d::math::{Pose, Rotation, Vector};
 
-use crate::{Soil, collapse::Collapse};
+use crate::{Soil, collapse::Collapse, doll::Obstacle};
 
 /// What holds something up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +101,7 @@ impl Solids {
     ) -> impl Iterator<Item = &'a Solid> {
         let near = move |solid: &Solid| {
             let way = (feet - solid.middle).with_y(0.0);
-            way.length() < solid.half.with_y(0.0).length() + 1.0
+            way.length() < solid.half.with_y(0.0).length() + 1.3
         };
         let fixed = self.fixed.iter().filter(move |(solid, piece)| {
             near(solid)
@@ -127,6 +127,25 @@ impl Solids {
             .fold(Vector::ZERO, |moved, solid| {
                 moved + solid.push(ball + moved, radius).unwrap_or(Vector::ZERO)
             })
+    }
+
+    /// The same things for a limp body between two corners, which can also lie on top of them.
+    pub fn obstacles(
+        &self,
+        (low, high): (Vector, Vector),
+        soil: &Soil,
+        house: &Collapse,
+        found: &mut Vec<Obstacle>,
+    ) {
+        let middle = (low + high) / 2.0;
+        let near = self.near(middle, soil, house);
+        found.extend(near.map(|solid| Obstacle {
+            pose: Pose::from_parts(solid.middle, Rotation::from_rotation_y(solid.yaw)),
+            half: solid.half,
+            edge: solid.edge,
+            velocity: Vector::ZERO,
+            gives: None,
+        }));
     }
 
     /// Height of the highest top below `from`, up to `reach` metres down.
