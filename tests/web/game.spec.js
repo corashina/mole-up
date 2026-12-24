@@ -194,3 +194,40 @@ test("each frame leaves time to spare", async ({ page }) => {
   await runs(page, 120);
   await checkFrameWork(page, "frame work");
 });
+
+test("a paused fight draws nothing, and goes on afterwards", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.draws = 0;
+    const gl = WebGL2RenderingContext.prototype;
+    const original = gl.drawElements;
+    gl.drawElements = function (...values) {
+      window.draws += 1;
+      return original.apply(this, values);
+    };
+  });
+  await startFight(page);
+  await page.waitForFunction(() => window.gameState().drawn);
+  /** Counts the draw calls of the next frames. */
+  const draws = () =>
+    page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
+      await frame();
+      const before = window.draws;
+      for (let i = 0; i < 10; i += 1) {
+        await frame();
+      }
+      return window.draws - before;
+    });
+  await page.keyboard.press("Escape");
+  await expect.poll(() => state(page)).toMatchObject({ paused: true });
+  expect(await draws(), "the last picture stays").toBe(0);
+  // A new size empties the canvas.
+  const before = await page.evaluate(() => window.draws);
+  await page.setViewportSize({ width: 600, height: 340 });
+  await expect.poll(() => page.evaluate(() => window.draws)).toBeGreaterThan(before);
+  await expect.poll(draws).toBe(0);
+  await page.getByRole("button", { name: "Back to the fight" }).click();
+  await expect.poll(() => state(page)).toMatchObject({ paused: false });
+  expect(await draws()).toBeGreaterThan(0);
+});

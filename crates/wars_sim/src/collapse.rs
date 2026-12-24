@@ -11,6 +11,7 @@ mod burn;
 mod doors;
 mod furniture;
 mod hit;
+mod load;
 mod people;
 mod repair;
 mod rooms;
@@ -316,6 +317,8 @@ pub struct Collapse {
     /// Links of piece `i` are `links[first_link[i]..first_link[i + 1]]`.
     links: Vec<Link>,
     first_link: Vec<usize>,
+    /// For each house, by `Owner::index`. Kept between steps, to save memory work.
+    loads: [load::Loads; 2],
     /// These differ for each house, by `Owner::index`.
     soil_stiffness: [f32; 2],
     soil_bearing: [f32; 2],
@@ -500,6 +503,7 @@ impl Collapse {
             bonds,
             links,
             first_link,
+            loads: Default::default(),
             soil_stiffness: pressure.map(|p| p / REST_SAG),
             soil_bearing: pressure.map(|p| p * BEARING),
             weight,
@@ -617,38 +621,6 @@ impl Collapse {
                 })
                 .sum();
             state.footing = piece.foot_area * held / piece.feet.len() as f32 * (1.0 - state.sunk);
-        }
-    }
-
-    /// Improves the sag of every piece, by Gauss-Seidel sweeps with over-relaxation.
-    fn solve(&mut self, sweeps: usize) {
-        let n = self.pieces.len();
-        for sweep in 0..sweeps {
-            for k in 0..n {
-                let i = if sweep % 2 == 0 { k } else { n - 1 - k };
-                let piece = &self.pieces[i];
-                let soil_stiffness = self.soil_stiffness[self.house(i)];
-                let ground = if piece.body == self.base {
-                    (piece.footing + piece.post) * soil_stiffness
-                } else if piece.group <= CHUNK_PIECES {
-                    continue;
-                } else if piece.touch > 0.0 {
-                    0.05 * soil_stiffness
-                } else {
-                    0.0
-                };
-                let weight = if piece.patched { repair::WEIGHT } else { 1.0 };
-                let mut force = self.structure.pieces[i].mass * GRAVITY * weight;
-                let mut stiffness = ground;
-                for link in self.links(i) {
-                    force += link.stiffness * self.pieces[link.other].sag;
-                    stiffness += link.stiffness;
-                }
-                if stiffness > 0.0 {
-                    let piece = &mut self.pieces[i];
-                    piece.sag += ((force / stiffness).min(2.0 * SINK) - piece.sag) * 1.5;
-                }
-            }
         }
     }
 

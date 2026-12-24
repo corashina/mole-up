@@ -245,6 +245,8 @@ struct House {
     /// How many of them are pieces.
     pieces: usize,
     texels: Vec<f32>,
+    /// What `texels` was made from. Empty at first.
+    places: Vec<Place>,
     /// Nailed planks took the place of these pieces.
     patched: Vec<bool>,
     /// `texels` when the last shadow was drawn.
@@ -1078,6 +1080,7 @@ impl House {
             stands: 1.0,
             ball: (turn * middle + Vec3::Z * site.middle, radius),
             texels: vec![0.0; poses.len()],
+            places: Vec::new(),
             cast: vec![0.0; poses.len()],
             patched: vec![false; pieces.len()],
             poses,
@@ -1118,6 +1121,15 @@ impl House {
         self.ajar = false;
         let places = (0..).zip(pieces).chain((self.pieces..).zip(furniture));
         for (number, place) in places {
+            let patched = self.patched.get(number) == Some(&true);
+            let crack = if patched { PATCHED } else { place.crack };
+            let place = &Place { crack, ..*place };
+            // Most pieces stand still in most frames. Their last shadow is still right too.
+            match self.places.get_mut(number) {
+                Some(last) if last == place => continue,
+                Some(last) => *last = *place,
+                None => self.places.push(*place),
+            }
             let rest = &self.rest[number];
             let texels = 8 * number..8 * (number + 1);
             let cast = &self.cast[texels.clone()];
@@ -1131,8 +1143,6 @@ impl House {
             let shift = place_at + bent - rotation * rest.drawn;
             let [x, y, z] = shift.to_array();
             let [i, j, k, w] = rotation.to_array();
-            let patched = self.patched.get(number) == Some(&true);
-            let crack = if patched { PATCHED } else { place.crack };
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
