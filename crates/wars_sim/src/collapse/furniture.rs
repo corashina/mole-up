@@ -1,6 +1,8 @@
 //! Furniture, lamps and pictures. Each object is one box that stays in its place until its floor, wall
-//! or ceiling goes, and then falls by itself. Nothing breaks it. It is not part of the house: it holds
-//! nothing up and does not count as damage.
+//! or ceiling goes, and then falls by itself. It takes a lot to break it, and what is left then is of no
+//! use to anybody. It is not part of the house: it holds nothing up and does not count as damage.
+
+use std::f32::consts::FRAC_PI_2;
 
 use rapier3d::prelude::*;
 use wars_core::GRAVITY;
@@ -15,6 +17,24 @@ const SHOVED: f32 = 0.1;
 /// Share of the energy of a hit that pushes each object, and its fastest speed in metres per second.
 const PUSH: f32 = 0.1;
 const FASTEST: f32 = 6.0;
+/// Joules until an object breaks, for the smallest one and more for each kilogram. A fridge stands one
+/// stone of a catapult, and not two.
+const HEALTH: f32 = 800.0;
+const TOUGH: f32 = 120.0;
+/// Things in a room lose this share of the energy of a hit beside them, and of their own when they
+/// land. Hits count with no more than this many joules, as they do for walls.
+const HURTS: f32 = 0.8;
+const LANDS: f32 = 0.4;
+const MOST: f32 = 12_000.0;
+/// A broken object keeps this share of its size, and takes so many seconds to get there.
+const WRECK: f32 = 0.45;
+const SHRINKS: f32 = 0.5;
+/// Pieces that fly out of a broken object, for the dust.
+const SPLINTERS: u32 = 4;
+/// Half of the least thickness that things have for somebody who looks at them, in metres.
+const THIN: f32 = 0.12;
+/// Things taller than this lie on their side in somebody's arms, in metres.
+const TALL: f32 = 1.0;
 /// The material that furniture sounds like when it lands.
 const FURNITURE: &str = "wood";
 
@@ -28,6 +48,8 @@ pub struct Furniture {
     pub mass: f32,
     /// The point in a wall or ceiling where it hangs. Other things stand on the floor.
     pub hangs: Option<Vector>,
+    /// What people call it, such as "fridge".
+    pub name: &'static str,
 }
 
 impl Furniture {
@@ -40,7 +62,31 @@ impl Furniture {
             half: half.into(),
             mass,
             hangs: None,
+            name: "thing",
         }
+    }
+
+    /// How it is turned while somebody holds it who looks along -Z. The long side goes from left to
+    /// right, and tall things lie on their side with the thinnest side up, so that people can look
+    /// over them.
+    #[must_use]
+    pub fn in_arms(&self) -> Rotation {
+        let half = self.half;
+        if half.y * 2.0 <= TALL {
+            let turn = if half.z > half.x { FRAC_PI_2 } else { 0.0 };
+            return Rotation::from_rotation_y(turn);
+        }
+        let mut axes = [Vector::X, Vector::Y, Vector::Z];
+        axes.sort_by(|a, b| b.dot(half).total_cmp(&a.dot(half)));
+        let [long, _, thin] = axes;
+        // The rows say which side of the object points right, up and back.
+        Rotation::from_mat3(&Matrix::from_cols(long, thin, long.cross(thin)).transpose())
+    }
+
+    /// Half its height in somebody's arms.
+    #[must_use]
+    pub fn flat(&self) -> f32 {
+        (self.in_arms() * self.half).y.abs()
     }
 }
 
@@ -50,6 +96,16 @@ pub(super) struct Object {
     /// Pieces of floor below it, or the piece that it hangs on.
     holders: Vec<usize>,
     pub(super) stands: bool,
+    /// Joules until it breaks. It is a wreck at 0.
+    health: f32,
+    /// Share of its full size that it shows.
+    size: f32,
+}
+
+impl Object {
+    fn wreck(&self) -> bool {
+        self.health <= 0.0
+    }
 }
 
 impl Collapse {
@@ -89,6 +145,8 @@ impl Collapse {
                     || self.floor_of(&furniture),
                     |at| self.standing_at(at).into_iter().collect(),
                 ),
+                health: HEALTH + TOUGH * furniture.mass,
+                size: 1.0,
                 furniture,
                 body,
                 stands: true,
@@ -133,10 +191,18 @@ impl Collapse {
         }
     }
 
-    /// Pushes the furniture near a hit.
-    pub(super) fn shove_furniture(&mut self, at: Vector, direction: Vector, energy: f32) {
+    /// Pushes the furniture near a hit, and breaks it if that was too much.
+    pub(super) fn shove_furniture(
+        &mut self,
+        at: Vector,
+        direction: Vector,
+        energy: f32,
+        events: &mut Vec<Event>,
+    ) {
         let reach = SHOVED * libm::cbrtf(energy);
-        for object in &mut self.objects {
+        let useful = energy / (1.0 + energy / MOST);
+        let mut hurt = Vec::new();
+        for (i, object) in self.objects.iter_mut().enumerate() {
             let body = &mut self.world.bodies[object.body];
             if !body.is_enabled() {
                 continue;
@@ -158,7 +224,61 @@ impl Collapse {
             let before = &mut self.before[index(object.body)];
             before.kick = before.kick.max(KICK + speed);
             before.still = 0;
+            hurt.push((i, HURTS * near * useful));
         }
+        for (object, joules) in hurt {
+            self.wear_furniture(object, joules, events);
+        }
+    }
+
+    /// Takes `joules` off what an object can stand. When nothing is left, it becomes a small wreck
+    /// that nobody can use.
+    pub(crate) fn wear_furniture(&mut self, object: usize, joules: f32, events: &mut Vec<Event>) {
+        let object = &mut self.objects[object];
+        if object.wreck() {
+            return;
+        }
+        object.health -= joules;
+        if !object.wreck() {
+            return;
+        }
+        object.stands = false;
+        let body = &mut self.world.bodies[object.body];
+        events.push(Event::Crumbled {
+            at: (body.position() * object.furniture.pose).translation,
+            material: self.furniture_material.unwrap_or_default(),
+            count: SPLINTERS,
+        });
+        let collider = body.colliders()[0];
+        if body.is_enabled() {
+            loosen(body);
+        }
+        let half = object.furniture.half * WRECK;
+        let mass = object.furniture.mass * WRECK;
+        let collider = &mut self.world.colliders[collider];
+        collider.set_shape(SharedShape::cuboid(half.x, half.y, half.z));
+        collider.set_mass(mass);
+        collider.set_contact_force_event_threshold(6.0 * mass);
+    }
+
+    /// Lets the wrecks of furniture shrink for the eye.
+    pub(super) fn shrink_wrecks(&mut self) {
+        for object in &mut self.objects {
+            if object.wreck() && object.size > WRECK {
+                let step = (1.0 - WRECK) * STEP / SHRINKS;
+                object.size = (object.size - step).max(WRECK);
+            }
+        }
+    }
+
+    /// Whether an object is broken, so that nobody can use it.
+    pub(crate) fn furniture_broken(&self, object: usize) -> bool {
+        self.objects[object].wreck()
+    }
+
+    /// How large an object looks, as a share of its full size.
+    pub(crate) fn furniture_size(&self, object: usize) -> f32 {
+        self.objects[object].size
     }
 
     /// Reports an object that lands. What falls on a standing one sets it free.
@@ -170,6 +290,7 @@ impl Collapse {
         by_moving: bool,
         events: &mut Vec<Event>,
     ) {
+        let number = object;
         let object = &mut self.objects[object];
         let mass = object.furniture.mass;
         let push = impulse - 2.0 * mass * GRAVITY * STEP;
@@ -179,11 +300,13 @@ impl Collapse {
         }
         let speed = self.before[index(object.body)].speed;
         if push > mass * 0.3 && speed > LANDING_SPEED {
+            let energy = (push * push / (2.0 * mass)).min(mass * speed * speed / 2.0);
             events.push(Event::Impact {
                 at,
                 material: self.furniture_material.unwrap_or_default(),
-                energy: (push * push / (2.0 * mass)).min(mass * speed * speed / 2.0),
+                energy,
             });
+            self.wear_furniture(number, energy * LANDS, events);
         }
     }
 
@@ -209,10 +332,11 @@ impl Collapse {
         object.is_some_and(|o| o.stands && o.body == body)
     }
 
-    /// Takes an object out of the house and puts it anywhere. It touches nothing until
-    /// [`Self::drop_furniture`].
-    pub(crate) fn hold_furniture(&mut self, object: usize, pose: Pose) {
+    /// Takes an object out of the house and puts it anywhere. `turn` is how the arms that hold it
+    /// are turned. It touches nothing until [`Self::drop_furniture`].
+    pub(crate) fn hold_furniture(&mut self, object: usize, at: Vector, turn: Rotation) {
         let object = &mut self.objects[object];
+        let pose = Pose::from_parts(at, turn * object.furniture.in_arms());
         object.stands = false;
         let body = &mut self.world.bodies[object.body];
         if body.is_enabled() {
@@ -246,9 +370,9 @@ impl Collapse {
     }
 
     /// The object whose middle is closest to a place, up to `reach` metres away. What somebody holds
-    /// does not count, and neither do lamps and pictures in their place.
+    /// or broke does not count, and neither do lamps and pictures in their place.
     pub(crate) fn furniture_near(&self, at: Vector, reach: f32) -> Option<usize> {
-        let free = |i: &usize| !self.holds_furniture(*i) && !self.hangs_still(*i);
+        let free = |i: &usize| self.usable(*i) && !self.hangs_still(*i);
         let free = (0..self.objects.len()).filter(free);
         let far = free.map(|i| (i, self.furniture_pose(i).translation.distance(at)));
         far.filter(|(_, far)| *far <= reach)
@@ -256,8 +380,41 @@ impl Collapse {
             .map(|(i, _)| i)
     }
 
+    /// Whether somebody could take an object: it is whole, and nobody else has it.
+    pub(crate) fn usable(&self, object: usize) -> bool {
+        !self.holds_furniture(object) && !self.furniture_broken(object)
+    }
+
+    /// The first usable object that a straight look meets, and how far away it is. `direction` has
+    /// length 1. Thin things count as a little thicker. Walls do not matter.
+    pub(crate) fn furniture_ahead(
+        &self,
+        from: Vector,
+        direction: Vector,
+        reach: f32,
+    ) -> Option<(usize, f32)> {
+        let usable = (0..self.objects.len()).filter(|&i| self.usable(i));
+        let far = usable.filter_map(|i| {
+            let pose = self.furniture_pose(i);
+            let half = self.objects[i].furniture.half.max(Vector::splat(THIN));
+            let from = pose.inverse_transform_point(from);
+            let far = into_box(from, pose.rotation.inverse() * direction, half)?;
+            (far <= reach).then_some((i, far))
+        });
+        far.min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     /// The furniture as it stood at the start.
     pub fn furniture(&self) -> impl ExactSizeIterator<Item = Furniture> + '_ {
         self.objects.iter().map(|o| o.furniture)
     }
+}
+
+/// How far a straight way goes until it meets a box around the origin. 0 from inside.
+fn into_box(from: Vector, direction: Vector, half: Vector) -> Option<f32> {
+    // Divides by zero on purpose: a way along a side meets it nowhere.
+    let ends = [(-half - from) / direction, (half - from) / direction];
+    let near = ends[0].min(ends[1]).max_element().max(0.0);
+    let far = ends[0].max(ends[1]).min_element();
+    (near <= far).then_some(near)
 }

@@ -147,6 +147,7 @@ impl Magnet {
                 cx.orders.push(Order::Carry {
                     object: parcel.object,
                     at,
+                    yaw: 0.0,
                 });
                 let turn = |share: f32| (share * PULLS * OFTEN) as i32;
                 if turn(share) == turn(share - STEP / PULLS) {

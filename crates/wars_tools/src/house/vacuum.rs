@@ -142,6 +142,7 @@ impl Gadget for Vacuum {
             cx.orders.push(Order::Carry {
                 object: parcel.object,
                 at,
+                yaw: intent.yaw,
             });
         };
         match self.state {

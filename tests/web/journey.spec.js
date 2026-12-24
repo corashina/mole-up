@@ -15,6 +15,8 @@ test("a player walks, breaks the neighbour's house and leaves", async ({ page })
   const { theirs, coins } = await state(page);
   expect(theirs).toBeGreaterThan(0);
   expect(coins, "damage pays at once").toBeGreaterThan(0);
+  await attack(page, 1, 120, true);
+  expect((await state(page)).limp, "a rock throws the neighbour over").toBe(1);
   await page.keyboard.press("Escape");
   await button(page, "Leave this fight").click();
   await button(page, "Leave this fight").click();

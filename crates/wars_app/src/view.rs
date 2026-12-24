@@ -9,16 +9,16 @@ use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
 use wars_render::{
     Action, Animal, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
-    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Thing, ThingKind,
+    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Storm, Thing,
+    ThingKind,
 };
 use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
-use wars_tools::{
-    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
-};
+use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
 use crate::things::{flies, thing};
-use crate::{Fight, animals, neighbours, obstacles::solid};
+use crate::tumble::{self, Sight, Tumble};
+use crate::{Fight, animals, carried, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -26,8 +26,6 @@ const CHUNKS_PER_FRAME: usize = 4;
 const CHUNKS_PER_LOAD: usize = 32;
 /// The models of rooms' supports are this high, in metres.
 const SUPPORT: f32 = 2.4;
-/// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
-const LONG_AGO: f32 = 100.0;
 /// Seconds for which the neighbour's arm follows a rock.
 const THROW: f32 = 0.6;
 
@@ -81,6 +79,10 @@ pub struct View {
     houses_due: usize,
     /// What the neighbour looks like.
     neighbour: Kind,
+    /// The camera during your own fall.
+    tumble: Tumble,
+    /// Number of limp bodies in the last picture.
+    limp: usize,
 }
 
 impl View {
@@ -100,6 +102,8 @@ impl View {
             homes_due: None,
             houses_due: 0,
             neighbour: Kind::Homeowner,
+            tumble: Tumble::default(),
+            limp: 0,
         })
     }
 
@@ -108,6 +112,7 @@ impl View {
     pub fn load(&mut self, houses: [&House; 2]) {
         let ids = houses.map(|house| house.id.clone());
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
+        self.tumble = Tumble::default();
         if self.houses.as_ref() == Some(&ids) && self.homes_due.is_none() && self.houses_due == 0 {
             self.renderer.restart();
             return;
@@ -194,6 +199,7 @@ impl View {
             return Ok(true);
         }
         self.renderer.expect(self.neighbour)?;
+        self.renderer.expect(Kind::Player)?;
         Ok(false)
     }
 
@@ -247,19 +253,28 @@ impl View {
                 sim.piece_size(piece),
             )
         }));
-        self.places.extend(
-            (0..sim.furniture().len())
-                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0, 1.0)),
-        );
+        self.places.extend((0..sim.furniture().len()).map(|object| {
+            let crack = f32::from(sim.furniture_broken(object));
+            let size = sim.furniture_size(object);
+            place(sim.furniture_pose_between(object, blend), crack, size)
+        }));
+        let furniture = &mut self.places[sim.pieces().len()..];
+        carried::show(fight, moment.look[0], blend, furniture);
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
-        let eye = moment.eye(sim.person().eye_between(blend));
-        let look = [
-            moment.look[0] + moment.sway.yaw,
-            moment.look[1] + moment.sway.pitch,
-        ];
+        let own = Sight {
+            eye: moment.eye(sim.person().eye_between(blend)),
+            look: [
+                moment.look[0] + moment.sway.yaw,
+                moment.look[1] + moment.sway.pitch,
+            ],
+        };
+        let Sight { eye, look } = self.tumble.sight(sim, own, blend, moment.seconds);
+        let mut people = vec![neighbour(self.neighbour, fight, blend)];
+        people.extend(self.tumble.you(sim, eye, blend));
+        self.limp = people.iter().filter(|one| one.limp.is_some()).count();
         // Your own hands show your vacuum cleaner.
         self.parts
             .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
@@ -287,8 +302,9 @@ impl View {
         let catapults: Vec<Catapult> = Owner::BOTH
             .into_iter()
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
-            .map(|owner| catapult(fight.tools().catapult(owner)))
+            .map(|owner| carried::catapult(fight.tools().catapult(owner)))
             .collect();
+        let storms: Vec<Storm> = fight.sky().storms().iter().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: eye.to_array(),
@@ -296,14 +312,16 @@ impl View {
             pitch: look[1],
             dt: moment.seconds,
             places: &self.places,
-            people: &[neighbour(self.neighbour, fight, blend)],
+            people: &people,
             things: &self.things,
             animals: &animals,
             catapults: &catapults,
             planes: &planes,
             marks: &marks,
-            hands: moment.hands,
+            hands: moment.hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
+            air: fight.sky().air(),
+            storms: &storms,
         })
     }
 
@@ -311,6 +329,12 @@ impl View {
     #[must_use]
     pub fn ready(&self) -> bool {
         self.homes_due.is_none() && self.houses_due == 0 && self.renderer.ready()
+    }
+
+    /// How many limp bodies the last picture showed.
+    #[must_use]
+    pub fn limp(&self) -> usize {
+        self.limp
     }
 
     /// What the last picture cost.
@@ -347,6 +371,17 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     .collect()
 }
 
+fn storm(storm: &wars_tools::Storm) -> Storm {
+    let place = |(at, much): (Vector, f32)| (at.to_array(), much);
+    Storm {
+        at: storm.at.to_array(),
+        cloud: storm.cloud,
+        rain: storm.rain,
+        bolt: storm.bolt.map(place),
+        tornado: storm.tornado.map(place),
+    }
+}
+
 fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
     let seen = fight.neighbour(blend);
     let action = match seen.doing {
@@ -363,7 +398,8 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         Doing::Gloating => Action::Gloat,
         Doing::Resting => Action::Fall,
         Doing::Fetching => Action::Hide,
-        Doing::Down => Action::Fall,
+        // Their limp body is drawn instead.
+        Doing::Down => Action::Idle,
     };
     let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
     let (action, seconds) = if throws {
@@ -380,6 +416,7 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         position: seen.at.to_array(),
         // The models face the other way.
         yaw: PI - seen.yaw,
+        limp: tumble::limp(fight.sim(), Owner::Neighbour, blend),
     }
 }
 
@@ -437,21 +474,6 @@ fn plane(called: &Called, blend: f32) -> Plane {
     }
 }
 
-fn catapult(machine: &Machine) -> Catapult {
-    Catapult {
-        position: machine.at.to_array(),
-        yaw: machine.yaw,
-        power: machine.power,
-        since: match machine.state {
-            CatapultState::WindingUp { left } => -left,
-            CatapultState::Loading { left } => machine.load - left,
-            CatapultState::Ready | CatapultState::Broken => LONG_AGO,
-        },
-        loaded: machine.loads > 0 || matches!(machine.state, CatapultState::WindingUp { .. }),
-        broken: machine.state == CatapultState::Broken,
-    }
-}
-
 /// A turn to the right, as x, y, z, w.
 fn turned(yaw: f32) -> [f32; 4] {
     let (sin, cos) = (-yaw / 2.0).sin_cos();
@@ -462,6 +484,7 @@ fn boxed(body: &Body) -> Furniture {
     let (middle, half) = (body.middle.to_array(), body.half.to_array());
     Furniture {
         hangs: body.hangs.map(|at| at.to_array().into()),
+        name: body.name,
         ..Furniture::new(middle, body.yaw, half, body.mass)
     }
 }

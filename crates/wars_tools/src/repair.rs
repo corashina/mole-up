@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{Owner, Parcel};
 
 use crate::{Item, Person, catapult::HOLD_REACH, intent::direction};
 
@@ -80,6 +80,11 @@ pub enum Use {
     /// Lets a machine work by itself from now on.
     SwitchOn(Item),
     TakePlanks,
+    /// Takes something from the own house in both arms.
+    Take(Parcel),
+    /// Puts that into a machine, or down.
+    Put(Item),
+    PutDown,
     /// Repairs while the key stays down.
     Repair(Job),
 }

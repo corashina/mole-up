@@ -35,40 +35,48 @@ pub enum Spot {
     Ceiling,
 }
 
+/// The name of a thing on the screen, as in "Take the sofa", and its weight in kilograms.
+pub type Label = (&'static str, f32);
+
 #[derive(Clone, Debug)]
 pub struct Item {
     pub mesh: Mesh,
     pub spot: Spot,
     /// Room it takes from the wall into the room.
     pub depth: f32,
+    /// What the game calls it, and its weight in kilograms.
+    pub label: Label,
 }
 
 impl Item {
     /// The same piece a little smaller, for a low window or a narrow place.
     #[must_use]
     pub fn scale(self, k: f32) -> Self {
-        item(Shape(self.mesh).scale(k), self.spot)
+        let (name, kilograms) = self.label;
+        let label = (name, kilograms * k * k * k);
+        item(label, Shape(self.mesh).scale(k), self.spot)
     }
 }
 
-fn item(shape: Shape, spot: Spot) -> Item {
+fn item(label: Label, shape: Shape, spot: Spot) -> Item {
     let mesh = shape.done();
     let (lo, hi) = mesh.bounds().unwrap_or_default();
     Item {
         depth: 2.0 * hi.z.max(-lo.z),
         mesh,
         spot,
+        label,
     }
 }
 
-fn wall(shape: Shape) -> Item {
-    item(shape, Spot::Wall)
+fn wall(label: Label, shape: Shape) -> Item {
+    item(label, shape, Spot::Wall)
 }
 
-fn middle(shape: Shape) -> Item {
-    item(shape, Spot::Middle)
+fn middle(label: Label, shape: Shape) -> Item {
+    item(label, shape, Spot::Middle)
 }
 
-fn ceiling(shape: Shape) -> Item {
-    item(shape, Spot::Ceiling)
+fn ceiling(label: Label, shape: Shape) -> Item {
+    item(label, shape, Spot::Ceiling)
 }

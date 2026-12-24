@@ -3,7 +3,7 @@
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
 use wars_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
-use wars_tools::Event;
+use wars_tools::{Event, Item, Moment};
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
@@ -122,6 +122,22 @@ impl Captions {
             Event::PlaneHeard {
                 owner: THEM, at, ..
             } => self.say("A plane hums", at, 2),
+            Event::Used {
+                owner: THEM,
+                item: Item::Storm,
+                moment,
+                at,
+            } => self.say(
+                match moment {
+                    Moment::Warns => "Thunder rumbles over your house",
+                    Moment::Fires => "Lightning strikes your house",
+                    Moment::Works => "A tornado roars",
+                    Moment::Stopped | Moment::Ends => "The storm moves away",
+                    _ => return,
+                },
+                at,
+                2,
+            ),
             Event::Hammered { owner: THEM, at } => self.say("Hammering next door", at, 0),
             Event::MachineBroke { owner, at } => self.say(
                 of(owner, "Your catapult breaks", "Their catapult breaks"),

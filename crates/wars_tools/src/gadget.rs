@@ -12,11 +12,11 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
+    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Pile, Refusal, Shield, Solid,
     Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
-    calls::{Crane, Line, Pizza, Vehicle, WaterTruck},
+    calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
@@ -77,6 +77,11 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Animals that are out because of this tool.
     fn animals(&self, _out: &mut Vec<Animal>) {}
+
+    /// Bad weather over the other house because of this tool.
+    fn storm(&self) -> Option<Storm> {
+        None
+    }
 }
 
 /// Makes the tool for an item. The catapult and the plane are older than this, and [`Tools`]
@@ -89,6 +94,7 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
+        Item::Storm => Some(Box::new(WeatherService::default())),
         Item::Gnomes
         | Item::BowlingBall
         | Item::FryingPan
@@ -278,6 +284,8 @@ pub struct Body {
     pub away: bool,
     /// What is in it, for a machine that is [loaded](crate::Control::Loaded).
     pub loads: u32,
+    /// Things from a house that go before that.
+    pub things: Pile,
     /// Whether an [automatic](crate::Control::Automatic) machine was switched on.
     pub on: bool,
 }
@@ -292,6 +300,7 @@ impl Body {
             health: item.health() + tuning.health,
             away: false,
             loads: 0,
+            things: Pile::default(),
             on: false,
         }
     }
@@ -305,6 +314,12 @@ impl Body {
     #[must_use]
     pub fn broken(&self) -> bool {
         self.health == 0
+    }
+
+    /// Everything that it can shoot.
+    #[must_use]
+    pub fn stored(&self) -> u32 {
+        self.loads + self.things.count()
     }
 
     /// Whether it can work by itself now: it is whole and on.

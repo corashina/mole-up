@@ -124,6 +124,15 @@ pub enum Aim {
     },
 }
 
+/// Something from the player's own house.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Named {
+    /// In lower case, such as "fridge".
+    pub name: &'static str,
+    /// How heavy it is.
+    pub kilograms: u8,
+}
+
 /// What the use key does here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it all")]
@@ -138,6 +147,12 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    /// Something large that the player carries in both arms from then on.
+    Take(Named),
+    /// Holds the machine that shoots it.
+    PutInto(Item),
+    /// The fire button throws it instead.
+    DropOrThrow,
     OpenDoor,
     CloseDoor,
 }
@@ -153,6 +168,9 @@ impl Prompt {
             | Self::LetGo
             | Self::PutDown
             | Self::TakePlanks
+            | Self::Take(_)
+            | Self::PutInto(_)
+            | Self::DropOrThrow
             | Self::OpenDoor
             | Self::CloseDoor => false,
         }
@@ -183,6 +201,9 @@ pub enum Refusal {
     NoPlanks,
     /// Holds the machine that needs something.
     NothingToLoad(Item),
+    /// Hold the machine that does not take what the player carries.
+    TooBig(Item),
+    Full(Item),
     PlaneOnItsWay,
     LineBusy,
     NothingToSuck,
@@ -207,6 +228,8 @@ pub struct FightView<'a> {
     pub planks: Option<u8>,
     /// Things for the machines that the player carries, by [`Supply::index`].
     pub carried: [u8; 3],
+    /// What the player carries in both arms.
+    pub haul: Option<Named>,
     /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
@@ -229,6 +252,7 @@ impl Default for FightView<'_> {
             coins: 0,
             planks: None,
             carried: [0; 3],
+            haul: None,
             tools: &[],
             aim: Aim::Look,
             prompt: None,
@@ -448,6 +472,7 @@ pub struct FightValues {
     pub coins: u32,
     pub planks: Option<u8>,
     pub carried: [u8; 3],
+    pub haul: Option<Named>,
     pub tools: Tools,
     pub phone: Option<PhoneValues>,
     pub aim: AimValue,
@@ -485,6 +510,7 @@ impl FightValues {
             coins: view.coins,
             planks: view.planks,
             carried: view.carried,
+            haul: view.haul,
             tools: Tools::new(view),
             phone,
             aim: match view.aim {

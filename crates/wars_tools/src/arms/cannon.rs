@@ -10,6 +10,8 @@ use crate::{
 
 /// Speed of a potato in metres per second. It crosses both gardens in half a second.
 const SPEED: f32 = 30.0;
+/// The same for something from a house, which is much heavier.
+const HEAVY: f32 = 17.0;
 /// Seconds between two of the quick shots.
 const PAUSE: f32 = 0.35;
 /// The barrel turns about a point this high above the lawn, and the potato leaves this far ahead
@@ -33,6 +35,8 @@ pub struct Cannon {
     fill: f32,
     /// What is left of this round, and where it goes.
     potatoes: u32,
+    /// The round is the first thing that waits in it.
+    thing: bool,
     target: Vec3,
     /// Seconds until the next round, or 0.
     filling: f32,
@@ -54,6 +58,7 @@ impl Cannon {
             full,
             fill: Self::FILL * tuning.wait,
             potatoes: 0,
+            thing: false,
             target: Vec3::ZERO,
             filling: 0.0,
             since: 100.0,
@@ -77,7 +82,8 @@ impl Cannon {
             return;
         };
         // Out of reach only if something is wrong, and then the potatoes go straight ahead.
-        if let Some(aim) = aim_at(self.target, pivot(body)) {
+        let speed = if self.thing { HEAVY } else { SPEED };
+        if let Some(aim) = aim_at(self.target, pivot(body), speed) {
             let before = (body.yaw, self.pitch);
             turn(body, &mut self.pitch, [aim.yaw, aim.pitch], TURN);
             let moved = (body.yaw - before.0).abs() + (self.pitch - before.1).abs();
@@ -85,17 +91,21 @@ impl Cannon {
                 return;
             }
         }
-        let body = *body;
         if self.since < PAUSE - STEP / 2.0 {
             return;
         }
+        let thing = body.things.first().filter(|_| self.thing);
+        if thing.is_some() {
+            body.things.take_first();
+        }
+        let body = *body;
         let ahead = launch(body.yaw, self.pitch, 1.0);
         let at = pivot(&body) + ahead * MOUTH;
         cx.orders.push(Order::Launch {
-            load: Load::Potato,
+            load: thing.map_or(Load::Potato, Load::Furniture),
             owner: cx.owner,
             at,
-            velocity: ahead * SPEED,
+            velocity: ahead * speed,
         });
         cx.happens(Item::Cannon, Moment::Fires, at);
         self.since = 0.0;
@@ -105,22 +115,9 @@ impl Cannon {
             cx.happens(Item::Cannon, Moment::Works, body.middle());
         }
     }
-}
 
-fn pivot(body: &Body) -> Vec3 {
-    body.at + Vec3::Y * PIVOT
-}
-
-/// How the barrel must point. The flight begins at its mouth, which moves when it turns.
-fn aim_at(target: Vec3, pivot: Vec3) -> Option<Aim> {
-    let first = flat_throw(pivot, target, SPEED)?;
-    let mouth = pivot + launch(first.yaw, first.pitch, MOUTH);
-    flat_throw(mouth, target, SPEED)
-}
-
-impl Gadget for Cannon {
-    fn step(&mut self, _input: &Input, cx: &mut Context) {
-        self.since += STEP;
+    /// Waits, chooses the next round and shoots it.
+    fn work(&mut self, cx: &mut Context) {
         let Some(body) = cx.body.as_deref().copied() else {
             return;
         };
@@ -136,19 +133,48 @@ impl Gadget for Cannon {
             return;
         }
         if self.potatoes == 0 {
-            if body.loads == 0 {
+            if body.stored() == 0 {
                 return;
             }
             let Some(target) = Self::choose(cx, pivot(&body)) else {
                 return;
             };
             self.target = target;
-            self.potatoes = self.full;
-            if let Some(body) = cx.body.as_deref_mut() {
+            self.thing = body.things.first().is_some();
+            self.potatoes = if self.thing { 1 } else { self.full };
+            if let Some(body) = cx.body.as_deref_mut().filter(|_| !self.thing) {
                 body.loads -= 1;
             }
         }
         self.shoot(cx);
+    }
+}
+
+fn pivot(body: &Body) -> Vec3 {
+    body.at + Vec3::Y * PIVOT
+}
+
+/// How the barrel must point. The flight begins at its mouth, which moves when it turns.
+fn aim_at(target: Vec3, pivot: Vec3, speed: f32) -> Option<Aim> {
+    let first = flat_throw(pivot, target, speed)?;
+    let mouth = pivot + launch(first.yaw, first.pitch, MOUTH);
+    flat_throw(mouth, target, speed)
+}
+
+impl Gadget for Cannon {
+    fn step(&mut self, _input: &Input, cx: &mut Context) {
+        self.since += STEP;
+        self.work(cx);
+        // Its house draws what lies in the barrel, so it must be there in every step.
+        if let Some(body) = cx.body.as_deref()
+            && let Some(thing) = body.things.first()
+        {
+            cx.orders.push(Order::Carry {
+                object: thing.object,
+                at: pivot(body) + launch(body.yaw, self.pitch, MOUTH),
+                yaw: body.yaw,
+            });
+        }
     }
 
     fn broke(&mut self) {

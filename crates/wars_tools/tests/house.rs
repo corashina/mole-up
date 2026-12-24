@@ -5,7 +5,7 @@ mod common;
 
 use common::{Fight, Owner, THEM, YOU};
 use wars_sim::RoomStatus;
-use wars_tools::{Item, Moment, Person, Readiness, STEP, Tool, Vec3};
+use wars_tools::{Item, Moment, Person, Readiness, STEP, Tool, Vec3, Weapon, aim::aim};
 
 /// The walls that face the fence are 8 m from it.
 const WALL: f32 = 8.0;
@@ -78,6 +78,43 @@ fn the_vacuum_cleaner_shoots_a_fridge_through_the_other_house() {
         assert_eq!(Owner::of_side(rests.z), foe, "{rests}");
         assert_eq!(fight.tools.threats(foe).count(), 0);
     }
+}
+
+#[test]
+fn the_slingshot_shoots_furniture_from_the_lawn() {
+    let mut fight = Fight::new(&[Item::Vacuum, Item::Slingshot]);
+    suck(&mut fight, YOU);
+    // Taking something else in the hand drops it.
+    fight.people[YOU.index()].intent.tool = Tool::Rocks;
+    fight.run(2.0);
+    let at = fight.sim.furniture_pose(0).translation;
+    fight.people[YOU.index()].eye = at.with_y(Person::EYES) - Vec3::Z * 1.5;
+    fight.people[YOU.index()].intent.lifts = true;
+    fight.look(YOU, at);
+    // Takes it, and puts it into the slingshot.
+    for full in [true, false] {
+        fight.people[YOU.index()].intent.act = true;
+        fight.run(STEP);
+        fight.people[YOU.index()].intent.act = false;
+        fight.run(STEP);
+        assert_eq!(fight.tools.hauls(YOU).is_some(), full);
+        let slingshot = fight.tools.body(YOU, Item::Slingshot).expect("is there");
+        fight.people[YOU.index()].eye = slingshot.at + Vec3::new(0.0, Person::EYES, 1.5);
+        fight.run(STEP);
+    }
+    assert_eq!(fight.tools.waiting(YOU, Item::Slingshot).count(), 1);
+    fight.people[YOU.index()].intent.lifts = false;
+    fight.hold(YOU, Item::Slingshot);
+    let eye = fight.people[YOU.index()].eye;
+    let aimed = aim(Weapon::Slingshot, eye, Vec3::new(0.0, 4.0, -WALL)).expect("in reach");
+    let intent = &mut fight.people[YOU.index()].intent;
+    (intent.yaw, intent.pitch) = (aimed.yaw, aimed.pitch + 0.1);
+    fight.fire(YOU, 1.4);
+    fight.run(7.0);
+    let rests = fight.sim.furniture_pose(0).translation;
+    assert_eq!(Owner::of_side(rests.z), THEM, "{rests}");
+    let damage = fight.sim.damage_share(THEM);
+    assert!(damage > 0.004, "{damage}");
 }
 
 #[test]

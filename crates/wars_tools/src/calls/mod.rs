@@ -1,4 +1,5 @@
-//! Who else comes when you phone: a water truck, a crane with a wrecking ball, and a pizza courier.
+//! Who else comes when you phone: a water truck, a crane with a wrecking ball, a pizza courier, and
+//! a storm.
 //!
 //! Truck and crane drive up outside the side fence of the attacked garden, in plain sight. Whoever
 //! is attacked can throw things at them until the driver has had enough and leaves. They never drive
@@ -6,6 +7,7 @@
 
 mod crane;
 mod pizza;
+mod storm;
 mod truck;
 mod vehicle;
 
@@ -15,6 +17,8 @@ use glam::Vec3;
 
 pub(crate) use crane::Crane;
 pub(crate) use pizza::Pizza;
+pub use storm::Storm;
+pub(crate) use storm::WeatherService;
 pub(crate) use truck::WaterTruck;
 pub(crate) use vehicle::Vehicle;
 

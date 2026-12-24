@@ -52,6 +52,8 @@ impl Intent {
             tool: self.tool,
             fire: self.fire,
             act: self.act,
+            lifts: true,
+            leaves: false,
         }
     }
 }

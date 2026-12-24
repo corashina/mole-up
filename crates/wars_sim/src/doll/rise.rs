@@ -8,6 +8,9 @@ use super::bone::turn;
 use super::build::{Limb, sided};
 use super::{Doll, STEP, whole};
 
+/// How far a hand or a foot may sink into the lawn on the way up, in metres.
+const SINKS: f32 = 0.04;
+
 /// A moment on the way up.
 struct Pose {
     /// Share of the time.
@@ -203,7 +206,9 @@ impl Rise {
         // Where it lay counts at first, because arms and legs may have lain lower than the ground.
         let own = (self.from.y - self.floor) * (1.0 - smooth(0.0, 0.3, at));
         let stands = -lowest * smooth(0.0, 0.3, at);
-        let shift = Vector::new(flat.x, floor + own + stands, flat.z);
+        // An arm that swings through below the body lifts it, and does not go deep into the lawn.
+        let height = (floor + own + stands).max(floor - lowest - SINKS);
+        let shift = Vector::new(flat.x, height, flat.z);
         for bone in &mut doll.bones {
             bone.at += shift;
             (bone.velocity, bone.spin) = (Vector::ZERO, Vector::ZERO);

@@ -24,6 +24,7 @@ pub mod soil;
 pub mod texture;
 pub mod things;
 pub mod tools;
+pub mod weather;
 pub mod yard;
 
 pub use mesh::{Material, Mesh, Vertex};

@@ -183,15 +183,17 @@ impl Doll {
         self.numb = 0.25;
         let middle = self.middle();
         let push = yard.aim(middle, blow.push);
-        let flat = push.with_y(0.0);
-        // Head over heels, more or less, and a little askew.
-        let over = Vector::Y.cross(flat) * (0.25 + 0.3 * wobble(self.seed, 1.0));
+        let way = push.with_y(0.0).normalize_or_zero();
+        // Head over heels, and a little askew. A hit below the middle takes the legs away.
+        let heels = if blow.at.y < middle.y { -1.0 } else { 0.7 };
+        let much = heels * (0.36 + 0.16 * wobble(self.seed, 1.0));
+        let over = Vector::Y.cross(way) * push.length() * much;
         let askew = Vector::new(
             wobble(self.seed, 2.0),
             wobble(self.seed, 3.0),
             wobble(self.seed, 4.0),
         );
-        let spin = over + askew * push.length() * 0.22;
+        let spin = over + askew * push.length() * 0.16;
         for bone in &mut self.bones {
             let near = bone.at.distance(blow.at) / LOCAL_REACH;
             let first = LOCAL / (1.0 + near * near);
@@ -205,8 +207,15 @@ impl Doll {
         self.mood.airborne < 0.1 && self.mood.speed < RESTS
     }
 
+    /// Whether it has been in the air for a moment.
+    #[must_use]
+    pub fn flies(&self) -> bool {
+        self.mood.airborne > 0.08
+    }
+
     /// Whether it is on its way up.
-    pub(crate) fn rises(&self) -> bool {
+    #[must_use]
+    pub fn rises(&self) -> bool {
         self.rise.is_some()
     }
 
