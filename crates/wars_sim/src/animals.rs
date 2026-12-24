@@ -14,8 +14,8 @@ const BELOW: f32 = 0.4;
 const ENOUGH: f32 = 2.0;
 /// A corner belongs to a room this close to it, in metres.
 const AT_CORNER: f32 = 0.3;
-/// A goat's bite takes about as much as a hard throw, in joules.
-const BITE: f32 = 300.0;
+/// A goat takes a wooden wall apart faster than somebody who throws rocks. In joules.
+const BITE: f32 = 450.0;
 /// Goats reach pieces with a middle lower than this, in metres.
 const NECK: f32 = 1.9;
 

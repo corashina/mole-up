@@ -73,7 +73,8 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 - A rock makes a hole where it hits **[T]**.
 - A room falls only when its own support is gone. The other rooms stay up **[T]**.
-- Furniture falls separately when its floor goes **[T]**.
+- Furniture falls separately when its floor goes **[T]**. Lamps and pictures fall when their ceiling or wall goes. Nothing breaks them **[T]**.
+- A fallen piece of a wall, floor or roof crumbles into low rubble once it lies still. Things fly over the rubble, so the front of a house does not shield the back **[T]**.
 - Before a room falls, it cracks and creaks for at least 1.5 seconds **[C]**.
 
 **Why it falls all at once today.** The game looks at everything that is still joined together. When the ground carries too little of it, or its balance is lost, all of it becomes one falling piece. This includes the side that still has good ground. Hits from outside already break a house in small parts.

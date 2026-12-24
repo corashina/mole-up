@@ -1,7 +1,8 @@
 //! What each level looks like: colours, roof shapes, rooms with furniture, garden things and time
 //! of day. It holds no rules. Furniture and garden things are decoration, so they pay nothing and
-//! never count as damage. Large furniture falls by itself: `wars_art::home::Home::bodies` lists it for
-//! the simulation, and [`solids`] lists what else is in the way of people. `wars_render` draws the result.
+//! never count as damage. Large furniture, lamps and pictures fall by themselves:
+//! `wars_art::home::Home::bodies` lists them for the simulation, and [`solids`] lists what else is in
+//! the way of people. `wars_render` draws the result.
 
 pub mod furniture;
 mod looks;
@@ -29,6 +30,7 @@ pub fn furniture(home: &Home, plot: &Plot, owner: Owner) -> impl Iterator<Item =
             Owner::You => body.yaw + PI,
             Owner::Neighbour => body.yaw,
         },
+        hangs: body.hangs.map(|at| plot.place(owner, at.to_array()).into()),
         ..*body
     })
 }

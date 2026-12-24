@@ -49,9 +49,15 @@ impl Collapse {
         self.ask_colliders(|number| number < pieces && wanted(number), question)
     }
 
-    /// The same about what is in the way of people, so also about furniture.
+    /// The same about what is in the way of people, so also about furniture. Lamps and pictures are
+    /// in nobody's way until they fall. The game lists low lamps among the solid things.
     fn ask_for_person<T>(&self, question: impl FnOnce(QueryPipeline<'_>) -> T) -> T {
-        self.ask_colliders(|_| true, question)
+        let pieces = self.pieces.len();
+        let wanted = |number: usize| {
+            let object = number.checked_sub(pieces);
+            !object.is_some_and(|object| self.hangs_still(object))
+        };
+        self.ask_colliders(wanted, question)
     }
 
     /// `wanted` gets the number of a piece, or that of a piece of furniture after all of those.
@@ -140,9 +146,9 @@ impl Collapse {
         (piece != NOT_A_PIECE).then_some(piece as usize)
     }
 
-    /// The first piece that a ball meets on its way.
+    /// The first piece that a ball meets on its way. It flies over low rubble.
     pub fn sweep(&self, from: Vector, way: Vector, radius: f32) -> Option<Wall> {
-        self.sweep_about(|_| true, from, way, radius)
+        self.sweep_about(|piece| !self.crumbled(piece), from, way, radius)
     }
 
     /// The first piece that still stands where it was built. Rubble does not count.
@@ -175,9 +181,24 @@ impl Collapse {
         })
     }
 
-    /// The piece closest to a place that something steers into.
+    /// The piece closest to a place that something steers into. Low rubble does not count.
     pub fn touching(&self, at: Vector, reach: f32) -> Option<usize> {
-        let (collider, nearest) = self.ask(|pieces| pieces.project_point(at, reach, true))?;
+        self.touching_about(|piece| !self.crumbled(piece), at, reach)
+    }
+
+    /// The closest piece that has fallen, whole or crumbled.
+    pub fn touching_rubble(&self, at: Vector, reach: f32) -> Option<usize> {
+        self.touching_about(|piece| !self.standing(piece), at, reach)
+    }
+
+    fn touching_about(
+        &self,
+        wanted: impl Fn(usize) -> bool,
+        at: Vector,
+        reach: f32,
+    ) -> Option<usize> {
+        let (collider, nearest) =
+            self.ask_about(wanted, |pieces| pieces.project_point(at, reach, true))?;
         let piece = self.world.colliders[collider].user_data;
         let near = nearest.is_inside || nearest.point.distance(at) < reach;
         (near && piece != NOT_A_PIECE).then_some(piece as usize)

@@ -104,6 +104,8 @@ pub struct Place {
     pub rotation: [f32; 4],
     /// How cracked it looks, from 0 to 1.
     pub crack: f32,
+    /// Share of its full size, around the middle.
+    pub size: f32,
 }
 
 /// A person, or the dog.
@@ -1108,6 +1110,7 @@ impl House {
                 position: rest.at.to_array(),
                 rotation: (turn * rest.turn).to_array(),
                 crack: 0.0,
+                size: 1.0,
             })
             .collect();
         let (own, furniture) = standing.split_at(pieces.len());
@@ -1140,9 +1143,10 @@ impl House {
             // The bend of the house fades while a piece moves away, so that it lands where the
             // simulation has it.
             let bent = rest.bent * (1.0 - place_at.distance(rest.at)).max(0.0);
-            let shift = place_at + bent - rotation * rest.drawn;
+            let shift = place_at + bent - rotation * rest.drawn * place.size;
             let [x, y, z] = shift.to_array();
-            let [i, j, k, w] = rotation.to_array();
+            // The shader reads the size from the length.
+            let [i, j, k, w] = (rotation * place.size.sqrt()).to_array();
             let new = [x, y, z, crack, i, j, k, w];
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;

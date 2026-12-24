@@ -539,6 +539,13 @@ impl Sim {
         self.house.position_between(piece, blend)
     }
 
+    /// How large a piece is now, as a share of its full size. Fallen pieces crumble, and the mesh of
+    /// the [`crate::Slab`] shrinks around its middle.
+    #[must_use]
+    pub fn piece_size(&self, piece: usize) -> f32 {
+        self.house.size(piece)
+    }
+
     /// Whether a piece is still where it was built.
     #[must_use]
     pub fn piece_stands(&self, piece: usize) -> bool {

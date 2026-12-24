@@ -244,11 +244,12 @@ impl View {
             place(
                 sim.piece_pose_between(piece, blend),
                 sim.piece_cracks(piece),
+                sim.piece_size(piece),
             )
         }));
         self.places.extend(
             (0..sim.furniture().len())
-                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0)),
+                .map(|object| place(sim.furniture_pose_between(object, blend), 0.0, 1.0)),
         );
         self.things.clear();
         self.things.extend(things(fight, blend));
@@ -328,7 +329,7 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     own.map(|piece| {
         let Place {
             position, rotation, ..
-        } = place(piece.slab.pose, 0.0);
+        } = place(piece.slab.pose, 0.0, 1.0);
         let corners = piece.slab.mesh();
         Piece {
             vertices: corners
@@ -470,14 +471,18 @@ fn turned(yaw: f32) -> [f32; 4] {
 
 fn boxed(body: &Body) -> Furniture {
     let (middle, half) = (body.middle.to_array(), body.half.to_array());
-    Furniture::new(middle, body.yaw, half, body.mass)
+    Furniture {
+        hangs: body.hangs.map(|at| at.to_array().into()),
+        ..Furniture::new(middle, body.yaw, half, body.mass)
+    }
 }
 
-fn place(pose: Pose, crack: f32) -> Place {
+fn place(pose: Pose, crack: f32, size: f32) -> Place {
     Place {
         position: pose.translation.to_array(),
         rotation: pose.rotation.to_array(),
         crack,
+        size,
     }
 }
 
