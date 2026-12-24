@@ -154,7 +154,7 @@ fn a_beam_makes_people_sit_down() {
     sim.burn(belt - Vector::Z * 4.0, belt + Vector::Z * 2.0);
     wait(&mut sim, STEP);
     assert!(sim.down(Owner::You) > 0.0);
-    sim.set_neighbour(Some(-Vector::Z * 4.0));
+    sim.stand_at(Owner::Neighbour, Some(-Vector::Z * 4.0), 0.0);
     let over = Vector::new(0.0, 2.2, 0.0);
     sim.burn(over, over - Vector::Z * 8.0);
     wait(&mut sim, STEP);

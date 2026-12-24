@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wars_core::{Owner, Parcel};
+use wars_core::{Owner, Parcel, Who};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Foe, Rival, Scene, Yard};
 use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike};
@@ -21,7 +21,10 @@ const WIN: f32 = 0.7;
 const COINS_FOR_A_HOUSE: f32 = 700.0;
 /// Fights that take longer end without a winner, in seconds.
 const LIMIT: f32 = 900.0;
-const CHEST: Vec3 = Vec3::new(0.0, 0.9, 0.0);
+
+/// Who the script and the neighbour are in the simulation. The script walks by itself, so it is not
+/// "you".
+const WHO: [Who; 2] = [Who::Family(0), Who::Neighbour];
 
 struct Houses<'a>(&'a Sim);
 
@@ -221,7 +224,10 @@ fn fight(
             };
             rivals[owner.index()].step(&scene, &Houses(&sim))
         });
-        sim.set_neighbour(Some(rivals[1].view().at));
+        for (who, rival) in WHO.into_iter().zip(&rivals) {
+            let view = rival.view();
+            sim.stand_at(who, Some(view.at), view.yaw);
+        }
         tools.step(&people, &work, &Houses(&sim));
         for order in tools.orders() {
             match *order {
@@ -296,7 +302,9 @@ fn fight(
                     last_hit[owner.other().index()] = "swings";
                     sim.swing(at, direction, energy);
                 }
-                Order::KnockOver { who } => sim.knock_over(who),
+                Order::KnockOver { who, push } => {
+                    sim.knock_over(WHO[who.side().index()], push);
+                }
                 Order::Carry { object, at } => sim.hold_furniture(object.into(), at),
                 Order::Drop { object } => sim.drop_furniture(object.into()),
                 Order::Give {
@@ -342,12 +350,6 @@ fn fight(
         }
         sim.step(&wars_sim::Intent::default());
 
-        // The script plays the player too, so the simulation does not know where they stand.
-        let you = rivals[0].view().at + CHEST;
-        let theirs = |owner: Owner| owner == Owner::Neighbour;
-        let mut struck = sim.flying().iter().any(|f| {
-            f.lies.is_none() && theirs(f.missile.owner) && f.missile.at.distance(you) < 0.6
-        });
         for seen in sim.events() {
             match *seen {
                 Seen::Hit {
@@ -361,7 +363,6 @@ fn fight(
                     if owner != Owner::of_side(at.z) {
                         rivals[owner.other().index()].landed(at);
                     }
-                    struck |= theirs(owner) && at.distance(you) < load(kind).reach();
                     if material.is_some() && Owner::of_side(at.z) != owner {
                         last_hit[owner.other().index()] = name(load(kind));
                     }
@@ -369,15 +370,18 @@ fn fight(
                 Seen::Cracking { room, .. } => {
                     counts[sim.rooms()[room].owner.index()].rooms += 1;
                 }
-                Seen::KnockedOver {
-                    owner: Owner::Neighbour,
-                    ..
-                } => counts[1].knocked += u32::from(rivals[1].knock_over()),
+                Seen::KnockedOver { who, .. } => {
+                    if let Some(i) = WHO.iter().position(|one| *one == who) {
+                        counts[i].knocked += u32::from(rivals[i].knock_over());
+                    }
+                }
                 _ => {}
             }
         }
-        if struck {
-            counts[0].knocked += u32::from(rivals[0].knock_over());
+        for (who, rival) in WHO.into_iter().zip(&mut rivals) {
+            if let Some((at, yaw)) = sim.landed(who) {
+                rival.move_to(at, yaw);
+            }
         }
         let damage = Owner::BOTH.map(|o| sim.damage_share(o));
         for owner in Owner::BOTH {

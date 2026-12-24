@@ -95,7 +95,7 @@ fn the_vacuum_cleaner_shoots_a_fridge_through_the_other_house() {
 fn whoever_falls_over_drops_the_furniture() {
     let mut fight = Fight::new(&[Item::Vacuum]);
     suck(&mut fight, YOU);
-    fight.sim.knock_over(YOU);
+    fight.sim.knock_over(YOU, Vec3::Y);
     fight.run(3.5);
     let at = fight.sim.furniture_pose(0).translation;
     assert!(at.y < 1.2 && at.z < WALL && at.z > 1.0, "{at}");

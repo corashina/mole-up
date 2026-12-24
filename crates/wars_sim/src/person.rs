@@ -1,7 +1,7 @@
 //! How you walk in your garden and your house.
 
 use rapier3d::math::Vector;
-use wars_core::GRAVITY;
+use wars_core::{GRAVITY, Owner};
 
 use crate::{STEP, Soil, collapse::Collapse, solid::Solids};
 
@@ -123,6 +123,8 @@ pub struct Person {
     pub feet: Vector,
     pub velocity: Vector,
     pub grounded: bool,
+    /// Whose garden they stay in.
+    side: Owner,
     /// They stand in a gap that is too narrow for them.
     squeezed: bool,
     eye: f32,
@@ -132,8 +134,9 @@ pub struct Person {
 }
 
 impl Person {
-    pub(crate) fn new(feet: Vector) -> Self {
+    pub(crate) fn new(feet: Vector, side: Owner) -> Self {
         Self {
+            side,
             feet,
             velocity: Vector::ZERO,
             grounded: true,
@@ -165,32 +168,35 @@ impl Person {
         before.lerp(self.eye(), blend)
     }
 
-    /// Moves on by one step. Returns whether something heavy fell on this person.
+    /// Follows the limp body for one step while they are down.
+    pub(crate) fn lie(&mut self, feet: Vector) {
+        self.before = (self.feet, self.eye);
+        self.eye += (SITTING - self.eye) * 0.12;
+        (self.feet, self.velocity, self.grounded) = (feet, Vector::ZERO, false);
+        self.squeezed = false;
+        self.tries = Tries::new(feet);
+    }
+
+    /// Moves on by one step. Returns how something heavy moved that fell on this person.
     pub(crate) fn walk(
         &mut self,
         intent: &Intent,
-        down: bool,
         soil: &Soil,
         house: &mut Collapse,
         solids: &Solids,
-    ) -> bool {
+    ) -> Option<Vector> {
         self.before = (self.feet, self.eye);
-        let height = if down { SITTING } else { EYE_HEIGHT };
-        self.eye += (height - self.eye) * 0.12;
+        self.eye += (EYE_HEIGHT - self.eye) * 0.12;
 
         let (sin, cos) = libm::sincosf(intent.yaw);
         let wanted = Vector::new(sin, 0.0, -cos) * intent.forward
             + Vector::new(cos, 0.0, sin) * intent.right;
-        let wanted = if down {
-            Vector::ZERO
-        } else {
-            wanted.clamp_length_max(1.0) * WALK_SPEED
-        };
+        let wanted = wanted.clamp_length_max(1.0) * WALK_SPEED;
         let grip = if self.grounded { GRIP } else { AIR_GRIP };
         self.velocity.x += (wanted.x - self.velocity.x) * grip;
         self.velocity.z += (wanted.z - self.velocity.z) * grip;
         self.velocity.y -= GRAVITY * STEP;
-        let jumps = intent.jump && self.grounded && !down;
+        let jumps = intent.jump && self.grounded;
         if jumps {
             self.velocity.y = JUMP;
         }
@@ -220,7 +226,7 @@ impl Person {
     }
 
     /// Leaves what is in the way on the way from `from`, stays inside the fences and finds the
-    /// floor. Returns whether something fell on them.
+    /// floor. Returns how something moved that fell on them.
     fn settle(
         &mut self,
         from: Vector,
@@ -228,7 +234,7 @@ impl Person {
         soil: &Soil,
         house: &mut Collapse,
         solids: &Solids,
-    ) -> bool {
+    ) -> Option<Vector> {
         let (hit, mut squeezed) = self.leave_walls(soil, house, solids);
         // They do not walk into a gap that is too narrow. If things closed in on them, they may
         // walk on, or they would never get out.
@@ -240,21 +246,29 @@ impl Person {
         self.squeezed = squeezed;
         let (low, high) = soil.bounds();
         self.feet.x = self.feet.x.clamp(low.x + EDGE, high.x - EDGE);
-        self.feet.z = self.feet.z.clamp(FENCE, high.z - EDGE);
+        self.feet.z = match self.side {
+            Owner::You => self.feet.z.clamp(FENCE, high.z - EDGE),
+            Owner::Neighbour => self.feet.z.clamp(low.z + EDGE, -FENCE),
+        };
         self.find_ground(jumps, soil, house, solids);
         hit
     }
 
-    /// Returns whether something fell on them, and whether there was no room for them.
-    fn leave_walls(&mut self, soil: &Soil, house: &mut Collapse, solids: &Solids) -> (bool, bool) {
-        let mut hit = false;
+    /// Returns how something moved that fell on them, and whether there was no room for them.
+    fn leave_walls(
+        &mut self,
+        soil: &Soil,
+        house: &mut Collapse,
+        solids: &Solids,
+    ) -> (Option<Vector>, bool) {
+        let mut hit = None;
         let mut moved = 0.0;
         for _ in 0..3 {
             moved = 0.0;
             for height in BODY {
                 let ball = self.feet + Vector::Y * height;
                 let touch = house.push_person(ball, RADIUS);
-                hit |= touch.fell_on;
+                hit = hit.or(touch.fell_on);
                 // Feet stand on what is below. The body only gives way sideways.
                 let mut push = touch.push.with_y(0.0);
                 if touch.push.y > push.length() * 2.0 {
@@ -314,7 +328,7 @@ mod tests {
 
     /// Tries to walk each of these ways for some seconds, and gets `speed` metres far in each.
     fn tries(ways: &[Vector], seconds: f32, speed: f32) -> Person {
-        let mut person = Person::new(Vector::ZERO);
+        let mut person = Person::new(Vector::ZERO, Owner::You);
         for way in ways {
             for _ in 0..(seconds / STEP) as usize {
                 person.feet += *way * speed * STEP;
@@ -342,7 +356,7 @@ mod tests {
 
     #[test]
     fn jumping_on_the_spot_is_not_getting_away() {
-        let mut person = Person::new(Vector::ZERO);
+        let mut person = Person::new(Vector::ZERO, Owner::You);
         for step in 0..(6.0 / STEP) as usize {
             let way = [Vector::X, Vector::Z, -Vector::X][step / 20 % 3];
             let height = (step % 40) as f32 / 40.0;

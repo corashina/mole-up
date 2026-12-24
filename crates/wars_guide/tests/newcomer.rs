@@ -6,7 +6,7 @@ use std::f32::consts::{PI, TAU};
 use wars_guide::{Guide, Lesson, Lessons};
 use wars_levels::Plot;
 use wars_rival::{Character, Foe, Rival, Scene, Yard as Ground};
-use wars_sim::{Event as Seen, Missile, MissileKind, Owner, STEP, Sim, Vector};
+use wars_sim::{Event as Seen, Missile, MissileKind, Owner, STEP, Sim, Vector, Who};
 use wars_tools::{
     CALL_PRICE, Event, Intent, Job, JobKind, Load, Order, Person, Tool, Tools, Weapon, World, Yard,
     aim::aim,
@@ -161,7 +161,9 @@ impl Fight {
             tools: &self.tools,
         };
         let them = self.rival.step(&scene, &Houses(&self.sim));
-        self.sim.set_neighbour(Some(self.rival.view().at));
+        let them_now = self.rival.view();
+        self.sim
+            .stand_at(Owner::Neighbour, Some(them_now.at), them_now.yaw);
         self.tools
             .step(&[you, them], &self.jobs, &Houses(&self.sim));
         for order in self.tools.orders() {
@@ -205,7 +207,7 @@ impl Fight {
                     self.tools.hit(load, at);
                 }
                 Seen::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 } => {
                     self.rival.knock_over();
@@ -213,6 +215,9 @@ impl Fight {
                 Seen::KnockedOver { .. } => self.hits += 1,
                 _ => {}
             }
+        }
+        if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
+            self.rival.move_to(at, yaw);
         }
         self.done.extend(self.tools.events());
         let events = self.tools.events();

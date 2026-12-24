@@ -5,6 +5,7 @@ use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
+    Who,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
@@ -213,11 +214,14 @@ impl Fight {
                 }
                 Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 } => _ = self.rival.knock_over(),
                 _ => {}
             }
+        }
+        if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
+            self.rival.move_to(at, yaw);
         }
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
@@ -299,7 +303,9 @@ impl Fight {
         };
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
-        self.sim.set_neighbour(Some(self.rival.view().at));
+        let rival = self.rival.view();
+        self.sim
+            .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
                 id,
@@ -343,7 +349,7 @@ impl Fight {
                     energy,
                     ..
                 } => self.sim.swing(at, direction, energy),
-                Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::KnockOver { who, push } => self.sim.knock_over(who, push),
                 Order::Strike {
                     load,
                     owner,
