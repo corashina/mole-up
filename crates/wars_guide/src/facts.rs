@@ -2,7 +2,7 @@
 
 use std::f32::consts::TAU;
 
-use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector};
+use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector, Who};
 use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tool, Tools};
 use wars_ui::GameAction;
 
@@ -142,9 +142,7 @@ impl Facts {
                     material: Some(_),
                     ..
                 } if Owner::of_side(at.z) == Owner::Neighbour => self.note(Deed::HitHouse),
-                Seen::KnockedOver {
-                    owner: Owner::You, ..
-                } => self.note(Deed::WasHit),
+                Seen::KnockedOver { who: Who::You, .. } => self.note(Deed::WasHit),
                 _ => {}
             }
         }

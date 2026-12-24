@@ -1,6 +1,6 @@
 //! You walk in your garden, things fly, and houses break where they are hit.
 
-use wars_sim::{Event, Intent, Missile, MissileKind, Owner, PERSON_HEIGHT, STEP, Sim, Vector};
+use wars_sim::{Event, Intent, Missile, MissileKind, Owner, PERSON_HEIGHT, STEP, Sim, Vector, Who};
 
 const COTTAGE: &str = "brick_cottage";
 
@@ -212,7 +212,7 @@ fn a_rock_makes_a_small_hole_and_only_in_the_house_it_hits() {
 fn a_rock_knocks_a_person_over_for_a_moment_and_then_they_are_safe() {
     let mut sim = fight();
     let feet = Vector::new(0.0, 0.0, -4.0);
-    sim.set_neighbour(Some(feet));
+    sim.stand_at(Owner::Neighbour, Some(feet), 0.0);
     let rock = |sim: &mut Sim| {
         let from = feet + Vector::new(0.0, 1.2, 3.0);
         throw(sim, MissileKind::Rock, from, Vector::new(0.0, 0.5, -12.0));
@@ -222,7 +222,7 @@ fn a_rock_knocks_a_person_over_for_a_moment_and_then_they_are_safe() {
             matches!(
                 e,
                 Event::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 }
             )
@@ -236,6 +236,7 @@ fn a_rock_knocks_a_person_over_for_a_moment_and_then_they_are_safe() {
     rock(&mut sim);
     assert_eq!(falls(&wait(&mut sim, 3.5)), 0);
     assert_eq!(sim.down(Owner::Neighbour), 0.0);
+    sim.stand_at(Owner::Neighbour, Some(feet), 0.0);
     rock(&mut sim);
     assert_eq!(falls(&wait(&mut sim, 3.0)), 0, "still safe");
     rock(&mut sim);
