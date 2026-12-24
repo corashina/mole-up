@@ -85,6 +85,8 @@ pub struct Structure {
     pub hollows: Vec<(Vector, Vector)>,
     /// Height of the roof of each house, by `Owner::index`.
     pub heights: [f32; 2],
+    /// How hard both houses are to break, see [`House::toughness`].
+    pub toughness: f32,
 }
 
 impl Structure {
@@ -149,6 +151,7 @@ impl Structure {
             pieces,
             materials,
             rooms,
+            toughness: houses[Owner::Neighbour.index()].toughness,
             heights: parts
                 .each_ref()
                 .map(|parts| parts.iter().map(|p| p.max[1]).fold(0.0, f32::max)),

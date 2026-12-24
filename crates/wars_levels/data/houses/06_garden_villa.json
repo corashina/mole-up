@@ -2,6 +2,7 @@
   "id": "garden_villa",
   "name": "Garden villa",
   "payout": 1040,
+  "toughness": 1.2,
   "blocks": [
     { "id": "villa", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "z",
