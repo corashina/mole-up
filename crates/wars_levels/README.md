@@ -25,6 +25,8 @@ All ten houses are 10 x 8 m with two floors and ten rooms. Each has a `plan` in 
 
 `House::rooms` gives each room as a box. Its ids, such as `cottage.s0.living`, are the start of the ids of its walls and its floor. `tests/rooms.rs` checks that a person can walk to every room, also up the stairs. Furniture and wallpaper for the rooms are in `wars_homes/src/looks`.
 
+`toughness` in a house says how hard both houses are to break in the fight against that neighbour. The first house is a wreck at 0.16, so that rocks alone can win. The others go from 0.5 to 1.8. Use it to set the length of a fight.
+
 Long walls without a window break in one piece, so put a window into a stretch of 5 m. After a change, compare the house with the others:
 
 ```sh

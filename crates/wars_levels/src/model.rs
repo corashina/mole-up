@@ -15,6 +15,9 @@ pub struct House {
     pub name: String,
     /// Coins for winning with just the winning share of damage.
     pub payout: u32,
+    /// How hard both houses are to break in the fight against this neighbour. 1 is a strong house. It
+    /// rises with the tools of the player, so that a later fight does not end in a minute.
+    pub toughness: f32,
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub chimneys: Vec<Chimney>,

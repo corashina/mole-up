@@ -2,6 +2,7 @@
   "id": "garden_shed",
   "name": "Garden shed",
   "payout": 100,
+  "toughness": 0.16,
   "blocks": [
     { "id": "shed", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "wood", "floors": "wood", "span": "z",

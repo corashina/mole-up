@@ -109,7 +109,8 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 
 - Everything that stands or hangs in your house can be ammunition **[T]**. Each thing has its own size and weight **[T]**. A heavy one makes a larger hole, and you walk slower with it **[C]**. You carry one at a time, and can also throw it a few metres **[C]**. The catapult takes everything, the slingshot up to 110 kg, and the cannon small things up to 30 kg **[C]**. Things fly before stones do **[C]**.
 - Machines that work by themselves fire over time at random places of the other house **[T]**. The cannon goes for a machine now and then **[C]**.
-- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 3% with the catapult, 3.5% with the cannon, the fireworks or the lawnmower, 4.5% with the washing machine and 5.5% with the laser. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
+- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 1.5% with the catapult, 2.5% with the fireworks or the washing machine, 3% with the lawnmower and 8% with the laser. The cannon also shoots at machines and people, and breaks 1%. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
+- Houses get tougher from fight to fight, because the tools get stronger **[C]**. The first one is a wreck that rocks can bring down. Later a rock only cracks a wall. Measured with scripted players: an average one needs 5 to 6 minutes for a fight, and 4.5 to 5.5 minutes together with the family.
 
 ### 5.1 The first six
 

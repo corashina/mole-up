@@ -227,16 +227,18 @@ fn fight(
         let (a, b) = (on_side(owner, -x, 0.5), on_side(owner, x, z));
         let [west, back, east, front] = houses[owner.index()].outline();
         let (min, max) = plot.place_box(owner, [west, 0.0, back], [east, 0.0, front]);
-        let [sx, sz] = plot.back(owner);
+        let [x, z] = plot.start(owner);
         Yard {
             ground: (a.min(b), a.max(b)),
             walls: vec![(min.into(), max.into())],
-            start: Vec3::new(sx, 0.0, sz),
+            start: Vec3::new(x, 0.0, z),
         }
     };
     let mut rivals = Owner::BOTH.map(|owner| {
         let who = people[owner.index()].clone();
         let mut rival = Rival::new(owner, who, yard(owner), seed * 2 + owner.index() as u64);
+        let [x, z] = plot.back(owner);
+        rival.move_to(Vec3::new(x, 0.0, z), None);
         rival.keep_peace();
         rival.end_peace(peace);
         rival
@@ -247,12 +249,7 @@ fn fight(
             Relative::Son => Character::son(),
         };
         // They wait in the front garden already.
-        let [x, z] = plot.start(Owner::You);
-        let yard = Yard {
-            start: Vec3::new(x, 0.0, z),
-            ..yard(Owner::You)
-        };
-        let mut helper = Rival::helper(number, who, yard, seed + 1 + number as u64);
+        let mut helper = Rival::helper(number, who, yard(Owner::You), seed + 1 + number as u64);
         helper.end_peace(peace);
         helper
     });

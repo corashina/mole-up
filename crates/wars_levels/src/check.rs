@@ -28,6 +28,9 @@ pub fn house_problems(rules: &Rules, house: &House) -> Vec<String> {
     let mut say = |text: String| found.push(format!("{}: {text}", house.id));
     // Unknown names would make the later checks panic, so they come first.
     let mut missing = unknown_materials(house, rules);
+    if house.toughness <= 0.0 {
+        missing.push("its toughness must be above 0".into());
+    }
     missing.extend(house.blocks.iter().flat_map(plan_problems));
     if missing.is_empty() {
         building(house, &Support::new(house, rules), &mut say);
