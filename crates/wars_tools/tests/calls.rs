@@ -34,6 +34,16 @@ fn the_water_truck_turns_the_ground_to_mud_after_a_warning() {
 }
 
 #[test]
+fn the_water_reaches_the_house_wherever_the_lawn_is_marked() {
+    for mark in [Vec3::new(9.0, 0.0, -2.0), Vec3::new(-10.0, 0.0, -4.0)] {
+        let mut fight = Fight::new(&CALLS);
+        fight.call(YOU, Item::WaterTruck, mark);
+        fight.run(30.0);
+        assert!(fight.sim.damage_share(THEM) > 0.05, "marked {mark}");
+    }
+}
+
+#[test]
 fn rocks_chase_the_water_truck_away() {
     let mut fight = Fight::new(&CALLS);
     fight.call(YOU, Item::WaterTruck, lawn(5.0));

@@ -3,7 +3,7 @@ use wars_core::{GRAVITY, Owner};
 
 use super::{
     Visit,
-    vehicle::{STREET, Stage, Vehicle},
+    vehicle::{Lane, Stage, Vehicle},
 };
 use crate::{
     Context, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat, aim::first_touch,
@@ -30,8 +30,13 @@ const PULLS: f32 = 2.2;
 const BOUNCES: f32 = 0.2;
 /// The arm turns here on the crane, this far above the lawn, in metres.
 const JOINT: f32 = 2.4;
+/// The arm and the ball rise this much before they go aside, and sink again over the target, in
+/// metres. So they pass above the cab and above a truck that stands ahead.
+const OVER_CAB: f32 = 4.0;
 /// The ball stops at this angle when it met nothing, in radians.
 const THROUGH: f32 = 0.5;
+/// It also stops this far from the middle of the plot along x, before it hits its own cab, in metres.
+const GARDEN: f32 = 11.0;
 
 /// Swings a heavy ball at the same place three times.
 #[derive(Clone, Copy, Debug)]
@@ -74,7 +79,7 @@ impl Crane {
         match self.vehicle.stage {
             Stage::Coming { .. } => 0.0,
             Stage::Working { since } => (since / UNFOLDS).min(1.0),
-            Stage::Leaving { since } => (1.0 - since).max(0.0),
+            Stage::Leaving { since, .. } => (1.0 - since).max(0.0),
         }
     }
 
@@ -113,7 +118,8 @@ impl Crane {
             cx.happens(Item::Crane, Moment::Works, at);
             self.spin *= -BOUNCES;
         }
-        if self.spin < 0.0 || self.angle > THROUGH {
+        let outside = self.ball_at(self.angle).x.abs() > GARDEN && self.spin > 0.0;
+        if self.spin < 0.0 || self.angle > THROUGH || outside {
             self.swings -= 1;
             self.spin = 0.0;
             self.pulls = (self.swings > 0).then_some(Pull {
@@ -129,11 +135,10 @@ impl Visit for Crane {
 
     fn new(caller: &Person, mark: Vec3, cx: &mut Context) -> Self {
         let at = mark.with_y(mark.y.clamp(HEIGHTS[0], HEIGHTS[1]));
-        let side = if mark.x < 0.0 { -1.0 } else { 1.0 };
-        let stand = Vec3::new(side * STREET, 0.0, mark.z);
+        let lane = Lane::new(cx.owner, mark, cx.traffic);
         Self {
             owner: cx.owner,
-            vehicle: Vehicle::new(stand, -cx.owner.sign(), COMES),
+            vehicle: lane.send(lane.stand(mark.z), COMES),
             at,
             heading: (mark - caller.eye).with_y(0.0).normalize_or(Vec3::NEG_Z),
             id: cx.new_id(),
@@ -166,7 +171,7 @@ impl Visit for Crane {
         } else if self.swings > 0 {
             self.swing(input, cx);
         } else {
-            self.vehicle.leave();
+            self.vehicle.leave(cx.traffic);
             cx.happens(Item::Crane, Moment::Ends, self.vehicle.middle());
         }
         !self.vehicle.gone()
@@ -196,27 +201,37 @@ impl Visit for Crane {
     }
 
     fn show(&self, out: &mut Vec<Part>) {
+        if !self.vehicle.in_sight() {
+            return;
+        }
         let base = self.vehicle.position();
         out.push(Part::new(Model::Crane, base, self.vehicle.yaw()));
         let joint = base + Vec3::Y * JOINT;
         // Folded up, the arm lies over the cab.
         let front = Vec3::Z * if self.vehicle.yaw() == 0.0 { -1.0 } else { 1.0 };
         let folded = joint + front * 4.5 + Vec3::Y * 1.2;
-        let out_by = smooth(self.unfolded());
-        let end = folded.lerp(self.tip(), out_by) + Vec3::Y * 4.0 * out_by * (1.0 - out_by);
+        let unfolded = self.unfolded();
+        let aside = smooth((unfolded - 0.25) / 0.75);
+        let rise = smooth(unfolded * 3.0) - smooth(unfolded * 2.5 - 1.5);
+        let over_cab = Vec3::Y * OVER_CAB * rise;
+        let end = folded.lerp(self.tip(), aside) + over_cab;
         out.push(Part::between(Model::CraneArm, joint, end));
         // The ball hangs close to the arm until that is out.
-        let ball = (folded - Vec3::Y * 1.6).lerp(self.ball_at(self.angle), out_by);
+        let ball = (folded - Vec3::Y * 1.6).lerp(self.ball_at(self.angle), aside) + over_cab;
         out.push(Part::between(Model::Cable, ball, end));
         out.push(Part::new(Model::WreckingBall, ball, 0.0));
     }
 
-    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+    fn vehicle(&self) -> Option<&Vehicle> {
+        Some(&self.vehicle)
+    }
+
+    fn vehicle_mut(&mut self) -> Option<&mut Vehicle> {
         Some(&mut self.vehicle)
     }
 
     fn solid(&self) -> Option<Solid> {
-        Some(self.vehicle.solid(Self::ITEM, self.owner))
+        self.vehicle.solid(Self::ITEM, self.owner)
     }
 }
 
