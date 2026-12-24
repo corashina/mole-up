@@ -9,16 +9,16 @@ use crate::fight::{
     ToolValues,
 };
 
-/// Over the player's own house.
-pub const YOUR_HOUSE: &str = "Your house";
-/// Over the neighbour's house.
-pub const THEIR_HOUSE: &str = "Their house";
+/// Over the bar of the player's own house.
+pub const YOU: &str = "You";
+/// Over the bar of the neighbour's house.
+pub const THEM: &str = "Them";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
-/// On a tool that has to be repaired.
-pub const BROKEN: &str = "Broken";
+/// Next to the key that opens the arsenal.
+pub const ALL_TOOLS: &str = "All tools";
 /// Before what the player has to do when an attack comes.
 const RUN: &str = "Get away from here!";
 
@@ -43,25 +43,26 @@ pub fn tool_state(values: ToolValues) -> String {
     format!("{name}, {state}")
 }
 
-/// How much of a house has fallen, and how much ends the fight.
-pub fn destroyed(house: HouseValues, target: u8) -> String {
-    let percent = house.destroyed_percent;
-    if percent >= target {
-        return format!("{percent}% down");
-    }
-    format!("{percent}% of {target}% down")
+/// How much of a house has fallen.
+pub fn destroyed(house: HouseValues) -> String {
+    format!("{}%", house.destroyed_percent)
 }
 
-/// How a house is doing.
+/// After [`destroyed`]: how much ends the fight. Nothing once it has ended.
+pub fn target(house: HouseValues, target: u8) -> String {
+    if house.destroyed_percent >= target {
+        return " down".to_owned();
+    }
+    format!(" of {target}% down")
+}
+
+/// News about a house, or nothing.
 pub fn condition(condition: Condition) -> String {
     match condition {
-        Condition::Whole => "Not a scratch".to_owned(),
-        Condition::Holes => "A bit drafty".to_owned(),
-        Condition::Battered => "Has seen better days".to_owned(),
+        Condition::Quiet | Condition::Lost => String::new(),
         Condition::Trouble => "Nearly gone".to_owned(),
-        Condition::Lost => "That was a house".to_owned(),
-        Condition::Cracking(1) => "A room is cracking".to_owned(),
-        Condition::Cracking(rooms) => format!("{rooms} rooms are cracking"),
+        Condition::Cracking(1) => "Room cracking".to_owned(),
+        Condition::Cracking(rooms) => format!("{rooms} rooms cracking"),
     }
 }
 
@@ -85,8 +86,8 @@ pub fn price(coins: u32) -> String {
 /// What to do with the phone in the hand.
 pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
     match line {
-        PhoneLine::CoinsMissing(coins) => format!("You are {coins} short. Break something."),
-        PhoneLine::PointAtTheirSide => "Look at a place over the fence".to_owned(),
+        PhoneLine::CoinsMissing(coins) => format!("{coins} coins short"),
+        PhoneLine::PointAtTheirSide => "Look over the fence".to_owned(),
         PhoneLine::ReadyToCall => match item {
             Item::Crane => "Hit it there",
             Item::WaterTruck => "Pour it there, best at a corner",
@@ -159,9 +160,9 @@ pub fn threat(threat: ThreatValues) -> &'static str {
     }
 }
 
-/// What to do about it.
-pub fn threat_advice(threat: ThreatValues) -> &'static str {
-    match threat.attack {
+/// What to do about it. `None` where the name and the arrow say everything.
+pub fn threat_advice(threat: ThreatValues) -> Option<&'static str> {
+    let advice = match threat.attack {
         Item::Moles => "Throw a rock at the newest molehill",
         Item::Dog | Item::Goats => "Throw a rock beside them",
         Item::Bees => "Run, or put a wall in between",
@@ -171,8 +172,9 @@ pub fn threat_advice(threat: ThreatValues) -> &'static str {
         Item::TennisMachine => "Keep running, or hide",
         Item::Washer => "Throw rocks at it!",
         Item::Magnet => "It wants your things. Break it!",
-        _ => "It will hit there",
-    }
+        _ => return None,
+    };
+    Some(advice)
 }
 
 /// While the player lies on the ground.

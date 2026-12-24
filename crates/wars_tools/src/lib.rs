@@ -40,7 +40,7 @@ pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
 pub use glam::Vec3;
 pub use intent::{Intent, Person, Tool};
-pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, Way};
+pub use kit::{Item, Kit, MOST_ITEMS, PLACES, SHIELDS, Tuning, USUAL_ITEMS, Way};
 pub use load::Load;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};

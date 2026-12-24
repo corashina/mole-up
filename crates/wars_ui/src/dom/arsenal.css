@@ -1,0 +1,87 @@
+/* The arsenal: one square for each tool, in groups, and a strip that explains the one that is
+   chosen. Before a fight it lies on paper. During one it is a dark panel over the game. */
+.wars-ui .meet { width: min(72em, 100%); }
+.wars-ui .camp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1em; align-items: start; }
+.wars-ui .meet .about { align-items: center; text-align: center; gap: .5em; }
+.wars-ui .meet .about .house { width: 9em; height: 7.4em; }
+.wars-ui .meet .loves { display: flex; align-items: center; gap: .5em; font-weight: 700; text-align: left; }
+.wars-ui .meet .loves .icon { width: 1.8em; height: 1.8em; }
+
+.wars-ui .arsenal { --cell: 3.9em; gap: .7em; }
+.wars-ui .arsenal .head { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .9em; margin: 0; }
+.wars-ui .arsenal .taken { font-size: .92em; }
+.wars-ui .slots { display: flex; gap: .25em; margin-left: auto; }
+.wars-ui .slot { display: grid; place-items: center; width: 2em; height: 2em; border: .07em dashed var(--quiet); border-radius: var(--radius-small); }
+.wars-ui .slot:has(.icon) { border-color: transparent; background: var(--chosen); }
+.wars-ui .slot .icon { width: 1.4em; height: 1.4em; }
+
+.wars-ui .groups { display: flex; flex-wrap: wrap; gap: .65em 1.5em; }
+.wars-ui .group h3 { margin: 0 0 .25em; font-size: .85em; font-weight: 700; color: var(--quiet); }
+.wars-ui .cells { display: flex; flex-wrap: wrap; gap: .35em; }
+.wars-ui .cell {
+  position: relative; display: grid; place-items: center; flex: none; overflow: hidden;
+  width: var(--cell); height: var(--cell); padding: 0;
+  background: var(--paper-dim); color: var(--ink); border: 0; border-radius: var(--radius-small);
+}
+.wars-ui .cell > .icon { width: 2.4em; height: 2.4em; }
+.wars-ui .cell > kbd { position: absolute; top: .1em; left: .35em; font: inherit; font-size: .78em; font-weight: 700; }
+.wars-ui .cell .tick { position: absolute; top: .05em; right: .35em; font-size: .85em; font-weight: 700; }
+.wars-ui .cell > .mark { position: absolute; top: .2em; right: .2em; width: 1.1em; height: 1.1em; }
+.wars-ui .cell .note-tag { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: .2em; font-size: .75em; line-height: 1.45; font-weight: 700; background: var(--ink); color: var(--on-panel); }
+.wars-ui .cell:has(.note-tag) > .icon:not(.mark) { margin-bottom: .5em; }
+.wars-ui .cell .note-tag .icon { width: 1.05em; height: 1.05em; }
+.wars-ui .cell .cover { position: absolute; inset: auto 0 0; background: var(--panel); opacity: .7; }
+.wars-ui .cell:is([data-state=comes], [data-state=always]) { background: var(--chosen); }
+.wars-ui .cell[data-state=comes] { box-shadow: inset 0 0 0 .13em var(--ink); }
+.wars-ui .cell:is([data-state=for-sale], [data-state=no-room], [data-state=poor], [data-state=broken]) > .icon:not(.mark) { opacity: .55; }
+.wars-ui .cell[data-state=locked] { background: var(--locked); }
+.wars-ui .cell[data-state=locked] > .icon:not(.mark) { opacity: .25; }
+.wars-ui .cell[data-state=coming] .note-tag, .wars-ui .cell[data-in-use] { background: var(--yellow); color: var(--ink); }
+
+/* It keeps its height, so that nothing jumps while the mouse goes from one tool to the next. */
+.wars-ui .strip { position: sticky; bottom: 0; display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: .9em; min-height: 6.6em; padding: .8em .2em 0; line-height: 1.25; background: var(--paper); border-top: .07em solid var(--rule); }
+.wars-ui .strip .picture { display: grid; place-items: center; align-self: start; width: 4em; height: 4em; border-radius: var(--radius-small); }
+.wars-ui .strip .picture:has(.icon) { background: var(--paper-dim); }
+.wars-ui .strip:not(:has(.icon)) { grid-template-columns: minmax(0, 1fr); }
+.wars-ui .strip:not(:has(.icon)) .picture { display: none; }
+.wars-ui .strip .icon { width: 3.2em; height: 3.2em; }
+.wars-ui .strip .head { gap: .1em .8em; }
+.wars-ui .strip .head b { font-size: 1.15em; font-weight: 700; }
+.wars-ui .strip .state { font-size: .92em; color: var(--quiet); }
+.wars-ui .strip .how { margin-top: .2em; font-weight: 600; }
+
+/* During a fight it comes in from the right, like a drawer. */
+.wars-ui .over-fight {
+  justify-self: end; display: flex; flex-direction: column; gap: .7em; width: min(37em, 100%); padding: 1em 1.1em;
+  background: var(--panel); color: var(--on-panel); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.wars-ui .over-fight > .head { justify-content: space-between; flex: none; }
+.wars-ui .over-fight h1 { font-size: 1.5em; }
+.wars-ui .over-fight .inside { display: flex; flex-direction: column; gap: .8em; }
+.wars-ui .over-fight :is(.taken, h3, .strip .state) { color: var(--on-panel-quiet); }
+.wars-ui .over-fight .strip { position: static; background: none; border-color: var(--panel-line); }
+.wars-ui .over-fight .cap { color: var(--ink); }
+.wars-ui .close { align-self: flex-end; display: flex; align-items: center; gap: .5em; padding: .3em .6em; color: inherit; background: none; border: 0; border-radius: var(--radius-small); }
+.wars-ui .over-fight .foot { display: flex; justify-content: flex-end; flex: none; }
+.wars-ui .entering > .over-fight { animation: drawer .16s ease-out; }
+@keyframes drawer { from { opacity: 0; translate: 3em 0; } }
+
+@container (min-width: 58em) {
+  .wars-ui .camp { grid-template-columns: 14em minmax(0, 1fr); }
+}
+@container (max-width: 58em) {
+  .wars-ui .meet .arsenal { order: -1; }
+  /* Tools that scroll by do not show below the strip. */
+  .wars-ui .meet .strip { box-shadow: 0 1em 0 var(--paper); }
+}
+/* Low windows and large text: the strip scrolls with the rest, or it would cover the tools. */
+@container (max-height: 34em) {
+  .wars-ui .strip { position: static; }
+  .wars-ui .meet .about .house { display: none; }
+}
+@container (max-width: 58em) and (max-height: 34em) {
+  .wars-ui .over-fight { gap: .4em; padding: .7em .9em; }
+  .wars-ui .over-fight .inside { gap: .5em; }
+  .wars-ui .strip { grid-template-columns: minmax(0, 1fr); padding-top: .4em; min-height: 0; }
+  .wars-ui .strip .picture { display: none; }
+}

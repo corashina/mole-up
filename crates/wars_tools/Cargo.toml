@@ -14,6 +14,7 @@ libm = "0.2.16"
 wars_core = { path = "../wars_core" }
 
 [dev-dependencies]
+wars_homes = { path = "../wars_homes" }
 wars_levels = { path = "../wars_levels" }
 wars_sim = { path = "../wars_sim" }
 

@@ -422,12 +422,16 @@ impl World {
             prompt: self
                 .prompt()
                 .map(|prompt| (prompt, self.work_s / work_time(prompt))),
-            threat: self.strike.as_ref().map(|strike| Threat {
-                attack: strike.attack,
-                way: Way::new(self.feet, strike.place, self.yaw),
-                on_you: distance(self.feet, strike.place) < REACH_M,
-                seconds: strike.seconds,
-            }),
+            threats: [
+                self.strike.as_ref().map(|strike| Threat {
+                    attack: strike.attack,
+                    way: Way::new(self.feet, strike.place, self.yaw),
+                    on_you: distance(self.feet, strike.place) < REACH_M,
+                    seconds: strike.seconds,
+                }),
+                None,
+                None,
+            ],
             down_s: self.down_s,
         }
     }

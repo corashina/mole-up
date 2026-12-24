@@ -48,7 +48,7 @@ impl Default for Settings {
             reduce_shake: false,
             reduce_flashing: false,
             hints: true,
-            captions: true,
+            captions: false,
             controls: Controls::default(),
         }
     }
@@ -154,10 +154,17 @@ impl Settings {
 impl SaveDocument for Settings {
     const KEY: &'static str = "neighbor-wars.settings";
     const OLD_KEYS: &'static [&'static str] = &["fence-feud.settings"];
-    const VERSION: u64 = 1;
+    const VERSION: u64 = 2;
 
-    fn migrate(_from: u64, _data: Value) -> Option<Value> {
-        None
+    fn migrate(from: u64, mut data: Value) -> Option<Value> {
+        match from {
+            // Sounds in words were on for everybody, whether they wanted them or not.
+            1 => {
+                data.as_object_mut()?.remove("captions");
+                Some(data)
+            }
+            _ => None,
+        }
     }
 
     fn repair(mut self) -> Self {
@@ -181,6 +188,13 @@ mod tests {
         let mut store = MemoryStore::default();
         save(&mut store, &settings).unwrap();
         assert_eq!(load(&store), Ok(Loaded::Latest(settings)));
+    }
+
+    #[test]
+    fn older_settings_keep_everything_but_the_sounds_in_words() {
+        let old = serde_json::json!({ "music_volume": 5, "captions": true });
+        let new: Settings = serde_json::from_value(Settings::migrate(1, old).unwrap()).unwrap();
+        assert_eq!((new.music_volume, new.captions), (5, false));
     }
 
     #[test]

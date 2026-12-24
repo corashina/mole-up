@@ -92,7 +92,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take five tools into a fight. Rocks are always there and don't use a place **[T]**.
+You take five tools into a fight. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal: one square for each tool, in groups, with a strip that says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
 Machines stand in your garden. You walk up to one and aim it. The neighbour can break it, and you can repair it **[T]**.
 
 ### 5.1 The first six
@@ -157,7 +157,7 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 - An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
 
-**Free play** is a second mode on the title screen **[T]**. Every house is open, and every tool is there with all its improvements. You choose any five for each fight, both shields come along, and calls cost nothing **[C]**. It earns no coins and unlocks nothing, so it never touches the real progress **[C]**.
+**Free play** is a second mode on the title screen **[T]**. Every house is open, and every tool is there with all its improvements. Every tool comes along **[T]**. Only machines stand in the garden, which has room for five, so you choose those. Calls cost nothing **[C]**. It earns no coins and unlocks nothing, so it never touches the real progress **[C]**.
 
 The goods and prices are in `crates/wars_levels/data/shop.json`. A new tool goes in there with the same name as in `wars_tools`.
 
