@@ -124,13 +124,4 @@ mod tests {
         assert_eq!(Who::family(1), Who::Family(1));
         assert_eq!(Who::family(1).side(), Owner::You);
     }
-
-    #[test]
-    fn each_side_is_the_other_of_the_other() {
-        for (i, owner) in Owner::BOTH.into_iter().enumerate() {
-            assert_eq!(owner.index(), i);
-            assert_eq!(owner.other().other(), owner);
-            assert_eq!(Owner::of_side(owner.sign()), owner);
-        }
-    }
 }

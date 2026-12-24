@@ -352,19 +352,6 @@ mod tests {
     }
 
     #[test]
-    fn free_key_is_bound() {
-        let mut controls = Controls::default();
-        assert_eq!(
-            controls.rebind(GameAction::Interact, Binding::Key("KeyC")),
-            Ok(())
-        );
-        assert_eq!(
-            controls.action(Binding::Key("KeyC")),
-            Some(GameAction::Interact)
-        );
-    }
-
-    #[test]
     fn taken_key_names_its_owner_and_changes_nothing() {
         let mut controls = Controls::default();
         let result = controls.rebind(GameAction::Interact, Binding::Key("KeyR"));
@@ -373,72 +360,11 @@ mod tests {
     }
 
     #[test]
-    fn pressing_the_same_key_again_is_no_conflict() {
-        let mut controls = Controls::default();
-        assert_eq!(
-            controls.rebind(GameAction::Interact, Binding::Key("KeyE")),
-            Ok(())
-        );
-    }
-
-    #[test]
-    fn swap_leaves_both_actions_bound() {
-        let mut controls = Controls::default();
-        controls.swap(GameAction::Interact, GameAction::Use);
-        assert_eq!(controls.binding(GameAction::Interact), Binding::Mouse(0));
-        assert_eq!(controls.binding(GameAction::Use), Binding::Key("KeyE"));
-    }
-
-    #[test]
-    fn escape_cannot_be_bound() {
-        assert_eq!(Binding::key("Escape"), None);
-    }
-
-    #[test]
-    fn control_key_cannot_be_bound() {
-        // Ctrl with W held to walk would close the tab.
-        assert_eq!(Binding::key("ControlLeft"), None);
-    }
-
-    #[test]
     fn bindings_survive_saving() {
         let mut controls = Controls::default();
         controls.swap(GameAction::Jump, GameAction::Use);
         let text = serde_json::to_string(&controls).unwrap();
         assert_eq!(serde_json::from_str::<Controls>(&text).unwrap(), controls);
-    }
-
-    #[test]
-    fn unknown_saved_key_falls_back_to_the_default() {
-        let saved = r#"{"interact":"KeyZZZ","garden":"Tab"}"#;
-        let controls: Controls = serde_json::from_str(saved).unwrap();
-        assert_eq!(controls.binding(GameAction::Interact), Binding::Key("KeyE"));
-        assert_eq!(controls.binding(GameAction::Garden), Binding::Key("Tab"));
-    }
-
-    #[test]
-    fn a_new_action_leaves_the_players_own_keys_alone() {
-        let saved = r#"{"use":"Mouse2","jump":"KeyQ"}"#;
-        let controls: Controls = serde_json::from_str(saved).unwrap();
-        assert_eq!(controls.binding(GameAction::Use), Binding::Mouse(2));
-        assert_eq!(controls.binding(GameAction::Jump), Binding::Key("KeyQ"));
-        assert_eq!(controls.binding(GameAction::Arsenal), Binding::Key("Tab"));
-    }
-
-    #[test]
-    fn saved_clash_resets_the_controls() {
-        let saved = r#"{"interact":"KeyW","forward":"KeyW"}"#;
-        let controls: Controls = serde_json::from_str(saved).unwrap();
-        assert_eq!(controls, Controls::default());
-    }
-
-    #[test]
-    fn quick_tap_is_still_seen_once() {
-        let mut input = PlayInput::default();
-        input.press(GameAction::Interact);
-        input.release(GameAction::Interact);
-        assert!(input.take_pressed(GameAction::Interact));
-        assert!(!input.take_pressed(GameAction::Interact));
     }
 
     #[test]

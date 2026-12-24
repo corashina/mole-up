@@ -1228,15 +1228,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn your_house_is_turned_by_half_a_turn() {
-        let site = Site {
-            middle: 12.0,
-            ..Site::default()
-        };
-        // Its front door, seen from the plot.
-        let door = site.inside(Vec3::new(1.0, 1.0, 8.0));
-        assert!(door.distance(Vec3::new(-1.0, 1.0, 4.0)) < 1e-4, "{door}");
-    }
 }

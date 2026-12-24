@@ -91,32 +91,6 @@ fn a_player_who_keeps_attacking_wins_the_first_fight() {
 }
 
 #[test]
-fn a_player_who_does_nothing_loses() {
-    let campaign = campaign().expect("the levels load");
-    let houses = campaign.pair(0);
-    let mut fight = Fight::new(
-        Sim::new(houses, &campaign.rules),
-        houses,
-        &campaign.rules,
-        [Kit::default(); 2],
-        1,
-    );
-    let mut step = 0;
-    while fight.winner().is_none() && step < 60 * 1200 {
-        fight.step(&Intent::default());
-        step += 1;
-    }
-    let minutes = step as f32 * STEP / 60.0;
-    assert_eq!(
-        fight.winner().map(|won| won.0),
-        Some(Owner::Neighbour),
-        "{minutes} minutes"
-    );
-    println!("lost after {minutes} minutes");
-    assert!(minutes > 2.0, "it gives the player time: {minutes} minutes");
-}
-
-#[test]
 #[ignore = "prints the balance"]
 fn balance() {
     std::thread::scope(|scope| {

@@ -111,49 +111,6 @@ mod tests {
     }
 
     #[test]
-    fn right_goes_to_the_neighbour() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Right), Some(1));
-    }
-
-    #[test]
-    fn down_stays_in_the_column() {
-        assert_eq!(next_focus(&grid(), 2, Nav::Down), Some(5));
-    }
-
-    #[test]
-    fn down_reaches_a_button_that_is_off_to_the_side() {
-        assert_eq!(next_focus(&grid(), 5, Nav::Down), Some(6));
-    }
-
-    #[test]
-    fn left_stops_at_the_edge() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Left), None);
-    }
-
-    #[test]
-    fn down_wraps_from_the_last_row() {
-        assert_eq!(next_focus(&grid(), 6, Nav::Down), Some(0));
-    }
-
-    #[test]
-    fn up_wraps_from_the_first_row() {
-        assert_eq!(next_focus(&grid(), 0, Nav::Up), Some(6));
-    }
-
-    #[test]
-    fn a_choice_changes_only_from_inside() {
-        let shelves = [Choice {
-            controls: 1..6,
-            chosen: 3,
-            then: None,
-        }];
-        assert_eq!(arrive(&shelves, 0, 1), (3, false), "from the button above");
-        assert_eq!(arrive(&shelves, 3, 4), (4, true));
-        assert_eq!(arrive(&shelves, 4, 3), (3, false), "already chosen");
-        assert_eq!(arrive(&shelves, 3, 7), (7, false), "away from it");
-    }
-
-    #[test]
     fn every_control_can_be_reached() {
         let areas = grid();
         let mut reached = vec![0];

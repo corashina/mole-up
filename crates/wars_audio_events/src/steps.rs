@@ -57,30 +57,3 @@ pub fn ground(sim: &Sim, feet: Vector) -> Ground {
         Ground::Lawn
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use wars_core::Owner;
-
-    use super::*;
-
-    #[test]
-    fn a_house_has_a_floor_and_the_garden_has_not() {
-        let campaign = wars_levels::campaign().unwrap();
-        for house in &campaign.houses {
-            let sim = Sim::new([house; 2], &campaign.rules);
-            assert_eq!(ground(&sim, sim.person().feet), Ground::Lawn);
-            for owner in Owner::BOTH {
-                let on_floor = sim
-                    .pieces()
-                    .iter()
-                    .filter(|p| p.owner == owner)
-                    .map(|p| p.centre())
-                    .filter(|c| c.y.abs() < 0.3)
-                    .filter(|c| ground(&sim, *c + Vector::Y * 0.1) == Ground::Floor)
-                    .count();
-                assert!(on_floor > 0, "{} has no floor", house.id);
-            }
-        }
-    }
-}

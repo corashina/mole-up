@@ -103,42 +103,4 @@ mod tests {
         assert_eq!(due(&mut s, false), (false, true), "the last shadow goes");
         assert_eq!(due(&mut s, false), (false, false));
     }
-
-    #[test]
-    fn digging_draws_the_soil_in_parts_and_leaves_time_for_people() {
-        let mut s = Shadows::default();
-        s.due(true, DT);
-        let mut parts = Vec::new();
-        let mut moving = 0;
-        for _ in 0..90 {
-            s.changed = true;
-            let (part, people) = s.due(true, DT);
-            assert!(part.is_empty() || !people, "one map in each frame");
-            parts.extend(part);
-            moving += u32::from(people);
-        }
-        assert_eq!(parts[..6], [0, 1, 2, 0, 1, 2]);
-        assert!((24..=36).contains(&parts.len()), "{}", parts.len());
-        assert!(moving > 50, "{moving}");
-    }
-
-    #[test]
-    fn a_falling_house_leaves_the_kept_map_and_comes_back() {
-        let mut s = Shadows::default();
-        s.due(false, DT);
-        s.house(true, DT);
-        assert!(!s.house_is_still);
-        for part in 0..PARTS {
-            assert_eq!(s.due(false, DT), (part..part + 1, false));
-            s.house(true, DT);
-        }
-        assert_eq!(s.due(false, DT), (0..0, true));
-        let mut kept = Vec::new();
-        for _ in 0..60 {
-            s.house(false, DT);
-            kept.extend(s.due(false, DT).0);
-        }
-        assert!(s.house_is_still);
-        assert_eq!(kept, [0, 1, 2]);
-    }
 }

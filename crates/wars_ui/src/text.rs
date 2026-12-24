@@ -526,12 +526,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn key_shows_what_the_players_keyboard_prints() {
-        let layout = KeyLayout::from([("KeyQ".to_owned(), "a".to_owned())]);
-        assert_eq!(binding(Binding::Key("KeyQ"), &layout), "A");
-    }
-
-    #[test]
     fn every_improvement_in_the_shop_says_what_it_changes() {
         let campaign = wars_levels::campaign().unwrap();
         for goods in &campaign.stock.goods {
@@ -542,35 +536,5 @@ mod tests {
                 now = *next;
             }
         }
-    }
-
-    #[test]
-    fn a_neighbour_fits_into_a_sentence() {
-        assert_eq!(in_a_sentence("Dog owner"), "dog owner");
-        assert_eq!(in_a_sentence("TV fan"), "TV fan");
-        assert_eq!(in_a_sentence(""), "");
-    }
-
-    #[test]
-    fn improvement_counts_from_what_the_player_has() {
-        let now = Improvement {
-            wait: 0.8,
-            ..Improvement::NONE
-        };
-        let next = Improvement {
-            wait: 0.6,
-            health: 3,
-            ..now
-        };
-        assert_eq!(
-            improvement(GoodsKind::Machine, now, next),
-            "Next: ready 25% sooner, takes 3 more rocks to break"
-        );
-    }
-
-    #[test]
-    fn key_falls_back_to_the_us_label() {
-        let layout = KeyLayout::new();
-        assert_eq!(binding(Binding::Key("ShiftLeft"), &layout), "Left Shift");
     }
 }

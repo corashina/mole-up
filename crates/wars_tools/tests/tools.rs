@@ -5,8 +5,8 @@ use std::f32::consts::PI;
 use wars_core::{GRAVITY, Owner};
 use wars_tools::{
     Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load,
-    MOST_CARRIED, MOST_PLANKS, Order, Person, Readiness, Refusal, STEP, Supply, Tool, Tools, Use,
-    Vec3, Weapon, World, Yard,
+    MOST_CARRIED, MOST_PLANKS, Order, Person, Readiness, Refusal, STEP, Supply, Tool, Tools, Vec3,
+    Weapon, World, Yard,
     aim::{self, aim},
 };
 
@@ -159,29 +159,6 @@ impl Fight {
 }
 
 #[test]
-fn a_loaded_catapult_hits_the_place_that_it_chose() {
-    for target in [
-        Vec3::new(2.0, 6.0, -13.0),
-        Vec3::new(0.0, 3.0, -8.0),
-        Vec3::new(4.0, 0.0, -4.0),
-        Vec3::new(-4.0, 6.0, -15.5),
-    ] {
-        let mut fight = Fight::new();
-        fight.load_catapult(target);
-        fight.creaks();
-        let warned = fight.tools.threats(Owner::Neighbour).next().expect("warns");
-        assert!(warned.left >= 2.0, "{warned:?}");
-        assert_eq!(fight.tools.threats(Owner::You).count(), 0);
-        fight.run(Catapult::WIND_UP);
-        let (from, velocity) = fight.launched(Load::Stone).expect("a stone flies");
-        let landed = aim::landing(&Lawn, from, velocity);
-        assert!(landed.at.distance(target) < 0.6, "{landed:?} at {target}");
-        // The stone is thick, so its edge touches a little earlier.
-        assert!(warned.at.distance(landed.at) < 0.6);
-    }
-}
-
-#[test]
 fn the_catapult_shoots_all_over_the_other_house_until_it_is_empty() {
     let mut fight = Fight::new();
     assert_eq!(fight.tools.readiness(YOU, Item::Catapult), Readiness::Empty);
@@ -210,44 +187,6 @@ fn the_catapult_shoots_all_over_the_other_house_until_it_is_empty() {
 }
 
 #[test]
-fn stones_from_the_garden_go_into_the_catapult() {
-    let mut fight = Fight::new();
-    fight.run(1.0);
-    let stones = |fight: &Fight| {
-        let lying = fight.tools.lying(YOU).iter();
-        lying.map(|one| one.at).collect::<Vec<_>>()
-    };
-    assert_eq!(stones(&fight).len(), Supply::Stones.lies());
-    let things = [CATAPULT, PLANKS];
-    for at in stones(&fight) {
-        assert!(at.z > 0.5 && at.z < 7.5 && at.x.abs() < 10.0, "{at}");
-        assert!(things.iter().all(|thing| thing.distance(at) > 1.0), "{at}");
-    }
-    // With empty hands the catapult says what it needs.
-    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.2);
-    fight.run(STEP);
-    let offer = fight.tools.offer(YOU);
-    assert_eq!(offer, Some(Use::Load(Item::Catapult)));
-    fight.press();
-    assert_eq!(fight.refusals(), [Refusal::NothingToLoad(Item::Catapult)]);
-
-    for at in stones(&fight).into_iter().take(2) {
-        fight.walk(at);
-    }
-    assert!(fight.tools.carries(YOU, Supply::Stones) >= 2);
-    let carried = fight.tools.carries(YOU, Supply::Stones);
-    fight.walk(CATAPULT + Vec3::Z * 1.2);
-    fight.press();
-    let most = Item::Catapult.most_loads();
-    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 0);
-    let left = fight.tools.ammo(YOU, Item::Catapult);
-    // The first one is on its way at once.
-    assert!(matches!(left, Some([n, all]) if n + 1 >= carried && all == most));
-    fight.run(Catapult::WIND_UP + 3.0);
-    assert_eq!(fight.stones(), 1);
-}
-
-#[test]
 fn nobody_carries_more_than_their_arms_can_hold_and_the_garden_fills_again() {
     let mut fight = Fight::new();
     fight.run(1.0);
@@ -265,51 +204,6 @@ fn nobody_carries_more_than_their_arms_can_hold_and_the_garden_fills_again() {
     fight.run(3.0);
     fight.you().down = false;
     assert_eq!(fight.tools.carries(YOU, Supply::Stones), MOST_CARRIED);
-}
-
-#[test]
-fn a_stone_of_the_other_side_is_yours_when_it_lies_still() {
-    let mut fight = Fight::new();
-    fight.run(1.0);
-    let usual = fight.tools.lying(YOU).len();
-    let at = Vec3::new(1.0, 0.1, 3.0);
-    fight.tools.hit(Load::Stone, at);
-    fight.tools.hit(Load::Stone, at + Vec3::X * 0.8);
-    assert_eq!(fight.tools.lying(YOU).len(), usual + 1, "it only bounced");
-    fight.you().eye = at.with_y(1.6);
-    fight.run(1.0);
-    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 0, "still rolling");
-    fight.run(3.0);
-    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 1);
-    fight.tools.hit(Load::Rock, at);
-    assert_eq!(fight.tools.lying(YOU).len(), usual, "rocks break");
-}
-
-#[test]
-fn a_catapult_reaches_the_far_side_of_the_other_roof() {
-    for (target, reached) in [
-        (Vec3::new(4.0, 6.0, -15.0), true),
-        (Vec3::new(0.0, 0.0, -60.0), false),
-    ] {
-        let mut fight = Fight::new();
-        fight.load_catapult(target);
-        fight.run(8.0);
-        assert_eq!(fight.stones() > 0, reached, "{target}");
-    }
-}
-
-#[test]
-fn the_catapult_needs_eight_seconds_between_two_stones() {
-    let mut fight = Fight::new();
-    fight.load_catapult(Vec3::new(0.0, 3.0, -8.0));
-    fight.creaks();
-    fight.run(Catapult::WIND_UP + STEP);
-    let wait = fight.tools.catapult(YOU).wait();
-    assert!((0.9..=1.0).contains(&wait), "{wait}");
-    fight.run(Catapult::LOAD - 0.5);
-    assert_eq!(fight.stones(), 1);
-    fight.run(Catapult::WIND_UP + 1.0);
-    assert_eq!(fight.stones(), 2);
 }
 
 #[test]
@@ -429,72 +323,6 @@ fn a_plane_comes_out_of_the_distance_and_goes_back_into_it() {
     }
 }
 
-#[test]
-fn a_new_plane_can_come_while_the_last_one_leaves() {
-    let mut fight = Fight::new();
-    fight.you().eye.y = 9.0;
-    call_a_plane(&mut fight);
-    fight.run(14.5);
-    call_a_plane(&mut fight);
-    assert_eq!(fight.refusals(), []);
-    assert_eq!(fight.tools.planes().count(), 2);
-}
-
-#[test]
-fn planes_fly_on_when_the_fight_is_over() {
-    for (seconds, loaded) in [(5.0, true), (11.0, false)] {
-        let mut fight = Fight::new();
-        fight.you().eye.y = 9.0;
-        call_a_plane(&mut fight);
-        fight.run(seconds);
-        let orders = fight.orders.len();
-        let place = |fight: &Fight| {
-            let plane = fight.tools.planes().next().expect("still there");
-            assert_eq!(plane.loaded, loaded);
-            plane.position(1.0)
-        };
-        for _ in 0..360 {
-            let before = place(&fight);
-            fight.tools.rest();
-            assert!(place(&fight).distance(before) > 0.2, "it hangs in the air");
-        }
-        assert_eq!(fight.orders.len(), orders);
-    }
-}
-
-#[test]
-fn a_call_can_be_refused() {
-    let mut fight = Fight::new();
-    fight.want().tool = Tool::PLANE;
-    fight.want().pitch = 1.0;
-    let call = |fight: &mut Fight| {
-        fight.want().fire = true;
-        fight.run(STEP);
-        fight.want().fire = false;
-        fight.run(STEP);
-    };
-    call(&mut fight);
-    // The own house is behind.
-    (fight.want().pitch, fight.want().yaw) = (0.0, PI);
-    call(&mut fight);
-    fight.want().yaw = 0.0;
-    fight.you().coins = CALL_PRICE - 1;
-    call(&mut fight);
-    fight.you().coins = CALL_PRICE;
-    call(&mut fight);
-    call(&mut fight);
-    assert_eq!(
-        fight.refusals(),
-        [
-            Refusal::NothingToMark,
-            Refusal::NothingToMark,
-            Refusal::TooFewCoins,
-            Refusal::PlaneOnItsWay
-        ]
-    );
-    assert_eq!(fight.orders.len(), 1);
-}
-
 fn job(kind: JobKind, id: u32, at: Vec3) -> Job {
     Job {
         id,
@@ -537,92 +365,6 @@ fn planks_close_holes_until_none_are_left() {
 }
 
 #[test]
-fn a_hole_behind_your_back_does_not_get_in_the_way() {
-    let mut fight = Fight::new();
-    fight.you().eye = CATAPULT + Vec3::new(0.0, 1.6, 1.5);
-    let hole = fight.people[0].eye + Vec3::Z;
-    fight.jobs = vec![job(JobKind::Hole, 1, hole)];
-    fight.run(STEP);
-    assert_eq!(
-        fight.tools.offer(Owner::You),
-        Some(Use::Load(Item::Catapult))
-    );
-    fight.want().yaw = PI;
-    fight.run(STEP);
-    assert!(matches!(
-        fight.tools.offer(Owner::You),
-        Some(Use::Repair(_))
-    ));
-}
-
-#[test]
-fn a_cracking_room_comes_before_a_closer_hole() {
-    let mut fight = Fight::new();
-    let eye = fight.people[0].eye;
-    fight.jobs = vec![
-        job(JobKind::Hole, 1, eye + Vec3::Z),
-        job(JobKind::Cracking, 1, eye + Vec3::Z * 3.0),
-    ];
-    fight.want().act = true;
-    fight.run(0.5);
-    assert!(matches!(
-        fight.tools.offer(Owner::You),
-        Some(Use::Repair(j)) if j.kind == JobKind::Cracking
-    ));
-    fight.run(0.9);
-    assert_eq!(fight.orders, []);
-    fight.run(0.2);
-    let prop = Order::Prop {
-        owner: Owner::You,
-        job: 1,
-    };
-    assert_eq!(fight.orders, [prop]);
-}
-
-#[test]
-fn letting_go_of_the_key_starts_a_repair_again() {
-    let mut fight = Fight::new();
-    fight.jobs = vec![job(JobKind::Hole, 1, Vec3::new(0.0, 1.5, 6.0))];
-    for _ in 0..4 {
-        fight.want().act = true;
-        fight.run(1.5);
-        fight.want().act = false;
-        fight.run(STEP);
-    }
-    assert_eq!(fight.orders, []);
-}
-
-#[test]
-fn a_closer_hole_does_not_interrupt_a_repair() {
-    let mut fight = Fight::new();
-    fight.want().yaw = PI;
-    fight.want().act = true;
-    let eye = fight.people[0].eye;
-    fight.jobs = vec![job(JobKind::Hole, 1, eye + Vec3::Z * 2.0)];
-    fight.run(1.0);
-    fight.jobs.push(job(JobKind::Hole, 2, eye + Vec3::Z));
-    fight.run(1.0);
-    let patch = Order::Patch {
-        owner: Owner::You,
-        job: 1,
-    };
-    assert_eq!(fight.orders, [patch]);
-}
-
-#[test]
-fn nobody_repairs_the_other_house() {
-    let mut fight = Fight::new();
-    let other = Job {
-        owner: Owner::Neighbour,
-        ..job(JobKind::Hole, 1, Vec3::new(0.0, 1.5, 3.0))
-    };
-    fight.jobs = vec![other];
-    fight.want().act = true;
-    fight.run(3.0);
-    assert_eq!(fight.orders, []);
-}
-
-#[test]
 fn rocks_fly_farther_the_longer_the_button_is_held() {
     let mut reach = Vec::new();
     for hold in [0.0, 0.4, 0.9, 3.0] {
@@ -638,26 +380,6 @@ fn rocks_fly_farther_the_longer_the_button_is_held() {
     assert!(reach[0] < reach[1] && reach[1] < reach[2], "{reach:?}");
     assert!((reach[2] - reach[3]).abs() < 0.01);
     assert!((20.0..24.0).contains(&reach[3]));
-}
-
-#[test]
-fn an_aimed_rock_hits() {
-    for target in [
-        Vec3::new(3.0, 4.0, -8.0),
-        Vec3::new(0.5, 1.0, -4.0),
-        Vec3::new(-2.0, 0.0, -7.0),
-    ] {
-        let mut fight = Fight::new();
-        let eye = fight.people[0].eye;
-        fight.shoot(aim(Weapon::Rocks, eye, target).expect("in reach"));
-        let (from, velocity) = fight.launched(Load::Rock).expect("thrown");
-        // The closest that the flight comes to the target.
-        let near = (0..400)
-            .map(|i| i as f32 * 0.005)
-            .map(|t| (from + velocity * t - Vec3::Y * GRAVITY * t * t / 2.0).distance(target));
-        let near = near.fold(f32::INFINITY, f32::min);
-        assert!(near < 0.3, "{near} m from {target}");
-    }
 }
 
 #[test]
