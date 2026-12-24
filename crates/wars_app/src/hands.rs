@@ -94,7 +94,7 @@ impl Follow {
             Tool::Rocks => false,
         };
         let nails = matches!(tools.offer(you), Some(Use::Repair(job)) if job.kind == JobKind::Hole);
-        let hold = if tools.holds(you).is_some() {
+        let hold = if tools.holds(you).is_some() || tools.hauls(you).is_some() {
             Hold::Machine
         } else if self.worked > 0.0 {
             Hold::Hammer {

@@ -21,6 +21,8 @@ const REACH: f32 = 1.62;
 /// The arm points back and a little down when it is ready, and nearly up after a shot.
 const READY: f32 = -0.14;
 const DONE: f32 = 1.38;
+/// The middle of a stone lies this high above the bottom of the tub.
+pub const STONE_RESTS: f32 = rock::BOULDER * 0.85;
 const AXLES: [f32; 2] = [-0.82, 0.78];
 const WHEEL: f32 = 0.27;
 
@@ -294,7 +296,7 @@ fn lean(wound: f32) -> f32 {
 /// Where the stone lies in the tub, and where it starts to fly.
 pub fn stone(wound: f32, place: Mat4) -> Vec3 {
     let turn = about(PIVOT, Quat::from_rotation_x(-lean(wound)));
-    let rest = PIVOT + v(0.0, 0.09 + rock::BOULDER * 0.85, REACH);
+    let rest = PIVOT + v(0.0, 0.09 + STONE_RESTS, REACH);
     (place * turn).transform_point3(rest)
 }
 

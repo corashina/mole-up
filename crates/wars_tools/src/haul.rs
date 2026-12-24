@@ -75,6 +75,8 @@ pub struct Haul {
     pub at: Vec3,
     /// The turn to the right of the person who carries it.
     pub yaw: f32,
+    /// From their eyes to it, seen from above, in metres.
+    far: f32,
 }
 
 impl Haul {
@@ -93,7 +95,16 @@ impl Haul {
             cargo,
             at: chest + way.normalize_or_zero() * far,
             yaw,
+            far,
         }
+    }
+
+    /// The same for a picture between two steps, in which the person has other eyes and looks along
+    /// another `yaw`. Without this, everything in their arms would stutter.
+    #[must_use]
+    pub fn seen_from(&self, eye: Vec3, yaw: f32) -> Vec3 {
+        let level = in_arms(self.cargo, eye, yaw).y;
+        (eye + launch(yaw, 0.0, self.far)).with_y(level)
     }
 }
 

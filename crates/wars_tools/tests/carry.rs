@@ -224,3 +224,44 @@ fn full_arms_do_not_use_tools() {
     assert!(!fight.tools.events().iter().any(gnomes));
     assert_eq!(fight.launched, 1, "only the fridge flies");
 }
+
+/// Prints what one shot of the catapult does to three houses, with a stone and with things:
+/// `cargo test --release -p wars_tools --test carry balance -- --ignored --nocapture`
+#[test]
+#[ignore = "prints the balance"]
+fn balance() {
+    let names = [
+        "a stone",
+        "television",
+        "armchair",
+        "sofa",
+        "fridge",
+        "bathtub",
+        "kitchen counter",
+    ];
+    std::thread::scope(|scope| {
+        for name in names {
+            scope.spawn(move || {
+                let mut shares = [0.0; 3];
+                let mut broken = 0;
+                for (share, level) in shares.iter_mut().zip([0, 3, 7]) {
+                    for x in [-3.0, -1.0, 1.0, 3.0] {
+                        let mut fight = Fight::at(level, &[Item::Catapult]);
+                        fight.tools.fix_target(THEM, Some(Vec3::new(x, 5.0, -10.0)));
+                        let thing = fight.sim.furniture().position(|one| one.name == name);
+                        if let Some(thing) = thing {
+                            fight.serve(thing);
+                        } else {
+                            fight.tools.make_ready(YOU, Item::Catapult);
+                        }
+                        fight.run(12.0);
+                        *share += fight.sim.damage_share(THEM) / 4.0;
+                        broken += usize::from(thing.is_some_and(|i| fight.sim.furniture_broken(i)));
+                    }
+                }
+                let [shed, bungalow, farm] = shares.map(|share| share * 100.0);
+                println!("{name:16} shed {shed:.2}%  bungalow {bungalow:.2}%  farmhouse {farm:.2}%  broke {broken} of 12");
+            });
+        }
+    });
+}

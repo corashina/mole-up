@@ -268,6 +268,22 @@ impl Fight {
         self.run(STEP);
     }
 
+    /// Puts a thing from your house into your catapult, wherever it is.
+    pub fn serve(&mut self, object: usize) {
+        self.sim
+            .hold_furniture(object, Vec3::new(-4.0, 1.0, 5.0), 0.0);
+        self.sim.drop_furniture(object);
+        let person = &mut self.people[0];
+        person.eye = Vec3::new(-4.0, 1.6, 6.8);
+        person.intent.lifts = true;
+        self.look(YOU, Vec3::new(-4.0, 1.0, 5.0));
+        for act in [true, false, true, false] {
+            self.people[0].intent.act = act;
+            self.run(STEP);
+        }
+        assert_eq!(self.tools.waiting(YOU, Item::Catapult).count(), 1);
+    }
+
     /// Puts a person beside their machine, and presses the use key once.
     pub fn press_key(&mut self, who: Owner, item: Item) {
         let at = match self.tools.body(who, item) {

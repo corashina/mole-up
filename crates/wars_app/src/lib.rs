@@ -22,6 +22,7 @@
 
 mod animals;
 pub mod career;
+mod carried;
 mod controls;
 mod display;
 mod dust;

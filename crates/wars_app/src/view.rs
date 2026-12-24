@@ -13,12 +13,10 @@ use wars_render::{
 };
 use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
-use wars_tools::{
-    Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
-};
+use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
 use crate::things::{flies, thing};
-use crate::{Fight, animals, neighbours, obstacles::solid};
+use crate::{Fight, animals, carried, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -26,8 +24,6 @@ const CHUNKS_PER_FRAME: usize = 4;
 const CHUNKS_PER_LOAD: usize = 32;
 /// The models of rooms' supports are this high, in metres.
 const SUPPORT: f32 = 2.4;
-/// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
-const LONG_AGO: f32 = 100.0;
 /// Seconds for which the neighbour's arm follows a rock.
 const THROW: f32 = 0.6;
 
@@ -252,6 +248,8 @@ impl View {
             let size = sim.furniture_size(object);
             place(sim.furniture_pose_between(object, blend), crack, size)
         }));
+        let furniture = &mut self.places[sim.pieces().len()..];
+        carried::show(fight, moment.look[0], blend, furniture);
         self.things.clear();
         self.things.extend(things(fight, blend));
         self.parts.clear();
@@ -290,7 +288,7 @@ impl View {
         let catapults: Vec<Catapult> = Owner::BOTH
             .into_iter()
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
-            .map(|owner| catapult(fight.tools().catapult(owner)))
+            .map(|owner| carried::catapult(fight.tools().catapult(owner)))
             .collect();
         self.renderer.frame(&Frame {
             size: moment.size,
@@ -438,21 +436,6 @@ fn plane(called: &Called) -> Option<Plane> {
             _ => ThingKind::Piano,
         },
     })
-}
-
-fn catapult(machine: &Machine) -> Catapult {
-    Catapult {
-        position: machine.at.to_array(),
-        yaw: machine.yaw,
-        power: machine.power,
-        since: match machine.state {
-            CatapultState::WindingUp { left } => -left,
-            CatapultState::Loading { left } => machine.load - left,
-            CatapultState::Ready | CatapultState::Broken => LONG_AGO,
-        },
-        loaded: machine.loads > 0 || matches!(machine.state, CatapultState::WindingUp { .. }),
-        broken: machine.state == CatapultState::Broken,
-    }
 }
 
 /// A turn to the right, as x, y, z, w.

@@ -34,7 +34,7 @@ mod zones;
 pub use dress::{Piece, PieceKind, PieceMaterial, PieceVertex, SoilVertex};
 pub use gl::Detail;
 pub use renderer::{Frame, Level, Person, Place, Renderer, Site, Stats};
-pub use tools::{Animal, Catapult, Hands, Loot, Mark, Plane, Thing};
+pub use tools::{Animal, Catapult, Hands, Loot, Mark, Plane, Thing, in_pot};
 pub use wars_art::animals::{AnimalAction, AnimalKind, JUMP_SECONDS, STARTLED_SECONDS};
 pub use wars_art::characters::{Action, Kind};
 pub use wars_art::effects::Burst;
