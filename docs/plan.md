@@ -116,9 +116,9 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | Tool | How you use it | What it does | How to stop it |
 |---|---|---|---|
 | Rocks | In the hand. Hold the button to throw farther | A small hole. Knocks a person over. No limit | Step aside, or a mattress |
-| Catapult | Machine. You put stones in, up to 4. 32 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
-| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 9.5 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
-| Laser | Machine. You switch it on. Burns for 4 s, then cools for 52 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
+| Catapult | Machine. You put stones in, up to 4. 75 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall, and the shock throws people over | Break the machine |
+| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 50 s to fill | Flies fast and straight. Good against machines, windows and people. Leaves a stinking gas **[T]**: whoever is in it coughs and has no hand free | Mattress |
+| Laser | Machine. You switch it on. Burns for 4 s, then cools for 100 s | Cuts a line, and the embers go on eating the wall. Good for cutting off a wall or a support | A mirror sends it back |
 | Plane by phone | Phone. Costs coins. Comes after 10 s | Drops a piano or a bathtub on the place you marked. The largest hit | Watch the shadow and leave. A firework can hit the plane |
 | Moles | Let them go at the fence. 20 s to arrive | Dig away the ground under one corner. Molehills show their way | A rock or a hose next to the molehill sends them home |
 
@@ -126,19 +126,19 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 
 | Group | Tool | What makes it different |
 |---|---|---|
-| By hand | Garden gnomes | Fly badly, but break into many small hits |
-| | Bowling ball | Rolls through doors and knocks out supports |
-| | Boomerang frying pan | Comes back. Catch it, or it hits you |
-| Garden | Giant slingshot | Shoots any object that you pick up |
-| | Fireworks | Many small bangs. The only thing that stops a plane |
-| | Runaway lawnmower | Drives through the garden and into walls and machines |
-| | Hose | Makes walls soft for a time, so the next hit breaks more |
+| By hand | Garden gnomes | Burst in mid-air into eight little gnomes with lit fuses, and each of them explodes **[T]** |
+| | Bowling ball | Rolls through doors and knocks out supports. Then it explodes inside the house |
+| | Boomerang frying pan | Rings like a gong, which cracks the wall and breaks glass. Comes back. Catch it, or it hits you |
+| Garden | Giant slingshot | Shoots any object that you pick up. Its own flower pots burst into pollen, which makes people sneeze and fall over |
+| | Fireworks | Many coloured stars. The only thing that stops a plane |
+| | Runaway lawnmower | Drives through the garden and into walls and machines. In the end its engine blows up |
+| | Hose | Pickle juice, an acid **[T]**: eats holes, and makes walls soft for a time, so the next hit breaks more |
 | | Leaf blower | Sends light things back over the fence |
-| From the house | Vacuum cleaner | Sucks in your own furniture and shoots it |
-| | Jumping washing machine | Hops to their house and shakes a room until it cracks |
+| From the house | Vacuum cleaner | Sucks in your own furniture and shoots it, with a bag of dust that bursts there |
+| | Jumping washing machine | Hops to their house and shakes a room until it cracks. Then foam gushes out, and people slip on it |
 | | Tennis ball machine | Keeps the neighbour on the ground for a while, then fills for 42 s |
-| | Giant magnet | Pulls metal tools over the fence |
-| By phone | Crane with a wrecking ball | Swings three times. You choose the height |
+| | Giant magnet | Strikes metal with lightning, and pulls it over the fence |
+| By phone | Crane with a wrecking ball | Swings three times, and every hit shakes the whole wall. You choose the height |
 | | Water truck | Floods the garden. Soft ground lets the house sink |
 | | Pizza delivery | The neighbour goes to the door for 8 seconds |
 | Animals | Dog | Steals a tool or a repair plank |
@@ -146,6 +146,7 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | | Bees | Chase the neighbour out of one room |
 
 **Rules for every tool [C]**
+- Each tool has an effect of its own: an explosion, a gas, an acid or something else that nobody mixes up **[T]**. The strong effects come with long waits **[T]**. The list is `BurstKind` in `wars_core` and `CloudKind` in `wars_tools`.
 - Each tool has one clear use and one clear answer to it.
 - An attack that breaks more than a small hole gives a warning of at least 2 seconds, with sound and picture.
 - Both sides use the same tools with the same rules.

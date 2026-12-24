@@ -1,6 +1,6 @@
-//! The giant slingshot. It shoots flower pots, or whatever heavy thing its owner has picked up in
-//! the garden, such as the piano that the other side has just dropped there, or something from the
-//! house that somebody has put into it.
+//! The giant slingshot. It shoots flower pots full of pollen, or whatever heavy thing its owner has
+//! picked up in the garden, such as the piano that the other side has just dropped there, or
+//! something from the house that somebody has put into it.
 
 use glam::Vec3;
 use wars_core::Owner;
@@ -24,7 +24,7 @@ const HEAVY: f32 = 0.8;
 /// Seconds to full power, of creaking rubber before the shot, and until the next one.
 pub(crate) const FILL: f32 = 1.2;
 const WIND_UP: f32 = 1.2;
-const LOAD: f32 = 9.0;
+const LOAD: f32 = 45.0;
 /// Half the size of a flower pot, for working out where it lands, in metres.
 const HALF: f32 = 0.2;
 /// People pick up what is this close to them on the lawn, in metres.

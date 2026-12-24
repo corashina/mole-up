@@ -4,6 +4,7 @@
 
 mod arm;
 mod auto_resolution;
+mod burst;
 mod fixed_step;
 mod parcel;
 mod relative;
@@ -12,6 +13,7 @@ mod world;
 
 pub use arm::Arm;
 pub use auto_resolution::AutoResolution;
+pub use burst::{Blast, BurstKind};
 pub use fixed_step::FixedStep;
 pub use parcel::Parcel;
 pub use relative::Relative;

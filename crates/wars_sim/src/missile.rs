@@ -3,10 +3,10 @@
 use std::f32::consts::TAU;
 
 use rapier3d::math::{Rotation, Vector};
-use wars_core::{GRAVITY, Owner, Parcel, Who};
+use wars_core::{BurstKind, GRAVITY, Owner, Parcel, Who};
 
 use crate::{
-    Blow, Board, Event, STEP, Soil,
+    Blow, Board, Burst, Event, STEP, Soil,
     collapse::Collapse,
     people::{Target, thrown_by},
     random::random,
@@ -30,8 +30,15 @@ const OFF_BOARD: f32 = 0.2;
 /// Things heavier than this plough through a shield, in kilograms.
 const PLOUGHS: f32 = 80.0;
 
-/// Share of the speed that the shards of a gnome keep.
-const SHATTERED: f32 = 0.8;
+/// A gnome comes apart this far before the place where it would land, in metres, but not in the
+/// first moments after the throw, in seconds.
+const POPS: f32 = 4.5;
+const EARLIEST: f32 = 0.4;
+/// Little gnomes in one large one, the share of its speed that they keep, and how fast they fly
+/// apart, as shares of the same speed.
+const LITTLE_ONES: i32 = 8;
+const KEEPS: f32 = 0.6;
+const APART: [f32; 2] = [0.14, 0.42];
 /// Things that a leaf blower turns around fly at least this fast, in metres per second.
 const BLOWN: f32 = 13.0;
 
@@ -51,10 +58,11 @@ pub enum MissileKind {
     Bathtub,
     /// From the cannon.
     Potato,
-    /// Thrown by hand. It breaks into [`MissileKind::Shard`]s.
+    /// Thrown by hand. It comes apart in the air, into [`MissileKind::Shard`]s.
     Gnome,
+    /// A little gnome, which goes off where it lands.
     Shard,
-    /// Rolls on where other things come to rest.
+    /// Rolls on where other things come to rest, and then goes off.
     BowlingBall,
     /// From the giant slingshot.
     FlowerPot,
@@ -78,7 +86,7 @@ impl MissileKind {
             Self::Bathtub => 0.55,
             Self::Potato => 0.09,
             Self::Gnome => 0.14,
-            Self::Shard => 0.06,
+            Self::Shard => 0.09,
             Self::BowlingBall => 0.12,
             Self::FlowerPot => 0.2,
             Self::FryingPan => 0.16,
@@ -110,14 +118,37 @@ impl MissileKind {
         }
     }
 
+    /// How it goes off when it hits something. Heavy things go on after that, and break more.
+    #[must_use]
+    pub fn goes_off(self) -> Option<BurstKind> {
+        Some(match self {
+            Self::Shard => BurstKind::LittleGnome,
+            Self::Stone => BurstKind::Thud,
+            Self::Piano => BurstKind::Chord,
+            Self::Bathtub => BurstKind::Splash,
+            Self::Potato => BurstKind::Stink,
+            Self::FlowerPot => BurstKind::Pollen,
+            Self::FryingPan => BurstKind::Gong,
+            Self::Rocket => BurstKind::Stars,
+            Self::Rock
+            | Self::Gnome
+            | Self::BowlingBall
+            | Self::Mower
+            | Self::TennisBall
+            | Self::Furniture(_) => return None,
+        })
+    }
+
+    /// Whether nothing is left of it after that.
+    fn is_gone_then(self) -> bool {
+        matches!(self, Self::Shard | Self::Potato | Self::FlowerPot)
+    }
+
     /// How far around the place where it lands it throws people into the air, in metres, and how
-    /// hard. None for things that only hit what they touch.
+    /// hard. None for things that only hit what they touch, and for those that go off.
     #[must_use]
     pub(crate) fn shock(self) -> Option<(f32, f32)> {
         match self {
-            Self::Piano | Self::Bathtub => Some((3.0, 1.0)),
-            Self::Stone => Some((1.8, 0.6)),
-            Self::Rocket => Some((1.5, 0.5)),
             Self::Furniture(parcel) if parcel.kilograms >= 60 => Some((1.8, 0.6)),
             _ => None,
         }
@@ -162,8 +193,14 @@ pub struct Flying {
     pub lies: Option<f32>,
     /// Lies on the lawn or on a floor and goes on along it.
     rolls: bool,
-    /// Broke into shards in the last step. They fly on along this way.
+    /// Came apart in the last step. The little ones fly on along this way.
     shatters: Option<Vector>,
+    /// Went off in the last step.
+    bursts: Option<BurstKind>,
+    /// It has gone off before, or a shield has put its fuse out.
+    spent: bool,
+    /// Nothing is left of it.
+    gone: bool,
     age: f32,
     /// Turn to the right of whoever sent it.
     facing: f32,
@@ -180,6 +217,9 @@ impl Flying {
             lies: None,
             rolls: false,
             shatters: None,
+            bursts: None,
+            spent: false,
+            gone: false,
             age: 0.0,
             facing: libm::atan2f(missile.velocity.x, -missile.velocity.z),
             before: missile.at,
@@ -210,21 +250,46 @@ impl Flying {
 
     pub(crate) fn is_over(&self) -> bool {
         let rests = self.lies.is_some_and(|left| left <= 0.0);
-        rests || self.shatters.is_some() || self.age > LONGEST
+        rests || self.gone || self.shatters.is_some() || self.age > LONGEST
+    }
+
+    /// Goes off here, if it can and has not before.
+    fn go_off(&mut self) {
+        if let Some(kind) = self.missile.kind.goes_off()
+            && !std::mem::replace(&mut self.spent, true)
+        {
+            self.bursts = Some(kind);
+            self.gone = self.missile.kind.is_gone_then();
+        }
+    }
+
+    /// Comes apart in the air. The little ones go on along `way`.
+    fn pop(&mut self, way: Vector) {
+        self.shatters = Some(way);
+        self.bursts = Some(BurstKind::Pop);
+    }
+
+    /// What went off in the last step.
+    pub(crate) fn take_burst(&mut self) -> Option<Burst> {
+        self.bursts.take().map(|kind| Burst {
+            kind,
+            owner: self.missile.owner,
+            at: self.missile.at,
+        })
     }
 
     /// Pieces of a thing that broke in the last step.
     pub(crate) fn shards(&self) -> impl Iterator<Item = Missile> + '_ {
-        const SHARDS: i32 = 6;
         let out = self.shatters.into_iter();
         out.flat_map(move |way| {
-            (0..SHARDS).map(move |i| {
+            (0..LITTLE_ONES).map(move |i| {
                 // Around the way it flew, so that they land beside each other.
-                let turn = (i as f32 + random(self.id as i32, i, 0)) * TAU / SHARDS as f32;
+                let turn = (i as f32 + random(self.id as i32, i, 0)) * TAU / LITTLE_ONES as f32;
                 let (sin, cos) = libm::sincosf(turn);
                 let side = way.cross(Vector::Y).normalize_or(Vector::X);
                 let up = side.cross(way).normalize_or(Vector::Y);
-                let wide = way.length() * (0.25 + 0.35 * random(self.id as i32, i, 1));
+                let [least, most] = APART;
+                let wide = way.length() * (least + (most - least) * random(self.id as i32, i, 1));
                 Missile {
                     kind: MissileKind::Shard,
                     owner: self.missile.owner,
@@ -275,9 +340,19 @@ impl Flying {
         if hit.is_some() && velocity.length() > HARMLESS {
             self.missile.velocity = -velocity * 0.15;
             if kind == MissileKind::Gnome {
-                self.shatters = Some(velocity * 0.5);
+                self.pop(velocity * 0.5);
             }
+            self.go_off();
             return hit;
+        }
+
+        if kind == MissileKind::Gnome && self.age > EARLIEST {
+            let ahead = velocity.normalize_or_zero() * POPS;
+            let lawn = soil.sample(at + ahead) > 0.0;
+            if lawn || house.sweep(at, ahead, kind.radius()).is_some() {
+                self.pop(velocity * KEEPS);
+                return None;
+            }
         }
 
         let wall = house.sweep(at, way, kind.radius());
@@ -323,12 +398,12 @@ impl Flying {
             };
             gave_way = strike(&blow, piece, house, events);
             if kind == MissileKind::Gnome {
-                // Shards leave the lawn upwards, and follow the gnome into a wall.
+                // Too close to come apart in time: the little ones bounce off.
                 let into = velocity.dot(normal).min(0.0);
-                let back = if piece.is_some() { 0.0 } else { 1.6 };
-                self.shatters = Some((velocity - normal * into * back) * SHATTERED);
+                self.pop((velocity - normal * into * 1.6) * KEEPS);
                 return None;
             }
+            self.go_off();
         }
         if gave_way {
             self.missile.velocity = velocity * THROUGH;
@@ -363,6 +438,8 @@ impl Flying {
                 energy: kind.mass() * velocity.length_squared() / 2.0,
             });
         }
+        // A shield is soft, so nothing goes off there.
+        self.spent |= kind.mass() <= PLOUGHS;
         self.missile.at = at;
         self.missile.velocity = if kind.mass() > PLOUGHS {
             self.passed = Some(board);

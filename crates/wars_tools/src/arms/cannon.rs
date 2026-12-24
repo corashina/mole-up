@@ -27,7 +27,8 @@ const SPITE: f32 = 0.25;
 /// It shoots when it points this close to its target, in radians.
 const CLOSE: f32 = 0.01;
 
-/// Shoots potatoes by itself, fast and nearly straight. All of one round go to the same place.
+/// Shoots rotten potatoes by itself, fast and nearly straight. All of one round go to the same
+/// place, and they leave a cloud of gas there.
 #[derive(Clone, Copy, Debug)]
 pub struct Cannon {
     /// Potatoes in one round, and seconds until the next round.
@@ -50,7 +51,7 @@ impl Cannon {
     /// Quick shots in one round.
     pub const POTATOES: u32 = 3;
     /// Seconds from the end of a round to the next one.
-    pub const FILL: f32 = 9.5;
+    pub const FILL: f32 = 50.0;
 
     pub(crate) fn new(tuning: Tuning) -> Self {
         let full = Self::POTATOES + tuning.amount;

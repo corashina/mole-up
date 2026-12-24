@@ -483,6 +483,7 @@ impl Page {
             camera,
             hands: hands.hands(fight, intent.tool).filter(|_| camera.is_none()),
             rich: self.resolution.extras(),
+            calm: self.menus.settings().reduce_flashing,
         };
         report(self.view.frame(fight, &moment));
     }

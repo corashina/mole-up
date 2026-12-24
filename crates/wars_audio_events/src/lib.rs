@@ -9,6 +9,7 @@
 //! `Fight::Lost` and `Event::Ui` to the [`Director`] itself, because only it knows when they
 //! happen.
 
+mod blasts;
 mod rubble;
 mod steps;
 mod tools;
@@ -279,6 +280,10 @@ impl SoundLink {
                 Event::Exploded { at, .. } => {
                     director.event(Heard::Explosion { at: at.into() });
                 }
+                Event::Burst { kind, at, .. } => {
+                    let sound = blasts::sound(kind);
+                    director.event(Heard::Fight(used::makes(sound, at, 1.0)));
+                }
             }
         }
         for hit in self.hits.hardest() {
@@ -407,7 +412,7 @@ fn missile(kind: MissileKind) -> Missile {
         MissileKind::BowlingBall => Missile::BowlingBall,
         MissileKind::FryingPan => Missile::FryingPan,
         MissileKind::Rocket => Missile::Firework,
-        MissileKind::Shard => Missile::Rock,
+        MissileKind::Shard => Missile::Shard,
         MissileKind::Mower => Missile::Furniture,
     }
 }

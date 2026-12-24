@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::{Owner, Parcel, Who};
+use wars_core::{BurstKind, Owner, Parcel, Who};
 
 use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
@@ -10,6 +10,7 @@ use crate::{
     auto::Dice,
     calls::Vehicle,
     catapult::{Done, LET_GO_REACH},
+    clouds::{Cloud, Clouds},
     gadget, over,
     repair::{Progress, Work},
     scramble,
@@ -229,6 +230,8 @@ pub struct Tools {
     /// What lies in both gardens for the machines.
     stocks: [Stock; 2],
     dice: Dice,
+    /// Gas, acid and more that stays where a weapon went off.
+    clouds: Clouds,
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -282,6 +285,7 @@ impl Tools {
                 Stock::new(owner, Supply::ALL.map(needs))
             }),
             dice: Dice::new(seed),
+            clouds: Clouds::default(),
             kits,
             yards,
             waiting: Default::default(),
@@ -354,6 +358,7 @@ impl Tools {
         }
         self.find_loot();
         self.run_all(&crew, world);
+        self.clouds.step(&crew, &mut self.orders, &mut self.effects);
         self.apply_effects();
         self.carry_on(&crew, world);
         for &(who, person) in &crew {
@@ -559,6 +564,7 @@ impl Tools {
                     }
                 }
             },
+            Effect::Leave { kind, at } => self.clouds.add(kind, at),
             Effect::Splash { at, reach } => {
                 for slot in &mut self.slots {
                     slot.gadget.splashed(at, reach);
@@ -615,6 +621,19 @@ impl Tools {
                 slot.gadget.landed(load, at);
             }
         }
+    }
+
+    /// Tells the tools that something went off.
+    pub fn went_off(&mut self, kind: BurstKind, at: Vec3) {
+        let blast = kind.blast();
+        self.harm(at, blast.reach, blast.harm);
+        self.clouds.went_off(kind, at);
+    }
+
+    /// Gas, acid and more that stays where a weapon went off.
+    #[must_use]
+    pub fn clouds(&self) -> &[Cloud] {
+        self.clouds.all()
     }
 
     /// Boxes that stop things that fly, each with a number that stays the same during a fight.

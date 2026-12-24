@@ -31,8 +31,10 @@ pub enum Missile {
     Bathtub,
     /// From the potato cannon.
     Potato,
-    /// A garden gnome.
+    /// A garden gnome, or anything else of clay.
     Gnome,
+    /// A little gnome out of a large one. Eight land within a second.
+    Shard,
     BowlingBall,
     FryingPan,
     TennisBall,
@@ -51,6 +53,8 @@ impl Missile {
             Self::Bathtub => (Sound::Bathtub, true),
             Self::Potato => (Sound::Splat, false),
             Self::Gnome => (Sound::GnomeSmashes, false),
+            // Only a click, because it goes off right after it.
+            Self::Shard => (Sound::RoofTile, false),
             Self::BowlingBall => (Sound::BallHits, false),
             Self::FryingPan => (Sound::PanHits, false),
             Self::TennisBall => (Sound::TennisBounces, false),
@@ -474,6 +478,7 @@ impl Director {
             }
             // A ball only bounces, and a firework bangs wherever it is.
             (Missile::TennisBall | Missile::Firework, _) => self.play_at(sound, at, 1.0, 1.0),
+            (Missile::Shard, _) => self.play_at(sound, at, gain, 1.15),
             (Missile::BowlingBall, None) => self.play_at(Sound::RockLawn, at, 1.0, 0.7),
             (_, None) => self.play_at(sound, at, 0.6 + 0.4 * force, 1.0),
             (_, Some(material)) => {

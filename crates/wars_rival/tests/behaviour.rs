@@ -262,10 +262,10 @@ fn stones_come_from_the_lawn_and_go_into_the_catapult() {
     let carried = garden.tools.carries(ME, Supply::Stones);
     assert!(carried >= 2, "they get ready with {carried} stones");
     assert_eq!(garden.tools.ammo(ME, Item::Catapult), Some([0, 4]));
-    garden.run(120.0);
+    garden.run(180.0);
     let stone = |o: &&Order| matches!(o, Order::Launch { load, .. } if *load == Load::Stone);
     let thrown = garden.orders.iter().filter(stone).count();
-    assert!(thrown >= 3, "only {thrown} stones in two minutes");
+    assert!(thrown >= 3, "only {thrown} stones in three minutes");
 }
 
 /// Everything waits in a row at the back of the garden, as in the shed of a real house.

@@ -16,9 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use wars_core::{Owner, Parcel, Relative, Who};
 use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Command, Foe, Rival, Scene, Yard};
-use wars_sim::{Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
+use wars_sim::{Burst, Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
 use wars_tools::{
-    Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tool, Tools, Vec3, Wall, Way, World,
+    BurstKind, Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tool, Tools, Vec3, Wall,
+    Way, World,
 };
 
 const WIN: f32 = 0.7;
@@ -160,6 +161,17 @@ fn name(load: Load) -> &'static str {
         Load::Mower => "mowers",
         Load::TennisBall => "tennis balls",
         Load::Furniture(_) => "furniture",
+    }
+}
+
+/// The tool behind something that went off without flying there.
+fn blast(kind: BurstKind) -> &'static str {
+    match kind {
+        BurstKind::Stars => "rockets",
+        BurstKind::Backfire => "mowers",
+        BurstKind::Lightning => "lightning",
+        BurstKind::Dust => "furniture",
+        _ => "swings",
     }
 }
 
@@ -414,6 +426,15 @@ fn fight(
                     last_hit[Owner::of_side(at.z).index()] = Item::Goats.id();
                     sim.bite(at, direction);
                 }
+                Order::Burst { kind, owner, at } => {
+                    last_hit[owner.other().index()] = blast(kind);
+                    sim.burst(Burst { kind, owner, at });
+                }
+                Order::Eat {
+                    at,
+                    radius,
+                    seconds,
+                } => sim.eat(at, radius, seconds),
                 Order::Whirl {
                     at,
                     radius,
@@ -468,6 +489,9 @@ fn fight(
                     if material.is_some() && Owner::of_side(at.z) != owner {
                         last_hit[owner.other().index()] = name(load(kind));
                     }
+                }
+                Seen::Burst { kind, at, .. } => {
+                    tools.went_off(kind, at);
                 }
                 Seen::Cracking { room, .. } => {
                     counts[sim.rooms()[room].owner.index()].rooms += 1;

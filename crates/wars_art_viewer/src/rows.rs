@@ -83,8 +83,8 @@ pub fn yard(clock: f32) -> Vec<Thing> {
         thing(ThingKind::BowlingBall, 0.2, 0.11, -0.95, spin),
         thing(ThingKind::FlowerPot, 1.3, 0.2, -0.5, turn(0.8)),
         thing(ThingKind::Rocket, 0.4, 1.35, 0.1, turn(0.9)),
-        thing(ThingKind::Shard, -0.2, 0.03, -1.1, spin),
-        thing(ThingKind::Shard, -0.35, 0.03, -1.0, turn(2.0)),
+        thing(ThingKind::Shard, -0.2, 0.1, -1.1, spin),
+        thing(ThingKind::Shard, -0.35, 0.1, -1.0, turn(2.0)),
         thing(
             ThingKind::FryingPan,
             -0.4,

@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{BurstKind, Owner};
 
 use crate::{
     Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness, STEP,
@@ -26,7 +26,7 @@ const ASIDE: f32 = 0.9;
 const LANDS_ON: f32 = 0.9;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
-const DRIES: f32 = 42.0;
+const DRIES: f32 = 95.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
@@ -39,8 +39,8 @@ enum State {
     Drying(f32),
 }
 
-/// Hops to the other house by itself and rattles at the wall until that cracks. Then it comes home,
-/// dries, and goes again.
+/// Hops to the other house by itself and rattles at the wall until that cracks. Then all its foam
+/// comes out at once. It goes home, dries, and hops off again.
 #[derive(Debug)]
 pub(crate) struct Washer {
     state: State,
@@ -170,6 +170,12 @@ impl Gadget for Washer {
                     self.knock(cx, since + STEP);
                 }
                 self.state = if since > RATTLES {
+                    let ahead = launch(self.yaw, 0.0, HALF.z + 0.3);
+                    cx.orders.push(Order::Burst {
+                        kind: BurstKind::Foam,
+                        owner: cx.owner,
+                        at: self.at + ahead + Vec3::Y,
+                    });
                     self.end(cx)
                 } else {
                     State::Rattling(since + STEP)

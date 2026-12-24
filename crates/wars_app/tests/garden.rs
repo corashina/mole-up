@@ -129,8 +129,8 @@ fn use_once(weapon: Weapon, kind: MissileKind) -> usize {
 }
 
 #[test]
-fn a_gnome_breaks_and_its_pieces_hit_too() {
-    assert_eq!(use_once(Weapon::Gnomes, MissileKind::Gnome), 1);
+fn a_gnome_rains_little_gnomes_on_the_house() {
+    assert!(use_once(Weapon::Gnomes, MissileKind::Shard) >= 4);
 }
 
 #[test]

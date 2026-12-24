@@ -5,8 +5,8 @@ use wars_core::Relative;
 use wars_levels::{House, Plot, Rules, Side};
 use wars_rival::{Character, Command, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
-    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
-    Whirl, Who,
+    Board, Burst, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike,
+    Vector, Whirl, Who,
 };
 use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
@@ -278,7 +278,7 @@ impl Fight {
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&wars_sim::Intent::default());
-        self.dust.step(&self.sim, &[]);
+        self.dust.step(&self.sim, &[], &[]);
         self.count();
     }
 
@@ -324,6 +324,7 @@ impl Fight {
                         self.rival.landed(at);
                     }
                 }
+                Event::Burst { kind, at, .. } if playing => self.tools.went_off(kind, at),
                 Event::Stopped { board, kind, .. } if playing => {
                     self.tools.bumped(board, load(kind));
                 }
@@ -349,7 +350,7 @@ impl Fight {
         if used.iter().any(threw) {
             self.since_throw = 0.0;
         }
-        self.dust.step(&self.sim, used);
+        self.dust.step(&self.sim, used, self.tools.clouds());
         self.sky.step(&self.tools);
         self.count();
     }
@@ -560,6 +561,12 @@ impl Fight {
                     to,
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
+                Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                Order::Eat {
+                    at,
+                    radius,
+                    seconds,
+                } => self.sim.eat(at, radius, seconds),
                 Order::Whirl {
                     at,
                     radius,

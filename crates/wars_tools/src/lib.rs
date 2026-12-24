@@ -13,7 +13,7 @@
 use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
-pub use wars_core::{Parcel, Who};
+pub use wars_core::{BurstKind, Parcel, Who};
 
 pub mod aim;
 mod animals;
@@ -21,6 +21,7 @@ mod arms;
 mod auto;
 mod calls;
 mod catapult;
+mod clouds;
 mod event;
 mod gadget;
 mod garden;
@@ -42,6 +43,7 @@ pub use arms::{Cannon, Laser, Shield};
 pub use auto::Reach;
 pub use calls::Storm;
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
+pub use clouds::{Cloud, CloudKind};
 pub use event::{Event, Moment, Order, Refusal, Threat};
 pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
 pub use glam::Vec3;

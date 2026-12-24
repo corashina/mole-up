@@ -62,6 +62,10 @@ impl Feel {
                     }
                 }
                 Event::Exploded { at, .. } => self.camera.shake(felt(at)),
+                Event::Burst { kind, at, .. } => {
+                    self.camera
+                        .shake(0.8 * kind.blast().power.min(1.0) * felt(at));
+                }
             }
         }
         self.watch(sim, intent);

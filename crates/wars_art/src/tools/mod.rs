@@ -146,7 +146,7 @@ mod tests {
             ("wrecking ball", calls::wrecking_ball(), 600),
             ("courier", calls::courier(), 2_300),
             ("gnome", garden::gnome(), 900),
-            ("shard", garden::shard(), 40),
+            ("shard", garden::shard(), 150),
             ("bowling ball", garden::bowling_ball(), 350),
             ("flower pot", garden::flower_pot(), 700),
             ("frying pan", garden::frying_pan(), 500),

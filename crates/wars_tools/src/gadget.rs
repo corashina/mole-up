@@ -12,8 +12,8 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Pile, Refusal, Shield, Solid,
-    Threat, Tuning, World,
+    Animal, Cannon, CloudKind, Event, Item, Laser, Load, Moment, Order, Person, Pile, Refusal,
+    Shield, Solid, Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
     calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
@@ -199,6 +199,8 @@ pub enum Effect {
     Steal(Loot),
     /// Brings back what was stolen.
     GiveBack(Loot),
+    /// Leaves a cloud or a puddle behind.
+    Leave { kind: CloudKind, at: Vec3 },
     /// Water, or a mower, that sends all animals within `reach` metres home, bees included.
     Splash { at: Vec3, reach: f32 },
 }

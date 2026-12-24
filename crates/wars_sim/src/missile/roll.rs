@@ -1,7 +1,7 @@
 //! A ball that rolls over the lawn, through doors and into the walls behind them.
 
 use rapier3d::math::Vector;
-use wars_core::Who;
+use wars_core::{BurstKind, Who};
 
 use super::{Flying, HARMLESS, LIES};
 use crate::{Blow, Event, STEP, Soil, collapse::Collapse, people::Target};
@@ -19,6 +19,8 @@ const BACK: f32 = 0.3;
 /// Share of its energy that each touch of rubble takes over, and speed that is left after it.
 const AT_RUBBLE: f32 = 0.2;
 const ASIDE: f32 = 0.96;
+/// It goes off this many seconds after somebody threw it, or before that where it stops.
+const FUSE: f32 = 4.0;
 
 impl Flying {
     /// Comes down on something flat. `velocity` is how it arrives.
@@ -51,8 +53,13 @@ impl Flying {
         let here = self.missile.at;
         let left_plot =
             here.x.clamp(low.x, high.x) != here.x || here.z.clamp(low.z, high.z) != here.z;
-        if speed < RESTS || left_plot {
+        if left_plot {
             self.lies = Some(LIES);
+            return None;
+        }
+        if speed < RESTS || self.age > FUSE {
+            self.bursts = Some(BurstKind::Strike);
+            self.gone = true;
             return None;
         }
         let ahead = self.missile.velocity / speed;

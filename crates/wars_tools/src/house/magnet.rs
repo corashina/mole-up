@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::{Owner, Parcel};
+use wars_core::{BurstKind, Owner, Parcel};
 
 use crate::{
     Body, Context, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Reach, Readiness, STEP,
@@ -11,7 +11,7 @@ const HUMS: f32 = 2.5;
 const PULLS: f32 = 1.4;
 /// It keeps a machine for this long, in seconds.
 const KEEPS: f32 = 14.0;
-const COOLS: f32 = 12.0;
+const COOLS: f32 = 80.0;
 /// Share of the times that it goes for a machine, if there is one.
 const BORROWS: f32 = 0.5;
 /// Seconds until it looks again after it found nothing.
@@ -56,8 +56,8 @@ enum State {
     Cooling(f32),
 }
 
-/// Pulls a machine of the other side over the fence for a while, or furniture through the wall. It
-/// chooses by itself.
+/// Sends lightning to something metal, and then pulls it over: a machine of the other side for a
+/// while, or furniture through the wall. It chooses by itself.
 #[derive(Debug)]
 pub(crate) struct Magnet {
     state: State,
@@ -193,6 +193,11 @@ impl Gadget for Magnet {
                 // It can have moved, or be gone.
                 self.state = metal(cx, found.at()).map_or(end, |found| {
                     cx.happens(Item::Magnet, Moment::Fires, at);
+                    cx.orders.push(Order::Burst {
+                        kind: BurstKind::Lightning,
+                        owner: cx.owner,
+                        at: found.at(),
+                    });
                     State::Pulling(found, 0.0)
                 });
             }
@@ -255,7 +260,7 @@ impl Gadget for Magnet {
                 id: self.id,
                 item: Item::Magnet,
                 at: found.at(),
-                radius: 0.0,
+                radius: BurstKind::Lightning.blast().reach,
                 left,
             });
         }

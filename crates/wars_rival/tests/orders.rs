@@ -147,7 +147,7 @@ fn they_attack_the_place_that_you_show_them_until_it_is_gone() {
 fn they_use_your_tool_and_throw_rocks_while_it_is_not_ready() {
     let mut garden = Garden::new(Character::son(), &[Item::Gnomes, Item::Hose]);
     garden.attack(Tool::Item(Item::Gnomes), TARGETS[1]);
-    garden.run(60.0);
+    garden.run(100.0);
     let gnomes = garden.shots(Load::Gnome).len();
     let rocks = garden.shots(Load::Rock).len();
     assert!(
@@ -161,7 +161,7 @@ fn they_fire_the_slingshot_and_let_go_of_it_for_something_else() {
     let mut garden = Garden::new(Character::son(), &[Item::Slingshot]);
     let slingshot = Item::Slingshot;
     garden.attack(Tool::Item(slingshot), TARGETS[1]);
-    garden.run(20.0);
+    garden.run(60.0);
     assert!(garden.shots(Load::FlowerPot).len() >= 2);
     garden.helper.ask(Command::Repair);
     garden.run(2.0);
@@ -196,8 +196,8 @@ fn they_pester_the_neighbour_but_not_on_the_ground() {
 fn they_keep_the_machines_going() {
     let mut garden = Garden::new(Character::son(), &[Item::Catapult, Item::Laser]);
     garden.helper.ask(Command::Machines);
-    // It takes more than half a minute to wind up again.
-    garden.run(60.0);
+    // It takes more than a minute to wind up again.
+    garden.run(100.0);
     assert!(garden.tools.is_on(YOU, Item::Laser));
     let stones = garden.shots(Load::Stone).len();
     assert!(stones >= 2, "{stones} stones");
