@@ -11,8 +11,9 @@ const COMES_AFTER: f32 = 10.0;
 const IN_SIGHT: f32 = 4.0;
 /// The attacked side is warned this long before the load lands, in seconds.
 const HEARD: f32 = 5.0;
-/// Height in metres and speed in metres per second.
-const HEIGHT: f32 = 25.0;
+/// Heights in metres by [`Owner::index`], so that two planes never meet, and speed in metres per
+/// second.
+const HEIGHTS: [f32; 2] = [25.0, 30.0];
 const SPEED: f32 = 18.0;
 /// Of its load, which does not fall through a small hole, in metres.
 const HALF_WIDTH: f32 = 0.6;
@@ -52,9 +53,13 @@ impl Plane {
         plane
     }
 
+    fn height(&self) -> f32 {
+        HEIGHTS[self.owner.index()]
+    }
+
     /// Where the load leaves the plane. It falls straight down.
     pub(crate) fn hatch(&self) -> Vec3 {
-        self.at.with_y(HEIGHT)
+        self.at.with_y(self.height())
     }
 
     /// Finds what is below now: a roof can be gone since the call.
@@ -67,7 +72,7 @@ impl Plane {
     /// Seconds until the load lands.
     #[must_use]
     pub fn lands_in(&self) -> f32 {
-        self.left + libm::sqrtf(2.0 * (HEIGHT - self.at.y) / GRAVITY)
+        self.left + libm::sqrtf(2.0 * (self.height() - self.at.y) / GRAVITY)
     }
 
     /// Whether the attacked side knows about it.

@@ -3,7 +3,7 @@ use wars_core::Owner;
 
 use super::{
     Visit,
-    vehicle::{STREET, Stage, Vehicle},
+    vehicle::{Lane, Stage, Vehicle},
 };
 use crate::{
     Context, Effect, Input, Item, Model, Moment, Order, Part, Person, STEP, Solid, Threat,
@@ -31,6 +31,11 @@ const PARTS: u32 = 14;
 const WAVE: f32 = 0.07;
 /// Places to stop beside the marked one, in metres towards the fence.
 const TRIES: [f32; 4] = [0.0, 3.0, 6.0, 9.0];
+
+/// The water lands at most this far from the middle along x, and between these distances from the
+/// fence, in metres. So the mud always gets below a room of the house.
+const ASIDE: f32 = 8.0;
+const DEEP: [f32; 2] = [5.0, 19.0];
 
 /// Turns the ground to mud, so that the house above it sinks.
 #[derive(Clone, Copy, Debug)]
@@ -61,18 +66,24 @@ impl WaterTruck {
     }
 }
 
+/// The closest place on the lawn from where water runs below the house of `side`.
+fn beside_house(side: Owner, mark: Vec3) -> Vec3 {
+    let x = mark.x.clamp(-ASIDE, ASIDE);
+    let deep = (mark.z * side.sign()).clamp(DEEP[0], DEEP[1]);
+    Vec3::new(x, 0.0, deep * side.sign())
+}
+
 impl Visit for WaterTruck {
     const ITEM: Item = Item::WaterTruck;
 
     fn new(_caller: &Person, mark: Vec3, cx: &mut Context) -> Self {
-        let mark = mark.with_y(0.0);
-        let side = if mark.x < 0.0 { -1.0 } else { 1.0 };
+        let mark = beside_house(cx.owner.other(), mark);
+        let lane = Lane::new(cx.owner, mark, cx.traffic);
         let toward_fence = cx.owner.sign();
         // It stops where the house is not in the way of the jet.
         let options = TRIES.map(|aside| {
             let z = mark.z + toward_fence * aside;
-            let z = if z * mark.z > 0.0 { z } else { 0.0 };
-            let stand = Vec3::new(side * STREET, 0.0, z);
+            let stand = lane.stand(if z * mark.z > 0.0 { z } else { 0.0 });
             let nozzle = stand + Vec3::Y * NOZZLE;
             let lands = cx.world.ray(nozzle, mark - Vec3::Y * 0.1).unwrap_or(mark);
             (stand, lands.with_y(0.0))
@@ -83,7 +94,7 @@ impl Visit for WaterTruck {
             .unwrap_or((mark, mark));
         Self {
             owner: cx.owner,
-            vehicle: Vehicle::new(stand, -cx.owner.sign(), COMES),
+            vehicle: lane.send(stand, COMES),
             at,
             id: cx.new_id(),
         }
@@ -119,7 +130,7 @@ impl Visit for WaterTruck {
                 }
             }
         } else if now < -POURS && matches!(self.vehicle.stage, Stage::Working { .. }) {
-            self.vehicle.leave();
+            self.vehicle.leave(cx.traffic);
             cx.happens(Item::WaterTruck, Moment::Ends, self.vehicle.middle());
         }
         !self.vehicle.gone()
@@ -145,6 +156,9 @@ impl Visit for WaterTruck {
     }
 
     fn show(&self, out: &mut Vec<Part>) {
+        if !self.vehicle.in_sight() {
+            return;
+        }
         let base = self.vehicle.position();
         out.push(Part::new(Model::WaterTruck, base, self.vehicle.yaw()));
         let Some(share) = self.pouring() else { return };
@@ -156,11 +170,15 @@ impl Visit for WaterTruck {
         out.extend((0..PARTS).map(|i| Part::between(Model::Water, joint(i), joint(i + 1))));
     }
 
-    fn vehicle(&mut self) -> Option<&mut Vehicle> {
+    fn vehicle(&self) -> Option<&Vehicle> {
+        Some(&self.vehicle)
+    }
+
+    fn vehicle_mut(&mut self) -> Option<&mut Vehicle> {
         Some(&mut self.vehicle)
     }
 
     fn solid(&self) -> Option<Solid> {
-        Some(self.vehicle.solid(Self::ITEM, self.owner))
+        self.vehicle.solid(Self::ITEM, self.owner)
     }
 }

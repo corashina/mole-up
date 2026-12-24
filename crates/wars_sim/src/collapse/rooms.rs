@@ -1,8 +1,13 @@
 //! Decides which rooms still stand. A room that has lost its own support, and that its neighbours
 //! can't carry, creaks for a while. Then it breaks off and falls, and the others stay up.
+//!
+//! Moles and the water truck undermine the room on the ground floor that is closest to them. That
+//! room gives way however wide it is, takes the one above it along, and no other. Only a post
+//! saves it.
 
 use rapier3d::prelude::*;
 use wars_core::{GRAVITY, Owner};
+use wars_levels::{PartKind, Room};
 
 use super::{Collapse, PULL, SINK, SQUEEZE};
 use crate::{Event, STEP, random::random, soil::Soil};
@@ -24,9 +29,6 @@ const RUIN: f32 = 0.35;
 /// share of their width.
 const MARGIN: f32 = 0.4;
 const NARROW: f32 = 0.12;
-/// A room with moles below its corner falls when less than this share of its footings has soil, also
-/// if the rest, or the room above, could still balance it.
-const CORNER_LOST: f32 = 0.5;
 /// A footing with less than this share of its soil holds nothing up.
 const LEAST_FOOTING: f32 = 0.2;
 /// While a room stands or creaks without anything breaking, it is looked at once in this many
@@ -34,6 +36,13 @@ const LEAST_FOOTING: f32 = 0.2;
 const TURNS: u32 = 6;
 /// Damage that the joints of a room have at the end of its creaking.
 const CREAKING: f32 = 0.9;
+/// For so long after a room is undermined or falls by that, in seconds, the rooms around it don't
+/// tip over, and their joints give a little instead of breaking. By then its rubble lies still. A
+/// hit or an explosion ends it, so those do as much as ever.
+const BRACED: f32 = 12.0;
+/// An undermined room takes the walls to its neighbours along if it is, together with the room
+/// above it, less than this share of the house. So every house loses about as much.
+const SMALL: f32 = 0.2;
 /// How far a post reaches, and the area of footing that it stands for in square metres.
 const POST_REACH: f32 = 1.2;
 const POST: f32 = 0.5;
@@ -68,14 +77,18 @@ pub struct RoomState {
     storey: usize,
     /// Seconds for which it has been creaking.
     creaked: f32,
-    /// It was never balanced on its own, not even in the finished house. So it stands as long as
-    /// its joints to the rooms around it carry its weight.
+    /// It is not balanced on its own: not even in the finished house, or not since the ground went
+    /// from below the room beside it. So it stands as long as its joints to the rooms around it
+    /// carry its weight.
     leans: bool,
     /// Extra seconds before it falls.
     later: f32,
     /// Seconds that it hangs on for because other rooms fell first.
     waits: f32,
-    /// Moles took ground below its corner.
+    /// The room on the ground floor that its middle lies above.
+    above: Option<usize>,
+    /// Moles or a lot of water took its hold on the ground. Only a post still holds it up, however
+    /// much of its footings is left and however well its neighbours could carry it.
     undermined: bool,
     /// The post that holds it up.
     pub post: Option<Vector>,
@@ -119,6 +132,27 @@ impl Collapse {
             floors.dedup_by(|a, b| (*a - *b).abs() < 0.5);
             floors.len()
         };
+        // The smaller one, when its middle lies above the wall between two rooms.
+        let above = |i: usize| {
+            if below(i) == 0 {
+                return None;
+            }
+            let (owner, room) = &rooms[i];
+            let within = |r: &Room, axis: usize| {
+                let middle = (room.min[axis] + room.max[axis]) / 2.0;
+                (r.min[axis]..=r.max[axis]).contains(&middle)
+            };
+            let area = |j: &usize| {
+                let r = &rooms[*j].1;
+                (r.max[0] - r.min[0]) * (r.max[2] - r.min[2])
+            };
+            let under = |j: &usize| {
+                let (whose, r) = &rooms[*j];
+                whose == owner && below(*j) == 0 && within(r, 0) && within(r, 2)
+            };
+            let lower = (0..rooms.len()).filter(under);
+            lower.min_by(|a, b| area(a).total_cmp(&area(b)))
+        };
         let mut states: Vec<RoomState> = rooms
             .iter()
             .enumerate()
@@ -134,6 +168,7 @@ impl Collapse {
                 leans: false,
                 later: random(i as i32, 0, 7) * CHANCE_LATER,
                 waits: 0.0,
+                above: above(i),
                 undermined: false,
                 post: None,
             })
@@ -174,6 +209,7 @@ impl Collapse {
         self.check_posts(soil);
         let mut sections = self.sections();
         self.find_held(&mut sections);
+        self.brace_neighbours(&mut sections);
 
         let mut falling = vec![false; self.rooms.len()];
         for s in sections.iter().filter(|s| s.main && !s.held) {
@@ -204,6 +240,9 @@ impl Collapse {
 
     /// Moves the time of creaking rooms on.
     fn creak(&mut self) {
+        for left in &mut self.braced {
+            *left = (*left - STEP).max(0.0);
+        }
         let lowest = Owner::BOTH.map(|owner| {
             let creaks = |r: &&RoomState| {
                 r.owner == owner && matches!(r.status, RoomStatus::Cracking { .. })
@@ -332,7 +371,7 @@ impl Collapse {
         if section.main && self.rooms[section.room].post.is_some() {
             return true;
         }
-        if section.main && self.lost_its_corner(section) {
+        if section.main && self.lost_its_hold(section.room, sections) {
             return false;
         }
         if held_force(sections, supports) < section.mass * GRAVITY {
@@ -353,23 +392,79 @@ impl Collapse {
             })
     }
 
-    fn lost_its_corner(&self, section: &Section) -> bool {
-        let (mut left, mut all) = (0.0, 0.0);
-        for &i in &section.pieces {
-            left += self.pieces[i].footing;
-            all += self.structure.pieces[i].foot_area;
+    /// Keeps an undermined room from taking the rooms around it along. Those that lose no more than
+    /// their balance by it lean on their joints from then on.
+    fn brace_neighbours(&mut self, sections: &mut [Section]) {
+        // Each pass can show more of them, because a leaning room now holds others up.
+        while self.braced != [0.0; 2] {
+            let mut found = false;
+            for s in sections.iter().filter(|s| s.main && !s.held) {
+                let room = &self.rooms[s.room];
+                if self.braced[room.owner.index()] > 0.0
+                    && room.status == RoomStatus::Standing
+                    && !room.leans
+                    && !self.lost_its_hold(s.room, sections)
+                {
+                    self.rooms[s.room].leans = true;
+                    found = true;
+                }
+            }
+            if !found {
+                return;
+            }
+            self.find_held(sections);
         }
-        self.rooms[section.room].undermined && left < all * CORNER_LOST
     }
 
-    /// Notes that moles dig below this corner of a house.
-    pub fn undermine(&mut self, owner: Owner, corner: Vector) {
-        let near = |at: f32, min: f32, max: f32| at > min - 0.3 && at < max + 0.3;
-        for room in self.rooms.iter_mut().filter(|room| room.owner == owner) {
-            room.undermined |= room.storey == 0
-                && near(corner.x, room.min.x, room.max.x)
-                && near(corner.z, room.min.z, room.max.z);
+    /// Which rooms stand beside a room that was undermined just now, or nothing if none was.
+    pub(super) fn braced_rooms(&self) -> Vec<bool> {
+        if self.braced == [0.0; 2] {
+            return Vec::new();
         }
+        let undermined = |r: usize| self.rooms[r].undermined;
+        let stays = |room: &RoomState| {
+            self.braced[room.owner.index()] > 0.0
+                && !room.undermined
+                && !room.above.is_some_and(undermined)
+        };
+        self.rooms.iter().map(stays).collect()
+    }
+
+    /// Whether a room is undermined, or lies above one that is and that no post holds.
+    fn lost_its_hold(&self, room: usize, sections: &[Section]) -> bool {
+        let held = |r: usize| sections.iter().any(|s| s.main && s.held && s.room == r);
+        let room = &self.rooms[room];
+        let gives_way = |r: usize| self.rooms[r].undermined && !held(r);
+        room.undermined || room.above.is_some_and(gives_way)
+    }
+
+    /// Takes the hold on the ground from the room on the ground floor that is closest to a place
+    /// on the lawn, seen from above. Rooms farther away than `reach` keep it.
+    pub(crate) fn undermine(&mut self, at: Vector, reach: f32) {
+        let far = |room: &RoomState| {
+            at.with_y(0.0)
+                .distance(at.clamp(room.min, room.max).with_y(0.0))
+        };
+        let closest = self
+            .rooms
+            .iter_mut()
+            .filter(|room| room.storey == 0 && room.status != RoomStatus::Fallen)
+            // A chimney is not worth a visit.
+            .filter(|room| !room.id.ends_with(".stack") && far(room) <= reach)
+            .min_by(|a, b| far(a).total_cmp(&far(b)));
+        if let Some(room) = closest.filter(|room| !room.undermined) {
+            room.undermined = true;
+            self.braced[room.owner.index()] = BRACED;
+            self.check_support = true;
+        }
+    }
+
+    /// Whether a room and the one above it are a small part of their house.
+    fn is_small(&self, room: usize) -> bool {
+        let low = self.rooms[room].above.unwrap_or(room);
+        let both = (0..self.rooms.len()).filter(|&r| r == low || self.rooms[r].above == Some(low));
+        let mass: f32 = both.map(|r| self.rooms[r].mass).sum();
+        mass < self.weight[self.rooms[room].owner.index()] * SMALL
     }
 
     /// Cracks the joints between a creaking room and those that stay.
@@ -380,10 +475,16 @@ impl Collapse {
                 continue;
             };
             let worn = CREAKING * room.creaked / (room.creaked + left);
+            let clean = self.lost_its_hold(section.room, sections) && !self.is_small(section.room);
             for &i in &section.pieces {
                 for l in self.first_link[i]..self.first_link[i + 1] {
                     let link = self.links[l];
-                    if self.room_of[link.other] != section.room {
+                    let other = self.room_of[link.other];
+                    // A wall of a large undermined room stays with the room on its other side.
+                    if clean && self.structure.pieces[i].shared.contains(&other) {
+                        continue;
+                    }
+                    if other != section.room {
                         let damage = &mut self.bonds[link.bond].damage;
                         *damage = damage.max(worn);
                     }
@@ -428,10 +529,18 @@ impl Collapse {
             return;
         }
 
+        let mut braced = self.braced;
         let mut leaves = vec![false; self.pieces.len()];
         for (section, _) in sections.iter().zip(&drops).filter(|(_, d)| **d) {
+            let lost = self.lost_its_hold(section.room, sections);
+            if section.main && lost {
+                braced[self.rooms[section.room].owner.index()] = BRACED;
+            }
+            let takes_walls = lost && self.is_small(section.room);
             for &i in &section.pieces {
-                leaves[i] = !self.stays_with_neighbour(i, sections, &section_of);
+                // Footings stay in the ground below the walls of the room next door.
+                let taken = takes_walls && self.structure.pieces[i].kind != PartKind::Footing;
+                leaves[i] = taken || !self.stays_with_neighbour(i, sections, &section_of);
             }
         }
         let mut broken = Vec::new();
@@ -459,6 +568,8 @@ impl Collapse {
         for group in self.groups_joined(|i| leaves[i], |_, _| true) {
             self.let_go(&group, events);
         }
+        // Letting go of pieces ends this, as a hit does.
+        self.braced = braced;
         self.check_support = true;
     }
 
@@ -551,10 +662,10 @@ impl Collapse {
         self.rooms[room].status != RoomStatus::Fallen && self.post_stands(soil, room, at)
     }
 
-    /// Whether there is something below a post: soil, or a room that has not fallen.
+    /// Whether there is something below a post: soil, also mud, or a room that has not fallen.
     fn post_stands(&self, soil: &Soil, room: usize, at: Vector) -> bool {
         let below = Vector::new(at.x, self.rooms[room].min.y - 0.5, at.z);
-        let on_soil = soil.hold(below) > 0.5;
+        let on_soil = soil.hold(below) > 0.0;
         on_soil
             || self
                 .room_at(below)

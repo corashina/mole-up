@@ -180,3 +180,31 @@ fn table() {
         println!("{:16} {house:5} | {}", item.id(), cells.join("| "));
     });
 }
+
+/// Whatever a player pays for must change something. The other tools help, and say so in the shop.
+#[test]
+fn nothing_that_breaks_houses_is_ever_wasted() {
+    let least = [
+        (Item::Moles, 0.05),
+        (Item::WaterTruck, 0.05),
+        (Item::Crane, 0.005),
+        (Item::Plane, 0.005),
+        (Item::FryingPan, 0.001),
+    ];
+    let places = [PLACES[0], PLACES[2], PLACES[3]];
+    let jobs: Vec<_> = least
+        .into_iter()
+        .flat_map(|(item, least)| (0..HOUSES).map(move |house| (item, least, house)))
+        .collect();
+    each(&jobs, |&(item, least, house)| {
+        for (name, target) in places {
+            let did = use_once(house, item, target);
+            // A pan can fly in at an open window.
+            assert!(
+                did.damage >= least || item == Item::FryingPan && did.landed == 0,
+                "{item:?} at house {house}, {name}: {}",
+                did.damage
+            );
+        }
+    });
+}
