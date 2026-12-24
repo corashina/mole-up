@@ -332,6 +332,8 @@ pub struct Collapse {
     /// Seconds for which a piece stays soft from water. Empty when everything is dry.
     wet: Vec<f32>,
     room_turn: u32,
+    /// Seconds for which an undermined room does not take others along, by `Owner::index`.
+    braced: [f32; 2],
     /// Too many bodies are moving to add more.
     crowded: bool,
     /// Every body before the last physics step, by [`index`].
@@ -508,6 +510,7 @@ impl Collapse {
             room_of,
             wet: Vec::new(),
             room_turn: 0,
+            braced: [0.0; 2],
             crowded: false,
             before: vec![Before {
                 pose: Pose::IDENTITY,
@@ -837,6 +840,8 @@ impl Collapse {
     fn wear_bonds(&mut self) -> Vec<usize> {
         let mut chunk_breaks = if self.crowded { 0 } else { BREAKS_PER_STEP };
         let mut broken = Vec::new();
+        let braced = self.braced_rooms();
+        let braced = |i: usize| braced.get(self.room_of[i]) == Some(&true);
         for (i, (state, bond)) in self.bonds.iter_mut().zip(&self.structure.bonds).enumerate() {
             let (a, b) = (&self.pieces[bond.a], &self.pieces[bond.b]);
             let standing = a.body == self.base;
@@ -857,7 +862,10 @@ impl Collapse {
             let limit = state.strength * (across + along * bond.stacked.abs());
             let stress = force.abs() / limit * if standing { 1.0 } else { CHUNK_WEAKNESS };
             state.strain = stress.min(1.0) * 0.6 + state.damage * 0.4;
-            if stress > WEAR_FROM {
+            if stress > WEAR_FROM && standing && braced(bond.a) && braced(bond.b) {
+                // It gives a little and carries its new load from then on.
+                state.rest += force - force.signum() * limit * WEAR_FROM;
+            } else if stress > WEAR_FROM {
                 state.damage += (stress - 0.75).min(3.0) * WEAR * STEP;
                 if state.damage >= 1.0 && (standing || chunk_breaks > 0) {
                     chunk_breaks -= usize::from(!standing);
@@ -1007,6 +1015,7 @@ impl Collapse {
 
     /// Turns pieces that hang together into one falling body.
     fn let_go(&mut self, group: &[usize], events: &mut Vec<Event>) {
+        self.braced[self.house(group[0])] = 0.0;
         let mass: f32 = group.iter().map(|&i| self.structure.pieces[i].mass).sum();
         let n = group.len() as f32;
         let sunk = |i: usize| self.pieces[i].sag - self.pieces[i].rest_sag;

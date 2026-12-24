@@ -375,6 +375,8 @@ impl Sim {
         if self.soil.soak(at, radius) {
             self.house.soil_softened(&self.soil);
         }
+        // More water on old mud counts too.
+        self.house.puddle(at, radius);
     }
 
     /// Water in the ground, for drawing.

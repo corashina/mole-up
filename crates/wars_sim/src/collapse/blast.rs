@@ -17,6 +17,11 @@ const THROW_REACH: f32 = 1.5;
 const THROW: f32 = 6.7;
 /// Rubble of this weight gets half that speed, in kilograms.
 const HEAVY: f32 = 400.0;
+/// A puddle that reaches this far takes the hold of the closest room, in metres. The water truck
+/// makes one, and a burst of water does not.
+const PUDDLE: f32 = 3.0;
+/// The water has to get below the footings, which are this deep in metres.
+const FOOTINGS: f32 = 1.0;
 
 impl Collapse {
     /// Breaks and throws what is close to an explosion.
@@ -59,6 +64,10 @@ impl Collapse {
         }
         self.measure_footing(soil);
         self.report_cracks(&broken, events);
+        for &bond in &broken {
+            let house = self.house(self.structure.bonds[bond].a);
+            self.braced[house] = 0.0;
+        }
         self.review_rooms(soil, true, events);
         self.split(&hit);
         self.throw(at, reach * THROW_REACH, power);
@@ -91,5 +100,14 @@ impl Collapse {
     pub fn soil_softened(&mut self, soil: &Soil) {
         self.measure_footing(soil);
         self.check_support = true;
+    }
+
+    /// Lets water stand around a place on the lawn. A large puddle takes the hold of the room
+    /// beside it.
+    pub(crate) fn puddle(&mut self, at: Vector, radius: f32) {
+        if radius >= PUDDLE {
+            let reach = (radius * radius - FOOTINGS * FOOTINGS).sqrt();
+            self.undermine(at, reach);
+        }
     }
 }
