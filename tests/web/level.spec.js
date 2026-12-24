@@ -48,18 +48,22 @@ test("a player who pauses right after the end still gets the result", async ({ p
   await hurry(page);
   await startFight(page);
   await attack(page);
+  const { winner } = await state(page);
+  expect(winner).not.toBeNull();
   // The last pieces are still falling, and the result has not come up by itself.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Pick another house" })).toBeVisible({ timeout: 2_000 });
   await expect(page.getByRole("button", { name: "Leave this fight" })).toBeHidden();
-  const { winner, theirs } = await state(page);
-  expect(winner).not.toBeNull();
   const [result, money] = await page.evaluate((key) => {
     const { houses, money } = JSON.parse(localStorage.getItem(key).slice(9)).data;
     return [houses.garden_shed, money];
   }, PROGRESS);
   expect(result.completed).toBe(winner === "you");
-  expect(result.best_collapse_percent).toBeGreaterThan(theirs * 100 - 5);
+  // The house goes on falling behind the result, so only the result itself says what was saved.
+  await expect(page.locator("body")).toContainText(`Their house${result.best_collapse_percent}% down`);
+  if (winner === "you") {
+    expect(result.best_collapse_percent).toBeGreaterThanOrEqual(70);
+  }
   expect(money).toBeGreaterThan(0);
 
   // The shop lies over the result, and must not end the fight a second time.
