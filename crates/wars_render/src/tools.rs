@@ -7,7 +7,7 @@ use wars_art::mesh::Mesh;
 use wars_art::shader::MAX_JOINTS;
 use wars_art::things::{self, ThingKind};
 use wars_art::tools::hands::{self, Hand, Hold};
-use wars_art::tools::{catapult, drops, phone, plane, repair};
+use wars_art::tools::{catapult, drops, phone, plane, repair, storm};
 use wars_art::{ao, coarse};
 
 use crate::cast::Cast;
@@ -144,16 +144,18 @@ pub enum Shape {
     Phone,
     Plank,
     Hammer,
+    Storm,
 }
 
 impl Shape {
-    const TOOLS: [Self; 6] = [
+    const TOOLS: [Self; 7] = [
         Self::Catapult,
         Self::Plane,
         Self::Hands,
         Self::Phone,
         Self::Plank,
         Self::Hammer,
+        Self::Storm,
     ];
 
     fn all() -> impl Iterator<Item = Self> {
@@ -172,6 +174,8 @@ impl Shape {
             Self::Phone => phone::build(),
             Self::Plank => repair::plank(),
             Self::Hammer => repair::hammer(),
+            // Its parts overlap in the model, and shade would leave blots.
+            Self::Storm => return storm::build(),
         };
         ao::bake(&mut mesh, 0.1, 0.8, 0.7);
         mesh
@@ -285,7 +289,8 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
+        // The clouds of a storm have taken the sun already.
+        if shape == Shape::Storm || matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.rough)

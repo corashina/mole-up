@@ -5,7 +5,7 @@ use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
     HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES, MOST_CARRIED,
     MOST_PLANKS, Model, Order, Part, Person, Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
-    Solid, Supply, Threat, Tool, Tuning, Use, Way,
+    Solid, Storm, Supply, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     auto::Dice,
     calls::Vehicle,
@@ -575,6 +575,11 @@ impl Tools {
             slot.gadget.animals(&mut out);
         }
         out
+    }
+
+    /// The storms that somebody ordered and that are there now, at most one for each side.
+    pub fn storms(&self) -> impl Iterator<Item = Storm> + '_ {
+        self.slots.iter().filter_map(|slot| slot.gadget.storm())
     }
 
     /// Everything that a dog can steal now, on both sides.

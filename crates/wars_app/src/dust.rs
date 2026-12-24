@@ -123,6 +123,16 @@ fn of_tool(event: &Used) -> Option<Cloud> {
             at,
             ..
         } => (Burst::Crash(0.02), at),
+        Used::Used {
+            item: Item::Storm,
+            moment,
+            at,
+            ..
+        } => match moment {
+            Moment::Fires => (Burst::Sparks, at),
+            Moment::Works | Moment::Stopped => (Burst::Crash(0.5), at),
+            _ => return None,
+        },
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {
             (Burst::Splinters(palette::WOOD_LIGHT), at)
         }

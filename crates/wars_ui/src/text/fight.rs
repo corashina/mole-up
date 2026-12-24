@@ -112,17 +112,20 @@ pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
             Item::Crane => "Hit it there",
             Item::WaterTruck => "Pour it there, best at a corner",
             Item::Pizza => "Order now, they pay",
+            Item::Storm => "Let the storm walk there",
             _ => "Drop it there",
         }
         .to_owned(),
         PhoneLine::OnItsWay(0) => match item {
             Item::Crane | Item::WaterTruck => "Hard at work",
             Item::Pizza => "At their door",
+            Item::Storm => "Look at that!",
             _ => "Look up!",
         }
         .to_owned(),
         PhoneLine::OnItsWay(seconds) => match item {
             Item::Pizza => format!("Rings in {seconds}"),
+            Item::Storm => format!("Tornado in {seconds}"),
             Item::WaterTruck => format!("Pours in {seconds}"),
             _ => format!("Lands in {seconds}"),
         },
@@ -190,6 +193,7 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Dog => "Thieving dog",
         Item::Goats => "Hungry goats",
         Item::Bees => "Bees",
+        Item::Storm => "Tornado",
     }
 }
 
@@ -199,6 +203,7 @@ pub fn threat_advice(threat: ThreatValues) -> Option<&'static str> {
         Item::Moles => "Throw a rock at the newest molehill",
         Item::Dog | Item::Goats => "Throw a rock beside them",
         Item::Bees => "Run, or put a wall in between",
+        Item::Storm => "Blow it away with a leaf blower, or run",
         _ if threat.on_you => RUN,
         Item::Crane | Item::WaterTruck => "Throw rocks at the driver!",
         Item::Pizza => "Go there, or you pay for it",

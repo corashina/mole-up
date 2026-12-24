@@ -9,7 +9,7 @@ use std::f32::consts::TAU;
 
 /// Adds a tone whose pitch goes from `from` to `to` hertz, evenly to the ear. `shape` is its
 /// loudness and gets the share of the time that has passed.
-fn slide(
+pub(super) fn slide(
     target: &mut [f32],
     at: f32,
     length: f32,
