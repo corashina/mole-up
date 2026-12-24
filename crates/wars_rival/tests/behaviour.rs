@@ -671,3 +671,74 @@ fn a_machine_that_works_by_itself_is_switched_on_once() {
     assert_eq!(times, 1);
     assert!(garden.tools.is_on(ME, Item::TennisMachine));
 }
+
+/// Everything waits in a row at the back of the garden, as in the shed of a real house.
+fn stalls(owner: Owner) -> [Vec3; 6] {
+    std::array::from_fn(|i| common::turned(owner, Vec3::new(-8.0 + 1.2 * i as f32, 0.0, 19.5)))
+}
+
+#[test]
+fn machines_from_the_shed_are_carried_out_before_the_battle_begins() {
+    const MACHINES: [Item; 4] = [
+        Item::Catapult,
+        Item::Laser,
+        Item::TennisMachine,
+        Item::Slingshot,
+    ];
+    for seed in 0..4 {
+        let who = Character {
+            likes: &[
+                ("catapult", 1.0),
+                ("laser", 0.9),
+                ("tennis_machine", 0.8),
+                ("slingshot", 0.7),
+            ],
+            ..Character::pensioner()
+        };
+        let mut garden = Garden::with(who, seed);
+        garden.tools = common::tools_with(1, Kit::new(MACHINES));
+        garden.tools.stow(Owner::BOTH.map(stalls));
+        garden.rival.keep_peace();
+        let mut seconds = 0.0;
+        while garden.tools.waiting(ME).count() > 0 {
+            assert!(
+                seconds < 90.0,
+                "{:?} still wait",
+                garden.tools.waiting(ME).collect::<Vec<_>>()
+            );
+            garden.run(1.0);
+            seconds += 1.0;
+        }
+        println!("{seconds} s for {} machines", MACHINES.len());
+        for item in MACHINES {
+            let place = garden.tools.place(ME, item).expect("it is there");
+            let usual = garden.tools.usual_place(ME, item).expect("it has one");
+            assert!(
+                place.distance(usual) < 1.0,
+                "{item:?} at {place}, not {usual}"
+            );
+        }
+        garden.run(20.0);
+        let on = MACHINES.iter().any(|item| garden.tools.is_on(ME, *item));
+        assert!(garden.orders.is_empty() && !on, "it is still quiet");
+        garden.rival.end_peace(1.0);
+        garden.run(40.0);
+        assert!(!garden.orders.is_empty(), "now they fight");
+    }
+}
+
+#[test]
+fn a_machine_that_was_dropped_is_picked_up_again() {
+    let mut garden = Garden::new(3);
+    garden.tools.stow(Owner::BOTH.map(stalls));
+    garden.rival.keep_peace();
+    while garden.tools.moves(ME).is_none() {
+        garden.run(0.1);
+    }
+    garden.run(1.0);
+    assert!(garden.rival.knock_over());
+    garden.run(0.5);
+    assert_eq!(garden.tools.moves(ME), None);
+    garden.run(25.0);
+    assert!(!garden.tools.waits(ME, Item::Catapult));
+}

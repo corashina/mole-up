@@ -25,6 +25,8 @@ pub struct Start {
     pub seed: u64,
     /// What the player knows already.
     pub lessons: Lessons,
+    /// Whether a scene comes first. Nobody wants to see it again in the next try.
+    pub scene: bool,
 }
 
 enum Stage {
@@ -112,8 +114,10 @@ impl Loading {
                     kits,
                     seed,
                     lessons,
+                    scene,
                 }) => {
-                    let playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
+                    let mut playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
+                    playing.begin(houses, rules, scene);
                     (Stage::Draw, Progress::Ready(Box::new(playing)))
                 }
             },

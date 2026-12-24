@@ -19,6 +19,8 @@ const REACTION: f32 = 1.0;
 const HAND: f32 = 4.0;
 /// Seconds after which the newcomer can pay for a plane.
 const RICH_AFTER: f32 = 30.0;
+/// The neighbour attacks after this many seconds, as in the game.
+const PEACE: f32 = 34.0;
 
 struct Houses<'a>(&'a Sim);
 
@@ -75,9 +77,16 @@ impl Fight {
         let campaign = wars_levels::campaign().expect("the levels load");
         let cottage = campaign.houses.iter().find(|h| h.id == "brick_cottage");
         let houses = [cottage.expect("it is there"); 2];
-        let sim = Sim::new(houses, &campaign.rules);
+        let mut sim = Sim::new(houses, &campaign.rules);
         let plot = Plot::new(houses, &campaign.rules);
         let yards = Owner::BOTH.map(Yard::new);
+        let mut tools = Tools::new(yards, seed);
+        tools.stow(Owner::BOTH.map(|owner| {
+            plot.stalls(owner, houses[owner.index()])
+                .map(Vector::from_array)
+        }));
+        let [back_x, back_z] = plot.back(Owner::You);
+        sim.stand_at(Vector::new(back_x, 0.0, back_z));
         let theirs = sim.pieces().iter().filter(|p| p.owner == Owner::Neighbour);
         let centres: Vec<Vector> = theirs.map(|p| p.centre()).collect();
         let low = centres
@@ -97,15 +106,17 @@ impl Fight {
             walls: vec![(low.with_y(0.0), high)],
             start: Vector::new(start_x, 0.0, start_z),
         };
+        let mut rival = Rival::new(
+            Owner::Neighbour,
+            Character::pensioner(),
+            ground,
+            u64::from(seed),
+        );
+        rival.keep_peace();
         Self {
             guide: Guide::new(&sim, Lessons::default()),
-            tools: Tools::new(yards, seed),
-            rival: Rival::new(
-                Owner::Neighbour,
-                Character::pensioner(),
-                ground,
-                u64::from(seed),
-            ),
+            tools,
+            rival,
             sim,
             jobs: Vec::new(),
             coins: 0,
@@ -135,6 +146,9 @@ impl Fight {
                 .collect();
         }
         self.steps += 1;
+        if self.steps == (PEACE / STEP) as u32 {
+            self.rival.end_peace(0.0);
+        }
         if keys.home {
             self.sim.go_home();
         }
@@ -255,7 +269,22 @@ fn obey(fight: &Fight, lesson: Lesson, tip: &Tip, seconds: f32, view: Intent) ->
             tools: still,
             ..Keys::default()
         },
-        Lesson::Stones
+        // The arrow leads around the house, and in the end to the other one.
+        Lesson::Front | Lesson::SetUp => {
+            let there = fight.sim.person().feet.z < 7.0;
+            let looks = tip.way.is_some_and(|way| way.degrees == 0);
+            Keys {
+                forward: if there { 0.0 } else { 1.0 },
+                tools: Intent {
+                    yaw: arrow,
+                    act: there && looks && seconds % 0.6 < 0.1,
+                    ..still
+                },
+                ..Keys::default()
+            }
+        }
+        Lesson::Fetch
+        | Lesson::Stones
         | Lesson::Load
         | Lesson::Pile
         | Lesson::Fix
@@ -372,6 +401,9 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
         let learnt = guide.take_learnt().expect("something was new");
         for lesson in [
             Lesson::Walk,
+            Lesson::Fetch,
+            Lesson::SetUp,
+            Lesson::Front,
             Lesson::Throw,
             Lesson::Damage,
             Lesson::Stones,
@@ -388,6 +420,7 @@ fn a_newcomer_who_believes_the_cards_uses_every_tool() {
 #[test]
 fn a_player_who_stands_still_and_throws_hears_about_more_than_walking() {
     let mut fight = Fight::new(1);
+    fight.sim.stand_at(Vector::new(0.0, 0.0, 5.0));
     let mut keys = Keys::default();
     while fight.seconds() < 60.0 {
         fight.step(&keys);

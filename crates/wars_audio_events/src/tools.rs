@@ -62,6 +62,7 @@ impl Sky {
             }),
             Event::PickedUp { owner, at, .. }
             | Event::Filled { owner, at, .. }
+            | Event::SetUp { owner, at, .. }
             | Event::SwitchedOn { owner, at, .. } => tell(Fight::Takes {
                 side: side(owner),
                 at: at.into(),

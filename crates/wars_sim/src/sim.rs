@@ -295,6 +295,11 @@ impl Sim {
         stands
     }
 
+    /// Puts you somewhere else before a fight. [`Sim::go_home`] still leads to the front garden.
+    pub fn stand_at(&mut self, feet: Vector) {
+        self.person = Person::new(feet);
+    }
+
     /// Says where the neighbour stands, so that things can hit them. `None` if nobody is there.
     pub fn set_neighbour(&mut self, feet: Option<Vector>) {
         self.neighbour = feet;

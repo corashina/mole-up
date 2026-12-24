@@ -77,6 +77,7 @@ pub(super) struct FightDisplay {
     prompt_done: HtmlElement,
     threats: [Threat; MAX_THREATS],
     bearing: HtmlElement,
+    top: Element,
     hints: Element,
     messages: Element,
     refusal: HtmlElement,
@@ -231,6 +232,7 @@ impl FightDisplay {
             prompt_done,
             threats,
             bearing,
+            top,
             hints,
             messages,
             refusal,
@@ -238,6 +240,11 @@ impl FightDisplay {
             down,
             down_text,
         })
+    }
+
+    /// The lane below the damage of both houses.
+    pub fn top(&self) -> &Element {
+        &self.top
     }
 
     /// Where the cards for new players go.
@@ -536,7 +543,7 @@ impl Place {
             Readiness::OnItsWay(seconds) => ("coming", 0, seconds.to_string()),
             Readiness::Broken => ("broken", 0, String::new()),
             Readiness::Empty => ("empty", 0, String::new()),
-            Readiness::Off => ("off", 0, String::new()),
+            Readiness::Off | Readiness::Stowed => ("off", 0, String::new()),
         };
         self.root.set_attribute("data-state", state)?;
         self.root

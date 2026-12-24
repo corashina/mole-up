@@ -53,6 +53,7 @@ pub fn tool_state(values: ToolValues) -> String {
         Readiness::OnItsWay(_) => "on its way",
         Readiness::Empty => "empty",
         Readiness::Off => "switched off",
+        Readiness::Stowed => "in the shed",
         Readiness::Ready if values.too_expensive => "not enough coins",
         Readiness::Ready => "ready",
     };
@@ -143,6 +144,13 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::SwitchOn(item) => {
             return format!("Switch on the {}", item.name().to_lowercase()).into();
         }
+        Prompt::CarryOut(item) => {
+            return format!("Carry the {}", item.name().to_lowercase()).into();
+        }
+        Prompt::SetUp => "Set it up here",
+        Prompt::NoRoom => "Too close to something else",
+        Prompt::TurnAround => "Point it at their house",
+        Prompt::TooFarBack => "Put it down. It works in the front garden",
         Prompt::LetGo => "Step away",
         Prompt::PutDown => "Put it down here",
         Prompt::Repair => "Hold to repair",
@@ -227,6 +235,8 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "No wooden wall there, and no planks.",
+        Refusal::NoRoomThere => "It needs more room. Try a step to the side.",
+        Refusal::FacesAway => "Turn it towards their house first.",
     }
 }
 

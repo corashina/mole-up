@@ -6,6 +6,8 @@
 //! | `animals` | What animals do to the houses, and how they look |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
 //! | `hands` | What your own hands do in the picture |
+//! | `opening` | The scene before a fight |
+//! | `truce` | The time in which both sides carry their machines out |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
 //! | `lead` | The way to what the player chose in the arsenal |
@@ -33,6 +35,7 @@ mod loading;
 mod menus;
 mod neighbours;
 pub mod obstacles;
+pub mod opening;
 #[cfg(target_arch = "wasm32")]
 mod page;
 mod playing;
@@ -41,10 +44,11 @@ mod speaker;
 #[cfg(target_arch = "wasm32")]
 mod state;
 mod things;
+mod truce;
 mod view;
 
 pub use controls::{Controls, Intent};
-pub use display::Display;
+pub use display::{Display, before_fight};
 pub use dust::Dust;
 pub use fight::Fight;
 pub use loading::{Loading, Progress, Start};

@@ -63,6 +63,14 @@ pub struct Controls {
 }
 
 impl Controls {
+    /// Looks this way at the start, with rocks in the hand.
+    #[must_use]
+    pub fn facing(yaw: f32) -> Self {
+        let mut controls = Self::default();
+        controls.intent.yaw = yaw;
+        controls
+    }
+
     /// Turns the view, in radians right and up.
     pub fn turn(&mut self, [right, up]: [f32; 2]) {
         let Intent { yaw, pitch, .. } = &mut self.intent;

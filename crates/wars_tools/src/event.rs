@@ -93,6 +93,12 @@ pub enum Event {
         item: Item,
         at: Vec3,
     },
+    /// A machine from the shed stands in the front garden now and aims at the other house.
+    SetUp {
+        owner: Owner,
+        item: Item,
+        at: Vec3,
+    },
     SwitchedOn {
         owner: Owner,
         item: Item,
@@ -207,6 +213,10 @@ pub enum Refusal {
     NoWood,
     /// The machine is empty, and so are the arms of this person.
     NothingToLoad(Item),
+    /// A machine needs more room than there is.
+    NoRoomThere,
+    /// A machine must point at the other house.
+    FacesAway,
 }
 
 /// Something large that is about to land.

@@ -17,6 +17,7 @@ use wars_tools::{
     Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
 
+use crate::opening::Shot;
 use crate::things::{flies, thing};
 use crate::{Fight, animals, neighbours, obstacles::solid};
 
@@ -44,6 +45,8 @@ pub struct Moment {
     /// Seconds in the world since the last picture.
     pub seconds: f32,
     pub sway: Sway,
+    /// Where the camera is, if it is not in your eyes.
+    pub camera: Option<Shot>,
     pub hands: Option<Hands>,
     /// Whether there is time for light in the air and a glow.
     pub rich: bool,
@@ -255,11 +258,16 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
-        let eye = moment.eye(sim.person().eye_between(blend));
-        let look = [
-            moment.look[0] + moment.sway.yaw,
-            moment.look[1] + moment.sway.pitch,
-        ];
+        let (eye, look) = match moment.camera {
+            Some(shot) => (shot.eye, shot.look),
+            None => (
+                moment.eye(sim.person().eye_between(blend)),
+                [
+                    moment.look[0] + moment.sway.yaw,
+                    moment.look[1] + moment.sway.pitch,
+                ],
+            ),
+        };
         // Your own hands show your vacuum cleaner.
         self.parts
             .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);

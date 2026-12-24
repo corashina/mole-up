@@ -44,6 +44,8 @@ pub enum ToolState {
     Empty,
     /// It works by itself, but nobody has switched it on.
     Off,
+    /// It waits in the shed until somebody carries it to the front garden.
+    Stowed,
 }
 
 /// One tool on the tool bar.
@@ -113,6 +115,14 @@ pub enum Prompt {
     HoldMachine(Item),
     Load(Item),
     SwitchOn(Item),
+    /// A machine that waits in the shed.
+    CarryOut(Item),
+    /// These four are for whoever carries one: it works from here, there is no room for it, it
+    /// points the wrong way, or this is not the front garden.
+    SetUp,
+    NoRoom,
+    TurnAround,
+    TooFarBack,
     LetGo,
     /// A shield, in front of the player.
     PutDown,
@@ -132,6 +142,11 @@ impl Prompt {
             Self::HoldMachine(_)
             | Self::Load(_)
             | Self::SwitchOn(_)
+            | Self::CarryOut(_)
+            | Self::SetUp
+            | Self::NoRoom
+            | Self::TurnAround
+            | Self::TooFarBack
             | Self::LetGo
             | Self::PutDown
             | Self::TakePlanks
@@ -172,6 +187,8 @@ pub enum Refusal {
     AnimalsOut,
     AnimalsRest,
     NoWood,
+    NoRoomThere,
+    FacesAway,
 }
 
 /// Everything the display needs to know about this frame.
@@ -278,6 +295,7 @@ pub enum Readiness {
     Broken,
     Empty,
     Off,
+    Stowed,
 }
 
 /// One place on the tool bar.
@@ -496,9 +514,11 @@ fn phone_counts_coins(phone: Option<PhoneValues>) -> bool {
 fn phone_line(readiness: Readiness, missing: u32, aim: Aim) -> PhoneLine {
     match readiness {
         Readiness::OnItsWay(seconds) => PhoneLine::OnItsWay(seconds),
-        Readiness::Waiting(_) | Readiness::Broken | Readiness::Empty | Readiness::Off => {
-            PhoneLine::Wait
-        }
+        Readiness::Waiting(_)
+        | Readiness::Broken
+        | Readiness::Empty
+        | Readiness::Off
+        | Readiness::Stowed => PhoneLine::Wait,
         Readiness::Ready if missing > 0 => PhoneLine::CoinsMissing(missing),
         Readiness::Ready if aim == (Aim::Mark { allowed: true }) => PhoneLine::ReadyToCall,
         Readiness::Ready => PhoneLine::PointAtTheirSide,
@@ -520,6 +540,7 @@ impl From<ToolState> for Readiness {
             ToolState::Broken => Self::Broken,
             ToolState::Empty => Self::Empty,
             ToolState::Off => Self::Off,
+            ToolState::Stowed => Self::Stowed,
         }
     }
 }

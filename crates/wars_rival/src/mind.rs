@@ -16,6 +16,8 @@ pub(crate) enum Wish {
     /// Put it into the machine, which then fires by itself.
     Load(Item),
     SwitchOn(Item),
+    /// Carry a machine from the shed to its place.
+    SetUp(Item),
     /// Carry a shield to where it helps.
     Shield(Item),
     /// Hold up a room before it falls.
@@ -129,7 +131,7 @@ pub(crate) fn choose(
         (Wish::Use(item), attack && like > 0.0, like + hurry)
     });
     let errands = f.errands.iter().map(|&(wish, score)| {
-        let possible = f.may_attack || matches!(wish, Wish::Gather(_));
+        let possible = f.may_attack || matches!(wish, Wish::Gather(_) | Wish::SetUp(_));
         (wish, possible, score)
     });
     options

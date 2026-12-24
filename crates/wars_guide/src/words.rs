@@ -24,6 +24,28 @@ pub fn of(lesson: Lesson) -> (&'static str, &'static [Word]) {
                 Key(Right),
             ],
         ),
+        Lesson::Fetch => (
+            "Your machines are in the shed",
+            &[
+                Say("They work in the front garden. Go to one and press"),
+                Key(USE),
+                Say("to carry it."),
+            ],
+        ),
+        Lesson::SetUp => (
+            "Bring it to the front garden",
+            &[
+                Say("Look over the fence at their house and press"),
+                Key(USE),
+                Say("to put it down."),
+            ],
+        ),
+        Lesson::Front => (
+            "Go to your front garden",
+            &[Say(
+                "Their house is behind the fence there. That is where you throw from.",
+            )],
+        ),
         Lesson::Throw => (
             "Throw a rock at their house",
             &[

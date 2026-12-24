@@ -13,6 +13,7 @@ use web_sys::{
 };
 
 use crate::menus::{Menus, Request};
+use crate::playing::FIRST_LOOK;
 use crate::speaker::Speaker;
 use crate::view::Moment;
 use crate::{Controls, Loading, Playing, Progress, Start, View};
@@ -196,6 +197,7 @@ impl Page {
             *playing.fight.tools().kit(Owner::You)
         });
         self.menus.steer(&mut self.controls, &kit);
+        self.watch_scene();
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
@@ -203,6 +205,7 @@ impl Page {
             self.load_ahead(number);
         } else if !self.menus.is_paused() {
             if let Some(playing) = &mut self.playing
+                && !playing.in_scene()
                 && self.menus.wants_home()
             {
                 playing.go_home();
@@ -226,6 +229,19 @@ impl Page {
         } else {
             self.play_sound((elapsed_ms / 1000.0) as f32);
         }
+    }
+
+    /// In the scene before a fight, the keys only end it, and the player looks where it will lead.
+    fn watch_scene(&mut self) {
+        let Some(playing) = self.playing.as_mut().filter(|playing| playing.in_scene()) else {
+            return;
+        };
+        if self.loading.is_none() && self.menus.wants_on() {
+            playing.skip_scene();
+            // The button that ended the scene throws no rock.
+            self.menus.forget_input();
+        }
+        self.controls = Controls::facing(FIRST_LOOK);
     }
 
     fn now(&self) -> f64 {
@@ -274,7 +290,7 @@ impl Page {
     fn follow_menus(&mut self) {
         for request in self.menus.take_requests() {
             match request {
-                Request::Start(number) => self.start_house(number),
+                Request::Start { house, scene } => self.start_house(house, scene),
                 Request::Leave => {
                     if let Some(playing) = self.playing.take() {
                         self.left = Some((self.house, playing.fight.into_sim()));
@@ -295,7 +311,7 @@ impl Page {
     }
 
     /// Starts to build a fight afresh, behind a sign.
-    fn start_house(&mut self, number: usize) {
+    fn start_house(&mut self, number: usize, scene: bool) {
         if let Some(playing) = self.playing.take() {
             self.left = Some((self.house, playing.fight.into_sim()));
         }
@@ -306,6 +322,7 @@ impl Page {
             kits: self.menus.kits(number),
             seed: self.steps_run,
             lessons: self.menus.lessons(),
+            scene,
         });
         self.loading = Some(loading);
         self.menus.show_loading(Some(number));
@@ -328,7 +345,7 @@ impl Page {
             return;
         };
         if let Some(playing) = self.load_for(&mut loading, self.house, LOAD_MS) {
-            self.controls = Controls::default();
+            self.controls = Controls::facing(FIRST_LOOK);
             self.playing = Some(playing);
         }
         self.loading = Some(loading);
@@ -429,6 +446,8 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if paused { 0.0 } else { seconds };
+        let calm = self.menus.settings().reduce_shake;
+        let camera = playing.shot(calm);
         let Playing {
             fight, feel, hands, ..
         } = &mut **playing;
@@ -438,8 +457,9 @@ impl Page {
             look: [intent.yaw, intent.pitch],
             blend: self.clock.blend(),
             seconds: seconds * feel.pace(),
-            sway: feel.sway(self.menus.settings().reduce_shake),
-            hands: hands.hands(fight, intent.tool),
+            sway: feel.sway(calm),
+            camera,
+            hands: hands.hands(fight, intent.tool).filter(|_| camera.is_none()),
             rich: self.resolution.extras(),
         };
         report(self.view.frame(fight, &moment));

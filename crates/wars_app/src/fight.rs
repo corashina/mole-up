@@ -7,10 +7,10 @@ use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+    Event as Used, Job, JobKind, Kit, LADEN, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent, obstacles};
+use crate::{Dust, Intent, obstacles, opening::Cue, truce::Truce};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -23,6 +23,8 @@ const TARGETS: usize = 60;
 const LAST_CHANCE: f32 = 2.0;
 /// From the neighbour's feet to their eyes.
 const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
+/// Seconds from the end of the truce until the neighbour may attack.
+const ANSWERS: f32 = 1.5;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -139,6 +141,10 @@ pub struct Fight {
     /// Seconds since your house was down.
     lost_for: f32,
     winner: Option<Owner>,
+    /// While both sides still get ready.
+    truce: Option<Truce>,
+    /// How the neighbour acts in the scene before the fight.
+    acts: Option<Seen>,
     /// Seconds since the end.
     over: f32,
 }
@@ -176,9 +182,52 @@ impl Fight {
             win_share: rules.win_share,
             lost_for: 0.0,
             winner: None,
+            truce: None,
+            acts: None,
             over: 0.0,
             sim,
         }
+    }
+
+    /// Begins at the back of your garden, with the machines of both sides in their sheds. Call it
+    /// before the first step, with the same houses.
+    pub fn get_ready(&mut self, houses: [&House; 2], rules: &Rules) {
+        let plot = Plot::new(houses, rules);
+        let stalls = |owner: Owner| plot.stalls(owner, houses[owner.index()]);
+        self.tools
+            .stow(Owner::BOTH.map(|owner| stalls(owner).map(Vector::from)));
+        let [x, z] = plot.back(Owner::You);
+        self.sim.stand_at(Vector::new(x, 0.0, z));
+        self.rival.keep_peace();
+        self.truce = Some(Truce::new(&self.tools));
+    }
+
+    /// One step of the scene before the fight. Nobody uses a tool, and only what is thrown moves.
+    pub fn play(&mut self, cue: &Cue) {
+        self.since_throw += STEP;
+        self.acts = Some(cue.neighbour);
+        if let Some(missile) = cue.throws {
+            self.sim.launch(missile);
+            self.since_throw = 0.0;
+        }
+        self.sim.set_machines(obstacles::machines(&self.tools));
+        self.sim.step(&wars_sim::Intent::default());
+        self.dust.step(&self.sim, &[]);
+        self.count();
+    }
+
+    /// The scene is over. `missile` is what was still to be thrown in it.
+    pub fn end_scene(&mut self, missile: Option<Missile>) {
+        self.acts = None;
+        if let Some(missile) = missile {
+            self.sim.launch(missile);
+        }
+    }
+
+    /// Seconds for which the neighbour certainly holds fire, while both sides get ready.
+    #[must_use]
+    pub fn truce(&self) -> Option<f32> {
+        self.truce.map(|truce| truce.left())
     }
 
     /// Moves the fight on by one step of the simulation.
@@ -232,7 +281,12 @@ impl Fight {
     /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
-        let walk = intent.walk();
+        let mut walk = intent.walk();
+        if self.tools.moves(Owner::You).is_some() {
+            walk.forward *= LADEN;
+            walk.right *= LADEN;
+            walk.jump = false;
+        }
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
         let Some(stand) = self.tools.stand(Owner::You) else {
             return walk;
@@ -257,7 +311,9 @@ impl Fight {
     /// Opens or closes the door that you look at. The key then does nothing else.
     fn use_doors(&mut self, intent: &Intent) -> Intent {
         let you = Owner::You;
-        let busy = self.tools.holds(you).is_some() || self.tools.work(you).is_some();
+        let busy = self.tools.holds(you).is_some()
+            || self.tools.moves(you).is_some()
+            || self.tools.work(you).is_some();
         let free = !busy && self.sim.down(you) <= 0.0;
         let look = intent.walk().look();
         self.door = free.then(|| self.sim.door_ahead(look)).flatten();
@@ -299,6 +355,14 @@ impl Fight {
         };
         let them = self.rival.step(&scene, &world);
         self.tools.step(&[you, them], &self.jobs, &world);
+        if self
+            .truce
+            .as_mut()
+            .is_some_and(|truce| truce.step(&self.tools))
+        {
+            self.truce = None;
+            self.rival.end_peace(ANSWERS);
+        }
         self.sim.set_neighbour(Some(self.rival.view().at));
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
@@ -511,6 +575,9 @@ impl Fight {
     /// The neighbour, `blend` of the way from the step before to the last one.
     #[must_use]
     pub fn neighbour(&self, blend: f32) -> Seen {
+        if let Some(acts) = self.acts {
+            return acts;
+        }
         let (before, now) = (self.rival_before, self.rival.view());
         Seen {
             at: before.at.lerp(now.at, blend),
@@ -602,10 +669,12 @@ fn ground(plot: &Plot, house: &House) -> Ground {
     let [x, z] = plot.half;
     let [west, back, east, front] = house.outline();
     let (low, high) = plot.place_box(owner, [west, 0.0, back], [east, 3.0, front]);
+    let [x0, z0, x1, z1] = house.shed().footprint();
+    let shed = plot.place_box(owner, [x0, 0.0, z0], [x1, 2.0, z1]);
     let [start_x, start_z] = plot.start(owner);
     Ground {
         ground: (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
-        walls: vec![(low.into(), high.into())],
+        walls: vec![(low.into(), high.into()), (shed.0.into(), shed.1.into())],
         start: Vector::new(start_x, 0.0, start_z),
     }
 }

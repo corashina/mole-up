@@ -205,7 +205,7 @@ fn draw_cell(parent: &Element, cell: &Cell, content: &Content, controls: &mut Co
         } => match readiness {
             Readiness::Broken => ("broken", None, 0),
             Readiness::Empty => ("empty", ammo.map(loads), 0),
-            Readiness::Off => ("off", None, 0),
+            Readiness::Off | Readiness::Stowed => ("off", None, 0),
             Readiness::Waiting(left) => ("waiting", ammo.map(loads), *left),
             Readiness::OnItsWay(seconds) => ("coming", Some(format!("{seconds} s")), 0),
             Readiness::Ready if *too_expensive => ("poor", Some(cell.price.to_string()), 0),

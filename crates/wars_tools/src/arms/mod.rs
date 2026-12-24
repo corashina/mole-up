@@ -16,6 +16,7 @@ use crate::{Body, STEP, Solid, aim::launch};
 pub use cannon::Cannon;
 pub use laser::Laser;
 pub use shield::Shield;
+pub(crate) use shield::put_down;
 
 /// A gun turns this far to each side from looking straight over the fence, and this far down and
 /// up, in radians.
