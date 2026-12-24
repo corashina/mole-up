@@ -2,7 +2,7 @@
 
 use glam::camera::rh::{proj::opengl, view};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
-use wars_art::ao;
+use wars_art::ao::Baker;
 use wars_art::characters::{self, Action, Character, Kind};
 use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
@@ -10,9 +10,10 @@ use wars_art::home::Home;
 use wars_art::mesh::Mesh;
 use wars_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
 
+use crate::build::Build;
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, ball, ball_seen, floats};
+use crate::gl::{Fixed, Model, Pending, Poses, Program, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::props::Props;
@@ -40,6 +41,9 @@ const STEADY: f32 = 0.004;
 const GAP: f32 = 0.01;
 /// Things in the garden that are not higher than this throw no shadow (metres).
 const FLAT: f32 = 0.08;
+
+/// How many corners get their shade in one part of the loading work.
+pub(crate) const VERTICES_AT_ONCE: usize = 24_000;
 
 /// The plot with both houses on it.
 #[derive(Clone, Debug)]
@@ -73,12 +77,12 @@ impl Site {
     }
 
     /// From the space of the house to the plot: first the turn, then the shift.
-    fn turn(&self) -> Quat {
+    pub(crate) fn turn(&self) -> Quat {
         self.lot().turn()
     }
 
     /// From the plot to the space of the house.
-    fn inside(&self, p: Vec3) -> Vec3 {
+    pub(crate) fn inside(&self, p: Vec3) -> Vec3 {
         self.turn().conjugate() * (p - Vec3::Z * self.middle)
     }
 
@@ -264,7 +268,7 @@ pub struct Renderer {
     /// Built by [`Self::frame`] once the first picture is on the screen.
     garden: Option<Garden>,
     /// The shapes of the garden until then.
-    garden_due: Option<Mesh>,
+    garden_due: Option<(Mesh, Baker)>,
     /// Whether the things in the garden lie where the soil of a new level leaves them.
     garden_settled: bool,
     /// All close-up detail is there.
@@ -272,6 +276,8 @@ pub struct Renderer {
     props: Props,
     ground: Ground,
     houses: Vec<House>,
+    /// The next house, until it is ready.
+    building: Option<Build>,
     models: Vec<Actor>,
     /// The tools of the fight.
     shed: Shed,
@@ -312,6 +318,7 @@ impl Renderer {
             detailed: false,
             props: Props::default(),
             houses: Vec::new(),
+            building: None,
             models: Vec::new(),
             shed: Shed::default(),
             tooled: false,
@@ -350,7 +357,8 @@ impl Renderer {
             }
         }
         self.props = Props::new(&garden.feet);
-        self.garden_due = Some(garden.mesh);
+        let baker = Baker::new(&garden.mesh, 0.25, 1.2, 0.7);
+        self.garden_due = Some((garden.mesh, baker));
         self.garden_settled = false;
         self.effects = Effects::default();
         self.shadows.changed = true;
@@ -392,26 +400,69 @@ impl Renderer {
     ///
     /// # Errors
     /// If the graphics card is out of memory.
-    pub fn set_pieces(&mut self, houses: [&[Piece]; 2]) -> Result<(), String> {
+    pub fn set_pieces(&mut self, houses: [Vec<Piece>; 2]) -> Result<(), String> {
         self.remove_houses();
-        self.shadows.changed = true;
-        for (number, pieces) in houses.into_iter().enumerate() {
-            self.set_house(number, pieces)?;
+        for pieces in houses {
+            self.add_house(pieces);
+            while self.building.is_some() {
+                self.build()?;
+            }
         }
         Ok(())
     }
 
-    /// Loads one house, in the order of [`Level::sites`]. Building a house takes a while, so a
-    /// game can spread the two over two frames. Call [`Self::set_level`] before the first.
+    /// Starts to build the next house, in the order of [`Level::sites`]. [`Self::build`] does the
+    /// work. Call [`Self::set_level`] before the first, and finish one before the next.
+    pub fn add_house(&mut self, pieces: Vec<Piece>) {
+        self.building = Some(Build::new(&self.sites[self.houses.len()], pieces));
+    }
+
+    /// Does the next part of the house or of the garden, which takes some milliseconds. Returns
+    /// whether there was anything left to do. [`Self::frame`] does one part too.
     ///
     /// # Errors
     /// If the graphics card is out of memory.
-    pub fn set_house(&mut self, number: usize, pieces: &[Piece]) -> Result<(), String> {
-        assert_eq!(number, self.houses.len(), "houses come in order");
-        self.shadows.changed = true;
-        self.houses
-            .push(House::new(&self.gl, &self.sites[number], pieces)?);
-        Ok(())
+    pub fn build(&mut self) -> Result<bool, String> {
+        let gl = &self.gl;
+        if let Some(mut building) = self.building.take() {
+            let site = &self.sites[self.houses.len()];
+            if building.step(&site.home) {
+                self.building = Some(building);
+            } else {
+                self.houses.push(House::new(gl, site, building)?);
+                self.shadows.changed = true;
+            }
+            return Ok(true);
+        }
+        let Some((mut mesh, mut baker)) = self.garden_due.take() else {
+            return Ok(false);
+        };
+        if baker.bake(&mut mesh, VERTICES_AT_ONCE) {
+            self.garden_due = Some((mesh, baker));
+            return Ok(true);
+        }
+        let poses = Poses::new(gl, self.props.len())?;
+        // What lies flat, or beyond the shadow map, throws no shadow that shows.
+        let shadow = wars_art::coarse::shadow(&mesh, 0.25, |middle, top| {
+            top > FLAT && ball_seen(&self.shadow_view, middle, 0.5)
+        });
+        let zones = Zones::sort(&mut mesh);
+        self.garden = Some(Garden {
+            zones,
+            model: Model::new(gl, &mesh)?,
+            shadow: Model::new(gl, &shadow)?,
+            texels: vec![0.0; poses.len()],
+            poses,
+        });
+        Ok(true)
+    }
+
+    /// Makes the model of a person before a picture needs it.
+    ///
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn expect(&mut self, kind: Kind) -> Result<(), String> {
+        self.invite(kind)
     }
 
     /// Shows a piece as rough planks from the next frame with places on, until [`Self::restart`].
@@ -436,7 +487,11 @@ impl Renderer {
     /// Whether everything has loaded. Until then a frame may lack shadows, garden or house.
     #[must_use]
     pub fn ready(&self) -> bool {
-        matches!(self.stage, Stage::Ready) && self.garden_settled && self.detailed && self.tooled
+        matches!(self.stage, Stage::Ready)
+            && self.building.is_none()
+            && self.garden_settled
+            && self.detailed
+            && self.tooled
     }
 
     /// Draws one picture into the current framebuffer.
@@ -511,6 +566,7 @@ impl Renderer {
     }
 
     fn remove_houses(&mut self) {
+        self.building = None;
         for house in self.houses.drain(..) {
             house.model.free(&self.gl);
             house.poses.free(&self.gl);
@@ -552,26 +608,11 @@ impl Renderer {
                 Stage::Ready
             }
             Stage::Ready => {
-                if let Some(mut mesh) = self.garden_due.take() {
-                    ao::bake(&mut mesh, 0.25, 1.2, 0.7);
-                    let poses = Poses::new(gl, self.props.len())?;
-                    // What lies flat, or beyond the shadow map, throws no shadow that shows.
-                    let shadow = wars_art::coarse::shadow(&mesh, 0.25, |middle, top| {
-                        top > FLAT && ball_seen(&self.shadow_view, middle, 0.5)
-                    });
-                    let zones = Zones::sort(&mut mesh);
-                    self.garden = Some(Garden {
-                        zones,
-                        model: Model::new(gl, &mesh)?,
-                        shadow: Model::new(gl, &shadow)?,
-                        texels: vec![0.0; poses.len()],
-                        poses,
-                    });
-                }
+                self.build()?;
                 if let (Some(garden), false) = (&mut self.garden, self.garden_settled) {
                     // What hangs over a hole already lies in it.
                     self.props.fall(60.0);
-                    garden.place(gl, &self.props);
+                    garden.place(&self.gl, &self.props);
                     self.garden_settled = true;
                     self.shadows.changed = true;
                 }
@@ -888,35 +929,22 @@ fn shadow_view(sites: &[Site; 2], half_width: f32) -> Mat4 {
 }
 
 impl House {
-    fn new(gl: &glow::Context, site: &Site, pieces: &[Piece]) -> Result<Self, String> {
-        let home = &site.home;
-        let turn = site.turn();
-        let own: Vec<Piece> = pieces
-            .iter()
-            .map(|p| Piece {
-                position: site.inside(p.position.into()).to_array(),
-                rotation: (turn.conjugate() * Quat::from_array(p.rotation)).to_array(),
-                ..*p
-            })
-            .collect();
-        let Dressed {
-            mut mesh,
-            skin,
-            lamps,
-            inner,
-            mut rooms,
-        } = dress::pieces(&own, home);
-        ao::bake(&mut mesh, 0.25, 1.2, 0.55);
-        // Walls have few corners, so full shading would lie on them in large blots.
-        for i in inner {
-            let shade = &mut mesh.vertices[i as usize].color[3];
-            *shade = 255 - (255 - *shade) / 3;
-        }
-        if let Some(crook) = &home.crook {
-            crook.bend(&mut mesh);
-        }
-        let (middle, radius) = ball(&mesh);
-        rooms::add(&mut mesh, &mut rooms);
+    fn new(gl: &glow::Context, site: &Site, built: Build) -> Result<Self, String> {
+        let (home, turn) = (&site.home, site.turn());
+        let Build {
+            pieces,
+            places,
+            dressed:
+                Dressed {
+                    mesh,
+                    skin,
+                    lamps,
+                    rooms,
+                    ..
+                },
+            ball: (middle, radius),
+            ..
+        } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
         let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
         let furniture = home.bodies().map(|body| {
@@ -946,12 +974,12 @@ impl House {
             pieces: pieces.len(),
             rest: pieces
                 .iter()
-                .zip(&own)
-                .map(|(plot, own)| {
+                .zip(places)
+                .map(|(own, place)| {
                     let at = Vec3::from(own.position);
                     let drawn = bend(at);
                     Rest {
-                        at: plot.position.into(),
+                        at: place,
                         bent: turn * (drawn - at),
                         drawn,
                         turn: Quat::from_array(own.rotation),

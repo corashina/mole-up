@@ -1,7 +1,7 @@
 //! Frames, bars and knobs for doors and windows. Each bit belongs to the piece that it sits on, so
 //! it breaks off together with that piece.
 
-use glam::{Quat, Vec3};
+use glam::{Quat, UVec3, Vec3};
 use wars_art::home::Coat;
 use wars_art::house::kit::blossom;
 use wars_art::mesh::{Material, Mesh, Surface};
@@ -41,7 +41,7 @@ impl Standing {
         let at = Vec3::from(piece.position);
         let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
         let mut planes: Vec<(Vec3, f32)> = Vec::new();
-        for v in piece.vertices {
+        for v in &piece.vertices {
             let (p, n) = (
                 at + turn * Vec3::from(v.position),
                 turn * Vec3::from(v.normal),
@@ -64,7 +64,7 @@ impl Standing {
     }
 
     /// Whether a point is in this piece, for many points.
-    pub fn fills(&self, p: Vec3) -> bool {
+    fn fills(&self, p: Vec3) -> bool {
         p.cmpge(self.lo).all() && p.cmple(self.hi).all() && self.holds(p)
     }
 
@@ -89,13 +89,72 @@ pub fn filling(piece: &Piece) -> Option<Filling> {
 
 /// The piece that a point is in or closest to.
 pub fn nearest(all: &[Standing], p: Vec3) -> Option<usize> {
-    let gap = |s: &Standing| {
-        s.planes
+    let mut best = (f32::INFINITY, None);
+    'pieces: for (i, s) in all.iter().enumerate() {
+        let mut gap = f32::MIN;
+        for (n, d) in &s.planes {
+            gap = gap.max(n.dot(p) - d);
+            // One face is enough to tell that another piece is closer.
+            if gap >= best.0 {
+                continue 'pieces;
+            }
+        }
+        best = (gap, Some(i));
+    }
+    best.1
+}
+
+/// Finds the pieces around a point without a look at each one.
+pub struct Crowd<'a> {
+    all: &'a [Standing],
+    lo: Vec3,
+    /// Number of cells along each axis.
+    size: UVec3,
+    /// The pieces that reach into each cell.
+    cells: Vec<Vec<u32>>,
+}
+
+impl<'a> Crowd<'a> {
+    /// Side of a cell in metres, about as large as a piece.
+    const CELL: f32 = 0.8;
+
+    pub fn new(all: &'a [Standing]) -> Self {
+        let corners = all.iter().map(|s| (s.lo, s.hi));
+        let (lo, hi) = corners
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .unwrap_or_default();
+        let cell = |p: Vec3| ((p - lo) / Self::CELL).as_uvec3();
+        let size = cell(hi) + 1;
+        let mut cells = vec![Vec::new(); (size.x * size.y * size.z) as usize];
+        for (i, s) in (0..).zip(all) {
+            let (from, to) = (cell(s.lo), cell(s.hi));
+            for y in from.y..=to.y {
+                for z in from.z..=to.z {
+                    for x in from.x..=to.x {
+                        cells[((y * size.z + z) * size.x + x) as usize].push(i);
+                    }
+                }
+            }
+        }
+        Self {
+            all,
+            lo,
+            size,
+            cells,
+        }
+    }
+
+    /// Whether a point is in any piece.
+    pub fn fills(&self, p: Vec3) -> bool {
+        let at = (p - self.lo) / Self::CELL;
+        if at.min_element() < 0.0 || !at.as_uvec3().cmplt(self.size).all() {
+            return false;
+        }
+        let (at, size) = (at.as_uvec3(), self.size);
+        self.cells[((at.y * size.z + at.z) * size.x + at.x) as usize]
             .iter()
-            .map(|(n, d)| n.dot(p) - d)
-            .fold(f32::MIN, f32::max)
-    };
-    (0..all.len()).min_by(|&a, &b| gap(&all[a]).total_cmp(&gap(&all[b])))
+            .any(|&i| self.all[i as usize].fills(p))
+    }
 }
 
 /// One door or window: the pieces that fill it and the hole they fill.
@@ -409,21 +468,20 @@ mod tests {
     use super::*;
     use crate::dress::PieceVertex;
 
-    fn corners(size: Vec3) -> (Vec<PieceVertex>, Vec<u32>) {
+    fn corners(size: Vec3) -> Vec<PieceVertex> {
         let m = plain_box(size * -0.5, size * 0.5, Surface::paint(palette::METAL));
-        let look = |v: &wars_art::mesh::Vertex| PieceVertex {
-            position: v.position().to_array(),
-            normal: v.normal_vec().to_array(),
+        let look = |&i: &u32| PieceVertex {
+            position: m.vertices[i as usize].position().to_array(),
+            normal: m.vertices[i as usize].normal_vec().to_array(),
             edge: false,
         };
-        (m.vertices.iter().map(look).collect(), m.indices)
+        m.indices.iter().map(look).collect()
     }
 
     #[test]
     fn boxes_face_outward() {
-        let (vertices, indices) = corners(Vec3::new(1.0, 2.0, 3.0));
-        for t in indices.chunks(3) {
-            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(vertices[t[i] as usize].position));
+        for t in corners(Vec3::new(1.0, 2.0, 3.0)).chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from(t[i].position));
             assert!((b - a).cross(c - a).dot(a) > 0.0);
         }
     }
@@ -433,21 +491,19 @@ mod tests {
         let side = corners(Vec3::new(1.0, 3.0, 0.2));
         let beam = corners(Vec3::new(1.0, 1.0, 0.2));
         let glass = corners(Vec3::new(1.0, 1.0, 0.04));
-        let piece = |of: &'static (Vec<PieceVertex>, Vec<u32>), x, y, material| Piece {
-            vertices: &of.0,
-            indices: &of.1,
+        let piece = |of: &[PieceVertex], x, y, material| Piece {
+            vertices: of.to_vec(),
             position: [x, y, 0.0],
             rotation: Quat::IDENTITY.to_array(),
             material,
             kind: PieceKind::Wall,
         };
-        let [side, beam, glass] = [side, beam, glass].map(|m| &*Box::leak(Box::new(m)));
         let all = [
-            piece(side, -1.0, 1.5, PieceMaterial::Brick),
-            piece(side, 1.0, 1.5, PieceMaterial::Brick),
-            piece(beam, 0.0, 0.5, PieceMaterial::Brick),
-            piece(beam, 0.0, 2.5, PieceMaterial::Brick),
-            piece(glass, 0.0, 1.5, PieceMaterial::Glass),
+            piece(&side, -1.0, 1.5, PieceMaterial::Brick),
+            piece(&side, 1.0, 1.5, PieceMaterial::Brick),
+            piece(&beam, 0.0, 0.5, PieceMaterial::Brick),
+            piece(&beam, 0.0, 2.5, PieceMaterial::Brick),
+            piece(&glass, 0.0, 1.5, PieceMaterial::Glass),
         ];
         let mut found = [0; 5];
         let openings = Openings::find(&all);

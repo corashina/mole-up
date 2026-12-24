@@ -12,6 +12,8 @@ publish = false
 [workspace.dependencies]
 glow = "0.18"
 js-sys = "0.3.107"
+# Must match what wasm-bindgen-cli-support uses, because both work on the same file.
+walrus = "0.27.3"
 # Pinned exactly: the build tool and the game must use the same wasm-bindgen version.
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-cli-support = "=0.2.130"
@@ -44,3 +46,23 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
+
+# These have little to do in a frame, so a smaller download matters more than their speed.
+[profile.release.package.wars_homes]
+opt-level = "s"
+[profile.release.package.wars_levels]
+opt-level = "s"
+[profile.release.package.wars_ui]
+opt-level = "s"
+[profile.release.package.wars_gear]
+opt-level = "s"
+[profile.release.package.wars_guide]
+opt-level = "s"
+[profile.release.package.wars_audio_events]
+opt-level = "s"
+[profile.release.package.serde]
+opt-level = "s"
+[profile.release.package.serde_core]
+opt-level = "s"
+[profile.release.package.serde_json]
+opt-level = "s"

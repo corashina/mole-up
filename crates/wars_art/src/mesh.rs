@@ -104,6 +104,14 @@ impl Vertex {
         ) / 127.0
     }
 
+    /// Moves it to a new place, where `slope` says how a step along each axis changes.
+    pub(crate) fn bend(&mut self, to: Vec3, slope: Mat3) {
+        if slope.determinant().abs() > 1e-6 {
+            self.set_normal(slope.inverse().transpose() * self.normal_vec());
+        }
+        self.pos = to.to_array();
+    }
+
     fn set_normal(&mut self, n: Vec3) {
         let n = (n.normalize_or(Vec3::Y) * 127.0).round();
         self.normal = [n.x as i8, n.y as i8, n.z as i8, 0];
@@ -245,10 +253,7 @@ impl Mesh {
                 (f(p + Vec3::Y * E) - f(p - Vec3::Y * E)) / (2.0 * E),
                 (f(p + Vec3::Z * E) - f(p - Vec3::Z * E)) / (2.0 * E),
             );
-            if j.determinant().abs() > 1e-6 {
-                v.set_normal(j.inverse().transpose() * v.normal_vec());
-            }
-            v.pos = f(p).to_array();
+            v.bend(f(p), j);
         }
     }
 
