@@ -3,7 +3,7 @@ import { attack, expect, skipScene, startFight, state, test } from "./fixtures.j
 
 test("a scene shows how the war begins, and the battle starts with the first attack", async ({ page }) => {
   test.setTimeout(90_000);
-  await startFight(page, { from: "scene" });
+  await startFight(page, { from: "scene", tools: { catapult: 1 } });
   const scene = page.locator(".opening");
   await expect(scene).toContainText("A quiet street");
   await expect(page.locator(".fight"), "only the scene is on the screen").toBeHidden();

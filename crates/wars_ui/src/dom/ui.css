@@ -31,6 +31,7 @@
   --phone: #c8dde8; --phone-line: #2f6f94;
   --animals: #e5cfb8; --animals-line: #8c5a35;
   --defence: #d5d4e3; --defence-line: #5d5b88;
+  --family: #e3cdd8; --family-line: #8a4d6d;
   /* Things in the pictures */
   --soil-light: #b98e5f;
   --soil: #7d5a40;
@@ -73,6 +74,7 @@
 .wars-ui [data-group=phone] { --tint: var(--phone); --mark: var(--phone-line); }
 .wars-ui [data-group=animals] { --tint: var(--animals); --mark: var(--animals-line); }
 .wars-ui [data-group=defence] { --tint: var(--defence); --mark: var(--defence-line); }
+.wars-ui [data-group=family] { --tint: var(--family); --mark: var(--family-line); }
 
 /* Pictures. Classes on shapes name the colour, see pictures.rs. */
 .wars-ui svg { display: block; overflow: visible; }

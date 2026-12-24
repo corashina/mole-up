@@ -278,7 +278,9 @@ mod tests {
 
     #[test]
     fn every_body_has_its_own_size() {
-        let sizes = Kind::NEIGHBOURS.map(|kind| build(kind).neck.y);
+        let family = [Kind::Grandpa, Kind::Son];
+        let kinds = Kind::NEIGHBOURS.into_iter().chain(family);
+        let sizes: Vec<_> = kinds.map(|kind| build(kind).neck.y).collect();
         assert!(
             sizes.iter().all(|neck| (0.7..1.6).contains(neck)),
             "{sizes:?}"

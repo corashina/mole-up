@@ -39,7 +39,7 @@ export const state = (page) => page.evaluate(() => window.gameState());
 /** Writes a save in which these houses are won, the way the game stores it. */
 export function saveOf(won, others = {}) {
   const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
-  const text = JSON.stringify({ version: 2, data: { houses, ...others } });
+  const text = JSON.stringify({ version: 3, data: { houses, ...others } });
   let sum = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) {
     sum = Math.imul(sum ^ byte, 0x01000193);

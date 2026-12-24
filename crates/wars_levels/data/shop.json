@@ -2,7 +2,7 @@
   "places": 10,
   "machines": 5,
   "goods": [
-    { "id": "catapult", "name": "Catapult", "kind": "machine", "price": 0, "after": 0,
+    { "id": "catapult", "name": "Catapult", "kind": "machine", "price": 120, "after": 0,
       "about": "Throws heavy stones in a high arc, over shields. Each one smashes a hole in a wall or roof.",
       "how": "Pick up stones in your garden and load it. It fires by itself until it is empty.",
       "improvements": [{ "price": 500, "wait": 0.85 }, { "price": 550, "wait": 0.85, "health": 3 }, { "price": 750, "wait": 0.75, "health": 3 }] },
@@ -90,7 +90,7 @@
       "about": "Dig under a corner of the house until the room above it falls. A rock beside a molehill stops them.",
       "how": "Look at a corner of their house and click. They need 20 seconds to get there.",
       "improvements": [{ "price": 400, "wait": 0.75 }] },
-    { "id": "goats", "name": "Goats", "kind": "animal", "price": 350, "after": 5,
+    { "id": "goats", "name": "Goats", "kind": "animal", "price": 350, "after": 7,
       "about": "Eat holes into wooden walls. At a house without wood they eat the planks, so no holes get fixed.",
       "how": "Look at a wooden wall over the fence and click.",
       "improvements": [{ "price": 300, "amount": 1 }] },
@@ -105,6 +105,14 @@
     { "id": "mirror", "name": "Mirror", "kind": "shield", "price": 250, "after": 5,
       "about": "Sends a laser back to where it came from. Any hit breaks it, and you can repair it.",
       "how": "Pick it up in your garden and put it down where the laser burns.",
-      "improvements": [{ "price": 200, "health": 1 }] }
+      "improvements": [{ "price": 200, "health": 1 }] },
+    { "id": "grandpa", "name": "Grandpa", "kind": "family", "price": 350, "after": 2,
+      "about": "Slow, but he never misses. He attacks, loads your machines and repairs, so you don't have to.",
+      "how": "Look at a target or at your own things and press {grandpa}.",
+      "improvements": [{ "price": 200, "wait": 0.85 }, { "price": 300, "wait": 0.7 }] },
+    { "id": "son", "name": "Son", "kind": "family", "price": 600, "after": 5,
+      "about": "Quick on his feet, but he aims badly. He does everything that Grandpa does.",
+      "how": "Look at a target or at your own things and press {son}.",
+      "improvements": [{ "price": 250, "wait": 0.85 }, { "price": 350, "wait": 0.7 }] }
   ]
 }

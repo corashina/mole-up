@@ -8,7 +8,7 @@ const nearest = (state) => {
 
 test("a catapult takes stones from the garden and fires them by itself", async ({ page }) => {
   test.setTimeout(90_000);
-  await startFight(page, { from: "back" });
+  await startFight(page, { from: "back", tools: { catapult: 1 } });
   // The catapult.
   const place = page.locator(".place").first();
   await expect(place).toHaveAttribute("data-state", "off");

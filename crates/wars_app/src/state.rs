@@ -103,7 +103,21 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
         format!(r#""{}""#, known.map_or("thing", |one| one.name))
     });
     let carried = Supply::ALL.map(|supply| tools.carries(Owner::You, supply));
+    let family = fight.family();
+    let family: Vec<String> = family
+        .states()
+        .zip(family.shown(1.0))
+        .map(|(one, shown)| {
+            let (who, at) = (one.who.id(), place(shown.seen.at.to_array()));
+            let busy = one.command.is_some() && !one.idle;
+            format!(
+                r#"{{"who":"{who}","at":{at},"asked":{},"busy":{busy}}}"#,
+                one.command.is_some()
+            )
+        })
+        .collect();
     vec![
+        ("family", format!("[{}]", family.join(","))),
         ("opening", playing.in_scene().to_string()),
         ("truce", fight.truce().is_some().to_string()),
         ("shed", format!("[{}]", shed.join(","))),

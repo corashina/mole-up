@@ -37,10 +37,14 @@ pub enum Lesson {
     /// The player carries stones, and the catapult needs them.
     Load,
     Phone,
+    /// How to ask one of the family for help.
+    Ask,
+    /// What else they do.
+    Chores,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
@@ -57,6 +61,8 @@ impl Lesson {
         Self::Stones,
         Self::Load,
         Self::Phone,
+        Self::Ask,
+        Self::Chores,
     ];
 
     /// Name in the save. Never change one, or players are told again.
@@ -78,6 +84,8 @@ impl Lesson {
             Self::Stones => "stones",
             Self::Load => "load",
             Self::Phone => "phone",
+            Self::Ask => "ask",
+            Self::Chores => "chores",
         }
     }
 }

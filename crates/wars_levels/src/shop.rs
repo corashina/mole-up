@@ -43,7 +43,8 @@ pub struct Goods {
     pub name: String,
     /// What it does to the house, the neighbour or their machines.
     pub about: String,
-    /// What the player does to use it. It names no key, because players can change the keys.
+    /// What the player does to use it. For a key it holds a
+    /// name in braces, such as `{grandpa}`, because players can change the keys.
     pub how: String,
     pub kind: GoodsKind,
     /// 0 for what every player has from the start.
@@ -69,6 +70,8 @@ pub enum GoodsKind {
     Animal,
     /// Protects the house. Needs none of the places.
     Shield,
+    /// A relative who helps in the fight. Needs none of the places either.
+    Family,
 }
 
 /// A better version of a tool. It counts instead of the ones before it, not on top of them.

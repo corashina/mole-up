@@ -20,6 +20,7 @@ async function open(page, save) {
 test("a player buys the plane, keeps it after a reload and has it in the fight", async ({ page }) => {
   await open(page, saveOf([], { money: 200 }));
   await button(page, "Shop").click();
+  await button(page, /^By phone/).click();
   await button(page, /^Piano by plane: Buy/).press("Enter");
   await expect(button(page, /^Piano by plane: Costs/)).toHaveAttribute("aria-disabled", "true");
   const { money, tools } = await saved(page);

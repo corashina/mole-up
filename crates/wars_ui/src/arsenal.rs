@@ -19,16 +19,18 @@ pub enum Group {
     Phone,
     Animals,
     Defence,
+    Family,
 }
 
 impl Group {
     /// Every group, in the order on the screen.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Hand,
         Self::Machines,
         Self::Phone,
         Self::Animals,
         Self::Defence,
+        Self::Family,
     ];
 
     /// Its name in the stylesheet.
@@ -39,6 +41,7 @@ impl Group {
             Self::Phone => "phone",
             Self::Animals => "animals",
             Self::Defence => "defence",
+            Self::Family => "family",
         }
     }
 
@@ -46,7 +49,7 @@ impl Group {
     pub fn place(self) -> Place {
         match self {
             Self::Hand => Place::Hand,
-            Self::Phone | Self::Animals => Place::Call,
+            Self::Phone | Self::Animals | Self::Family => Place::Call,
             Self::Machines | Self::Defence => Place::Garden,
         }
     }
@@ -60,6 +63,7 @@ impl From<GoodsKind> for Group {
             GoodsKind::Call => Self::Phone,
             GoodsKind::Animal => Self::Animals,
             GoodsKind::Shield => Self::Defence,
+            GoodsKind::Family => Self::Family,
         }
     }
 }
@@ -178,7 +182,9 @@ pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Vec<Cell> {
     let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
     // The fight hands out the number keys in this order. Rocks have the first one.
     let along = || shop.packed(progress).chain(shop.always(progress));
-    let of = |place| along().filter(move |one| Group::from(one.kind).place() == place);
+    // The family have keys of their own.
+    let tools = || along().filter(|one| one.kind != GoodsKind::Family);
+    let of = |place| tools().filter(move |one| Group::from(one.kind).place() == place);
     let with_key: Vec<&str> = of(Place::Hand)
         .chain(of(Place::Call))
         .take(GameAction::TOOLS.len() - 1)

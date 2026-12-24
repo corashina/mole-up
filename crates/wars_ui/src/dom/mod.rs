@@ -6,6 +6,7 @@
 
 mod arsenal;
 mod build;
+mod family;
 mod fight;
 mod guide;
 mod loading;
@@ -50,6 +51,7 @@ const STYLE: &str = concat!(
     include_str!("ui.css"),
     include_str!("guide.css"),
     include_str!("fight.css"),
+    include_str!("family.css"),
     include_str!("arsenal.css"),
     include_str!("opening.css")
 );

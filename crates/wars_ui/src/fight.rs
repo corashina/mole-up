@@ -8,6 +8,7 @@ use wars_tools::Item;
 pub use wars_tools::{Supply, Tool};
 
 use crate::controls::GameAction;
+use crate::family::FamilyView;
 use crate::guide::Way;
 
 /// Places for what the hand holds, and for what the player calls. Both have number keys.
@@ -226,6 +227,8 @@ pub enum Refusal {
     AnimalsOut,
     AnimalsRest,
     NoWood,
+    /// The family finds nothing to do where the player looks.
+    NothingForFamily,
     NoRoomThere,
     FacesAway,
 }
@@ -255,6 +258,8 @@ pub struct FightView<'a> {
     pub prompt: Option<(Prompt, f32)>,
     /// The attacks on the player's side, the most urgent one first.
     pub threats: [Option<Threat>; MAX_THREATS],
+    /// Who has come along, and what they do.
+    pub family: FamilyView,
     /// Seconds until the player is up again, or 0.
     pub down_s: f32,
 }
@@ -274,6 +279,7 @@ impl Default for FightView<'_> {
             aim: Aim::Look,
             prompt: None,
             threats: [None; MAX_THREATS],
+            family: FamilyView::default(),
             down_s: 0.0,
         }
     }
@@ -497,6 +503,7 @@ pub struct FightValues {
     /// Holds the part that is done, 0 to [`STEPS`].
     pub prompt: Option<(Prompt, u8)>,
     pub threats: [Option<ThreatValues>; MAX_THREATS],
+    pub family: FamilyView,
     /// Whole seconds on the ground, or 0.
     pub down_s: u8,
     /// Why the last thing the player tried did nothing.
@@ -549,6 +556,11 @@ impl FightValues {
                     seconds: whole_seconds(threat.seconds),
                 })
             }),
+            // On the ground the player asks for nothing.
+            family: FamilyView {
+                order: view.family.order.filter(|_| down_s == 0),
+                ..view.family
+            },
             down_s,
             // The card of the phone says it already, and how many are missing.
             refusal: refusal

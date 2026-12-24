@@ -211,6 +211,11 @@ impl Page {
                 playing.go_home();
                 self.controls.look_ahead();
             }
+            if let Some(playing) = &mut self.playing {
+                for who in self.menus.asks() {
+                    playing.ask(who, &self.controls.intent());
+                }
+            }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
         self.fit_canvas();
@@ -321,6 +326,7 @@ impl Page {
         let mut loading = self.begin(number);
         loading.start(Start {
             kits: self.menus.kits(number),
+            family: self.menus.family(),
             seed: self.steps_run,
             lessons: self.menus.lessons(),
             scene,

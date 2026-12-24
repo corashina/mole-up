@@ -3,6 +3,7 @@
 //! | File | What it does |
 //! |---|---|
 //! | `fight` | One fight: the simulation, the tools and the neighbour, step by step, and who wins |
+//! | `family` | Your family, who do what you ask, and what you would ask now |
 //! | `animals` | What animals do to the houses, and how they look |
 //! | `dust` | Clouds of dust and chips for what happens in a step |
 //! | `hands` | What your own hands do in the picture |
@@ -30,6 +31,7 @@ mod carried;
 mod controls;
 mod display;
 mod dust;
+mod family;
 mod fight;
 mod hands;
 mod lead;
@@ -55,6 +57,7 @@ mod weather;
 pub use controls::{Controls, Intent};
 pub use display::{Display, before_fight};
 pub use dust::Dust;
+pub use family::{Family, Helper};
 pub use fight::Fight;
 pub use loading::{Loading, Progress, Start};
 pub use playing::Playing;

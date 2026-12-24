@@ -255,6 +255,9 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "No wooden wall there, and no planks.",
+        Refusal::NothingForFamily => {
+            "Nothing to do there. Look at their house, or at your own things."
+        }
         Refusal::NoRoomThere => "It needs more room. Try a step to the side.",
         Refusal::FacesAway => "Turn it towards their house first.",
     }

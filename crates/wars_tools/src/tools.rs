@@ -906,6 +906,14 @@ impl Tools {
         all.filter(move |(item, _)| !self.waits(owner, *item))
     }
 
+    /// Where the middles of the machines of this person are that stand there and work.
+    pub fn machines(&self, owner: Owner) -> impl Iterator<Item = Vec3> {
+        let there = self.holdable(owner);
+        there
+            .filter(|(item, _)| item.way() == Way::Machine)
+            .map(|(_, at)| at)
+    }
+
     /// The plane that this person has called, until it has done its work.
     #[must_use]
     pub fn plane(&self, owner: Owner) -> Option<&Plane> {
@@ -942,8 +950,8 @@ impl Tools {
         for who in Who::ALL {
             self.drop_haul(who);
         }
-        let idle = [(Who::You, &idle[0]), (Who::Neighbour, &idle[1])];
-        self.run_all(&idle, world);
+        let crew: Vec<_> = Who::ALL.into_iter().zip(&idle).collect();
+        self.run_all(&crew, world);
         for (slot, kept) in self.slots.iter_mut().zip(kept) {
             if let (Some(body), Some(kept)) = (&mut slot.body, kept) {
                 (body.on, body.loads, body.things) = (kept.on, kept.loads, kept.things);
@@ -1054,6 +1062,11 @@ impl Tools {
             let owner = who.side();
             self.events.push(Event::Refused { owner, why });
         }
+    }
+
+    /// Lets somebody else take over what this person holds.
+    pub fn hand_over(&mut self, who: impl Into<Who>) {
+        self.let_go(who);
     }
 
     fn let_go(&mut self, who: impl Into<Who>) {

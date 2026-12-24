@@ -23,7 +23,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
   const machines = page.locator(".cell[aria-pressed]");
-  await expect(page.locator(".cell")).toHaveCount(28);
+  await expect(page.locator(".cell")).toHaveCount(30);
   await expect(machines).toHaveCount(9);
   await expect(page.locator(".cell[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);

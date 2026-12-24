@@ -2,6 +2,7 @@
 //! game. You stand at positive z and look along negative z at the neighbour's house.
 
 use wars_tools::Item;
+use wars_ui::family::FamilyView;
 use wars_ui::fight::{
     Aim, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
@@ -416,6 +417,7 @@ impl World {
             planks: Some(self.planks),
             carried: [0; 3],
             haul: None,
+            family: FamilyView::default(),
             tools,
             aim: if self.power > 0.0 {
                 Aim::Power(self.power)

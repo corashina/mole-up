@@ -3,17 +3,18 @@
 
 use wars_audio::{Director, Ear, Event as Heard, Fight as Ended, Scene};
 use wars_audio_events::{SoundLink, ear};
-use wars_core::Owner;
+use wars_core::{Owner, Relative};
 use wars_feel::Feel;
 use wars_guide::{Guide, Lessons};
 use wars_levels::{House, Rules};
 use wars_sim::{STEP, Sim};
 use wars_tools::Kit;
+use wars_ui::GameAction;
 use wars_ui::fight::Refusal;
 use wars_ui::guide::{GuideView, Tip};
 
 use crate::opening::{Line, Opening, Shot};
-use crate::{Fight, Intent, display, hands::Follow, lead::Lead, neighbours};
+use crate::{Fight, Helper, Intent, display, hands::Follow, lead::Lead, neighbours};
 
 /// Where you look when a fight begins, to the right: along the back of your house, at the shed.
 pub const FIRST_LOOK: f32 = -1.05;
@@ -180,6 +181,26 @@ impl Playing {
     pub fn go_home(&mut self) {
         if self.fight.go_home() {
             self.feel.moved();
+        }
+    }
+
+    /// Takes some of the family along. Call it once, before the first step.
+    pub fn invite(&mut self, helpers: &[Helper]) {
+        self.fight.invite(helpers);
+        for helper in helpers {
+            self.guide.family_comes(GameAction::ask(helper.who));
+        }
+    }
+
+    /// Asks one of the family for what fits to the place that the player looks at.
+    pub fn ask(&mut self, who: Relative, intent: &Intent) {
+        if !self.fight.family().has(who) {
+            return;
+        }
+        if self.fight.call(who, intent) {
+            self.guide.family_asked();
+        } else {
+            self.refusal = Some(Refusal::NothingForFamily);
         }
     }
 

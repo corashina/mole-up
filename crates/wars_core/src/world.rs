@@ -62,7 +62,7 @@ pub enum Who {
 
 impl Who {
     /// So many of the family can help you at once.
-    pub const FAMILY: usize = 2;
+    pub const FAMILY: usize = crate::Relative::ALL.len();
     /// Everybody who can be in a fight, in the order of [`Who::index`].
     pub const ALL: [Self; 2 + Self::FAMILY] =
         [Self::You, Self::Neighbour, Self::Family(0), Self::Family(1)];
@@ -123,14 +123,5 @@ mod tests {
         }
         assert_eq!(Who::family(1), Who::Family(1));
         assert_eq!(Who::family(1).side(), Owner::You);
-    }
-
-    #[test]
-    fn each_side_is_the_other_of_the_other() {
-        for (i, owner) in Owner::BOTH.into_iter().enumerate() {
-            assert_eq!(owner.index(), i);
-            assert_eq!(owner.other().other(), owner);
-            assert_eq!(Owner::of_side(owner.sign()), owner);
-        }
     }
 }

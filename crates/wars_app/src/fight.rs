@@ -1,19 +1,22 @@
 //! One fight while it is played: the simulation, the tools and the neighbour, and everything that
 //! joins them. It decides who wins. It knows nothing about the browser.
 
+use wars_core::Relative;
 use wars_levels::{House, Plot, Rules, Side};
-use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
+use wars_rival::{Character, Command, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
     Whirl, Who,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
 };
 
 use wars_render::Kind;
 
-use crate::{Dust, Intent, Sky, neighbours, obstacles, opening::Cue, truce::Truce, tumble};
+use crate::{
+    Dust, Family, Helper, Intent, Sky, neighbours, obstacles, opening::Cue, truce::Truce, tumble,
+};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -125,6 +128,7 @@ pub struct Fight {
     sim: Sim,
     tools: Tools,
     rival: Rival,
+    family: Family,
     /// The neighbour one step ago.
     rival_before: Seen,
     /// Seconds since the neighbour threw a rock.
@@ -178,14 +182,16 @@ impl Fight {
         let rival = Rival::new(
             Owner::Neighbour,
             character,
-            ground(&plot, houses[Owner::Neighbour.index()]),
+            ground(&plot, Owner::Neighbour, houses[Owner::Neighbour.index()]),
             seed,
         );
+        let yours = ground(&plot, Owner::You, houses[Owner::You.index()]);
         Self {
             tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
+            family: Family::new(yours, seed),
             dust: Dust::new(&sim),
             sky: Sky::new(seed),
             purses: [Purse::default(); 2],
@@ -207,6 +213,47 @@ impl Fight {
         }
     }
 
+    /// Takes some of your family along. Call it once, before the first step.
+    pub fn invite(&mut self, helpers: &[Helper]) {
+        self.family.invite(helpers);
+        for one in self.family.shown(1.0) {
+            self.sim.set_build(one.who, tumble::build(one.kind));
+        }
+        // So that they understand an order before the first step.
+        self.look_at_houses();
+    }
+
+    /// Asks one of your family for what fits to the place that you look at. Returns false if there is
+    /// nothing to do there.
+    pub fn call(&mut self, who: Relative, intent: &Intent) -> bool {
+        let command = self.order(intent).filter(|_| self.winner.is_none());
+        let Some(command) = command else {
+            return false;
+        };
+        if let Command::Attack {
+            tool: Tool::Item(item),
+            ..
+        } = command
+            && self.tools.holds(Owner::You) == Some(item)
+        {
+            self.tools.hand_over(Owner::You);
+        }
+        self.family.ask(who, command)
+    }
+
+    /// What you would ask for now.
+    #[must_use]
+    pub fn order(&self, intent: &Intent) -> Option<Command> {
+        let (them, look) = (self.rival.view().at, intent.walk().look());
+        let family = &self.family;
+        family.order(&self.sim, &self.tools, them, look, intent.tool)
+    }
+
+    #[must_use]
+    pub fn family(&self) -> &Family {
+        &self.family
+    }
+
     /// Begins at the back of your garden, with the machines of both sides in their sheds. Call it
     /// before the first step, with the same houses.
     pub fn get_ready(&mut self, houses: [&House; 2], rules: &Rules) {
@@ -217,6 +264,7 @@ impl Fight {
         let [x, z] = plot.back(Owner::You);
         self.sim.start_at(Vector::new(x, 0.0, z));
         self.rival.keep_peace();
+        self.family.keep_peace();
         self.truce = Some(Truce::new(&self.tools));
     }
 
@@ -284,12 +332,17 @@ impl Fight {
                     who: Who::Neighbour,
                     ..
                 } => _ = self.rival.knock_over(),
+                Event::KnockedOver {
+                    who: Who::Family(number),
+                    ..
+                } => self.family.knock_over(number),
                 _ => {}
             }
         }
         if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
             self.rival.move_to(at, yaw);
         }
+        self.family.lie(&self.sim);
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
         self.since_throw += STEP;
@@ -391,7 +444,20 @@ impl Fight {
             doors: self.doors,
         };
         let them = self.rival.step(&scene, &world);
-        self.tools.step(&[you, them], &self.jobs, &world);
+        let scene = Scene {
+            foe: Foe {
+                at: self.rival.view().at,
+                safe: self.rival.is_safe(),
+            },
+            damage: scene.foe_damage,
+            foe_damage: scene.damage,
+            coins: you.coins,
+            ..scene
+        };
+        let family = self.family.step(you.feet(), &scene, &world);
+        self.tools
+            .step_with(&[you, them], &family, &self.jobs, &world);
+        self.family.heard(self.tools.events());
         if self
             .truce
             .as_mut()
@@ -399,10 +465,12 @@ impl Fight {
         {
             self.truce = None;
             self.rival.end_peace(ANSWERS);
+            self.family.end_peace();
         }
         let rival = self.rival.view();
         self.sim
             .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
+        self.family.stand(&mut self.sim);
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
                 id,
@@ -543,6 +611,7 @@ impl Fight {
                 .step_by(every)
                 .map(|&i| self.sim.piece_pose(i).translation),
         );
+        self.family.look(&self.sim, &self.tools);
     }
 
     /// Pays for the damage of this step and looks who has won.
@@ -731,9 +800,8 @@ fn door(plot: &Plot, owner: Owner, house: &House) -> Vector {
         .into()
 }
 
-/// Where the neighbour walks.
-fn ground(plot: &Plot, house: &House) -> Ground {
-    let owner = Owner::Neighbour;
+/// Where the people played by the computer walk on this side.
+fn ground(plot: &Plot, owner: Owner, house: &House) -> Ground {
     let [x, z] = plot.half;
     let [west, back, east, front] = house.outline();
     let (low, high) = plot.place_box(owner, [west, 0.0, back], [east, 3.0, front]);
@@ -741,7 +809,10 @@ fn ground(plot: &Plot, house: &House) -> Ground {
     let shed = plot.place_box(owner, [x0, 0.0, z0], [x1, 2.0, z1]);
     let [start_x, start_z] = plot.start(owner);
     Ground {
-        ground: (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
+        ground: match owner {
+            Owner::You => (Vector::new(-x, 0.0, FENCE), Vector::new(x, 0.0, z)),
+            Owner::Neighbour => (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
+        },
         walls: vec![(low.into(), high.into()), (shed.0.into(), shed.1.into())],
         start: Vector::new(start_x, 0.0, start_z),
     }
@@ -872,5 +943,34 @@ mod tests {
         assert!(fight.sim.person().feet.distance(start) > 3.0);
         assert!(fight.go_home());
         assert_eq!(fight.sim.person().feet, start);
+    }
+
+    #[test]
+    fn a_rock_knocks_grandpa_over_and_he_goes_on_after_that() {
+        let mut fight = with(Kit::new([]));
+        fight.invite(&[Helper {
+            who: Relative::Grandpa,
+            rest: 1.0,
+        }]);
+        run(&mut fight, 1.0, Intent::default());
+        let order = Command::Attack {
+            tool: Tool::Rocks,
+            at: Vector::new(-2.0, 1.5, -8.0),
+        };
+        assert!(fight.family.ask(Relative::Grandpa, order));
+        let grandpa = |fight: &Fight| fight.family.states().next().expect("he is here");
+        let shown = fight.family.shown(1.0).next().expect("he is here");
+        let chest = shown.seen.at + Vector::Y;
+        fight.sim.launch(Missile {
+            kind: MissileKind::Rock,
+            owner: Owner::Neighbour,
+            at: chest - Vector::Z * 3.0,
+            velocity: Vector::Z * 14.0,
+        });
+        run(&mut fight, 0.5, Intent::default());
+        assert!(grandpa(&fight).down);
+        run(&mut fight, 6.0, Intent::default());
+        assert!(!grandpa(&fight).down);
+        assert_eq!(grandpa(&fight).command, Some(order));
     }
 }
