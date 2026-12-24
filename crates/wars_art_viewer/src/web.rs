@@ -67,7 +67,8 @@ impl Viewer {
         self.fight.act(name);
     }
 
-    /// Changes the neighbour. They count from 0 in the order of the houses.
+    /// Changes the neighbour. They count from 0 in the order of the houses, and then come Grandpa
+    /// and the son.
     pub fn invite(&mut self, number: usize) {
         self.fight.invite(number);
     }
