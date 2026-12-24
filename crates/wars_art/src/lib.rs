@@ -13,6 +13,7 @@ pub mod characters;
 pub mod coarse;
 pub mod detail;
 pub mod effects;
+pub mod finish;
 pub mod garden;
 pub mod home;
 pub mod house;
@@ -23,5 +24,6 @@ pub mod soil;
 pub mod texture;
 pub mod things;
 pub mod tools;
+pub mod yard;
 
 pub use mesh::{Material, Mesh, Vertex};

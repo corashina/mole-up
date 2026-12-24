@@ -1,4 +1,4 @@
-//! Everything around the house: lawn, path, fence, hedge, trees and clouds.
+//! Everything around the house: lawn, path, fence, hedge and trees.
 //!
 //! The lawn is flat where the house and the characters stand, and only gently
 //! uneven elsewhere. Tall things keep to the back and the left, so the usual
@@ -411,18 +411,44 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     grass(&mut m, p, grounds, &mut rng);
     scatter(&mut m, p, grounds);
     fence_around(&mut m, p, grounds.fence);
-    let mut put = |piece: &Mesh, x: f32, z: f32, yaw: f32| {
-        if !grounds.clear_at(x, z, 0.8) {
-            return;
-        }
-        m.start(x, z);
+    for one in planted(p, grounds) {
+        m.start(one.at.x, one.at.y);
         m.mesh.append_at(
-            piece,
+            &one.mesh,
             Affine3A::from_rotation_translation(
-                Quat::from_rotation_y(yaw),
-                v(x, p.height(x, z), z),
+                Quat::from_rotation_y(one.yaw),
+                v(one.at.x, p.height(one.at.x, one.at.y), one.at.y),
             ),
         );
+    }
+    m
+}
+
+/// A tree, a hedge or something that people left on the lawn. Its foot is at the origin of its mesh.
+pub struct Planted {
+    pub mesh: Mesh,
+    pub at: Vec2,
+    pub yaw: f32,
+}
+
+impl Lot<'_> {
+    /// Trees, hedges and what lies about, on the plot. `half` is as in [`surroundings`].
+    pub fn planted(&self, half: (f32, f32)) -> Vec<Planted> {
+        let mut all = planted(&self.plot(half), self.grounds);
+        for one in &mut all {
+            (one.at, one.yaw) = self.on_plot(one.at, one.yaw);
+        }
+        all
+    }
+}
+
+fn planted(p: &Plot, grounds: &Grounds) -> Vec<Planted> {
+    let mut all = Vec::new();
+    let mut put = |mesh: Mesh, x: f32, z: f32, yaw: f32| {
+        if grounds.clear_at(x, z, 0.8) {
+            let at = Vec2::new(x, z);
+            all.push(Planted { mesh, at, yaw });
+        }
     };
     let (w, front, h) = (p.hx - 1.3, p.hz - 1.3, p.back - 1.3);
     let grow = |h: f32, seed: u32, lollipop: bool| match grounds.trees {
@@ -433,13 +459,13 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
         Trees::Clipped => clipped(h * 0.75, lollipop),
     };
     // Trees and hedges: behind the house and on its left.
-    put(&grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
-    put(&grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
-    put(&grow(3.9, 3, false), -w + 0.2, front * 0.12, 2.0);
+    put(grow(4.6, 1, false), -w + 0.6, -h + 0.4, 0.4);
+    put(grow(3.5, 2, true), w - 0.4, -h + 0.2, 1.0);
+    put(grow(3.9, 3, false), -w + 0.2, front * 0.12, 2.0);
     if w > 10.7 {
-        put(&grow(5.4, 4, false), w * 0.38, -h, 3.0);
-        put(&grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
-        put(&grow(3.0, 6, true), -w + 0.3, front * 0.72, 0.2);
+        put(grow(5.4, 4, false), w * 0.38, -h, 3.0);
+        put(grow(3.4, 5, true), -w * 0.32, -h + 0.5, 1.7);
+        put(grow(3.0, 6, true), -w + 0.3, front * 0.72, 0.2);
     }
     let bushes: &[(f32, f32, f32)] = &[
         (-0.55, -0.98, 1.3),
@@ -457,44 +483,44 @@ fn dressing(p: &Plot, grounds: &Grounds) -> Parts {
     };
     for (i, &(x, z, k)) in bushes.iter().enumerate() {
         put(
-            &hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
+            hedge(v(k, 0.55 * k + 0.15, 0.62), 20 + i as u32),
             x * w,
             z * if z < 0.0 { h } else { front },
             if x.abs() > 0.9 { PI * 0.5 } else { 0.0 },
         );
     }
     if !grounds.clutter {
-        return m;
+        return all;
     }
     // Things people leave lying about.
     let (right, back) = (p.hw + (p.hx - p.hw) * 0.45, -p.hd - (p.back - p.hd) * 0.3);
-    put(&washing_line(3.2), right, back + 1.2, 0.5);
-    put(&mailbox(), 2.35, p.hz - 1.0, 0.25);
+    put(washing_line(3.2), right, back + 1.2, 0.5);
+    put(mailbox(), 2.35, p.hz - 1.0, 0.25);
     put(
-        &gnome(),
+        gnome(),
         -p.hw - if p.hw > 0.0 { 1.6 } else { 2.2 },
         (p.hd - 0.6).max(-1.2),
         0.5,
     );
     put(
-        &bird_bath(),
+        bird_bath(),
         -(p.hw + (p.hx - p.hw) * 0.5),
         -p.hd * 0.4 - 1.6,
         0.0,
     );
     put(
-        &wheelbarrow(),
+        wheelbarrow(),
         p.hw + 1.9,
         (p.hd * 0.2).max(-3.0) - 1.2,
         -0.7,
     );
     put(
-        &watering_can(),
+        watering_can(),
         -p.hw * 0.62 - 1.3,
         (p.hd + 0.7).min(p.hz * 0.5) - if p.hw > 0.0 { 0.0 } else { 3.0 },
         2.2,
     );
-    m
+    all
 }
 
 /// Mown stripes with wavy edges; each stripe keeps its own colour.
@@ -547,7 +573,7 @@ fn lawn(p: &Plot) -> Mesh {
     m
 }
 
-/// Meadow, low hills, neighbours and clouds beyond the fence.
+/// Meadow, low hills, and neighbours beyond the fence.
 fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
     let mut m = Mesh::new();
     const SEGS: i32 = 48;
@@ -634,28 +660,6 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
             ),
         );
     }
-    for (i, (a, y, d, k)) in [
-        (-2.3, 13.0, 40.0, 1.3),
-        (-1.25, 12.5, 40.0, 1.5),
-        (-0.55, 16.0, 42.0, 1.1),
-        (1.2, 15.0, 44.0, 1.4),
-        (0.3, 13.0, 42.0, 1.0),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let (s, c) = f32::sin_cos(a);
-        let d = d + (half - 18.0).max(0.0);
-        let turn = Quat::from_rotation_y((-c).atan2(-s));
-        m.append_at(
-            &cloud(i as u32),
-            Affine3A::from_scale_rotation_translation(
-                Vec3::splat(k * 1.25),
-                turn,
-                v(c * d, y, s * d),
-            ),
-        );
-    }
     m
 }
 
@@ -726,31 +730,6 @@ fn neighbour(paint: Rgb, seed: u32) -> Mesh {
             Surface::new(palette::WINDOW_GLOW, Material::Glow),
         );
     }
-    m
-}
-
-/// Chunky cloud with a flat bottom, long side along X.
-pub fn cloud(seed: u32) -> Mesh {
-    let mut m = Mesh::new();
-    let puffs = 4 + seed % 2;
-    for i in 0..puffs {
-        let t = i as f32 / (puffs - 1) as f32 * 2.0 - 1.0;
-        let r = (1.0 - t * t * 0.6) * (1.25 + 0.55 * noise(seed, i as i32, 1));
-        m.ball(
-            v(t * 3.1, r * 0.45, 0.6 * (noise(seed, i as i32, 2) - 0.5)),
-            v(r * 1.25, r, r),
-            Quat::IDENTITY,
-            5,
-            Surface::paint(palette::CLOUD),
-        );
-    }
-    m.bend_from(0, |p| {
-        if p.y < 0.0 {
-            v(p.x, p.y * 0.12, p.z)
-        } else {
-            p
-        }
-    });
     m
 }
 

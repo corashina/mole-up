@@ -120,6 +120,8 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    OpenDoor,
+    CloseDoor,
 }
 
 impl Prompt {
@@ -132,7 +134,9 @@ impl Prompt {
             | Self::SwitchOn(_)
             | Self::LetGo
             | Self::PutDown
-            | Self::TakePlanks => false,
+            | Self::TakePlanks
+            | Self::OpenDoor
+            | Self::CloseDoor => false,
         }
     }
 }

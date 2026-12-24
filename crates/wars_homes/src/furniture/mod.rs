@@ -1,5 +1,5 @@
 //! What stands in the rooms. Everything has its back at the wall, faces +Z and stands on `y = 0`.
-//! It is decoration: nothing here pays or blocks anybody.
+//! It is decoration: nothing here pays or counts as damage. People run into it.
 
 mod bathroom;
 mod beds;

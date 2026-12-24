@@ -39,18 +39,10 @@ pub struct Block {
     pub floors: String,
     /// Direction the floor planks and roof sections span.
     pub span: Axis,
-    /// Number of plank-wide sections across the other direction.
-    pub bays: u32,
-    /// Inner supporting walls, as distances from the block's low edge along `span`.
-    #[serde(default)]
-    pub inner_walls: Vec<f32>,
-    pub foundation: Foundation,
+    /// How deep the footings under the walls go.
+    pub footing_depth: f32,
     pub roof: Roof,
-    #[serde(default)]
-    pub doors: Vec<Door>,
-    /// Real rooms, one entry for each storey from the ground up. They replace `inner_walls`, `doors`
-    /// and the windows that every second bay gets.
-    #[serde(default)]
+    /// The rooms, one entry for each storey from the ground up.
     pub plan: Vec<Storey>,
 }
 
@@ -128,21 +120,6 @@ pub enum Axis {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Foundation {
-    /// Separate blocks under the ends of every floor section.
-    Pads { size: f32, depth: f32 },
-    /// Pads that carry the house on posts above the lawn.
-    Stilts { size: f32, depth: f32, height: f32 },
-    /// A continuous footing under every wall.
-    Strip { depth: f32 },
-    /// The ground floor is a concrete plate lying on the soil.
-    Slab,
-    /// An underground room. The footings sit below its floor.
-    Cellar { height: f32, depth: f32 },
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Roof {
     pub shape: RoofShape,
@@ -156,13 +133,6 @@ pub enum RoofShape {
     Flat,
     /// Two slopes, with the ridge across the span.
     Gable,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Door {
-    pub side: Side,
-    pub bay: u32,
 }
 
 /// North is towards negative z.

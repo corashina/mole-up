@@ -3,7 +3,7 @@
 //! corner, so every room can lose its own supports.
 
 use crate::{
-    model::{Axis, Block, Foundation, PlanRoom, RoofShape, Side, Storey},
+    model::{Axis, Block, PlanRoom, RoofShape, Side, Storey},
     parts::{FLOOR, FOOTING_LIP, OPENING, Opening, Part, PartKind, snap},
     rooms::Room,
 };
@@ -88,13 +88,10 @@ impl Planned<'_> {
     }
 
     fn footings(&mut self) {
-        let Foundation::Strip { depth } = self.block.foundation else {
-            return;
-        };
         let wide = self.thickness / 2.0 + FOOTING_LIP;
         let all = stretches(&self.block.plan[0].rooms);
         for (i, s) in all.iter().enumerate() {
-            let (mut min, mut max) = self.boxed(&all, s, wide, [-depth, 0.0]);
+            let (mut min, mut max) = self.boxed(&all, s, wide, [-self.block.footing_depth, 0.0]);
             // They end with the house, so that a chimney can stand right beside it.
             for (axis, size) in [(0, self.block.size[0]), (2, self.block.size[1])] {
                 min[axis] = min[axis].max(-size / 2.0);
@@ -461,12 +458,6 @@ pub(crate) fn plan_problems(block: &Block) -> Vec<String> {
     if block.plan.len() != block.storeys as usize {
         found.push(format!("{} needs a room plan for each storey", block.id));
         return found;
-    }
-    if !matches!(block.foundation, Foundation::Strip { .. }) {
-        found.push(format!(
-            "{} has rooms, so it needs a strip foundation",
-            block.id
-        ));
     }
     let half = block.size.map(|s| s / 2.0);
     for (i, storey) in block.plan.iter().enumerate() {

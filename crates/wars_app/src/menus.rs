@@ -144,6 +144,12 @@ impl Menus {
         }
     }
 
+    /// The house whose neighbour the player looks at before a fight, as its place in the campaign.
+    pub fn looks_at(&self) -> Option<usize> {
+        let id = self.ui.meets()?;
+        self.campaign.houses.iter().position(|h| h.id == id)
+    }
+
     /// Handles what the player chose since the last frame.
     pub fn take_requests(&mut self) -> Vec<Request> {
         let actions = self.ui.take_actions();

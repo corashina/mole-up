@@ -299,17 +299,6 @@ impl Speaker {
         Ok(())
     }
 
-    /// Stops every loop at once.
-    pub fn silence_loops(&mut self, now: f64) {
-        self.waiting.clear();
-        let ids: Vec<u32> = self.loops.keys().copied().collect();
-        let stops: Vec<Command> = ids
-            .into_iter()
-            .map(|id| Command::LoopStop { id: LoopId(id) })
-            .collect();
-        self.apply(&stops, now);
-    }
-
     fn finish(
         &self,
         from: &AudioNode,

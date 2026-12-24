@@ -10,7 +10,7 @@ use wars_tools::{
     Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent};
+use crate::{Dust, Intent, obstacles};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -128,6 +128,12 @@ pub struct Fight {
     doors: [Vector; 2],
     /// Somebody has nailed planks over a hole since the last picture.
     nailed: bool,
+    /// The door that you look at from close by, and whether it is open.
+    door: Option<(usize, bool)>,
+    /// Whether the use key was down in the step before.
+    acted: bool,
+    /// The key was pressed for a door and is still down.
+    at_door: bool,
     steps: u32,
     win_share: f32,
     /// Seconds since your house was down.
@@ -163,6 +169,9 @@ impl Fight {
             targets: Vec::new(),
             doors: Owner::BOTH.map(|owner| door(&plot, owner, houses[owner.index()])),
             nailed: false,
+            door: None,
+            acted: false,
+            at_door: false,
             steps: 0,
             win_share: rules.win_share,
             lost_for: 0.0,
@@ -180,11 +189,13 @@ impl Fight {
         self.steps += 1;
         self.rival_before = self.rival.view();
         let playing = self.winner.is_none();
+        let intent = &self.use_doors(intent);
         if playing {
             self.use_tools(intent);
         } else {
             self.over += STEP;
         }
+        self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
@@ -240,6 +251,26 @@ impl Fight {
             forward,
             right,
             ..walk
+        }
+    }
+
+    /// Opens or closes the door that you look at. The key then does nothing else.
+    fn use_doors(&mut self, intent: &Intent) -> Intent {
+        let you = Owner::You;
+        let busy = self.tools.holds(you).is_some() || self.tools.work(you).is_some();
+        let free = !busy && self.sim.down(you) <= 0.0;
+        let look = intent.walk().look();
+        self.door = free.then(|| self.sim.door_ahead(look)).flatten();
+        let pressed = intent.act && !self.acted;
+        self.acted = intent.act;
+        self.at_door &= intent.act;
+        if pressed && let Some((door, _)) = self.door {
+            self.sim.use_door(door);
+            self.at_door = true;
+        }
+        Intent {
+            act: intent.act && self.door.is_none() && !self.at_door,
+            ..*intent
         }
     }
 
@@ -459,6 +490,12 @@ impl Fight {
     #[must_use]
     pub fn rival(&self) -> &Rival {
         &self.rival
+    }
+
+    /// Whether the use key opens a door now, which is then closed, or closes one.
+    #[must_use]
+    pub fn opens_door(&self) -> Option<bool> {
+        self.door.map(|(_, open)| !open)
     }
 
     /// What the tools did in the last step.
@@ -695,16 +732,29 @@ mod tests {
     }
 
     #[test]
+    fn a_catapult_is_in_the_way() {
+        let mut fight = first();
+        let at = fight.tools.catapult(Owner::You).at;
+        let aside = Intent {
+            right: -1.0,
+            ..Intent::default()
+        };
+        run(&mut fight, 2.0, aside);
+        let beside = fight.sim.person().feet.x - at.x;
+        assert!((0.9..1.1).contains(&beside), "it is in the way: {beside}");
+    }
+
+    #[test]
     fn you_stand_behind_the_slingshot_that_you_hold() {
-        let mut fight = with(Kit::new([Item::Slingshot]));
         let slingshot = Item::Slingshot;
-        let at = fight
-            .tools
-            .body(Owner::You, slingshot)
-            .expect("it stands")
-            .at;
-        while fight.sim.person().feet.distance(at) > 1.5 {
+        let mut fight = with(Kit::new([slingshot]));
+        let body = fight.tools.body(Owner::You, slingshot);
+        let at = body.expect("it stands").at;
+        for _ in 0..600 {
             let way = at - fight.sim.person().feet;
+            if way.length() < 1.8 {
+                break;
+            }
             // At yaw 0, forward is along -Z.
             let [right, forward] = [way.x, -way.z].map(|m| m.clamp(-1.0, 1.0));
             fight.step(&Intent {

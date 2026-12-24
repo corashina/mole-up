@@ -15,10 +15,12 @@
 .wars-ui .tip .tick { display: none; width: 1.4em; height: 1.4em; flex: none; }
 .wars-ui .tip .tick path { stroke: var(--theirs); stroke-width: 7; }
 .wars-ui .tip[data-done] .tick { display: block; }
-.wars-ui .tip[data-kick=a] { animation: tip-a .2s ease-out; }
-.wars-ui .tip[data-kick=b] { animation: tip-b .2s ease-out; }
-@keyframes tip-a { from { opacity: 0; translate: 0 -.5em; } }
-@keyframes tip-b { from { opacity: 0; translate: 0 -.5em; } }
+/* Cards and warnings come in from above. The way is shorter than the gap between two lanes, so
+   nothing touches its neighbour while it moves. */
+.wars-ui :is(.tip, .threat)[data-kick=a] { animation: slide-a .2s ease-out; }
+.wars-ui :is(.tip, .threat)[data-kick=b] { animation: slide-b .2s ease-out; }
+@keyframes slide-a { from { opacity: 0; translate: 0 -.2em; } }
+@keyframes slide-b { from { opacity: 0; translate: 0 -.2em; } }
 @container (max-width: 72em) {
   .wars-ui .tip { max-width: min(30em, 100%); }
 }

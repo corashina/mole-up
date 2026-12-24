@@ -114,18 +114,79 @@ fn a_jump_goes_up_and_comes_down() {
     assert!(sim.person().grounded && sim.person().feet.y.abs() < 0.02);
 }
 
-#[test]
-fn you_walk_into_your_house_through_the_open_door_but_not_through_walls() {
-    let mut sim = fight();
-    let doors = sim
-        .pieces()
-        .iter()
-        .filter(|p| p.owner == Owner::You && p.door);
-    let door = doors
+/// The middle of a part of your front door. You come from smaller z.
+fn front_door(sim: &Sim) -> Vector {
+    let doors = sim.pieces().iter();
+    doors
+        .filter(|p| p.owner == Owner::You && p.door)
         .map(|p| p.centre())
         .min_by(|a, b| a.z.total_cmp(&b.z))
-        .expect("a front door");
-    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z - 2.0));
+        .expect("a front door")
+}
+
+/// The door that you look at, and whether it is open.
+fn door_ahead(sim: &Sim, yaw: f32) -> Option<(usize, bool)> {
+    let look = Intent {
+        yaw,
+        ..Intent::default()
+    };
+    sim.door_ahead(look.look())
+}
+
+/// Presses the use key once in front of a door, and waits until it has turned.
+fn use_door(sim: &mut Sim, yaw: f32) {
+    let (door, _) = door_ahead(sim, yaw).expect("a door ahead");
+    sim.use_door(door);
+    wait(sim, 0.6);
+}
+
+const TO_HOUSE: f32 = std::f32::consts::PI;
+
+#[test]
+fn a_door_is_closed_until_you_open_it() {
+    let mut sim = fight();
+    let door = front_door(&sim);
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z - 1.2));
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z + 1.5));
+    let feet = sim.person().feet;
+    assert!(feet.z < door.z, "the door holds: {feet}, {door}");
+
+    use_door(&mut sim, TO_HOUSE);
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z + 1.5));
+    let feet = sim.person().feet;
+    assert!(feet.z > door.z + 1.0, "{feet}, the door is at {door}");
+    assert!(sim.damage_share(Owner::You) == 0.0, "the door is whole");
+}
+
+#[test]
+fn a_door_closes_again_but_not_on_somebody() {
+    let mut sim = fight();
+    let door = front_door(&sim);
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z - 1.2));
+    let (number, open) = door_ahead(&sim, TO_HOUSE).expect("a door ahead");
+    assert!(!open);
+    use_door(&mut sim, TO_HOUSE);
+    // In the frame, they keep the leaf from closing.
+    walk_to(&mut sim, door.with_y(0.0));
+    let before = sim.person().feet;
+    sim.use_door(number);
+    wait(&mut sim, 1.0);
+    let moved = sim.person().feet.distance(before);
+    assert!(moved < 0.2, "the leaf pushed them {moved} m");
+    // Once they are out of the way it closes.
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z - 1.2));
+    wait(&mut sim, 1.0);
+    assert_eq!(door_ahead(&sim, TO_HOUSE), Some((number, false)));
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z + 1.5));
+    assert!(sim.person().feet.z < door.z, "it is closed");
+}
+
+#[test]
+fn you_walk_into_your_house_but_not_through_walls() {
+    let mut sim = fight();
+    let door = front_door(&sim);
+    walk_to(&mut sim, Vector::new(door.x, 0.0, door.z - 1.2));
+    use_door(&mut sim, TO_HOUSE);
     walk_to(&mut sim, Vector::new(door.x, 0.0, door.z + 1.5));
     let inside = sim.person().feet;
     assert!(inside.z > door.z + 1.0, "{inside}, the door is at {door}");
@@ -141,7 +202,7 @@ fn you_walk_into_your_house_through_the_open_door_but_not_through_walls() {
         2.0,
         Intent {
             forward: 1.0,
-            yaw: std::f32::consts::PI,
+            yaw: TO_HOUSE,
             ..Intent::default()
         },
     );

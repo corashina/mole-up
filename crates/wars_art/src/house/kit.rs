@@ -183,50 +183,6 @@ pub fn rail(
     }
 }
 
-/// Straight timber between two points in `steps` pieces.
-#[inline(never)]
-pub fn timber(
-    m: &mut Mesh,
-    a: Vec3,
-    b: Vec3,
-    depth: Vec3,
-    size: (f32, f32),
-    steps: usize,
-    s: Surface,
-) {
-    let path: Vec<Vec3> = (0..=steps)
-        .map(|i| a.lerp(b, i as f32 / steps as f32))
-        .collect();
-    rail(m, &path, depth, size, 0.025, false, s);
-}
-
-/// Points of an upright circle or many-sided loop facing +Z.
-pub fn loop_path(center: Vec3, radii: (f32, f32), sides: usize) -> Vec<Vec3> {
-    (0..sides)
-        .map(|i| {
-            let (s, c) = (std::f32::consts::TAU * (i as f32 + 0.5) / sides as f32).sin_cos();
-            center + Vec3::new(c * radii.0, s * radii.1, 0.0)
-        })
-        .collect()
-}
-
-/// What is left of `a..b` after taking out `holes`.
-pub fn cut(a: f32, b: f32, mut holes: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
-    holes.sort_by(|p, q| p.0.total_cmp(&q.0));
-    let (mut at, mut out) = (a, vec![]);
-    for (lo, hi) in holes {
-        if lo > at {
-            out.push((at, lo.min(b)));
-        }
-        at = at.max(hi);
-    }
-    if at < b {
-        out.push((at, b));
-    }
-    out.retain(|(p, q)| q - p > 0.03);
-    out
-}
-
 /// Flower with five petals facing `up`; `s` colours the petals.
 #[inline(never)]
 pub fn blossom(m: &mut Mesh, at: Vec3, up: Vec3, r: f32, s: Surface, heart: Surface) {

@@ -70,11 +70,17 @@ export const drawNothing = (page) =>
  * first one only opens when the ones before it are in `won`. `tools` holds the level of each tool that
  * the player has bought, such as `{ plane: 1 }`. The picture stays empty without `draw`.
  *
+ * The game gets a fight ready while the player reads about the neighbour. `atOnce` leaves it no time
+ * for that.
+ *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
-export async function startFight(page, { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false } = {}) {
+export async function startFight(
+  page,
+  { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false, atOnce = false } = {},
+) {
   if (!draw) {
     await drawNothing(page);
   }
@@ -93,13 +99,25 @@ export async function startFight(page, { holdMouse = false, house = FIRST, won =
   await page.goto("./");
   await page.getByRole("button", { name: "Pick a house" }).press("Enter");
   // The menu acts on the button that the arrow keys or the mouse chose, not on any other with the focus.
-  await page.getByRole("button", { name: house }).click();
-  await page.getByRole("button", { name: "Start the fight" }).click();
+  if (atOnce) {
+    await clickAll(page, [house, "Start the fight"]);
+  } else {
+    await page.getByRole("button", { name: house }).click();
+    await page.getByRole("button", { name: "Start the fight" }).click();
+  }
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false });
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);
   }
 }
+
+/** Clicks buttons one after the other in a single frame. */
+export const clickAll = (page, names) =>
+  page.evaluate((names) => {
+    for (const name of names) {
+      [...document.querySelectorAll("button")].findLast((button) => button.textContent.includes(name)).click();
+    }
+  }, names);
 
 /**
  * Tells the game that each frame takes a sixtieth of a second. On a slower machine it would run

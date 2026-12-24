@@ -5,8 +5,8 @@ use wars_levels::{House, Plot, Rules};
 
 use crate::{
     Board, Event, Flood, Flying, Furniture, Hole, Intent, Missile, MissileKind, Parcel, Person,
-    Piece, RoomState, STEP, SimBuilder, Soil, Strain, Strike, collapse::Collapse, flood::Floods,
-    missile, person, structure::Structure,
+    Piece, RoomState, STEP, SimBuilder, Soil, Solid, Strain, Strike, collapse::Collapse,
+    flood::Floods, missile, person, solid::Solids, structure::Structure,
 };
 
 /// Seconds on the ground after a hit, and seconds after that in which nothing knocks you over.
@@ -19,6 +19,9 @@ const TOUCH: f32 = 0.35;
 /// Half the width of the leaf blower's wind, as the cosine of an angle. Close by it is wider.
 const WIND: f32 = 0.85;
 const CLOSE: f32 = 1.2;
+/// How far you reach for a door, and how thick your reach is, in metres.
+const DOOR_REACH: f32 = 1.9;
+const HAND: f32 = 0.12;
 
 /// What a straight look meets first.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +44,9 @@ struct Knock {
 pub struct Sim {
     soil: Soil,
     pub(crate) house: Collapse,
+    solids: Solids,
+    /// Doors that somebody opens or closes in the next step.
+    handles: Vec<usize>,
     /// Where you begin, and where you come back to.
     start: Vector,
     person: Person,
@@ -85,6 +91,8 @@ impl Sim {
         Self {
             soil,
             house: collapse,
+            solids: Solids::default(),
+            handles: Vec::new(),
             start: Vector::new(x, 0.0, z),
             person: Person::new(Vector::new(x, 0.0, z)),
             neighbour: None,
@@ -124,7 +132,15 @@ impl Sim {
             }
         }
         let down = self.down(Owner::You) > 0.0;
-        if self.person.walk(intent, down, &self.soil, &mut self.house) {
+        for door in std::mem::take(&mut self.handles) {
+            self.house
+                .use_door(door, self.person.feet, &mut self.events);
+        }
+        self.house.swing_doors(self.person.feet);
+        let hit = self
+            .person
+            .walk(intent, down, &self.soil, &mut self.house, &self.solids);
+        if hit {
             self.sit_down(Owner::You);
         }
         for owner in Owner::BOTH {
@@ -405,6 +421,46 @@ impl Sim {
         self.house.furnish(all);
     }
 
+    /// Puts things into the houses and gardens that only people run into, once and before the first
+    /// step.
+    pub fn stand(&mut self, all: &[Solid]) {
+        self.solids.add(all, &self.house);
+    }
+
+    /// Says which machines stand in the way of people from now on.
+    pub fn set_machines(&mut self, all: impl IntoIterator<Item = Solid>) {
+        self.solids.machines.clear();
+        self.solids.machines.extend(all);
+    }
+
+    /// The door of your house that you can reach along your look, and whether it is open.
+    #[must_use]
+    pub fn door_ahead(&self, look: Vector) -> Option<(usize, bool)> {
+        let wall = self
+            .house
+            .sweep(self.person.eye(), look * DOOR_REACH, HAND)?;
+        let door = self.house.door_of(wall.piece)?;
+        let yours = self.pieces()[wall.piece].owner == Owner::You;
+        yours.then(|| (door, self.house.door_is_open(door)))
+    }
+
+    /// The doors of a house, for [`Sim::use_door`].
+    pub fn doors(&self, owner: Owner) -> impl Iterator<Item = usize> + '_ {
+        self.house.doors_of(owner)
+    }
+
+    /// Opens or closes a door in the next step.
+    pub fn use_door(&mut self, door: usize) {
+        self.handles.push(door);
+    }
+
+    /// Where somebody ends up who tries to walk from one place straight to another one close by.
+    pub fn try_step(&mut self, from: Vector, to: Vector) -> Vector {
+        let mut person = Person::new(from);
+        person.go(to, &self.soil, &mut self.house, &self.solids);
+        person.feet
+    }
+
     /// The furniture as it stood at the start, in the order of [`Sim::furnish`].
     pub fn furniture(&self) -> impl ExactSizeIterator<Item = Furniture> + '_ {
         self.house.furniture()
@@ -571,12 +627,6 @@ impl Sim {
             normal,
             owner: Some(self.pieces()[piece].owner),
         })
-    }
-
-    /// Whether neither soil nor house lies between two points.
-    #[must_use]
-    pub fn line_of_sight(&self, a: Vector, b: Vector) -> bool {
-        self.soil.clear_between(a, b) && !self.house.blocks_sight(a, b)
     }
 
     /// Points where a house rests on soil. Digging below them brings it down.

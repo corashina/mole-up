@@ -1,5 +1,5 @@
-/// Shares of the full width and height to draw at, best first.
-const SCALES: [f32; 5] = [1.0, 0.85, 0.7, 0.6, 0.5];
+/// Shares of the full width and height to draw at, best first. Only the first one has the extras.
+const SCALES: [f32; 6] = [1.0, 1.0, 0.85, 0.7, 0.6, 0.5];
 /// Frames are judged by their average over this many seconds.
 const WINDOW: f64 = 0.5;
 /// A little slower than 60 FPS, so normal unevenness does not count as slow.
@@ -51,6 +51,13 @@ impl AutoResolution {
     #[must_use]
     pub fn scale(&self) -> f32 {
         SCALES[self.level]
+    }
+
+    /// Whether there is time for effects that only make the picture richer. They go before the
+    /// picture gets less sharp.
+    #[must_use]
+    pub fn extras(&self) -> bool {
+        self.level == 0
     }
 
     /// Adds the time since the last frame. `simulation` is the part of it that the

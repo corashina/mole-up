@@ -1,10 +1,9 @@
 //! A cheap copy of a model, for shadows and for people far away.
 
-use std::collections::{HashMap, HashSet};
-
 use std::ops::Range;
 
 use glam::Vec3;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::characters::Character;
 use crate::mesh::{Mesh, Vertex};
@@ -56,7 +55,7 @@ pub fn shadow(mesh: &Mesh, cell: f32, keep: impl Fn(Vec3, f32) -> bool) -> Mesh 
         .collect();
     let mut out = coarse_by(&mesh.vertices, &kept, DARK, |_| cell);
     // Parts that lay on top of each other often end up as the same triangle.
-    let mut seen = HashSet::new();
+    let mut seen = FxHashSet::default();
     let all = std::mem::take(&mut out.indices);
     for t in all.chunks_exact(3) {
         let mut corners = [t[0], t[1], t[2]];
@@ -85,8 +84,8 @@ fn coarse_by(
     let mut out = Mesh::new();
     // The sum of places, the sum of normals and the count for each new corner.
     let mut sums: Vec<(Vec3, Vec3, f32)> = Vec::new();
-    let mut found = HashMap::new();
-    let mut number: HashMap<u32, u32> = HashMap::new();
+    let mut found = FxHashMap::default();
+    let mut number: FxHashMap<u32, u32> = FxHashMap::default();
     let mut corner = |i: u32| {
         *number.entry(i).or_insert_with(|| {
             let v = &vertices[i as usize];
@@ -123,8 +122,7 @@ mod tests {
 
     #[test]
     fn people_get_much_cheaper_but_keep_their_size() {
-        let others = [Kind::Dog, Kind::ResidentTall, Kind::ResidentSmall];
-        for kind in Kind::NEIGHBOURS.into_iter().chain(others) {
+        for kind in Kind::NEIGHBOURS.into_iter().chain([Kind::Dog]) {
             let person = build(kind);
             let (full, less) = (&person.mesh, far(&person));
             println!(

@@ -55,7 +55,11 @@ impl Display {
                 carried: Supply::ALL.map(|supply| tools.carries(you, supply) as u8),
                 tools: &[],
                 aim,
-                prompt: tools.offer(you).map(|offer| (prompt(offer), work)),
+                prompt: match fight.opens_door() {
+                    Some(true) => Some((Prompt::OpenDoor, 0.0)),
+                    Some(false) => Some((Prompt::CloseDoor, 0.0)),
+                    None => tools.offer(you).map(|offer| (prompt(offer), work)),
+                },
                 threats,
                 down_s: sim.down(you),
             },

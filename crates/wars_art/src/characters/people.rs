@@ -9,7 +9,6 @@ mod homeowner;
 mod millionaire;
 mod pensioner;
 mod pest;
-mod residents;
 mod surfer;
 mod tv_fan;
 
@@ -21,7 +20,6 @@ pub use homeowner::{HOMEOWNER, homeowner};
 pub use millionaire::{MILLIONAIRE, millionaire};
 pub use pensioner::{PENSIONER, pensioner};
 pub use pest::{PEST, pest_controller};
-pub use residents::{SMALL, TALL, resident_small, resident_tall};
 pub use surfer::{SURFER, surfer};
 pub use tv_fan::{TV_FAN, tv_fan};
 

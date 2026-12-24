@@ -48,7 +48,6 @@ pub mod heading {
     pub const HELP: &str = "Help";
     pub const CONTROLS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
-    pub const START_OVER: &str = "Start over";
     pub const SHOP: &str = "The toolshed sale";
     pub const NOT_YET: &str = "Not for sale yet";
     pub const COINS: &str = "Coins";

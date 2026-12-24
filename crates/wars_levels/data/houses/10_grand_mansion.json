@@ -4,8 +4,8 @@
   "payout": 1990,
   "blocks": [
     { "id": "mansion", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
-      "walls": "brick", "floors": "wood", "span": "z", "bays": 5,
-      "foundation": { "kind": "strip", "depth": 0.6 },
+      "walls": "brick", "floors": "wood", "span": "z",
+      "footing_depth": 0.6,
       "roof": { "shape": "gable", "height": 3.0, "material": "roof_tile" },
       "plan": [
         { "rooms": [
