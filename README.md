@@ -54,7 +54,7 @@ The speed tests run without a graphics card, so they do not measure drawing spee
 | `crates/wars_tools` | Rules of all tools, from rocks to bees, and of repairs |
 | `crates/wars_rival` | The neighbour played by the computer |
 | `crates/wars_levels` | The ten houses, their neighbours, the shop's goods, the plot and all numbers, as data |
-| `crates/wars_gear` | Coins, results, the shop, the five tools you take along, and saves |
+| `crates/wars_gear` | Coins, results, the shop, the ten tools you take along, and saves |
 | `crates/wars_ui`, `crates/wars_guide` | Menus and display, and hints for new players |
 | `crates/wars_art`, `crates/wars_homes`, `crates/wars_render` | Models, the look of each house, and drawing |
 | `crates/wars_audio*` | Sounds and music made from code |

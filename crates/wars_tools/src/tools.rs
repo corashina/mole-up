@@ -3,9 +3,9 @@ use wars_core::{Owner, Parcel, Who};
 
 use crate::{
     Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
-    HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MOST_CARRIED, MOST_PLANKS,
-    Model, Order, PLACES, Part, Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Solid,
-    Supply, Threat, Tool, Tuning, Use, Way,
+    HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES, MOST_CARRIED,
+    MOST_PLANKS, Model, Order, Part, Person, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
+    Solid, Supply, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     auto::Dice,
     calls::Vehicle,
@@ -95,7 +95,7 @@ pub struct Yard {
     /// The pile of planks.
     pub planks: Vec3,
     /// Places for the other machines, in the order of the kit.
-    pub machines: [Vec3; PLACES],
+    pub machines: [Vec3; MACHINES],
     pub shields: [Vec3; SHIELDS],
 }
 
@@ -816,7 +816,7 @@ impl Tools {
         }
     }
 
-    /// What an item is doing, for the tool bar.
+    /// What an item is doing, for the display.
     #[must_use]
     pub fn readiness(&self, owner: Owner, item: Item) -> Readiness {
         if item == Item::Catapult {

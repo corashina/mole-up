@@ -100,7 +100,11 @@ impl Lead {
                     _ if item.way() == Kind::Shield => (CARRY, at),
                     Control::Aimed => (HOLD, at),
                     Control::Automatic => (SWITCH_ON, at),
-                    Control::Loaded(supply) if tools.carries(you, supply) > 0 => (LOAD, at),
+                    Control::Loaded(supply)
+                        if tools.carries(you, supply) > 0 || tools.hauls(you).is_some() =>
+                    {
+                        (LOAD, at)
+                    }
                     Control::Loaded(supply) => {
                         let lying = tools.lying(you).iter().filter(|one| one.supply == supply);
                         let places = lying.map(|one| one.at);
@@ -138,7 +142,7 @@ fn has(tools: &Tools, item: Item) -> bool {
 fn gather(supply: Supply) -> &'static [Word] {
     match supply {
         Supply::Stones => &[Word::Say(
-            "It is empty. Walk over the stones in your garden to pick them up.",
+            "It is empty. Walk over stones in the garden, or bring something heavy from your house.",
         )],
         Supply::Potatoes => &[Word::Say(
             "It is empty. Walk over the potatoes in your garden to pick them up.",

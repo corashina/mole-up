@@ -42,6 +42,14 @@ pub enum GameAction {
     Tool5,
     /// Take the sixth carried tool in the hand.
     Tool6,
+    /// Take the seventh carried tool in the hand.
+    Tool7,
+    /// Take the eighth carried tool in the hand.
+    Tool8,
+    /// Take the ninth carried tool in the hand.
+    Tool9,
+    /// Take the tenth carried tool in the hand.
+    Tool10,
     /// Open the arsenal, or close it again.
     Arsenal,
     /// Go back to the own garden, for a player who is stuck.
@@ -50,7 +58,7 @@ pub enum GameAction {
 
 impl GameAction {
     /// Every action, in the order of the settings screen.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 19] = [
         Self::Forward,
         Self::Back,
         Self::Left,
@@ -64,18 +72,26 @@ impl GameAction {
         Self::Tool4,
         Self::Tool5,
         Self::Tool6,
+        Self::Tool7,
+        Self::Tool8,
+        Self::Tool9,
+        Self::Tool10,
         Self::Arsenal,
         Self::Garden,
     ];
 
-    /// The actions that pick a carried tool, in the order of the tool bar.
-    pub const TOOLS: [Self; 6] = [
+    /// The actions that pick a carried tool, in the order of the number keys.
+    pub const TOOLS: [Self; 10] = [
         Self::Tool1,
         Self::Tool2,
         Self::Tool3,
         Self::Tool4,
         Self::Tool5,
         Self::Tool6,
+        Self::Tool7,
+        Self::Tool8,
+        Self::Tool9,
+        Self::Tool10,
     ];
 
     /// Name in the save. Never change one, or players lose that binding.
@@ -94,6 +110,10 @@ impl GameAction {
             Self::Tool4 => "tool4",
             Self::Tool5 => "tool5",
             Self::Tool6 => "tool6",
+            Self::Tool7 => "tool7",
+            Self::Tool8 => "tool8",
+            Self::Tool9 => "tool9",
+            Self::Tool10 => "tool10",
             Self::Arsenal => "arsenal",
             Self::Garden => "garden",
         }
@@ -158,6 +178,10 @@ impl Default for Controls {
             Binding::Key("Digit4"),
             Binding::Key("Digit5"),
             Binding::Key("Digit6"),
+            Binding::Key("Digit7"),
+            Binding::Key("Digit8"),
+            Binding::Key("Digit9"),
+            Binding::Key("Digit0"),
             Binding::Mouse(2),
             Binding::Key("KeyR"),
         ])

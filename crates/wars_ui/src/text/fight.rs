@@ -9,12 +9,21 @@ use crate::fight::{
     ThreatValues, Tool, ToolValues,
 };
 
-/// Over the bar of the player's own house.
-pub const YOU: &str = "You";
-/// Over the bar of the neighbour's house.
-pub const THEM: &str = "Them";
+/// Over the machines and shields.
+pub const GARDEN: &str = "Garden";
+/// Over the tools that the hand throws or holds.
+pub const HAND: &str = "Hand";
+/// Over those who come when the player calls them.
+pub const CALLS: &str = "Calls";
+/// On a machine that nobody has switched on.
+pub const OFF: &str = "Off";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
+/// What the player has in both arms.
+pub fn haul(Named { name, kilograms }: Named) -> String {
+    format!("{name}, {kilograms} kg")
+}
+
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
 /// Next to the key that opens the arsenal.
@@ -44,7 +53,7 @@ pub fn tool(tool: Tool) -> &'static str {
     }
 }
 
-/// A place on the tool bar, for screen readers.
+/// A tool on the display, for screen readers.
 pub fn tool_state(values: ToolValues) -> String {
     let name = tool(values.tool);
     let state = match values.readiness {
@@ -64,15 +73,7 @@ pub fn tool_state(values: ToolValues) -> String {
 
 /// How much of a house has fallen.
 pub fn destroyed(house: HouseValues) -> String {
-    format!("{}%", house.destroyed_percent)
-}
-
-/// After [`destroyed`]: how much ends the fight. Nothing once it has ended.
-pub fn target(house: HouseValues, target: u8) -> String {
-    if house.destroyed_percent >= target {
-        return " down".to_owned();
-    }
-    format!(" of {target}% down")
+    format!("{}% down", house.destroyed_percent)
 }
 
 /// News about a house, or nothing.
@@ -149,8 +150,8 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
-        Prompt::Take(Named { name, kilograms }) => {
-            return format!("Take the {name}, {kilograms} kg").into();
+        Prompt::Take(thing) => {
+            return format!("Take the {}", haul(thing)).into();
         }
         Prompt::PutInto(item) => {
             return format!("Put it in the {}", item.name().to_lowercase()).into();
@@ -226,7 +227,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NothingToLoad(item) => match item.supply() {
             Some(Supply::Potatoes) => "Pick up potatoes in your garden first.",
             Some(Supply::Rockets) => "Pick up rockets in your garden first.",
-            _ => "Pick up stones in your garden first.",
+            _ => "Pick up stones in your garden first, or bring something from your house.",
         },
         Refusal::TooBig(Item::Cannon) => {
             "Too big for the cannon. It takes small things up to 30 kg."

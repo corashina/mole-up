@@ -51,14 +51,28 @@ test("a tool that stays at home is not in the fight", async ({ page }) => {
 });
 
 test("the shop works with the keyboard alone and goes back to where the player was", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, saveOf([], { money: 200 }));
   await button(page, FIRST).press("Enter");
-  // The way into the fight has the focus, and the shop is beside it.
-  await page.keyboard.press("ArrowLeft");
+  // The way into the fight has the focus. After it come the way back and the shop.
+  await button(page, "Start the fight").waitFor();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Shop")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".shop")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await saved(page)).tools).toEqual({ plane: 1 });
+
+  // The arrow keys open another shelf, and what they stop at is shown close up.
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".tile[aria-current]")).toBeFocused();
+  await button(page, /^Machines/).click();
+  await expect(page.locator(".close-up")).toContainText("Catapult");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".close-up")).not.toContainText("Catapult");
+
   await page.keyboard.press("Escape");
   await expect(button(page, "Start the fight")).toBeVisible();
   await expect(button(page, "Shop")).toBeFocused();
