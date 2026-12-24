@@ -47,6 +47,9 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
+  // From behind the house nobody sees the other one, and R leads to the front garden.
+  await page.keyboard.press("KeyR");
+  await expect.poll(async () => (await state(page)).you[2]).toBeLessThan(9);
   await look(page, 0, 0.1);
   const phone = page.locator(".phone");
   await expect(phone).toContainText("Free");
