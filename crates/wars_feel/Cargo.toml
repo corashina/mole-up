@@ -1,0 +1,16 @@
+[package]
+name = "wars_feel"
+description = "How the game feels: small camera movements and slow motion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wars_sim = { path = "../wars_sim" }
+
+[dev-dependencies]
+wars_levels = { path = "../wars_levels" }
+
+[lints]
+workspace = true

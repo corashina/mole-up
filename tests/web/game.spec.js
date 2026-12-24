@@ -14,12 +14,12 @@ import {
   test,
 } from "./fixtures.js";
 
-const dist = fileURLToPath(new URL("../../dist/feud_app/", import.meta.url));
+const dist = fileURLToPath(new URL("../../dist/wars_app/", import.meta.url));
 
 /** Waits until the game reports its first drawn frame, and returns when that was. */
 async function firstFrame(page) {
   const mark = await page.waitForFunction(
-    () => performance.getEntriesByName("feud:first-frame")[0]?.startTime,
+    () => performance.getEntriesByName("wars:first-frame")[0]?.startTime,
   );
   return mark.jsonValue();
 }
@@ -81,7 +81,7 @@ test("the page never shines through the picture", async ({ page }) => {
     return canvas.getContext("webgl2").getContextAttributes().alpha === false;
   };
   // The first to ask for the context decides how it is, so wait for the game.
-  await page.waitForFunction(() => performance.getEntriesByName("feud:first-frame").length > 0);
+  await page.waitForFunction(() => performance.getEntriesByName("wars:first-frame").length > 0);
   expect(await page.evaluate(opaque)).toBe(true);
 });
 

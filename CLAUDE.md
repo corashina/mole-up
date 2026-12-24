@@ -1,4 +1,4 @@
-# Fence Feud
+# Neighbor Wars
 
 A first-person browser game in Rust. Two neighbours fight with household tools and destroy each other's house. The computer plays the other neighbour. Read `README.md` for commands, limits and folder layout.
 
@@ -7,10 +7,10 @@ A first-person browser game in Rust. Two neighbours fight with household tools a
 - **Everything in the game is Rust.** JavaScript is only for the small page loader and for tests.
 - **Speed comes first.** The game must run well on a PC without a graphics card of its own. Do not add costly graphics options. The limits are in `tests/web/budgets.json`. Do not raise a limit to make a test pass.
 - **Keep rules apart from the browser.** Game rules go in crates without browser or engine code, so `cargo test` covers them.
-- **The simulation is repeatable.** Use a fixed step (`feud_core::FixedStep`) and a seeded random generator. Never read the clock inside game rules.
+- **The simulation is repeatable.** Use a fixed step (`wars_core::FixedStep`) and a seeded random generator. Never read the clock inside game rules.
 - **Units:** metres, seconds, radians. Y points up and the lawn is at `y = 0`.
 - **The tone is a harmless cartoon.** A hit knocks a person over for three seconds. Nobody gets hurt.
-- **Crate names start with `feud_`.**
+- **Crate names start with `wars_`.**
 - **No game engine.** The approved plan uses `rapier3d` for physics and `glow` on WebGL2 for drawing. Read `docs/plan.md` before you start a new part.
 
 ## Who owns what

@@ -1,0 +1,20 @@
+[package]
+name = "wars_audio_events"
+description = "Turns what happens in the simulation, the tools and the neighbour into sound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wars_audio = { path = "../wars_audio" }
+wars_core = { path = "../wars_core" }
+wars_rival = { path = "../wars_rival" }
+wars_sim = { path = "../wars_sim" }
+wars_tools = { path = "../wars_tools" }
+
+[dev-dependencies]
+wars_levels = { path = "../wars_levels" }
+
+[lints]
+workspace = true

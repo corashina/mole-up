@@ -35,7 +35,7 @@ opt-level = 1
 opt-level = 2
 
 # So is our own simulation, or its tests would take minutes.
-[profile.dev.package.feud_sim]
+[profile.dev.package.wars_sim]
 opt-level = 2
 
 [profile.release]

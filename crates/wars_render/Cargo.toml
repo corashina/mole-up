@@ -1,0 +1,15 @@
+[package]
+name = "wars_render"
+description = "Draws the game with WebGL2: soil, house pieces, characters, tools, hands and dust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam = "0.34.4"
+glow = { workspace = true }
+wars_art = { path = "../wars_art" }
+
+[lints]
+workspace = true

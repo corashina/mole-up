@@ -18,7 +18,7 @@ const watchClicks = (page) =>
     window.addEventListener(
       "click",
       () => {
-        performance.clearMarks("feud:house-ready");
+        performance.clearMarks("wars:house-ready");
         window.clicked = performance.now();
       },
       true,
@@ -28,7 +28,7 @@ const watchClicks = (page) =>
 /** Waits for the houses and returns how long it took since the click. */
 async function loadTime(page) {
   const time = await page.waitForFunction(() => {
-    const ready = performance.getEntriesByName("feud:house-ready")[0];
+    const ready = performance.getEntriesByName("wars:house-ready")[0];
     return ready && ready.startTime - window.clicked;
   });
   return time.jsonValue();

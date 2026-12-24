@@ -1,0 +1,293 @@
+/* The look: hand-made signs in a garden. Thick ink, warm paper, nothing quite
+   straight. Every colour is set once, right here. */
+.wars-ui {
+  /* From the art direction; the shared source is wars_art's palette.rs. */
+  --ink: #2a2030;
+  --paper: #fbefd5;
+  --paper-dim: #e9c9a0;
+  --accent: #ff6b4f;
+  --yellow: #ffcb3d;
+  --soil-light: #c98b4e;
+  --soil: #8a5734;
+  --soil-dark: #4a3340;
+  --wood: #c98b4e;
+  --wood-dark: #7b4a2c;
+  --grass: #6db544;
+  --grass-dark: #2f7d4f;
+  --sky: #79c3d6;
+  --water: #2f9fe0;
+  --stone: #cdb994;
+  --focus: #1f5fd0;
+
+  /* 20px at 1920x1080. Every size below is in em, so the player's text size
+     setting moves everything with it. */
+  --text-scale: 1;
+  font-size: calc(clamp(16px, min(1.3vw, 1.852vh), 44px) * var(--text-scale));
+  --line: .16em solid var(--ink);
+  --crooked: 1.3em .5em 1.1em .6em / .6em 1.2em .5em 1.1em;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--ink);
+  font-family: "Trebuchet MS", "Chalkboard SE", "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.3;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wars-ui *, .wars-ui *::before, .wars-ui *::after { box-sizing: border-box; }
+.wars-ui [hidden] { display: none !important; }
+.wars-ui :is(h1, h2, p, dl, dd) { margin: 0; }
+.wars-ui :is(h1, h2) { font-weight: 900; line-height: 1.05; letter-spacing: -.01em; }
+.wars-ui h1 { font-size: 2em; }
+.wars-ui h2 { font-size: 1.25em; }
+.wars-ui button { font: inherit; color: inherit; cursor: pointer; text-align: center; }
+
+/* Pictures. Classes on shapes name the colour, see pictures.rs. */
+.wars-ui svg { display: block; overflow: visible; }
+.wars-ui .icon { width: 2em; height: 2em; flex: none; }
+.wars-ui svg path { stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.wars-ui svg .p { fill: var(--paper); }
+.wars-ui svg .a { fill: var(--accent); }
+.wars-ui svg .y { fill: var(--yellow); }
+.wars-ui svg .s { fill: var(--soil); }
+.wars-ui svg .k { fill: var(--ink); stroke: none; }
+.wars-ui svg .n { fill: none; }
+.wars-ui svg .light { fill: var(--soil-light); }
+.wars-ui svg .stone { fill: var(--stone); }
+.wars-ui svg .glass { fill: var(--water); }
+.wars-ui svg .w1 { fill: var(--paper); }
+.wars-ui svg .w2 { fill: #e5b98a; }
+.wars-ui svg .w3 { fill: #b9cf9b; }
+
+/* The garden behind the menus */
+.wars-ui .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--sky); }
+.wars-ui .backdrop > path { stroke-width: 9; }
+.wars-ui .backdrop .sun { fill: var(--yellow); }
+.wars-ui .backdrop .cloud { fill: var(--paper); }
+.wars-ui .backdrop .hedge { fill: var(--grass-dark); }
+.wars-ui .backdrop .grass { fill: var(--grass); }
+.wars-ui .backdrop .n { stroke-width: 10; }
+.wars-ui .backdrop .flight { fill: none; stroke: var(--paper); stroke-width: 8; stroke-dasharray: 4 30; }
+.wars-ui .backdrop .home path { stroke-width: 2.6; }
+.wars-ui .backdrop .toy path { stroke-width: 2.4; }
+.wars-ui .backdrop .fence path { stroke-width: 8; }
+
+/* Menus */
+.wars-ui .menus, .wars-ui .layer { position: absolute; inset: 0; }
+.wars-ui .menus { pointer-events: auto; }
+.wars-ui .layer { display: grid; place-items: center; padding: 1.4em; container-type: size; }
+.wars-ui .behind + .layer, .wars-ui.in-house .layer:last-child { background: rgb(43 26 18 / .55); }
+.wars-ui .layer > section { max-width: 100%; max-height: 100%; min-height: 0; }
+
+.wars-ui .board, .wars-ui .note {
+  display: flex; flex-direction: column; gap: 1em; min-height: 0;
+  border: .22em solid var(--ink);
+  border-radius: var(--crooked);
+  box-shadow: .35em .45em 0 var(--ink);
+}
+.wars-ui .board { width: min(84em, 100%); padding: 1.1em 1.4em; background: var(--wood); }
+.wars-ui .note { width: min(34em, 100%); padding: 1.6em 1.8em; background: var(--paper); transform: rotate(-.8deg); overflow: auto; }
+.wars-ui .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8em 1em; flex: none; }
+.wars-ui .board > .row h1 { background: var(--paper); border: var(--line); border-radius: .4em 1em .5em .9em / .9em .4em 1em .5em; padding: .28em .6em .34em; transform: rotate(-1.4deg); }
+.wars-ui .scroller { flex: 0 1 auto; min-height: 5em; overflow: auto; padding: .5em; margin: 0 -.5em; scroll-padding: 1em; scrollbar-color: var(--ink) var(--wood-dark); }
+
+/* Buttons are painted planks */
+.wars-ui .sign {
+  padding: .55em 1.1em .6em;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: .5em .9em .4em 1em / .8em .4em .9em .5em;
+  box-shadow: .16em .22em 0 var(--ink);
+  font-weight: 800;
+}
+.wars-ui .sign.main { background: var(--accent); }
+.wars-ui .sign.small { font-size: .9em; }
+.wars-ui .signpost { display: flex; flex-direction: column; gap: .75em; align-items: stretch; }
+.wars-ui .signpost .sign:nth-child(odd) { transform: rotate(-.9deg); }
+.wars-ui .signpost .sign:nth-child(even) { transform: rotate(.8deg); }
+.wars-ui [data-c]:not([aria-disabled]):hover { filter: brightness(1.07); }
+.wars-ui .sign:active { translate: .1em .14em; box-shadow: .06em .08em 0 var(--ink); }
+/* The pressed plank moves, but the mouse must stay on it, or a click near its edge does nothing. */
+.wars-ui .sign { position: relative; }
+.wars-ui .sign:active::after { content: ""; position: absolute; inset: -.5em; }
+/* Focus is blue and doubled so that it stands out on paper and wood, and
+   is always shown: it is where Enter goes. */
+.wars-ui [data-c]:focus { outline: .24em solid var(--focus); outline-offset: .16em; box-shadow: 0 0 0 .18em var(--paper), .16em .22em 0 .1em var(--ink); }
+.wars-ui [aria-disabled] { cursor: not-allowed; }
+
+/* Title */
+.wars-ui .title { justify-self: start; align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 1.1em; padding: 3vh 0 0 3vw; }
+.wars-ui .title h1 { line-height: 0; transform: rotate(-2deg); }
+.wars-ui .logo { width: min(36vw, 58vh); min-width: 13rem; }
+.wars-ui .logo path { stroke-width: 9; }
+.wars-ui .logo .drop { transform: translate(9px, 12px); }
+.wars-ui .logo .drop path { fill: var(--ink); stroke-width: 14; }
+.wars-ui .tagline { padding: .35em .9em .4em; background: var(--paper); border: var(--line); border-radius: .9em .4em 1em .5em; transform: rotate(-1deg); font-size: 1.1em; }
+.wars-ui .title .signpost { font-size: 1.3em; min-width: 13em; }
+
+/* Picking a house */
+.wars-ui .lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13.5em, 100%), 1fr)); gap: 1em; }
+.wars-ui .lot {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: .1em;
+  padding: .6em .7em .8em;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: .5em 1em .6em .9em / .9em .5em 1em .6em;
+}
+.wars-ui .lot:nth-child(3n) { transform: rotate(.7deg); }
+.wars-ui .lot:nth-child(3n+1) { transform: rotate(-.6deg); }
+.wars-ui .lot .house { width: 9em; height: 7.3em; }
+.wars-ui .lot .name { font-size: 1.15em; font-weight: 900; }
+.wars-ui .lot .remark, .wars-ui .lot .best { font-size: .92em; line-height: 1.2; }
+.wars-ui .lot .best { margin-top: .3em; font-weight: 800; }
+.wars-ui .lot[aria-disabled] { background: var(--paper-dim); }
+.wars-ui .lot[aria-disabled] .house { opacity: .35; }
+.wars-ui .badge { position: absolute; top: 3em; display: flex; align-items: center; gap: .3em; padding: .1em .7em .1em .4em; background: var(--paper); border: var(--line); border-radius: .5em .8em; transform: rotate(-3deg); font-weight: 800; }
+.wars-ui .badge .icon { width: 1.6em; height: 1.6em; }
+.wars-ui .stamp { position: absolute; top: 1.5em; right: .5em; padding: .1em .5em; background: var(--accent); border: var(--line); border-radius: .3em .6em; transform: rotate(8deg); font-weight: 900; }
+.wars-ui .coins { display: flex; align-items: center; gap: .4em; padding: .15em .9em .15em .5em; background: var(--paper); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-size: 1.35em; font-weight: 900; transform: rotate(1.2deg); }
+.wars-ui .all-yours { padding: .3em .9em .35em; background: var(--yellow); border: var(--line); border-radius: 1em .6em 1.1em .5em; font-weight: 800; transform: rotate(1.2deg); }
+.wars-ui .coins .icon { width: 1.5em; height: 1.5em; }
+
+/* Before a fight */
+.wars-ui .meet { width: min(62em, 100%); }
+.wars-ui .meet.free { width: min(84em, 100%); }
+.wars-ui .free .bag { grid-template-columns: repeat(auto-fill, minmax(min(20em, 100%), 1fr)); }
+.wars-ui .meet .about { align-items: center; text-align: center; gap: .6em; }
+.wars-ui .meet .about .house { width: 11em; height: 9em; }
+.wars-ui .meet .loves { display: flex; align-items: center; gap: .5em; padding: .2em .8em .25em .5em; background: var(--yellow); border: var(--line); border-radius: .5em .9em .4em .8em; font-weight: 800; }
+.wars-ui .bag { display: grid; gap: .4em; }
+.wars-ui .packing { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7em; padding: .25em .7em .3em .5em; background: none; border: .14em dashed var(--ink); border-radius: .5em .9em .4em .8em; }
+.wars-ui .packing .name { text-align: left; font-weight: 800; }
+.wars-ui .packing .about { grid-column: 2 / -1; align-self: start; margin-top: -.6em; text-align: left; font-size: .88em; }
+.wars-ui .packing .word { font-size: .92em; }
+.wars-ui .packing[aria-pressed=true] { background: var(--yellow); border-style: solid; }
+.wars-ui .packing[aria-pressed=true] .word::after { content: " \2713"; font-weight: 900; }
+.wars-ui .packing[aria-disabled] { background: var(--paper-dim); }
+.wars-ui .always { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .9em; margin-top: .5em; font-size: .92em; }
+.wars-ui .always .one { display: flex; align-items: center; gap: .35em; font-weight: 800; }
+.wars-ui .always .icon { width: 1.7em; height: 1.7em; }
+
+/* The shop: tags hanging on a pegboard */
+.wars-ui .shop { background-color: var(--wood); background-image: radial-gradient(circle, var(--wood-dark) .16em, transparent .17em); background-size: 1.5em 1.5em; }
+.wars-ui .shelves { display: grid; gap: 1.6em; padding-top: .6em; }
+.wars-ui .pegs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21em, 100%), 1fr)); gap: 1.7em 1.4em; }
+.wars-ui .tag {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; align-items: start; gap: .25em .9em;
+  padding: 1em 1.1em 1.1em;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: .7em 1.1em .6em 1em / 1em .6em 1.1em .7em;
+}
+.wars-ui .tag:nth-child(odd) { transform: rotate(-.6deg); }
+.wars-ui .tag:nth-child(3n+2) { transform: rotate(.7deg); }
+.wars-ui .tag::before { content: ""; position: absolute; top: -.55em; left: calc(50% - .5em); width: 1em; height: 1em; background: var(--soil); border: var(--line); border-radius: 50%; }
+.wars-ui .tag > * { grid-column: 2; }
+.wars-ui .tag > .tool { grid-column: 1; grid-row: 1 / span 4; width: 4.6em; height: 4.6em; margin-top: .3em; }
+.wars-ui .tag .level { display: flex; flex-wrap: wrap; align-items: center; gap: .15em .6em; font-size: .92em; }
+.wars-ui .pips { display: flex; gap: .25em; }
+.wars-ui .pip { width: .95em; height: .95em; border: .14em solid var(--ink); border-radius: 45% 55% 50% 50%; }
+.wars-ui .pip.on { background: var(--ink); }
+.wars-ui .tag .about { font-size: .95em; }
+.wars-ui .tag .improves { font-weight: 800; font-size: .95em; }
+.wars-ui .price { grid-column: 1 / -1; align-self: end; display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em; padding: .35em .8em .4em; background: var(--accent); border: var(--line); border-radius: .5em .8em .4em .9em; font-weight: 900; }
+.wars-ui .price .icon { width: 1.5em; height: 1.5em; }
+.wars-ui .price[aria-disabled] { background: var(--paper-dim); font-weight: 700; border-style: dashed; }
+.wars-ui .bought { animation: pop-a .3s cubic-bezier(.3, 1.6, .6, 1); }
+.wars-ui .not-yet ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17em, 100%), 1fr)); gap: .5em 1em; margin: .3em 0 0; padding: 0; list-style: none; }
+.wars-ui .not-yet li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .6em; line-height: 1.2; }
+.wars-ui .not-yet li .icon { grid-row: 1 / span 2; opacity: .55; }
+.wars-ui .not-yet li span { font-size: .92em; }
+
+/* Settings */
+.wars-ui .sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24em, 100%), 1fr)); gap: 1.2em; align-items: start; }
+.wars-ui .sheet { display: flex; flex-direction: column; gap: .35em; padding: 1em 1.1em 1.1em; background: var(--paper); border: var(--line); border-radius: .6em 1.1em .5em 1em / 1em .5em 1.1em .6em; }
+.wars-ui .sheet h2:not(:first-child) { margin-top: .7em; }
+.wars-ui .sheet .sign { align-self: flex-start; margin-top: .4em; }
+.wars-ui .small { font-size: .92em; }
+.wars-ui .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3.4em; align-items: center; gap: .7em; width: 100%; min-height: 2.35em; padding: .1em .5em; border: 0; border-radius: .5em .8em; background: none; text-align: left; }
+.wars-ui .setting > output, .wars-ui .setting > .word { text-align: right; font-weight: 800; }
+.wars-ui .setting.toggle, .wars-ui .setting.key { cursor: pointer; }
+.wars-ui .setting.key { grid-template-columns: minmax(0, 1fr) auto; }
+.wars-ui .setting:is(.toggle, .key):hover { background: var(--paper-dim); }
+.wars-ui .switch { justify-self: end; width: 3.1em; height: 1.6em; border: var(--line); border-radius: .8em .7em .9em .6em; background: var(--paper-dim); }
+.wars-ui .switch i { display: block; width: 1.28em; height: 1.28em; border-radius: 46% 54% 50% 50%; background: var(--ink); transition: transform .12s ease-out; }
+.wars-ui [aria-checked=true] .switch { background: var(--accent); }
+.wars-ui [aria-checked=true] .switch i { transform: translateX(1.5em); }
+.wars-ui input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 1.7em; margin: 0; background: none; border-radius: .6em; cursor: pointer; }
+.wars-ui input[type=range]::-webkit-slider-runnable-track { height: .6em; background: var(--soil-light); border: var(--line); border-radius: .5em .3em; }
+.wars-ui input[type=range]::-moz-range-track { height: .6em; background: var(--soil-light); border: var(--line); border-radius: .5em .3em; }
+.wars-ui input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 1.2em; height: 1.6em; margin-top: -.66em; background: var(--accent); border: var(--line); border-radius: .5em .4em .6em .3em; }
+.wars-ui input[type=range]::-moz-range-thumb { width: .9em; height: 1.3em; background: var(--accent); border: var(--line); border-radius: .5em .4em .6em .3em; }
+.wars-ui .setting input:focus { box-shadow: none; }
+.wars-ui .cap { display: inline-block; min-width: 2em; padding: .12em .55em .2em; font: inherit; font-weight: 800; text-align: center; background: var(--paper); border: .14em solid var(--ink); border-bottom-width: .28em; border-radius: .4em; }
+.wars-ui .cap.listening { background: var(--yellow); }
+
+/* Pause, questions and notices */
+.wars-ui .pause { width: min(25em, 100%); }
+.wars-ui .dialog { width: min(30em, 100%); transform: rotate(.6deg); }
+.wars-ui .dialog .row { justify-content: flex-start; margin-top: .4em; }
+
+/* Results */
+.wars-ui .result { width: min(46em, 100%); }
+.wars-ui .result h1 { font-size: 3em; }
+.wars-ui .result.won h1 { padding-bottom: .22em; border-bottom: var(--line); font-size: 3.2em; }
+.wars-ui .result .middle { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4em; }
+.wars-ui .result .picture { position: relative; flex: none; width: 15em; height: 12.5em; background: var(--sky); border: var(--line); border-radius: .4em .7em .3em .6em; transform: rotate(-1.5deg); overflow: hidden; }
+.wars-ui .result .scene { position: absolute; left: 6%; bottom: 0; width: 88%; height: 88%; }
+.wars-ui .result.won .picture { box-shadow: inset 0 -2em 0 var(--grass); }
+.wars-ui .result.lost .picture { background: var(--paper-dim); }
+.wars-ui .result .star { position: absolute; top: .4em; right: .5em; width: 3.4em; height: 3.4em; rotate: 8deg; }
+.wars-ui .result .star + .star { right: 5.6em; rotate: -6deg; }
+.wars-ui .result .star + .star + .star { right: 10.7em; rotate: 4deg; }
+.wars-ui .result .words { flex: 1 1 18em; display: flex; flex-direction: column; gap: 1em; }
+.wars-ui .bill div { display: flex; justify-content: space-between; gap: 1em; padding: .2em 0; border-bottom: .12em dashed var(--ink); }
+.wars-ui .bill dd { font-weight: 900; font-size: 1.15em; }
+
+.wars-ui .result .news { align-self: start; padding: .25em .7em .3em; background: var(--yellow); border: var(--line); border-radius: .5em .8em .4em .7em; font-weight: 800; }
+
+/* Free play has many tools, and little to say about the house. */
+@container (min-width: 60em) {
+  .wars-ui .free .sheets { grid-template-columns: 17em minmax(0, 1fr); }
+}
+
+/* Large text in a low window: the words matter more than the picture. */
+@container (max-height: 26em) {
+  .wars-ui .title { gap: .6em; padding-top: 0; }
+  .wars-ui .title .tagline { display: none; }
+  .wars-ui .title .signpost { gap: .5em; font-size: 1.1em; }
+  .wars-ui .meet .about .house { display: none; }
+  .wars-ui .result { gap: .5em; padding: .9em 1.4em; }
+  .wars-ui .result .picture { display: none; }
+  .wars-ui .result .words { gap: .4em; }
+  .wars-ui .result h1, .wars-ui .result.won h1 { font-size: 1.8em; }
+}
+
+/* Movement: short, and only things the browser can move without a new layout */
+.wars-ui .entering > section { animation: arrive .2s cubic-bezier(.3, 1.5, .6, 1); }
+.wars-ui [data-kick=a] { animation: pop-a .25s cubic-bezier(.3, 1.6, .6, 1); }
+.wars-ui [data-kick=b] { animation: pop-b .25s cubic-bezier(.3, 1.6, .6, 1); }
+.wars-ui [aria-disabled][data-kick=a] { animation-name: no-a; }
+.wars-ui [aria-disabled][data-kick=b] { animation-name: no-b; }
+.wars-ui .loading {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2em;
+  background: var(--soil-dark); color: var(--paper); font-size: 1.4em; font-weight: 800;
+  visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s;
+}
+.wars-ui .loading[data-shown] { visibility: visible; opacity: 1; transition: none; }
+.wars-ui .loading .tools { display: flex; gap: 1em; }
+.wars-ui .loading .tools div { will-change: transform; }
+.wars-ui .loading .icon { width: 5em; height: 5em; }
+.wars-ui .loading[data-shown] .tools div { animation: build .5s ease-in-out infinite alternate; }
+.wars-ui .loading[data-shown] .right { animation-delay: -.5s; }
+@keyframes build { from { transform: translateY(-.9em) rotate(-8deg); } to { transform: translateY(.9em) rotate(8deg); } }
+@keyframes arrive { from { opacity: 0; scale: .95; translate: 0 1em; } }
+@keyframes pop-a { from { scale: 1.12 .9; } }
+@keyframes pop-b { from { scale: 1.12 .9; } }
+@keyframes no-a { 25% { translate: -.3em 0; } 75% { translate: .3em 0; } }
+@keyframes no-b { 25% { translate: -.3em 0; } 75% { translate: .3em 0; } }
+/* `!important` because these settings must win over every rule above. */
+.wars-ui.calm, .wars-ui.calm * { animation: none !important; transition: none !important; }

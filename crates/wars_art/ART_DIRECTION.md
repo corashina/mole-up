@@ -1,0 +1,184 @@
+# Art direction
+
+A harmless cartoon in a sunny, slightly wrong suburb. Tomasz asked for a style similar to Hello Neighbor. We take these general qualities from it and nothing else: bold saturated colour, exaggerated lines, crooked buildings and big simple shapes.
+
+**Keep it original.** Do not copy the Neighbor (moustache, argyle jumper, long gloves), his house, its red basement door, the crow-man, or any logo, name or layout.
+
+![The fight](../../docs/art/fight.jpg)
+
+The pictures come from `wars_art_viewer`: run `cargo xtask web wars_art_viewer`, then `cargo xtask serve wars_art_viewer`. It shows a real fight between two houses, without the rules for winning.
+
+## Rules
+
+| Topic | Rule |
+|---|---|
+| Shape | Big, chunky, few. Nothing is perfectly square: walls lean 1 to 4 degrees, tops are wider or narrower than bottoms, roofs are oversized and sag. |
+| Edges | Always soft. Use `Mesh::hexa` and `Mesh::block` with a visible bevel: 2 to 4 cm on furniture and trim, 4 to 8 cm on beams and stones. |
+| Detail | Put it where players look: faces, hands, doors, windows, tools. Large walls get theirs from a [surface](#surfaces), never from triangles. Nothing comes from image files. |
+| Colour | Only from `palette.rs`. One leading wall colour per house, cream trim, one red accent. Vary planks and tiles by `shade(0.9..1.1)`. |
+| Value | It must still read in black and white. The neighbour is the darkest or brightest thing near them. |
+| Light | One sun per house, coloured shade, never black (see "The ten houses"). Each room has a warm lamp. |
+| Danger | `HAZARD` orange and `ALERT` red are for threats only, like the ring where a piano will land. |
+| Motion | Snappy and elastic: anticipate, overshoot, settle. Nobody is ever hurt, only dizzy, dusty or running in pyjamas. |
+
+## The ten houses
+
+![All ten houses](../../docs/art/houses.jpg)
+
+Each house must be recognisable from its outline and from its main colour alone. `wars_homes::home` describes the look of a level and `wars_render` draws it.
+
+| House | Outline | Colours | Garden | Light |
+|---|---|---|---|---|
+| Garden shed | crooked box, weather cock | teal, rust red | vegetables, scarecrow | fresh morning |
+| Holiday cabin | gable to the front, log ends, antlers | honey, moss green | pines, picnic table, campfire | golden afternoon |
+| Brick cottage | big chimney, dormers | brick, plum | well, rose arch, beehives | golden afternoon |
+| Bungalow | flat roof line, carport, garage with a star | mint, coral | flamingo, paddling pool, parasol | hot noon |
+| Beach house | balcony on posts, two dormers | sky blue, sea green | sand, palms, boat, sea all around | pink sunset |
+| Garden villa | three dormers, climbing roses, glass room | lilac, slate | clipped hedges, fountain, hedge snail | spring morning |
+| Town house | stepped gable, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | dusk |
+| Farmhouse | thatched house that ends in a red barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | autumn gold |
+| Glass villa | flat slabs, wooden slats, two glass rooms | white, dark metal | long pool, sculpture, light globes | violet twilight |
+| Grand mansion | two towers, balcony, crest | plum brick, grey stone, slate | fountain, statue, lamps | moonlight |
+
+- The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
+- Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show copies without small things (`wars_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `wars_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Garden things stay clear of the paths and of the places for the tools. `cargo test -p wars_homes` checks this.
+- A house without a look of its own gets a plain one.
+
+## Characters
+
+Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads about a third of the height. Each neighbour must be recognisable from their outline alone.
+
+![The ten neighbours](../../docs/art/neighbours.jpg)
+
+`Kind::NEIGHBOURS` lists them in the order of the houses. Only one is in the picture at a time.
+
+| House | `Kind` | Look |
+|---|---|---|
+| Garden shed | `Homeowner` | wide and top-heavy, dressing gown, one bunny slipper, curlers |
+| Holiday cabin | `Camper` | rucksack taller than the neck with a rolled mat on top, wide hat, long socks in sandals |
+| Brick cottage | `Pensioner` | bent, cardigan, glasses as big as saucers, flat cap, slippers |
+| Bungalow | `DogOwner` | pink tracksuit, hair like a fountain, lead around the neck, ball thrower at the hip |
+| Beach house | `Surfer` | beanpole with a haystack of hair, open shirt, shorts, sun cream on the nose |
+| Garden villa | `Gardener` | long legs, very wide straw hat, hose for a sash |
+| Town house | `TvFan` | patchwork quilt for a cape, headphones with two aerials, square glasses |
+| Farmhouse | `Farmer` | barrel in dungarees and rubber boots, moustache like bull's horns, a hen on the straw hat |
+| Glass villa | `Millionaire` | huge shoulders on thin legs, whipped-up hair, fluffy collar, sunglasses, gold chain |
+| Grand mansion | `PestController` | round orange suit, snout, tank and a dish on a pole |
+
+The dog and the two residents are from the old game. They cannot fight.
+
+### Moves
+
+| Action | Use it for |
+|---|---|
+| `Idle`, `Walk`, `Run` | what it says |
+| `Aim`, then `Throw` | a rock; it leaves the hand after 0.07 s |
+| `Phone` | dials for a second, then shouts and waves the plane in |
+| `Operate` | cranks the catapult |
+| `Repair` | hammers at a wall |
+| `Hide`, `Gloat` | crouches with both hands over the head; dances after a good hit |
+| `Fall` | topples over and gets up again, 3 s in all |
+
+- A change of action takes 0.15 s. The renderer does this by itself.
+- The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
+- A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies. `clear`, `belly` and `back` keep hands out of hats and bellies, and people on top of the lawn when they lie.
+- How somebody walks and stands is a `Manner` in `characters/motion.rs`.
+- To see them, open the scenes "Neighbour" and "All ten" of the viewer.
+
+## Animals
+
+![Animals](../../docs/art/animals.jpg)
+
+- `animals` has the mole, the dog, the goat and a swarm of bees. Like people, they face +Z and have one draw call each.
+- `Animal::new(kind)` builds one. `AnimalAction` has their moves.
+- The place of the bees is the middle of the swarm, about 1.6 m above the ground.
+- The dog carries what it steals (`Loot`). The mole comes out of a `Molehill`.
+- Steps follow the speed (`animals/gait.rs`), so feet do not slide.
+
+## Surfaces
+
+![Before and after](../../docs/art/surfaces.jpg)
+
+Each `Material` has a layer of close-up detail with relief that catches the light. It is made in code (`detail.rs`), costs no triangles and stays in place when a wall breaks. So choose the material first, and model only what changes the outline.
+
+| Material | Use it for |
+|---|---|
+| `Bricks`, `Stone`, `Boards`, `Plaster` | walls, chimneys, floors, ceilings |
+| `Paper` | wallpaper: stripes with small flowers, in a lighter tone of the colour |
+| `Tiles` | roofs |
+| `Wood` | furniture, doors, handles; grain runs along the vertex's axis |
+| `Cloth`, `Fur` | clothes, sofas, curtains, rugs; hair, animals, thatch |
+| `Leaves`, `Grass` | trees, hedges; lawns |
+| `Grit`, `Soft` | soil and rough stone; sand, petals |
+| `Paint`, `Shiny`, `Glow` | skin and paint; metal and glass; lamps |
+
+- The colour of a vertex stays the main colour. A layer makes it lighter and darker by equal parts.
+- A layer covers 0.4 to 4.6 m and then repeats. Broad stains from the other pattern hide the repeats.
+- A test checks that all layers tile and keep the brightness.
+
+## Tools
+
+![Tools](../../docs/art/tools.jpg)
+
+![Machines](../../docs/art/machines.jpg)
+
+- `tools` has the things that the neighbours use. All sizes are in metres and all of them are built once.
+- `things.rs` lists all things without joints. A new one needs a line there and a line in `wars_app/src/things.rs`.
+- Machines look back at you. Eyes and a mouth come from what the thing has already: lamps, a grille, a drum with a sock.
+- Whoever aims a machine looks at its back. Put dials, levers and hoses there.
+- Water, wind and beams are one metre long along +Y, to be stretched. They throw no shadow.
+- Tools are home-made. Show what each part was before: bicycle wheels, a washtub, bed springs.
+- `catapult`, `plane` and `hands` have joints. Their `pose` function returns the matrices, as for characters.
+- The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
+- A rock in the hand is smaller than in flight. If not, it hides the target.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
+- The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
+- The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
+- The test `models_stay_small` has a triangle limit for each tool.
+
+![Hands](../../docs/art/hands.jpg)
+
+## Light in a house
+
+- The highest lamp of a room lights that room only. A box around the room keeps the light off the other side of the wall. The lamp goes out when the piece that holds it falls.
+- So every room needs one thing with `Glow` near its ceiling. `wars_render/src/lamps.rs` finds it.
+- Glass throws no shadow, so the sun falls into the rooms. From inside one sees through the windows. From outside they are painted, because the rooms behind them would cost too much.
+
+## Limits
+
+These are ceilings for the whole screen, chosen for a 2018 laptop without a graphics card. They are targets until measured on one.
+
+| Item | Limit |
+|---|---|
+| Triangles on screen | 150,000 |
+| Draw calls | 100 |
+| Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
+| One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
+| Character | 4,000 triangles, 16 joints, one draw call |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail; one 1024 shadow map and a kept copy of its still parts |
+| Sprites (dust, dirt, sparks) | 256 |
+| Downloaded art files | none |
+
+The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.
+
+Measured in the viewer with the brick cottage and the garden shed on 2026-12-23, from 19 places in 16 directions each, in thousands of triangles. The second pair of columns has seven more machines in the garden.
+
+| | Most | Draw calls | Most with machines | Draw calls |
+|---|---|---|---|---|
+| Both houses whole | 106 | 54 | 112 | 76 |
+| After two planes and two stones | 122 | 54 | 129 | 76 |
+| Both houses fallen, all soil below them gone | 143 | 71 | 149 | 91 |
+
+The last row is worse than a real fight: the button in the viewer digs away the ground below both houses. In that case a frame that draws a part of the kept shadow map has up to 153. In the other rows such a frame adds nothing.
+
+- Sides of walls that touch another piece or look into a room are drawn only once a piece has moved 1 cm or the eye is inside (`Skin` in `wars_render/src/dress.rs`).
+- A frame draws only one of the two shadow maps, and the kept one in three parts: two for the soil, one for the garden and the houses (`wars_render/src/shadows.rs`). The lawn throws a shadow only near a hole, and things fixed to a house only if they are broad, like a roof over a door.
+- Rooms have three copies (from 4.5, 9 and 15 m), garden zones two (7 and 14 m) and tools two (5 and 12.5 times their radius). Judge each copy from the distance where it starts.
+- The garden is cut into zones, and the ones behind the eye are left out (`wars_render/src/zones.rs`).
+- People have a coarse copy (about a third of the triangles) for shadows and from 22 m on.
+- Dust closer than about 1.5 m fades out, so that it never hides the whole picture.
+- Things in the garden fall into a hole when the soil under their foot goes, and then lean a little. The renderer does this by itself from `set_soil`.
+
+Not allowed: post-processing passes, real-time reflections, shadow maps for more than one light, image textures, per-frame changes to static models. If a PC is slow, lower the resolution first, then stop redrawing the shadow map.
