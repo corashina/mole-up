@@ -107,11 +107,11 @@ fn prizes_reward_more_destruction_and_a_second_win_never_pays_nothing() {
     let house = house.expect("there is a cottage");
     let pay = |share, best| campaign.rules.payout(house, share, best);
     assert_eq!(pay(0.69, None), 0);
-    assert_eq!(pay(0.7, None), 240);
-    assert_eq!(pay(1.0, None), 360);
-    assert_eq!(pay(1.0, Some(0.7)), 120);
-    assert_eq!(pay(1.0, Some(1.0)), 60);
-    assert_eq!(pay(0.7, Some(1.0)), 60);
+    assert_eq!(pay(0.7, None), 300);
+    assert_eq!(pay(1.0, None), 450);
+    assert_eq!(pay(1.0, Some(0.7)), 150);
+    assert_eq!(pay(1.0, Some(1.0)), 75);
+    assert_eq!(pay(0.7, Some(1.0)), 75);
 }
 
 #[test]

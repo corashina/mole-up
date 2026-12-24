@@ -1,6 +1,6 @@
 //! Joins the menus, the display and the saves to the game.
 
-use wars_core::Owner;
+use wars_core::{Owner, Relative};
 use wars_gear::save::SaveDocument;
 use wars_gear::save::{self, Loaded};
 use wars_gear::{FreePlay, Progress, Shop};
@@ -14,7 +14,7 @@ use wars_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
 
-use crate::{Controls, Display, Fight, Playing, career};
+use crate::{Controls, Display, Fight, Helper, Playing, career};
 
 /// The player sees the end of the fight for this many seconds before the result covers it.
 const SEE_THE_END: f32 = 4.0;
@@ -92,6 +92,14 @@ impl Menus {
         }
     }
 
+    /// Who of the family comes along to the next fight.
+    pub fn family(&self) -> Vec<Helper> {
+        match self.mode {
+            Mode::Street => career::family(&self.shop, &self.progress),
+            Mode::Free => career::family(&self.free_shop, &self.free.player(&self.free_shop)),
+        }
+    }
+
     /// Yours and then the neighbour's.
     pub fn houses(&self, number: usize) -> [&House; 2] {
         self.campaign.pair(number)
@@ -135,6 +143,12 @@ impl Menus {
     /// Whether the player wants to go back to their garden.
     pub fn wants_home(&self) -> bool {
         self.ui.take_pressed(GameAction::Garden)
+    }
+
+    /// Who of the family the player has just asked for something.
+    pub fn asks(&self) -> impl Iterator<Item = Relative> {
+        let pressed = |who: &Relative| self.ui.take_pressed(GameAction::ask(*who));
+        Relative::ALL.into_iter().filter(pressed)
     }
 
     /// Forgets the keys that were pressed while a fight was built.
@@ -228,7 +242,7 @@ impl Menus {
         }
         let intent = controls.intent();
         let fight = &playing.fight;
-        let display = Display::new(fight, intent.tool, intent.yaw);
+        let display = Display::new(fight, &intent);
         self.ui.update_fight(&display.view());
         // Whoever pauses now sees the result at once. The pause menu would let them leave without it.
         if let Some((winner, seconds)) = fight.winner()

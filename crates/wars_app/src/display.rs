@@ -1,18 +1,20 @@
 //! Puts a fight into the words of the display. It knows nothing about the browser.
 
 use wars_core::Owner;
+use wars_rival::Command;
 use wars_sim::Sim;
 use wars_tools::{
     Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool,
     Use,
 };
+use wars_ui::family::{FamilyView, MOST, Member, Order, Task};
 use wars_ui::fight::{
     Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Named, Prompt, Refusal, Threat, ToolState,
     ToolView,
 };
 use wars_ui::guide::Way;
 
-use crate::Fight;
+use crate::{Fight, Intent};
 
 /// Everything on the screen in one frame of a fight.
 #[derive(Clone, Copy, Debug)]
@@ -24,9 +26,10 @@ pub struct Display {
 }
 
 impl Display {
-    /// `held` is what the player has in the hand, and `yaw` is where they look.
+    /// `intent` says what the player has in the hand and where they look.
     #[must_use]
-    pub fn new(fight: &Fight, held: Tool, yaw: f32) -> Self {
+    pub fn new(fight: &Fight, intent: &Intent) -> Self {
+        let (held, yaw) = (intent.tool, intent.yaw);
         let (tools, sim) = (fight.tools(), fight.sim());
         let you = Owner::You;
         let house = |owner| HouseView {
@@ -67,6 +70,7 @@ impl Display {
                     None => tools.offer(you).map(|offer| (prompt(sim, offer), work)),
                 },
                 threats,
+                family: family(fight, intent),
                 down_s: sim.down(you),
             },
         }
@@ -115,6 +119,36 @@ fn tool_view(fight: &Fight, held: Tool, item: Item) -> ToolView {
         },
         price: tools.price(you, item),
         ammo: tools.ammo(you, item).map(|two| two.map(|n| n as u8)),
+    }
+}
+
+/// Everybody of the family who has come along.
+fn family(fight: &Fight, intent: &Intent) -> FamilyView {
+    let mut members = [None; MOST];
+    for (place, one) in members.iter_mut().zip(fight.family().states()) {
+        *place = Some(Member {
+            who: one.who,
+            task: match one.command {
+                _ if one.down => Task::Down,
+                None => Task::Waits,
+                Some(command) if one.idle => Task::Done(order(command)),
+                Some(command) => Task::Does(order(command)),
+            },
+        });
+    }
+    let asks = members[0].and_then(|_| fight.order(intent));
+    FamilyView {
+        members,
+        order: asks.map(order),
+    }
+}
+
+fn order(command: Command) -> Order {
+    match command {
+        Command::Attack { tool, .. } => Order::Attack(tool),
+        Command::Pester => Order::Pester,
+        Command::Machines => Order::Machines,
+        Command::Repair => Order::Repair,
     }
 }
 

@@ -19,16 +19,18 @@ pub enum Group {
     Phone,
     Animals,
     Defence,
+    Family,
 }
 
 impl Group {
     /// Every group, in the order on the screen.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Hand,
         Self::Machines,
         Self::Phone,
         Self::Animals,
         Self::Defence,
+        Self::Family,
     ];
 
     /// Its name in the stylesheet.
@@ -39,6 +41,7 @@ impl Group {
             Self::Phone => "phone",
             Self::Animals => "animals",
             Self::Defence => "defence",
+            Self::Family => "family",
         }
     }
 
@@ -47,7 +50,7 @@ impl Group {
         match self {
             Self::Hand => Place::Hand,
             Self::Phone | Self::Animals => Place::Call,
-            Self::Machines | Self::Defence => Place::Garden,
+            Self::Machines | Self::Defence | Self::Family => Place::Garden,
         }
     }
 }
@@ -60,6 +63,7 @@ impl From<GoodsKind> for Group {
             GoodsKind::Call => Self::Phone,
             GoodsKind::Animal => Self::Animals,
             GoodsKind::Shield => Self::Defence,
+            GoodsKind::Family => Self::Family,
         }
     }
 }

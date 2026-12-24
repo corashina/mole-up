@@ -62,7 +62,7 @@ pub enum Who {
 
 impl Who {
     /// So many of the family can help you at once.
-    pub const FAMILY: usize = 2;
+    pub const FAMILY: usize = crate::Relative::ALL.len();
     /// Everybody who can be in a fight, in the order of [`Who::index`].
     pub const ALL: [Self; 2 + Self::FAMILY] =
         [Self::You, Self::Neighbour, Self::Family(0), Self::Family(1)];

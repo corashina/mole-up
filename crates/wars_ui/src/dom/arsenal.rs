@@ -23,8 +23,8 @@ pub(super) struct Strip {
     how: Element,
     /// The number of a control, and its cell.
     cells: Vec<(usize, Cell)>,
-    /// The player's keys for throwing and for repairing.
-    keys: [String; 2],
+    /// The player's keys, see [`words::KEYS`].
+    keys: [String; words::KEYS.len()],
 }
 
 impl Strip {
@@ -46,7 +46,7 @@ impl Strip {
             about,
             how,
             cells: Vec::new(),
-            keys: [GameAction::Use, GameAction::Interact].map(|action| content.key(action)),
+            keys: words::KEYS.map(|(_, action)| content.key(action)),
         })
     }
 
@@ -72,8 +72,7 @@ impl Strip {
         }
         self.state.set_text_content(Some(&state));
         self.about.set_text_content(Some(&cell.about));
-        let [fire, act] = &self.keys;
-        let how = words::with_keys(&cell.how, fire, act);
+        let how = words::with_keys(&cell.how, &self.keys);
         self.how.set_text_content(Some(&how));
         Ok(())
     }

@@ -17,8 +17,9 @@ use wars_tools::{
     Catapult as Machine, CatapultState, Item, Load, Model, Part, Plane as Called, Threat, Weapon,
 };
 
+use crate::family::{Shown, body};
 use crate::things::{flies, thing};
-use crate::{Fight, animals, neighbours, obstacles::solid};
+use crate::{Fight, Helper, animals, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -28,6 +29,10 @@ const CHUNKS_PER_LOAD: usize = 32;
 const SUPPORT: f32 = 2.4;
 /// Seconds since the last shot of a catapult that has not shot yet, or not for a while.
 const LONG_AGO: f32 = 100.0;
+/// Your family is not drawn closer to your eyes than this, in metres.
+const TOO_CLOSE: f32 = 0.6;
+/// Nobody of them is taller.
+const TALLEST: f32 = 2.0;
 /// Seconds for which the neighbour's arm follows a rock.
 const THROW: f32 = 0.6;
 
@@ -197,6 +202,15 @@ impl View {
         Ok(false)
     }
 
+    /// Gets the models of your family ready before a picture needs them.
+    ///
+    /// # Errors
+    /// If the graphics card is out of memory.
+    pub fn expect(&mut self, family: &[Helper]) -> Result<(), String> {
+        let mut kinds = family.iter().map(|one| body(one.who));
+        kinds.try_for_each(|kind| self.renderer.expect(kind))
+    }
+
     fn draw_soil(&mut self, sim: &Sim, chunks: &[usize]) -> Result<(), String> {
         for &chunk in chunks {
             sim.soil().mesh_chunk(chunk, &mut self.mesh);
@@ -290,6 +304,18 @@ impl View {
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
             .map(|owner| catapult(fight.tools().catapult(owner)))
             .collect();
+        let them = Shown {
+            kind: self.neighbour,
+            seen: fight.neighbour(blend),
+            since_throw: fight.since_throw(),
+        };
+        // Nobody wants to look through the inside of a head.
+        let close = |one: &Shown| {
+            let way = one.seen.at - eye;
+            one.seen.at.y + TALLEST > eye.y && way.with_y(0.0).length() < TOO_CLOSE
+        };
+        let family = fight.family().shown(blend).filter(|one| !close(one));
+        let people: Vec<Person> = std::iter::once(them).chain(family).map(person).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: eye.to_array(),
@@ -297,7 +323,7 @@ impl View {
             pitch: look[1],
             dt: moment.seconds,
             places: &self.places,
-            people: &[neighbour(self.neighbour, fight, blend)],
+            people: &people,
             things: &self.things,
             animals: &animals,
             catapults: &catapults,
@@ -348,8 +374,12 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     .collect()
 }
 
-fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
-    let seen = fight.neighbour(blend);
+fn person(one: Shown) -> Person {
+    let Shown {
+        kind,
+        seen,
+        since_throw,
+    } = one;
     let action = match seen.doing {
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
@@ -366,9 +396,9 @@ fn neighbour(kind: Kind, fight: &Fight, blend: f32) -> Person {
         Doing::Fetching => Action::Hide,
         Doing::Down => Action::Fall,
     };
-    let throws = fight.since_throw() < THROW && matches!(action, Action::Aim | Action::Idle);
+    let throws = since_throw < THROW && matches!(action, Action::Aim | Action::Idle);
     let (action, seconds) = if throws {
-        (Action::Throw, fight.since_throw())
+        (Action::Throw, since_throw)
     } else if seen.doing == Doing::Resting {
         (action, nap(seen.seconds))
     } else {

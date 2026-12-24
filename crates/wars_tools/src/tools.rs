@@ -884,6 +884,14 @@ impl Tools {
         catapult.into_iter().chain(others)
     }
 
+    /// Where the middles of the machines of this person are that stand there and work.
+    pub fn machines(&self, owner: Owner) -> impl Iterator<Item = Vec3> {
+        let there = self.holdable(owner);
+        there
+            .filter(|(item, _)| item.way() == Way::Machine)
+            .map(|(_, at)| at)
+    }
+
     /// The plane that this person has called, until it has done its work.
     #[must_use]
     pub fn plane(&self, owner: Owner) -> Option<&Plane> {
@@ -999,6 +1007,11 @@ impl Tools {
             let owner = who.side();
             self.events.push(Event::Refused { owner, why });
         }
+    }
+
+    /// Lets somebody else take over what this person holds.
+    pub fn hand_over(&mut self, who: impl Into<Who>) {
+        self.let_go(who);
     }
 
     fn let_go(&mut self, who: impl Into<Who>) {

@@ -4,7 +4,7 @@
 use wars_tools::{Item, JobKind, Readiness, Tool, Vec3, Way, Weapon, Who, World};
 
 use crate::mind::Wish;
-use crate::rival::{EYES, Practice, Task, can_hit, sees_wall, weapon};
+use crate::rival::{EYES, Practice, Task, sees_wall, weapon};
 use crate::{Character, Rival, Scene, Yard};
 
 /// They attack what still stands this close to the place that you showed them, in metres.
@@ -92,8 +92,21 @@ impl Rival {
     pub fn ask(&mut self, command: Command) {
         if self.command != Some(command) {
             self.command = Some(command);
+            self.idle = false;
             self.drop_task();
         }
+    }
+
+    /// Tells a helper where you and the others of the family are, so that nobody throws at them.
+    pub fn mind(&mut self, friends: impl IntoIterator<Item = Vec3>) {
+        self.friends.clear();
+        self.friends.extend(friends);
+    }
+
+    /// Whether they were asked for something, and there is nothing to do about it now.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.command.is_some() && self.idle
     }
 
     /// What a helper was asked to do, until it is done.
@@ -112,7 +125,9 @@ impl Rival {
             Command::Attack { tool, at } => self.attack(tool, at, scene, world),
             Command::Pester => {
                 let (at, _) = self.seen_foe.filter(|_| !scene.foe.safe)?;
-                Some(self.task(Wish::RockAtFoe, self.at, at + Vec3::Y * 0.9, scene))
+                let chest = at + Vec3::Y * 0.9;
+                let stand = self.place_for(Weapon::Rocks, chest, world);
+                Some(self.task(Wish::RockAtFoe, stand, chest, scene))
             }
             Command::Machines => self.look_after(scene),
             Command::Repair => self.repair(scene),
@@ -165,7 +180,7 @@ impl Rival {
 
     /// Where they are, if they can hit the target from there.
     fn place_for(&mut self, weapon: Weapon, target: Vec3, world: &impl World) -> Vec3 {
-        if can_hit(weapon, self.at, target, world) {
+        if self.can_hit(weapon, self.at, target, world) {
             self.at
         } else {
             self.throwing_spot(weapon, target, world)

@@ -6,12 +6,13 @@
 use crate::text;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use wars_core::Relative;
 
 /// Browsers sometimes report one huge movement that no hand made. A real flick stays below this.
 const LARGEST_JUMP_PIXELS: f32 = 500.0;
 
 /// For an action that is newer than the save, when the player uses its button for something else.
-const SPARE_KEYS: [&str; 4] = ["KeyQ", "Tab", "KeyF", "KeyG"];
+const SPARE_KEYS: [&str; 4] = ["KeyQ", "Tab", "KeyZ", "KeyX"];
 
 /// Something the player can do in a fight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,10 @@ pub enum GameAction {
     Use,
     /// Use, repair or take what is within reach.
     Interact,
+    /// Ask grandpa for what fits to the place that the player looks at.
+    Grandpa,
+    /// Ask the son for the same.
+    Son,
     /// Take the first carried tool in the hand.
     Tool1,
     /// Take the second carried tool in the hand.
@@ -58,7 +63,7 @@ pub enum GameAction {
 
 impl GameAction {
     /// Every action, in the order of the settings screen.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Forward,
         Self::Back,
         Self::Left,
@@ -66,6 +71,8 @@ impl GameAction {
         Self::Jump,
         Self::Use,
         Self::Interact,
+        Self::Grandpa,
+        Self::Son,
         Self::Tool1,
         Self::Tool2,
         Self::Tool3,
@@ -79,6 +86,14 @@ impl GameAction {
         Self::Arsenal,
         Self::Garden,
     ];
+
+    /// The action that asks one of the family for help.
+    pub fn ask(who: Relative) -> Self {
+        match who {
+            Relative::Grandpa => Self::Grandpa,
+            Relative::Son => Self::Son,
+        }
+    }
 
     /// The actions that pick a carried tool, in the order of the number keys.
     pub const TOOLS: [Self; 10] = [
@@ -104,6 +119,8 @@ impl GameAction {
             Self::Jump => "jump",
             Self::Use => "use",
             Self::Interact => "interact",
+            Self::Grandpa => "grandpa",
+            Self::Son => "son",
             Self::Tool1 => "tool1",
             Self::Tool2 => "tool2",
             Self::Tool3 => "tool3",
@@ -172,6 +189,8 @@ impl Default for Controls {
             Binding::Key("Space"),
             Binding::Mouse(0),
             Binding::Key("KeyE"),
+            Binding::Key("KeyF"),
+            Binding::Key("KeyG"),
             Binding::Key("Digit1"),
             Binding::Key("Digit2"),
             Binding::Key("Digit3"),
@@ -336,11 +355,11 @@ mod tests {
     fn free_key_is_bound() {
         let mut controls = Controls::default();
         assert_eq!(
-            controls.rebind(GameAction::Interact, Binding::Key("KeyF")),
+            controls.rebind(GameAction::Interact, Binding::Key("KeyC")),
             Ok(())
         );
         assert_eq!(
-            controls.action(Binding::Key("KeyF")),
+            controls.action(Binding::Key("KeyC")),
             Some(GameAction::Interact)
         );
     }

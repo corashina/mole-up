@@ -1,16 +1,17 @@
 //! One fight while it is played: the simulation, the tools and the neighbour, and everything that
 //! joins them. It decides who wins. It knows nothing about the browser.
 
+use wars_core::Relative;
 use wars_levels::{House, Plot, Rules, Side};
-use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
+use wars_rival::{Character, Command, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent, obstacles};
+use crate::{Dust, Family, Helper, Intent, obstacles};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -120,6 +121,7 @@ pub struct Fight {
     sim: Sim,
     tools: Tools,
     rival: Rival,
+    family: Family,
     /// The neighbour one step ago.
     rival_before: Seen,
     /// Seconds since the neighbour threw a rock.
@@ -159,14 +161,16 @@ impl Fight {
         let rival = Rival::new(
             Owner::Neighbour,
             character,
-            ground(&plot, houses[Owner::Neighbour.index()]),
+            ground(&plot, Owner::Neighbour, houses[Owner::Neighbour.index()]),
             seed,
         );
+        let yours = ground(&plot, Owner::You, houses[Owner::You.index()]);
         Self {
             tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
+            family: Family::new(yours, seed),
             dust: Dust::new(&sim),
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
@@ -183,6 +187,42 @@ impl Fight {
             over: 0.0,
             sim,
         }
+    }
+
+    /// Takes some of your family along. Call it once, before the first step.
+    pub fn invite(&mut self, helpers: &[Helper]) {
+        self.family.invite(helpers);
+    }
+
+    /// Asks one of your family for what fits to the place that you look at. Returns false if there is
+    /// nothing to do there.
+    pub fn call(&mut self, who: Relative, intent: &Intent) -> bool {
+        let command = self.order(intent).filter(|_| self.winner.is_none());
+        let Some(command) = command else {
+            return false;
+        };
+        if let Command::Attack {
+            tool: Tool::Item(item),
+            ..
+        } = command
+            && self.tools.holds(Owner::You) == Some(item)
+        {
+            self.tools.hand_over(Owner::You);
+        }
+        self.family.ask(who, command)
+    }
+
+    /// What you would ask for now.
+    #[must_use]
+    pub fn order(&self, intent: &Intent) -> Option<Command> {
+        let (them, look) = (self.rival.view().at, intent.walk().look());
+        let family = &self.family;
+        family.order(&self.sim, &self.tools, them, look, intent.tool)
+    }
+
+    #[must_use]
+    pub fn family(&self) -> &Family {
+        &self.family
     }
 
     /// Moves the fight on by one step of the simulation.
@@ -223,6 +263,9 @@ impl Fight {
                 } => _ = self.rival.knock_over(),
                 _ => {}
             }
+        }
+        if playing {
+            self.family.hits(&self.sim, |kind| load(kind).reach());
         }
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
@@ -306,7 +349,20 @@ impl Fight {
             doors: self.doors,
         };
         let them = self.rival.step(&scene, &world);
-        self.tools.step(&[you, them], &self.jobs, &world);
+        let scene = Scene {
+            foe: Foe {
+                at: self.rival.view().at,
+                safe: self.rival.is_safe(),
+            },
+            damage: scene.foe_damage,
+            foe_damage: scene.damage,
+            coins: you.coins,
+            ..scene
+        };
+        let family = self.family.step(you.feet(), &scene, &world);
+        self.tools
+            .step_with(&[you, them], &family, &self.jobs, &world);
+        self.family.heard(self.tools.events());
         self.sim.set_neighbour(Some(self.rival.view().at));
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
@@ -432,6 +488,7 @@ impl Fight {
                 .step_by(every)
                 .map(|&i| self.sim.piece_pose(i).translation),
         );
+        self.family.look(&self.sim, &self.tools);
     }
 
     /// Pays for the damage of this step and looks who has won.
@@ -606,15 +663,17 @@ fn door(plot: &Plot, owner: Owner, house: &House) -> Vector {
         .into()
 }
 
-/// Where the neighbour walks.
-fn ground(plot: &Plot, house: &House) -> Ground {
-    let owner = Owner::Neighbour;
+/// Where the people played by the computer walk on this side.
+fn ground(plot: &Plot, owner: Owner, house: &House) -> Ground {
     let [x, z] = plot.half;
     let [west, back, east, front] = house.outline();
     let (low, high) = plot.place_box(owner, [west, 0.0, back], [east, 3.0, front]);
     let [start_x, start_z] = plot.start(owner);
     Ground {
-        ground: (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
+        ground: match owner {
+            Owner::You => (Vector::new(-x, 0.0, FENCE), Vector::new(x, 0.0, z)),
+            Owner::Neighbour => (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
+        },
         walls: vec![(low.into(), high.into())],
         start: Vector::new(start_x, 0.0, start_z),
     }
@@ -736,7 +795,8 @@ mod tests {
                 repair_pause: None,
                 ..Character::pensioner()
             };
-            let yard = ground(&Plot::new(houses, &campaign.rules), houses[1]);
+            let plot = Plot::new(houses, &campaign.rules);
+            let yard = ground(&plot, Owner::Neighbour, houses[1]);
             fight.rival = Rival::new(Owner::Neighbour, who, yard, 1);
             let eye = fight.sim.person().eye();
             let wall = Vector::new(3.0, 1.0, -8.0);

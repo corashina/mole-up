@@ -69,6 +69,10 @@ const DISTRACTED: f32 = 1.0;
 const STILL: f32 = 1.5;
 /// Animals are this much harder to notice than something that falls.
 const SMALL: f32 = 0.65;
+/// What they throw is above everybody's head after so many metres, and until then it passes a friend
+/// at this distance.
+const FRIENDS: f32 = 9.0;
+const ASIDE: f32 = 0.9;
 /// Room to spare beside something that lands.
 pub(crate) const CLEARANCE: f32 = 0.7;
 
@@ -156,6 +160,10 @@ pub struct Rival {
     pub(crate) me: Who,
     /// What somebody of your family was asked to do.
     pub(crate) command: Option<Command>,
+    /// Where people of their own side are, who must not be hit.
+    pub(crate) friends: Vec<Vec3>,
+    /// Somebody who helps found nothing to do for what they were asked.
+    pub(crate) idle: bool,
     /// How they are now, with the weak point of the moment.
     pub(crate) who: Character,
     /// How they always are.
@@ -223,6 +231,8 @@ impl Rival {
             owner,
             me: owner.into(),
             command: None,
+            friends: Vec::new(),
+            idle: false,
             usual: who.clone(),
             who,
             next_mood: 0.0,
@@ -380,7 +390,9 @@ impl Rival {
         }
         if self.task.is_none() && now >= self.think_at {
             self.task = if self.helps() {
-                self.obey(scene, world)
+                let task = self.obey(scene, world);
+                self.idle = task.is_none();
+                task
             } else {
                 self.think(scene, world)
             };
@@ -790,11 +802,35 @@ impl Rival {
     ) -> Vec3 {
         for _ in 0..8 {
             let spot = self.rng.near(self.at, 5.0);
-            if self.nav.is_open(spot) && can_hit(weapon, spot, target, world) {
+            if self.nav.is_open(spot) && self.can_hit(weapon, spot, target, world) {
                 return spot;
             }
         }
         self.start
+    }
+
+    /// Whether they reach the target from there, with free sight and no friend in the way.
+    pub(crate) fn can_hit(
+        &self,
+        weapon: Weapon,
+        stand: Vec3,
+        target: Vec3,
+        world: &impl World,
+    ) -> bool {
+        let eyes = stand + EYES;
+        self.is_clear(stand, target)
+            && aim(weapon, eyes, low(weapon, target)).is_some()
+            && sees_wall(world, eyes, target)
+    }
+
+    /// Whether none of their own side stands before them.
+    fn is_clear(&self, stand: Vec3, target: Vec3) -> bool {
+        let way = (target - stand).on_ground().normalize_or_zero();
+        self.friends.iter().all(|friend| {
+            let friend = (*friend - stand).on_ground();
+            let ahead = friend.dot(way);
+            !(0.0..FRIENDS).contains(&ahead) || (friend - way * ahead).length() > ASIDE
+        })
     }
 
     /// The closest place to this one where they can stand.
@@ -1195,6 +1231,7 @@ impl Rival {
         let hold = ((hold / STEP).round() as u32).max(1);
         let ready = weapon != Weapon::Phone || scene.tools.can_mark(self.me);
         match (shot.pressed, shot.released) {
+            (None, _) if !self.is_clear(self.at, task.target) => return false,
             (None, _) if aimed && ready => {
                 intent.fire = true;
                 shot.pressed = Some(self.steps);
@@ -1312,12 +1349,6 @@ pub(crate) fn sees(world: &impl World, from: Vec3, to: Vec3) -> bool {
 /// The same for a point on a house, which would block the view of itself.
 pub(crate) fn sees_wall(world: &impl World, from: Vec3, to: Vec3) -> bool {
     sees(world, from, from.lerp(to, 0.93))
-}
-
-/// Whether somebody who stands there reaches the target with free sight.
-pub(crate) fn can_hit(weapon: Weapon, stand: Vec3, target: Vec3, world: &impl World) -> bool {
-    let eyes = stand + EYES;
-    aim(weapon, eyes, low(weapon, target)).is_some() && sees_wall(world, eyes, target)
 }
 
 fn same(a: &Job, b: &Job) -> bool {

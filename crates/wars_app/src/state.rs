@@ -68,7 +68,21 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
     let lying = tools.lying(Owner::You).iter();
     let lying: Vec<String> = lying.map(|one| place(one.at.to_array())).collect();
     let carried = Supply::ALL.map(|supply| tools.carries(Owner::You, supply));
+    let family = fight.family();
+    let family: Vec<String> = family
+        .states()
+        .zip(family.shown(1.0))
+        .map(|(one, shown)| {
+            let (who, at) = (one.who.id(), place(shown.seen.at.to_array()));
+            let busy = one.command.is_some() && !one.idle;
+            format!(
+                r#"{{"who":"{who}","at":{at},"asked":{},"busy":{busy}}}"#,
+                one.command.is_some()
+            )
+        })
+        .collect();
     vec![
+        ("family", format!("[{}]", family.join(","))),
         ("lying", format!("[{}]", lying.join(","))),
         ("carried", carried.iter().sum::<u32>().to_string()),
         ("stones", tools.catapult(Owner::You).loads.to_string()),

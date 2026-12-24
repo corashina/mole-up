@@ -1,16 +1,21 @@
 //! The player's way through the ten neighbours: which are open, what they pay, and the tools for
 //! the next fight.
 
+use wars_core::Relative;
 use wars_gear::progress::HouseResult;
 use wars_gear::{Progress, Shop};
 use wars_levels::{Campaign, House, Improvement, Pay};
 use wars_tools::{Item, Kit, Tuning};
 use wars_ui::screens::{HouseCard, Mode};
 
-/// The shop with the tools that the game has.
+use crate::Helper;
+
+/// The shop with the tools and the people that the game has.
 #[must_use]
 pub fn shop(campaign: &Campaign) -> Shop {
-    Shop::new(campaign, |id| Item::from_id(id).is_some())
+    Shop::new(campaign, |id| {
+        Item::from_id(id).is_some() || Relative::from_id(id).is_some()
+    })
 }
 
 /// The houses as cards to pick from. Each one opens once the one before it is down.
@@ -78,6 +83,18 @@ pub fn kits(
         Mode::Free => Kit::everything(yours),
     };
     [yours, Kit::new(theirs)]
+}
+
+/// Who of the family comes along to a fight: everybody whose help the player has bought.
+#[must_use]
+pub fn family(shop: &Shop, progress: &Progress) -> Vec<Helper> {
+    let bought = shop.always(progress).filter_map(|one| {
+        Some(Helper {
+            who: Relative::from_id(&one.id)?,
+            rest: shop.improvement(progress, &one.id).wait,
+        })
+    });
+    bought.collect()
 }
 
 fn tuning(better: Improvement) -> Tuning {

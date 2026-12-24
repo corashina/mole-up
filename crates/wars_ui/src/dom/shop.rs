@@ -5,7 +5,6 @@ use super::build::{Control, Controls, add, add_text, mark_chosen};
 use super::menus::{Content, Drawn, panel, scroller, top_row};
 use super::pictures;
 use crate::arsenal::Group;
-use crate::controls::GameAction;
 use crate::screens::Command;
 use crate::shelves::Shelves;
 use crate::text::{self, arsenal as words, heading};
@@ -141,8 +140,8 @@ fn close_up(
     pips(&line, offer)?;
     add_text(&line, "span", "", &text::level(offer))?;
     add_text(&card, "p", "", &goods.about)?;
-    let [fire, act] = [GameAction::Use, GameAction::Interact].map(|action| content.key(action));
-    let how = words::with_keys(&goods.how, &fire, &act);
+    let keys = words::KEYS.map(|(_, action)| content.key(action));
+    let how = words::with_keys(&goods.how, &keys);
     add_text(&card, "p", "how", &how)?;
     let next = usize::from(offer.level).checked_sub(1);
     if let Some(next) = next.and_then(|next| goods.improvements.get(next)) {

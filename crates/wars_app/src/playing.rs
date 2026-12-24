@@ -3,7 +3,7 @@
 
 use wars_audio::{Director, Ear, Event as Heard, Fight as Ended, Scene};
 use wars_audio_events::{SoundLink, ear};
-use wars_core::Owner;
+use wars_core::{Owner, Relative};
 use wars_feel::Feel;
 use wars_guide::{Guide, Lessons};
 use wars_levels::{House, Rules};
@@ -88,6 +88,13 @@ impl Playing {
     pub fn go_home(&mut self) {
         if self.fight.go_home() {
             self.feel.moved();
+        }
+    }
+
+    /// Asks one of the family for what fits to the place that the player looks at.
+    pub fn ask(&mut self, who: Relative, intent: &Intent) {
+        if self.fight.family().has(who) && !self.fight.call(who, intent) {
+            self.refusal = Some(Refusal::NothingForFamily);
         }
     }
 

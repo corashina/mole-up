@@ -219,9 +219,31 @@ fn they_repair_and_fetch_planks_for_it() {
     };
     garden.jobs = (0..6).map(hole).collect();
     garden.helper.ask(Command::Repair);
-    garden.run(120.0);
+    garden.run(5.0);
+    assert!(!garden.helper.is_idle());
+    garden.run(115.0);
+    assert!(garden.helper.is_idle());
     assert!(garden.jobs.is_empty(), "{} are left", garden.jobs.len());
     assert!(garden.helper.command().is_some(), "they look out for more");
+}
+
+#[test]
+fn they_step_aside_instead_of_throwing_at_your_back() {
+    let mut garden = Garden::new(Character::grandpa(), &[]);
+    let start = yard(YOU).start;
+    let you = start + (TARGETS[0] - start).with_y(0.0).normalize() * 2.0;
+    garden.helper.mind([you]);
+    garden.attack(Tool::Rocks, TARGETS[0]);
+    garden.run(20.0);
+    assert!(garden.shots(Load::Rock).len() > 2);
+    for order in &garden.orders {
+        if let Order::Launch { at, velocity, .. } = order {
+            let way = velocity.with_y(0.0).normalize();
+            let friend = (you - at).with_y(0.0);
+            let aside = (friend - way * friend.dot(way)).length();
+            assert!(friend.dot(way) < 0.0 || aside > 0.6, "{aside} m beside you");
+        }
+    }
 }
 
 #[test]

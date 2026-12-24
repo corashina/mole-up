@@ -2,8 +2,10 @@
 //! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#street`,
 //! `#lost` and `#building` show the screens around a fight.
 
+use wars_core::Relative;
 use wars_tools::Item;
 use wars_ui::controls::GameAction;
+use wars_ui::family::{FamilyView, Member, Order, Task};
 use wars_ui::fight::{
     Aim, FightView, HouseView, Named, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
@@ -68,6 +70,21 @@ const FULL: &[ToolView] = &[
     tool(Tool::Item(Item::Mattress), ToolState::Ready),
     tool(Tool::Item(Item::Mirror), ToolState::Ready),
 ];
+
+const fn family(grandpa: Task, son: Task, order: Option<Order>) -> FamilyView {
+    let grandpa = Member {
+        who: Relative::Grandpa,
+        task: grandpa,
+    };
+    let son = Member {
+        who: Relative::Son,
+        task: son,
+    };
+    FamilyView {
+        members: [Some(grandpa), Some(son)],
+        order,
+    }
+}
 
 /// How the fight ended, their share and then your share that fell, for the names of a result.
 pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
@@ -230,6 +247,15 @@ impl Sample {
             "full" => FightView {
                 tools: FULL,
                 carried: [3, 6, 2],
+                family: family(
+                    Task::Does(Order::Machines),
+                    Task::Waits,
+                    Some(Order::Attack(Tool::Rocks)),
+                ),
+                ..middle
+            },
+            "family" => FightView {
+                family: family(Task::Done(Order::Repair), Task::Down, None),
                 ..middle
             },
             // Everything that can show at once.
@@ -244,6 +270,11 @@ impl Sample {
                     aim: Aim::Mark { allowed: true },
                     prompt: Some((Prompt::DropOrThrow, 0.0)),
                     haul: Some(FRIDGE),
+                    family: family(
+                        Task::Does(Order::Attack(Tool::PLANE)),
+                        Task::Waits,
+                        Some(Order::Attack(Tool::PLANE)),
+                    ),
                     threats: [Some(piano), Some(stone), Some(bees)],
                     ..calling
                 }
