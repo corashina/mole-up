@@ -83,6 +83,6 @@ workspace = true
 - Units are metres, seconds and radians. Y points up and the lawn is at `y = 0`.
 - Keep game rules free of browser and engine code, so they can be tested with `cargo test`.
 - A crate with a page needs `crate-type = ["cdylib"]` and a `web/index.html`. Build it with
-  `cargo xtask web wars_<name>`. CI builds every such page.
+  `cargo xtask web wars_<name>`.
 - Unsafe code is refused by default. A module that needs it, for example for WebGL, starts with
   `#![expect(unsafe_code, reason = "...")]`.
