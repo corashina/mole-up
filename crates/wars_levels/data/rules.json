@@ -2,7 +2,7 @@
   "win_share": 0.7,
   "full_collapse_bonus": 1.5,
   "repeat_share": 0.25,
-  "plot": { "between_houses": 16.0, "beside_house": 7.0, "behind_house": 5.0, "soil_depth": 6.0, "fence_height": 1.2 },
+  "plot": { "between_houses": 16.0, "beside_house": 7.0, "behind_house": 5.0, "soil_depth": 4.0, "fence_height": 1.2 },
   "materials": {
     "wood":      { "density": 500,  "safety": 2.2, "wall_thickness": 0.1 },
     "brick":     { "density": 1400, "safety": 1.9, "wall_thickness": 0.2 },
