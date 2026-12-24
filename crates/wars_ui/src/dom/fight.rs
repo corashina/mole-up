@@ -141,10 +141,10 @@ impl FightDisplay {
         let in_hand = add_html(&hands, "span", "panel in-hand")?;
         // Every place says its own name.
         in_hand.set_attribute("aria-hidden", "true")?;
-        let bar = add(&hands, "div", "tool-bar")?;
-        let all = add(&bar, "span", "panel all-tools")?;
+        let all = add(&hands, "span", "panel all-tools")?;
         let all_key = add(&all, "kbd", "cap")?;
         add(&all, "span", "")?.set_text_content(Some(words::ALL_TOOLS));
+        let bar = add(&hands, "div", "tool-bar")?;
         let places = (0..MAX_TOOLS)
             .map(|_| Place::new(&bar))
             .collect::<Result<_, _>>()?;
