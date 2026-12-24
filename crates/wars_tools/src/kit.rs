@@ -274,7 +274,8 @@ impl Item {
     pub fn price(self) -> u32 {
         match self {
             Self::Plane => crate::CALL_PRICE,
-            Self::Crane | Self::WaterTruck => 160,
+            Self::Crane => 160,
+            Self::WaterTruck => 240,
             Self::Pizza => 40,
             Self::Storm => 220,
             _ => 0,

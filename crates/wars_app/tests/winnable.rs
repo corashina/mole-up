@@ -3,7 +3,7 @@
 use wars_app::{Fight, Intent};
 use wars_levels::campaign;
 use wars_sim::{Owner, STEP, Sim, Vector};
-use wars_tools::{CALL_PRICE, Kit, Tool, Weapon, aim::aim};
+use wars_tools::{Item, Kit, Tool, Weapon, aim::aim};
 
 /// Nobody aims better than this, in radians.
 const SHAKY: f32 = 0.05;
@@ -17,13 +17,14 @@ struct Ended {
     theirs: f32,
 }
 
-/// Throws at the neighbour's house from the garden, and calls a plane when there are coins for it.
+/// Throws rocks at the neighbour's house from the garden, because the first fight has nothing else.
 /// `pause` is the time between two throws.
 fn play(house: usize, seed: u64, pause: f32) -> Ended {
     let campaign = campaign().expect("the levels load");
     let houses = campaign.pair(house);
     let sim = Sim::new(houses, &campaign.rules);
-    let mut fight = Fight::new(sim, houses, &campaign.rules, [Kit::default(); 2], seed);
+    let kits = [Kit::new([]), Kit::new([Item::Gnomes])];
+    let mut fight = Fight::new(sim, houses, &campaign.rules, kits, seed);
     let steps = |seconds: f32| (seconds / STEP) as usize;
     let mut throws = 0_usize;
     let mut next = steps(3.0);
@@ -51,18 +52,12 @@ fn play(house: usize, seed: u64, pause: f32) -> Ended {
                 .collect();
             // Aims at one spot a few times and then at another, as people do.
             let spot = (throws / 4 * 97 + seed as usize * 31) % standing.len();
-            let rich = fight.coins(Owner::You) >= CALL_PRICE;
-            let (weapon, tool) = if rich {
-                (Weapon::Phone, Tool::PLANE)
-            } else {
-                (Weapon::Rocks, Tool::Rocks)
-            };
             let eye = fight.sim().person().eye();
             let miss = |k: usize| ((throws * k) as f32).sin() * SHAKY;
-            if let Some(aim) = aim(weapon, eye, standing[spot]) {
+            if let Some(aim) = aim(Weapon::Rocks, eye, standing[spot]) {
                 intent.yaw = aim.yaw + miss(7);
                 intent.pitch = aim.pitch + miss(13);
-                intent.tool = tool;
+                intent.tool = Tool::Rocks;
                 intent.fire = true;
                 hold = Some(step + steps(aim.hold).max(2));
             } else {

@@ -75,6 +75,9 @@ pub struct Material {
     pub safety: f32,
 }
 
+/// Your own house is at least this tough, so that nobody loses the first fight in a few minutes.
+const YOURS: f32 = 0.5;
+
 pub struct Structure {
     pub pieces: Vec<Piece>,
     pub bonds: Vec<Bond>,
@@ -85,8 +88,8 @@ pub struct Structure {
     pub hollows: Vec<(Vector, Vector)>,
     /// Height of the roof of each house, by `Owner::index`.
     pub heights: [f32; 2],
-    /// How hard both houses are to break, see [`House::toughness`].
-    pub toughness: f32,
+    /// How hard each house is to break, by `Owner::index`. See [`House::toughness`].
+    pub toughness: [f32; 2],
 }
 
 impl Structure {
@@ -144,6 +147,7 @@ impl Structure {
                 }
             }
         }
+        let theirs = houses[Owner::Neighbour.index()].toughness;
         let hollows = parts.iter().flat_map(|parts| hollows(parts));
         Self {
             hollows: hollows.collect(),
@@ -151,7 +155,7 @@ impl Structure {
             pieces,
             materials,
             rooms,
-            toughness: houses[Owner::Neighbour.index()].toughness,
+            toughness: [theirs.max(YOURS), theirs],
             heights: parts
                 .each_ref()
                 .map(|parts| parts.iter().map(|p| p.max[1]).fold(0.0, f32::max)),

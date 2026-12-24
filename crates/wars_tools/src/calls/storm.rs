@@ -31,7 +31,7 @@ const HEARD: f32 = 8.0;
 const ASIDE: f32 = 2.6;
 const SKY: f32 = 15.0;
 /// What a bolt does to a house in joules, and to machines and people within some metres.
-const BOLT: f32 = 3000.0;
+const BOLT: f32 = 9000.0;
 const BOLT_REACH: f32 = 1.6;
 const BOLT_HARM: u32 = 2;
 /// A bolt can be seen for this long, in seconds.
@@ -64,7 +64,7 @@ const AROUND: f32 = 3.0;
 const LIFTS: f32 = 5.0;
 /// Seconds between two pieces that it tears out, and with how many joules.
 const TEARS_EVERY: f32 = 0.7;
-const TEARS: f32 = 1700.0;
+const TEARS: f32 = 6000.0;
 /// It feels for walls at these heights, one after the other, in metres.
 const HEIGHTS: [f32; 5] = [2.2, 4.6, 1.2, 5.8, 3.4];
 

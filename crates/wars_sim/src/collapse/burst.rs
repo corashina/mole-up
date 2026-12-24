@@ -9,6 +9,9 @@ use crate::Event;
 /// Share of the energy that the pieces fly away with.
 const CARRIED: f32 = 0.3;
 
+/// No effect breaks more than this many joules can.
+const MOST: f32 = 40_000.0;
+
 impl Collapse {
     /// Knocks out the pieces around a point, the closest first, for as long as the energy lasts.
     /// What stays within reach gets cracks, so the next hit there breaks more.
@@ -18,7 +21,8 @@ impl Collapse {
         if let Some(start) = start.filter(|_| blast.energy > 0.0) {
             self.crack_around(at, blast);
             self.repaint(start);
-            let (out, spare) = self.knocked_out(start, at, Vector::ZERO, blast.energy);
+            let useful = blast.energy.min(MOST * self.holds(start));
+            let (out, spare) = self.knocked_out(start, at, Vector::ZERO, useful);
             let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
             for group in self.open(&out, spare, events) {
                 let body = self.pieces[group[0]].body;

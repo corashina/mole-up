@@ -12,10 +12,11 @@ const NEAR: f32 = 1.5;
 /// Strong walls take more, but less than their full share, or brick houses would hardly break.
 const TOUGHNESS: f32 = 100.0;
 const STRONG: f32 = 0.7;
-/// Very heavy things waste most of their energy: they break no more than this many joules would.
+/// Very heavy things waste most of their energy: they break no more than this many joules would. It
+/// is less in a house that is not tough, see [`Collapse::holds`].
 const MOST: f32 = 12_000.0;
-/// The piece in the middle goes out for this share of what it costs. One rock makes a hole in the
-/// first house, and only cracks the walls of a tough one.
+/// The piece in the middle goes out for this share of what it costs, or less in a house that is not
+/// tough. One rock makes a hole in the first house, and only cracks the walls of a later one.
 const FIRST: f32 = 0.3;
 /// From 0 to 1, how much farther a hit reaches into the house than along the wall.
 const DEEP: f32 = 0.5;
@@ -54,7 +55,7 @@ impl Collapse {
         }
 
         let cost = self.cost(start);
-        if energy < cost * FIRST {
+        if energy < cost * FIRST * self.toughness(start).min(1.0) {
             self.repaint(start);
             for l in self.first_link[start]..self.first_link[start + 1] {
                 let damage = &mut self.bonds[self.links[l].bond].damage;
@@ -62,7 +63,7 @@ impl Collapse {
             }
             return false;
         }
-        let useful = energy / (1.0 + energy / MOST);
+        let useful = energy / (1.0 + energy / (MOST * self.holds(start)));
         let (out, spare) = self.knocked_out(start, at, direction, useful);
         let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
         for group in self.open(&out, spare, events) {
@@ -100,13 +101,14 @@ impl Collapse {
             self.break_bond(bond);
         }
         // What is left of the blow cracks the edge of the hole.
-        let toughness = self.toughness();
         for &bond in &broken {
             let bond = self.structure.bonds[bond];
             let edge = if is_out[bond.a] { bond.b } else { bond.a };
+            let toughness = self.toughness(edge);
             for l in self.first_link[edge]..self.first_link[edge + 1] {
                 let state = &mut self.bonds[self.links[l].bond];
-                let force = (0.3 + spare / (state.strength * 1e-3 * toughness)).min(CRACKED);
+                let force =
+                    (0.3 + spare / (state.strength * 1e-3 * TOUGHNESS * toughness)).min(CRACKED);
                 state.damage = state.damage.max(force);
             }
         }
@@ -165,14 +167,21 @@ impl Collapse {
         self.cost_of(i, |b| b.strength)
     }
 
-    fn toughness(&self) -> f32 {
-        TOUGHNESS * self.structure.toughness
+    /// How tough the house is that a piece belongs to.
+    fn toughness(&self, piece: usize) -> f32 {
+        self.structure.toughness[self.structure.pieces[piece].owner.index()]
+    }
+
+    /// Share of a very large blow that still counts. One rock opens a weak house, but one piano must
+    /// not flatten it.
+    pub(super) fn holds(&self, piece: usize) -> f32 {
+        self.toughness(piece).min(1.0).sqrt()
     }
 
     fn cost_of(&self, i: usize, strength: impl Fn(&super::BondState) -> f32) -> f32 {
         let joined = self.links(i).iter().filter(|l| l.stiffness > 0.0);
         let joints: f32 = joined.map(|l| strength(&self.bonds[l.bond])).sum();
-        self.toughness() * libm::powf(joints * 1e-3, STRONG) * self.firmness(i)
+        TOUGHNESS * self.toughness(i) * libm::powf(joints * 1e-3, STRONG) * self.firmness(i)
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
