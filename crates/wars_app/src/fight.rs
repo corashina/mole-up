@@ -194,7 +194,7 @@ impl Fight {
             self.use_tools(intent);
         } else {
             self.over += STEP;
-            self.tools.rest();
+            self.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
@@ -275,6 +275,21 @@ impl Fight {
         }
     }
 
+    /// The fight is over. Vehicles, animals and all else that is on its way moves on.
+    fn rest(&mut self) {
+        let eyes = [self.sim.person().eye(), self.rival.view().at + EYE];
+        let people = eyes.map(|eye| Person {
+            eye,
+            ..Person::default()
+        });
+        let world = Houses {
+            sim: &self.sim,
+            doors: self.doors,
+        };
+        self.tools.rest(&people, &world);
+        self.obey();
+    }
+
     /// Both people use their tools, and the simulation does what comes of it.
     fn use_tools(&mut self, intent: &Intent) {
         let you = Person {
@@ -309,6 +324,11 @@ impl Fight {
                 half: solid.half,
                 yaw: solid.yaw,
             }));
+        self.obey();
+    }
+
+    /// The simulation does what the tools want.
+    fn obey(&mut self) {
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {

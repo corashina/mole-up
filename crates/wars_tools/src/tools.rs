@@ -302,20 +302,14 @@ impl Tools {
             self.use_key(owner, person);
             self.fire(owner, person, world);
         }
-        let solids: Vec<_> = self.solids().collect();
         for owner in Owner::BOTH {
             let mut places = std::mem::take(&mut self.places[owner.index()]);
             places.clear();
             places.extend(self.holdable(owner).map(|(_, at)| at));
             self.places[owner.index()] = places;
         }
-        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
-        let traffic: Vec<_> = vehicles.collect();
-        let bodies: Vec<_> = self.bodies().copied().collect();
         self.find_loot();
-        for slot in 0..self.slots.len() {
-            self.run(slot, people, world, (&solids, &traffic, &bodies));
-        }
+        self.run_all(people, world);
         self.apply_effects();
         for owner in Owner::BOTH {
             let person = &people[owner.index()];
@@ -355,7 +349,17 @@ impl Tools {
         self.loot = machines.chain(piles).collect();
     }
 
-    /// Lets a newer tool do its step.
+    /// Lets all newer tools do their step.
+    fn run_all(&mut self, people: &[Person; 2], world: &impl World) {
+        let solids: Vec<_> = self.solids().collect();
+        let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
+        let traffic: Vec<_> = vehicles.collect();
+        let bodies: Vec<_> = self.bodies().copied().collect();
+        for slot in 0..self.slots.len() {
+            self.run(slot, people, world, (&solids, &traffic, &bodies));
+        }
+    }
+
     fn run(
         &mut self,
         index: usize,
@@ -814,12 +818,41 @@ impl Tools {
         self.planes.iter().flatten().chain(&self.leaving)
     }
 
-    /// The fight is over and the tools rest. Planes fly on, but they drop nothing any more.
-    pub fn rest(&mut self) {
-        for plane in self.planes.iter_mut().flatten() {
-            plane.fly();
+    /// Takes the place of [`Self::step`] once the fight is over. What is on its way moves on, so
+    /// that nothing hangs in the air: planes, vehicles, animals, rockets and machines away from
+    /// home. It does no harm any more, and nothing new begins.
+    pub fn rest(&mut self, people: &[Person; 2], world: &impl World) {
+        self.orders.clear();
+        self.events.clear();
+        for slot in &mut self.planes {
+            slot.take_if(|plane| {
+                plane.fly();
+                plane.gone()
+            });
         }
         self.see_off();
+        // Without a load and switched off, a machine only ends what it has begun.
+        let kept: Vec<_> = self.slots.iter().map(|slot| slot.body).collect();
+        for body in self.slots.iter_mut().filter_map(|slot| slot.body.as_mut()) {
+            (body.on, body.loads) = (false, 0);
+        }
+        let idle = people.map(|person| Person {
+            intent: crate::Intent::default(),
+            ..person
+        });
+        self.run_all(&idle, world);
+        for (slot, kept) in self.slots.iter_mut().zip(kept) {
+            if let (Some(body), Some(kept)) = (&mut slot.body, kept) {
+                (body.on, body.loads) = (kept.on, kept.loads);
+            }
+        }
+        // What somebody carries through the air moves on too.
+        self.effects
+            .retain(|effect| matches!(effect, Effect::Pull { .. }));
+        self.apply_effects();
+        self.orders
+            .retain(|order| matches!(order, Order::Carry { .. } | Order::Drop { .. }));
+        self.events.clear();
     }
 
     fn see_off(&mut self) {
