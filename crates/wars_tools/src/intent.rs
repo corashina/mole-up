@@ -37,11 +37,15 @@ pub struct Intent {
     pub pitch: f32,
     pub tool: Tool,
     /// The fire button is down. Rocks and the slingshot gain power while it is, and shoot when it
-    /// comes up. The phone calls the plane when it goes down.
+    /// comes up. The phone calls the plane when it goes down, and full arms throw what is in them.
     pub fire: bool,
     /// The use key is down. It loads a machine or switches it on, takes hold of the slingshot or a
-    /// shield and lets go of it, takes planks, and repairs for as long as it stays down.
+    /// shield and lets go of it, takes planks and large things, puts those down again, and repairs
+    /// for as long as it stays down.
     pub act: bool,
+    /// Wants large things from the own house. Only then the use key takes them, so that they never
+    /// stand between somebody and a repair by mistake.
+    pub lifts: bool,
 }
 
 impl Intent {

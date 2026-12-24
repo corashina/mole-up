@@ -41,7 +41,8 @@ impl Sky {
         let mut tell = |event: Fight| director.event(event.into());
         match *event {
             // The simulation reports each rock too, and nobody wants to hear it twice.
-            Event::Threw { .. } | Event::LetGo { .. } => {}
+            // Whoever sets up a machine puts it down, and that is what one hears.
+            Event::Threw { .. } | Event::LetGo { .. } | Event::SetUp { .. } => {}
             // A shield has sounds of its own.
             Event::TookHold { item, .. } if used::moved(item).is_some() => {}
             Event::MachineHit { owner, at } | Event::MachineBroke { owner, at }
@@ -62,7 +63,8 @@ impl Sky {
             }),
             Event::PickedUp { owner, at, .. }
             | Event::Filled { owner, at, .. }
-            | Event::SetUp { owner, at, .. }
+            | Event::Lifted { owner, at }
+            | Event::PutDown { owner, at }
             | Event::SwitchedOn { owner, at, .. } => tell(Fight::Takes {
                 side: side(owner),
                 at: at.into(),

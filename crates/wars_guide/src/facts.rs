@@ -254,7 +254,7 @@ impl Facts {
         self.stone = stones
             .map(|one| one.at)
             .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)));
-        let waiting = tools.waiting(Owner::You);
+        let waiting = tools.stowed(Owner::You);
         self.in_shed = waiting
             .filter_map(|item| tools.place(Owner::You, item))
             .min_by(|a, b| a.distance(feet).total_cmp(&b.distance(feet)));

@@ -19,7 +19,7 @@ impl Rival {
         &'a self,
         scene: &'a Scene,
     ) -> impl Iterator<Item = (Wish, f32)> + 'a {
-        let waiting = scene.tools.waiting(self.owner);
+        let waiting = scene.tools.stowed(self.owner);
         let likes = waiting.map(|item| (item, self.who.likes(item)));
         likes
             .filter(|(_, like)| *like > 0.0)

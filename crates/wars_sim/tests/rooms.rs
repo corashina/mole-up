@@ -284,6 +284,7 @@ fn furnish(sim: &mut Sim) -> [usize; 2] {
             half,
             mass: 70.0,
             hangs: None,
+            name: "box",
         }
     });
     sim.furnish(&cupboards);

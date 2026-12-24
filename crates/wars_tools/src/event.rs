@@ -49,8 +49,9 @@ pub enum Order {
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
     Burn { owner: Owner, from: Vec3, to: Vec3 },
-    /// Hold a piece of furniture with its middle at this place, instead of where it was.
-    Carry { object: u16, at: Vec3 },
+    /// Hold a piece of furniture with its middle at this place, instead of where it was. `yaw` is the
+    /// turn to the right of whoever holds it.
+    Carry { object: u16, at: Vec3, yaw: f32 },
     /// Let go of what was carried.
     Drop { object: u16 },
     /// Dig the ground away below the footings of the house on this side that are between `from` and
@@ -97,6 +98,15 @@ pub enum Event {
     SetUp {
         owner: Owner,
         item: Item,
+        at: Vec3,
+    },
+    /// A person has taken something large in both arms, or put it down again.
+    Lifted {
+        owner: Owner,
+        at: Vec3,
+    },
+    PutDown {
+        owner: Owner,
         at: Vec3,
     },
     SwitchedOn {
@@ -217,6 +227,10 @@ pub enum Refusal {
     NoRoomThere,
     /// A machine must point at the other house.
     FacesAway,
+    /// What this person carries is too large or too heavy for the machine.
+    TooBig(Item),
+    /// Nothing more fits into the machine.
+    Full(Item),
 }
 
 /// Something large that is about to land.

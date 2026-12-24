@@ -700,11 +700,11 @@ fn machines_from_the_shed_are_carried_out_before_the_battle_begins() {
         garden.tools.stow(Owner::BOTH.map(stalls));
         garden.rival.keep_peace();
         let mut seconds = 0.0;
-        while garden.tools.waiting(ME).count() > 0 {
+        while garden.tools.stowed(ME).count() > 0 {
             assert!(
                 seconds < 90.0,
                 "{:?} still wait",
-                garden.tools.waiting(ME).collect::<Vec<_>>()
+                garden.tools.stowed(ME).collect::<Vec<_>>()
             );
             garden.run(1.0);
             seconds += 1.0;

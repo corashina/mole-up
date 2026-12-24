@@ -4,7 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
 use wars_tools::{
-    Aim, Control, Intent, Item, Job, JobKind, LADEN, MOST_CARRIED, Person, Readiness, STEP, Supply,
+    Aim, Control, Intent, Item, Job, JobKind, MOST_CARRIED, Person, Readiness, STEP, Supply,
     Threat, Tool, Use, Vec3, Way, Weapon, World, aim::aim,
 };
 
@@ -185,8 +185,8 @@ pub struct Rival {
     last_hits: [f32; 2],
     /// Damage to the player's house and when it was noted.
     pride_mark: (f32, f32),
-    /// They carry a machine.
-    loaded: bool,
+    /// Share of their usual speed, because of what they carry.
+    pace: f32,
     /// The use key was down in the last step.
     pub(crate) acted: bool,
 }
@@ -243,7 +243,7 @@ impl Rival {
             up_at: 0.0,
             last_hits: [f32::NEG_INFINITY; 2],
             pride_mark: (0.0, 0.0),
-            loaded: false,
+            pace: 1.0,
             acted: false,
         }
     }
@@ -1012,7 +1012,7 @@ impl Rival {
                 task.wish,
                 Wish::SaveRoom | Wish::Hide | Wish::Fetch | Wish::SetUp(_)
             );
-            self.loaded = scene.tools.moves(self.owner).is_some();
+            self.pace = scene.tools.pace(self.owner);
             if self.go_to(task.stand, hurries) {
                 task.acting = Some(now);
             }
@@ -1262,8 +1262,7 @@ impl Rival {
             self.finder
                 .find(&mut self.nav, self.at, goal, &mut self.path);
         }
-        let slowed = if self.loaded { LADEN } else { 1.0 };
-        let mut reach = if run { self.who.run } else { self.who.walk } * slowed * STEP;
+        let mut reach = if run { self.who.run } else { self.who.walk } * self.pace * STEP;
         let start = self.at;
         while let Some(&point) = self.path.get(self.path_next) {
             let distance = self.at.ground_distance(point);

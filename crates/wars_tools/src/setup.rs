@@ -5,7 +5,7 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Event, Item, PLACES, Person, Refusal, Tools, Use, Way, World, aim::launch,
+    Body, Cargo, Event, Item, PLACES, Person, Refusal, Tools, Use, Way, World, aim::launch,
     arms::put_down, tools::Yard,
 };
 
@@ -13,8 +13,6 @@ use crate::{
 /// that is closer.
 pub const AHEAD: f32 = 1.5;
 const FROM_WALL: f32 = 0.7;
-/// Share of the usual speed at which people walk with a machine.
-pub const LADEN: f32 = 0.75;
 /// The front garden: machines work between these distances from the fence, in metres.
 const FRONT: [f32; 2] = [1.2, 7.4];
 /// Farthest turn from straight over the fence that still aims at the other house, in radians.
@@ -104,14 +102,17 @@ impl Tools {
     }
 
     /// The machines that must still be carried to the front garden.
-    pub fn waiting(&self, owner: Owner) -> impl Iterator<Item = Item> {
+    pub fn stowed(&self, owner: Owner) -> impl Iterator<Item = Item> {
         self.waiting[owner.index()].items()
     }
 
     /// The machine that this person carries now.
     #[must_use]
     pub fn moves(&self, owner: Owner) -> Option<Item> {
-        self.hands[owner.index()].moves
+        match self.hauls(owner)?.cargo {
+            Cargo::Machine(item) => Some(item),
+            Cargo::Thing(_) => None,
+        }
     }
 
     /// Where a machine stands now, on the lawn.
@@ -121,6 +122,13 @@ impl Tools {
             Item::Catapult if !self.kit(owner).has(item) => None,
             Item::Catapult => Some(self.catapult(owner).at),
             _ => self.body(owner, item).map(|body| body.at),
+        }
+    }
+
+    /// Somebody goes away and leaves the machine that they carry where it is now.
+    pub fn leave_behind(&mut self, owner: Owner) {
+        if self.moves(owner).is_some() {
+            self.drop_haul(owner);
         }
     }
 
@@ -163,43 +171,21 @@ impl Tools {
         Spot::Ready
     }
 
-    /// What the use key does for somebody who carries a machine, or stands at one that waits.
-    pub(crate) fn offer_to_carry(&self, owner: Owner, person: &Person) -> Option<Use> {
-        let item = self.moves(owner)?;
+    /// What the use key does for somebody who carries a machine.
+    pub(crate) fn offer_to_set_up(&self, owner: Owner, item: Item, person: &Person) -> Use {
         let at = in_arms(owner, person);
-        Some(Use::SetUp(
-            item,
-            self.spot(owner, item, at, person.intent.yaw),
-        ))
+        Use::SetUp(item, self.spot(owner, item, at, person.intent.yaw))
     }
 
     /// Where hands reach the machines that wait.
     pub(crate) fn liftable(&self, owner: Owner) -> impl Iterator<Item = (Item, Vec3)> {
         let there = move |item| Some((item, self.place(owner, item)? + Vec3::Y * 0.8));
-        self.waiting(owner).filter_map(there)
-    }
-
-    pub(crate) fn lift(&mut self, owner: Owner, item: Item) {
-        let hands = &mut self.hands[owner.index()];
-        hands.moves = Some(item);
-        hands.filled = None;
-        self.events.push(Event::TookHold { owner, item });
+        self.stowed(owner).filter_map(there)
     }
 
     /// The machine goes along in front of whoever carries it.
-    pub(crate) fn carry_on(&mut self, owner: Owner, person: &Person, world: &impl World) {
-        let Some(item) = self.moves(owner) else {
-            return;
-        };
-        let yaw = person.intent.yaw;
-        if person.down || self.tied(owner) {
-            // It stays where it was, and somebody can pick it up again.
-            let at = self.place(owner, item).unwrap_or_default();
-            let floor = world.ray(at + Vec3::Y, at - Vec3::Y * 4.0);
-            self.drop_machine(owner, item, floor.unwrap_or(at.with_y(0.0)), yaw);
-            return;
-        }
-        self.put(owner, item, in_arms(owner, person), yaw);
+    pub(crate) fn move_machine(&mut self, owner: Owner, item: Item, person: &Person) {
+        self.put(owner, item, in_arms(owner, person), person.intent.yaw);
     }
 
     /// Puts the machine down in front of this person, unless it would be of no use there.
@@ -209,14 +195,19 @@ impl Tools {
         match self.spot(owner, item, at, person.intent.yaw) {
             Spot::Crowded => self.refuse(owner, Refusal::NoRoomThere),
             Spot::Turned => self.refuse(owner, Refusal::FacesAway),
-            Spot::Ready | Spot::Away => self.drop_machine(owner, item, at, person.intent.yaw),
+            Spot::Ready | Spot::Away => {
+                self.put(owner, item, at, person.intent.yaw);
+                if let Some(haul) = &mut self.hands[owner.index()].hauls {
+                    haul.yaw = person.intent.yaw;
+                }
+                self.drop_haul(owner);
+            }
         }
     }
 
-    fn drop_machine(&mut self, owner: Owner, item: Item, at: Vec3, yaw: f32) {
-        self.put(owner, item, at, yaw);
-        self.hands[owner.index()].moves = None;
-        self.events.push(Event::LetGo { owner, item });
+    /// The machine stays where it is. In the front garden it is ready then.
+    pub(crate) fn leave_machine(&mut self, owner: Owner, item: Item, yaw: f32) {
+        let at = self.place(owner, item).unwrap_or_default();
         if self.spot(owner, item, at, yaw) == Spot::Ready {
             self.waiting[owner.index()].remove(item);
             // Machines turn by themselves from here on.
@@ -385,7 +376,7 @@ mod tests {
     fn both_sides_set_everything_up_at_the_usual_places() {
         let (mut tools, mut people) = fight();
         for owner in Owner::BOTH {
-            let waiting: Vec<Item> = tools.waiting(owner).collect();
+            let waiting: Vec<Item> = tools.stowed(owner).collect();
             assert_eq!(waiting, [Item::Catapult, Item::Laser]);
             for item in waiting {
                 let back = Vec3::Z * owner.sign();
@@ -397,7 +388,7 @@ mod tests {
                 let place = tools.place(owner, item).unwrap();
                 assert!(place.distance(goal) < 1e-3, "{item:?} at {place}");
             }
-            assert_eq!(tools.waiting(owner).count(), 0);
+            assert_eq!(tools.stowed(owner).count(), 0);
         }
         for _ in 0..(1.0 / STEP) as usize {
             tools.step(&people, &[], &Lawn);

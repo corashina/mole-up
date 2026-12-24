@@ -73,13 +73,16 @@ export const drawNothing = (page) =>
  * The game gets a fight ready while the player reads about the neighbour. `atOnce` leaves it no time
  * for that.
  *
+ * A fight begins with a scene, and then behind the house. Most tests are about what comes after that, so
+ * they skip the scene and go to the front garden the short way. `from` can be "scene" or "back" to see more.
+ *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
 export async function startFight(
   page,
-  { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false, atOnce = false } = {},
+  { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false, atOnce = false, from = "front" } = {},
 ) {
   if (!draw) {
     await drawNothing(page);
@@ -109,6 +112,19 @@ export async function startFight(
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);
   }
+  if (from !== "scene") {
+    await skipScene(page);
+  }
+  if (from === "front") {
+    await page.keyboard.press("KeyR");
+    await expect.poll(async () => (await state(page)).you[2]).toBeLessThan(8);
+  }
+}
+
+/** Ends the scene before a fight. */
+export async function skipScene(page) {
+  await page.keyboard.press("Space");
+  await expect.poll(() => state(page)).toMatchObject({ opening: false });
 }
 
 /** Clicks buttons one after the other in a single frame. */

@@ -26,14 +26,14 @@ impl Truce {
     pub fn new(tools: &Tools) -> Self {
         Self {
             seconds: 0.0,
-            most: MOST + EACH * tools.waiting(Owner::You).count() as f32,
+            most: MOST + EACH * tools.stowed(Owner::You).count() as f32,
         }
     }
 
     /// Moves on by one step, after the tools have done theirs. Returns whether the truce is over.
     pub fn step(&mut self, tools: &Tools) -> bool {
         self.seconds += STEP;
-        let ready = tools.waiting(Owner::You).next().is_none() && self.seconds >= LEAST;
+        let ready = tools.stowed(Owner::You).next().is_none() && self.seconds >= LEAST;
         ready || self.seconds >= self.most || attacks(tools)
     }
 

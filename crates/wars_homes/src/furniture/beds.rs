@@ -131,7 +131,7 @@ pub fn bed(w: f32, c: Rgb) -> Item {
             .ball(at + v(x * 0.027, 0.185, 0.042), 0.011, paint(p::INK))
             .blob(at + v(x * 0.09, 0.07, 0.03), v(0.03, 0.05, 0.03), fur);
     }
-    wall(s)
+    wall(("bed", 70.0), s)
 }
 
 /// Little cupboard beside a bed, with a lamp, a book and an alarm clock.
@@ -168,7 +168,7 @@ pub fn nightstand(c: Rgb) -> Item {
             paint(p::DOOR_RED),
         )
         .brick(v(0.11, 0.6, -0.05), v(0.14, 0.03, 0.2), paint(p::WALL_NAVY));
-    wall(alarm(s, v(0.1, 0.565, 0.13)))
+    wall(("nightstand", 12.0), alarm(s, v(0.1, 0.565, 0.13)))
 }
 
 /// Two beds, one above the other, with a ladder.
@@ -226,7 +226,7 @@ pub fn bunk(c: Rgb, other: Rgb) -> Item {
         let z = 0.68 - y * 0.11;
         s = s.rod(v(0.42, y, z), v(0.8, y, z), (0.022, 0.022), 5, post);
     }
-    wall(s)
+    wall(("bunk bed", 80.0), s)
 }
 
 /// A bed with posts, a roof and curtains.
@@ -281,7 +281,7 @@ pub fn four_poster(c: Rgb) -> Item {
             x * std::f32::consts::FRAC_PI_2,
         );
     }
-    wall(s)
+    wall(("four-poster bed", 130.0), s)
 }
 
 /// Hanging cloth with folds, `w` wide and `h` high, seen from both sides. `tie` is the height,
@@ -373,7 +373,7 @@ pub fn wardrobe(c: Rgb) -> Item {
     for x in [-0.36, -0.04] {
         s = s.on(v(x, 1.94, 0.0), v(0.045, 0.208, 0.372), wood(p::ROOT));
     }
-    wall(s)
+    wall(("wardrobe", 75.0), s)
 }
 
 /// Chest of drawers with a mirror on top.
@@ -410,18 +410,21 @@ pub fn dresser(c: Rgb) -> Item {
     }
     s = photo(s, v(-0.4, 0.865, 0.08), p::WALL_SKY);
     s = super::small::flowers(s, v(0.4, 0.865, 0.0), p::WALL_BUTTER, p::BLOSSOM);
-    wall(s.turned(
-        v(0.12, 0.865, 0.12),
-        &[
-            (0.035, 0.0),
-            (0.045, 0.05),
-            (0.012, 0.07),
-            (0.03, 0.1),
-            (0.0, 0.11),
-        ],
-        7,
-        shiny(p::WALL_LILAC),
-    ))
+    wall(
+        ("dresser", 60.0),
+        s.turned(
+            v(0.12, 0.865, 0.12),
+            &[
+                (0.035, 0.0),
+                (0.045, 0.05),
+                (0.012, 0.07),
+                (0.03, 0.1),
+                (0.0, 0.11),
+            ],
+            7,
+            shiny(p::WALL_LILAC),
+        ),
+    )
 }
 
 /// Oval mirror around its middle, that faces +Z.
@@ -505,7 +508,10 @@ pub fn desk(c: Rgb) -> Item {
     s = books(s, (0.3, 0.62), 0.77, -0.16, 5);
     s = super::small::mug(s, v(0.14, 0.77, -0.1), p::WALL_CORAL);
     let chair = super::seats::chair(p::WOOD_LIGHT, p::WALL_CORAL);
-    wall(s.with(&chair.0, v(-0.08, 0.0, 0.6), std::f32::consts::PI + 0.35))
+    wall(
+        ("desk", 45.0),
+        s.with(&chair.0, v(-0.08, 0.0, 0.6), std::f32::consts::PI + 0.35),
+    )
 }
 
 /// Toys on the floor: a ball, blocks and a wooden train.
@@ -551,5 +557,5 @@ pub fn toys() -> Item {
             s = s.with(&wheel.0, v(x + dx, 0.032, 0.18 + 0.055 * dz), 0.0);
         }
     }
-    middle(s)
+    middle(("toys", 8.0), s)
 }

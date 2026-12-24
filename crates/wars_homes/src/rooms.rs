@@ -79,9 +79,9 @@ impl Den {
         let hangs = item.mesh.bounds().is_some_and(|(lo, _)| lo.y > 1.0);
         self.fittings.push(if hangs {
             let hold = foot + back * (deep + 0.04) + Vec3::Y * 1.5;
-            hanging(&item.mesh, foot, yaw, hold)
+            hanging(&item, foot, yaw, hold)
         } else {
-            standing(&item.mesh, foot, yaw)
+            standing(&item, foot, yaw)
         });
         self
     }
@@ -89,7 +89,7 @@ impl Den {
     /// Free in the room, or a rug.
     pub fn stand(mut self, x: f32, z: f32, yaw: f32, item: Item) -> Self {
         let foot = v(x, self.floor, z);
-        self.fittings.push(standing(&item.mesh, foot, yaw));
+        self.fittings.push(standing(&item, foot, yaw));
         self
     }
 
@@ -104,7 +104,7 @@ impl Den {
             .is_some_and(|(lo, _)| self.high + lo.y < 1.2);
         self.fittings.push(Fitting {
             blocks: low,
-            ..hanging(&item.mesh, foot, 0.0, hold)
+            ..hanging(&item, foot, 0.0, hold)
         });
         self
     }

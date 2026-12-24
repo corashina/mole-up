@@ -7,7 +7,7 @@ use wars_sim::{
     Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, LADEN, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
 };
 
 use crate::{Dust, Intent, obstacles, opening::Cue, truce::Truce};
@@ -82,6 +82,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
         self.sim.parcel(self.sim.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vector, look: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.sim.parcel(self.sim.furniture_ahead(eye, look, reach)?)
     }
 
     fn door(&self, owner: Owner) -> Vector {
@@ -282,11 +286,10 @@ impl Fight {
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
         let mut walk = intent.walk();
-        if self.tools.moves(Owner::You).is_some() {
-            walk.forward *= LADEN;
-            walk.right *= LADEN;
-            walk.jump = false;
-        }
+        let pace = self.tools.pace(Owner::You);
+        walk.forward *= pace;
+        walk.right *= pace;
+        walk.jump &= self.tools.moves(Owner::You).is_none();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
         let Some(stand) = self.tools.stand(Owner::You) else {
             return walk;
@@ -430,7 +433,9 @@ impl Fight {
                     look,
                     reach,
                 } => self.sim.blow(owner, from, look, reach),
-                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => {
+                    self.sim.hold_furniture(object.into(), at, yaw);
+                }
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
@@ -510,6 +515,8 @@ impl Fight {
 
     /// Brings you back to your garden, for a player who is stuck. Returns whether it did.
     pub fn go_home(&mut self) -> bool {
+        // The short way home is not for machines.
+        self.tools.leave_behind(Owner::You);
         self.sim.go_home()
     }
 

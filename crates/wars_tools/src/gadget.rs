@@ -12,7 +12,7 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Refusal, Shield, Solid,
+    Animal, Cannon, Event, Item, Laser, Load, Moment, Order, Person, Pile, Refusal, Shield, Solid,
     Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
@@ -278,6 +278,8 @@ pub struct Body {
     pub away: bool,
     /// What is in it, for a machine that is [loaded](crate::Control::Loaded).
     pub loads: u32,
+    /// Things from a house that go before that.
+    pub things: Pile,
     /// Whether an [automatic](crate::Control::Automatic) machine was switched on.
     pub on: bool,
 }
@@ -292,6 +294,7 @@ impl Body {
             health: item.health() + tuning.health,
             away: false,
             loads: 0,
+            things: Pile::default(),
             on: false,
         }
     }
@@ -305,6 +308,12 @@ impl Body {
     #[must_use]
     pub fn broken(&self) -> bool {
         self.health == 0
+    }
+
+    /// Everything that it can shoot.
+    #[must_use]
+    pub fn stored(&self) -> u32 {
+        self.loads + self.things.count()
     }
 
     /// Whether it can work by itself now: it is whole and on.
