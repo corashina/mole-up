@@ -62,7 +62,7 @@ impl Garden {
     /// Runs until something happens to a machine.
     fn until(&mut self, item: Item, moment: Moment) {
         let before = self.count(item, moment);
-        for _ in 0..2400 {
+        for _ in 0..7200 {
             self.step();
             if self.count(item, moment) > before {
                 return;

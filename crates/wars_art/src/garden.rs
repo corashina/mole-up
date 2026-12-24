@@ -573,6 +573,9 @@ fn lawn(p: &Plot) -> Mesh {
     m
 }
 
+/// Houses beside the plot stand at least this far from the fence, in metres.
+const STREET: f32 = 10.6;
+
 /// Meadow, low hills, and neighbours beyond the fence.
 fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
     let mut m = Mesh::new();
@@ -636,9 +639,9 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
     }
     // The neighbours, seen from behind their hedges.
     let homes = [
-        (-2.05, palette::WALL_CORAL, 1.0),
+        (-2.0, palette::WALL_CORAL, 1.0),
         (-1.5, palette::WALL_BUTTER, 1.15),
-        (-1.0, palette::WALL_LILAC, 0.95),
+        (-0.72, palette::WALL_LILAC, 0.95),
         (-2.75, palette::WALL_LILAC, 1.1),
         (2.55, palette::WALL_BUTTER, 1.0),
         (-0.3, palette::WALL_CORAL, 1.05),
@@ -648,7 +651,15 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
         if land.neighbours == 0.0 {
             break;
         }
-        let at = ground(a, (30.0 - half).max(9.0) / 32.0);
+        // Beside the plot they stand behind the street, where trucks and cranes drive.
+        let near = (30.0 - half).max(9.0) / 32.0;
+        let mut places = (0..20).map(|i| ground(a, near + i as f32 * 0.015));
+        let clear = |at: &Vec3| !(hx - 3.5..hx + STREET).contains(&at.x.abs());
+        let at = places
+            .clone()
+            .find(clear)
+            .or(places.next_back())
+            .unwrap_or_default();
         let turn =
             Quat::from_rotation_y((-at.x).atan2(-at.z) + 0.5 * (noise(9, i as i32, 0) - 0.5));
         m.append_at(
@@ -2148,6 +2159,19 @@ mod tests {
             assert!(on(3.0, z), "no fence at {z}");
         }
         assert!(on(8.65, 6.0) && on(-8.65, -6.0), "no fence at the sides");
+    }
+
+    /// Trucks and cranes drive along both sides of the plot. Low bumps in the meadow are no trouble.
+    #[test]
+    fn the_street_beside_the_plot_is_free() {
+        let half = (12.0, 21.0);
+        let m = countryside(half.0, half.1, &Grounds::default().land);
+        for v in &m.vertices {
+            let p = v.position();
+            if (12.8..18.0).contains(&p.x.abs()) && p.z.abs() < 28.0 {
+                assert!(p.y < 0.7, "{p} is in the way");
+            }
+        }
     }
 
     /// Behind the letter boxes nothing large stands between the houses, where people walk.

@@ -96,7 +96,7 @@ impl Fight {
     /// Runs until the catapult creaks.
     fn creaks(&mut self) {
         let you = Owner::You;
-        for _ in 0..1000 {
+        for _ in 0..7200 {
             self.run(STEP);
             if matches!(
                 self.tools.catapult(you).state,

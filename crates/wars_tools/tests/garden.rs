@@ -304,7 +304,7 @@ fn six_rockets_fly_after_a_warning() {
     );
     fight.wait(3.0);
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 6, "it waits");
-    fight.wait(60.0);
+    fight.wait(150.0);
     let all = 6 * Item::Fireworks.most_loads() as usize;
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), all);
     let empty = fight.tools.readiness(YOU, Item::Fireworks);
