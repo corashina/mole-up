@@ -108,7 +108,7 @@ impl Ui {
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = add_html(&root, "div", "hud")?;
         let fight = FightDisplay::new(&hud)?;
-        let guide = GuideCards::new(&hud)?;
+        let guide = GuideCards::new(fight.hints(), fight.messages())?;
         let backdrop = pictures::backdrop(&root)?;
         // Below the menus, so that the player can still pause or leave.
         let loading = Loading::new(&root)?;

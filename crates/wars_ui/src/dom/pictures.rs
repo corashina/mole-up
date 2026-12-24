@@ -65,35 +65,40 @@ fn shapes(parent: &Element, icon: Icon) -> Result<(), JsValue> {
     Ok(())
 }
 
-/// The title, cut out of card.
+/// The title, cut out of card. Holes run the same way round as the edge:
+/// the stylesheet cuts them out of the face and leaves the shadow solid.
 pub(super) fn logo(parent: &Element) -> Result<(), JsValue> {
-    const F: &str = "M4 4 86 0 88 30 40 34 40 48 74 46 76 76 40 78 42 120 8 122Z";
-    const E: &str = "M4 4 86 0 88 30 40 34 40 46 76 44 78 74 40 76 41 88 90 86 92 118 6 121Z";
     const N: &str = "M4 4 36 0 68 58 66 4 100 0 104 116 74 120 37 60 40 118 8 122Z";
-    const C: &str = "M50 0 88 10 96 38 66 48 54 34 38 42 32 70 48 90 66 80 96 88 86 114 46 124 8 102 0 52 14 10Z";
-    const U: &str = "M2 2 38 0 40 76 50 90 64 86 72 72 70 2 106 0 108 82 82 118 42 124 10 106Z";
-    const D: &str = "M4 2 60 0 96 26 104 64 90 102 56 120 6 122ZM40 34 42 88 56 86 68 64 58 36Z";
-    const LETTERS: [(&str, &str, &str); 9] = [
-        ("p", "translate(14 24) rotate(-3)", F),
-        ("p", "translate(114 18) rotate(2)", E),
-        ("p", "translate(216 20) rotate(-2)", N),
-        ("p", "translate(334 16) rotate(3)", C),
-        ("p", "translate(440 22) rotate(-3)", E),
-        ("a", "translate(76 164) rotate(3)", F),
-        ("a", "translate(176 166) rotate(-3)", E),
-        ("a", "translate(282 160) rotate(2)", U),
-        ("a", "translate(404 164) rotate(-4)", D),
+    const E: &str = "M4 4 86 0 88 30 40 34 40 46 76 44 78 74 40 76 41 88 90 86 92 118 6 121Z";
+    const I: &str = "M4 4 42 0 46 118 8 122Z";
+    const G: &str = "M50 0 88 10 96 38 66 48 54 34 38 42 32 72 46 90 62 86 62 78 48 78 46 54 98 50 100 106 46 124 8 102 0 52 14 10Z";
+    const H: &str = "M4 4 38 0 40 42 64 40 62 4 98 0 102 116 68 120 66 72 42 74 44 118 8 122Z";
+    const B: &str = "M4 4 64 0 92 18 92 44 80 57 100 76 98 104 70 120 6 122ZM36 28 54 27 61 37 56 46 37 47ZM38 72 58 71 66 82 60 92 39 94Z";
+    const O: &str = "M46 0 86 8 106 44 102 90 68 122 28 118 2 84 0 36 16 8ZM48 34 64 40 73 62 66 84 50 91 35 78 33 48Z";
+    const R: &str = "M4 4 66 0 94 20 94 52 78 70 104 112 68 122 46 84 40 84 42 118 8 122ZM36 29 56 28 64 42 56 54 38 55Z";
+    const W: &str =
+        "M0 6 36 0 48 62 60 24 86 20 98 62 104 2 142 4 122 116 86 122 72 80 58 122 22 118Z";
+    const A: &str = "M40 2 78 0 114 114 78 122 70 100 44 102 38 122 0 116ZM58 34 67 73 48 74Z";
+    const S: &str = "M50 0 90 8 94 36 64 40 52 32 40 42 86 56 98 88 78 116 38 124 4 108 2 80 34 78 48 92 60 86 12 64 2 32 18 8Z";
+    const LETTERS: [(&str, &str, &str); 12] = [
+        ("p", "translate(14 26)", N),
+        ("p", "translate(126 18)", E),
+        ("p", "translate(224 22)", I),
+        ("p", "translate(282 16)", G),
+        ("p", "translate(394 22)", H),
+        ("p", "translate(506 16)", B),
+        ("p", "translate(614 20)", O),
+        ("p", "translate(734 16)", R),
+        ("a", "translate(116 166) scale(1.3)", W),
+        ("a", "translate(304 164) scale(1.3)", A),
+        ("a", "translate(458 166) scale(1.3)", R),
+        ("a", "translate(589 160) scale(1.3)", S),
     ];
-    let svg = add_svg(parent, "logo", "0 0 550 304")?;
+    let svg = add_svg(parent, "logo", "0 0 850 340")?;
     for layer in ["drop", "face"] {
         let group = add_shape(&svg, "g", &[("class", layer)])?;
         for (class, place, path) in LETTERS {
-            let letter = [
-                ("class", class),
-                ("transform", place),
-                ("fill-rule", "evenodd"),
-                ("d", path),
-            ];
+            let letter = [("class", class), ("transform", place), ("d", path)];
             add_shape(&group, "path", &letter)?;
         }
     }
@@ -190,7 +195,7 @@ pub(super) fn backdrop(parent: &Element) -> Result<Element, JsValue> {
         ),
         (
             "cloud",
-            "M900 250c-46 0-52-62-6-68 8-50 82-54 100-14 50-22 90 20 70 56 20 30-6 30-30 28z",
+            "M1390 290c-46 0-52-62-6-68 8-50 82-54 100-14 50-22 90 20 70 56 20 30-6 30-30 28z",
         ),
         (
             "cloud",

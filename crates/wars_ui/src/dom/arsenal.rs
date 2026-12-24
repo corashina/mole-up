@@ -34,7 +34,7 @@ impl Strip {
         let head = add(&says, "p", "head")?;
         let name = add(&head, "b", "")?;
         let state = add(&head, "span", "state")?;
-        let about = add_text(&says, "p", "about", words::LOOK)?;
+        let about = add_text(&says, "p", "what", words::LOOK)?;
         let how = add(&says, "p", "how")?;
         Ok(Self {
             picture,
@@ -239,7 +239,7 @@ fn draw_cell(parent: &Element, cell: &Cell, content: &Content, controls: &mut Co
         add_text(&badge, "span", "", &note)?;
     }
     if let Some(key) = cell.key.and_then(|key| GameAction::TOOLS.get(key)) {
-        add_text(&button, "kbd", "cap", &content.key(*key))?;
+        add_text(&button, "kbd", "", &content.key(*key))?;
     }
     controls.attach(
         &button,
