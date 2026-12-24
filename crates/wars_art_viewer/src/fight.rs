@@ -1,6 +1,7 @@
 //! Two houses with a real collapse, and everything else that a fight shows.
 
 use crate::level;
+use crate::limp;
 use crate::rows;
 use crate::scenes::{self, ARMS, FAMILY, Scene};
 use glam::{Quat, Vec3};
@@ -12,7 +13,7 @@ use wars_render::{
     Kind, Level, Loot, Mark, Person, Piece, PieceMaterial, Place, Plane, Renderer, Site, Soil,
     Stats, Thing, ThingKind,
 };
-use wars_sim::{Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
+use wars_sim::{Doll, Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector};
 
 /// Soil chunks to draw again in one frame.
 const CHUNKS: usize = 8;
@@ -22,6 +23,8 @@ const CATAPULTS: [Vec3; 2] = [Vec3::new(-3.0, 0.0, 5.0), Vec3::new(3.0, 0.0, -5.
 const SHOT: (f32, f32) = (0.96, 14.0);
 /// Metres above the lawn.
 const PLANE: f32 = 25.0;
+/// Where the neighbour stands.
+const NEIGHBOUR: Vector = Vector::new(0.8, 0.0, -3.6);
 
 pub struct Fight {
     /// With light in the air and a glow.
@@ -145,6 +148,13 @@ impl Fight {
                     load,
                 });
             }
+            "blast" => {
+                self.calls += 1;
+                // From another side each time.
+                let (sin, cos) = (self.calls as f32 * 2.4).sin_cos();
+                self.sim
+                    .shock(NEIGHBOUR + Vector::new(sin, 0.0, cos), 3.0, 1.0);
+            }
             "break" => self.broken = !self.broken,
             "repair" => {
                 for hole in self.sim.holes().iter().take(6) {
@@ -172,7 +182,9 @@ impl Fight {
     /// Somebody else comes out. The neighbours count from 0 in the order of the houses, and your
     /// family comes after them.
     pub fn invite(&mut self, number: usize) {
-        self.who = everybody()[number % everybody().len()];
+        // You come after them.
+        self.who = *everybody().get(number).unwrap_or(&Kind::Player);
+        self.sim.set_build(Owner::Neighbour, limp::build(self.who));
     }
 
     /// Digs away the ground below a house, or only below the outer walls of its right front room.
@@ -194,6 +206,11 @@ impl Fight {
         for foot in feet.collect::<Vec<Vector>>() {
             self.sim.dig_at(foot - Vector::Y * 0.7, 1.0);
         }
+    }
+
+    pub fn neighbour(&self) -> [f32; 3] {
+        let doll = self.sim.doll(Owner::Neighbour);
+        doll.map_or(NEIGHBOUR + Vector::Y, Doll::middle).to_array()
     }
 
     pub fn stats(&self) -> Stats {
@@ -233,6 +250,8 @@ impl Fight {
             }
         }
         self.planes.retain(|p| p.left > -4.0);
+        self.sim
+            .stand_at(Owner::Neighbour, Some(NEIGHBOUR), std::f32::consts::PI);
         self.sim.step(&Intent::default());
         for event in self.sim.events() {
             let (what, at) = match *event {
@@ -378,6 +397,7 @@ impl Fight {
             seconds: self.clock - self.action.1,
             position: [x, 0.0, z],
             yaw: 0.0,
+            limp: None,
         };
         // All stand in a bow, so that the outer ones are not too far away for a fine model.
         let people: Vec<Person> = if scene.name == "lineup" {
@@ -398,7 +418,11 @@ impl Fight {
                 })
                 .collect()
         } else {
-            vec![person(self.who, 0.8, -3.6)]
+            let doll = self.sim.doll(Owner::Neighbour);
+            vec![Person {
+                limp: doll.map(|doll| limp::limp(doll, blend)),
+                ..person(self.who, NEIGHBOUR.x, NEIGHBOUR.z)
+            }]
         };
         let own = Catapult {
             position: CATAPULTS[0].to_array(),

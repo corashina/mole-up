@@ -95,6 +95,11 @@ impl Viewer {
         };
     }
 
+    /// Where the middle of the neighbour is, for a camera that follows them.
+    pub fn neighbour(&self) -> Vec<f32> {
+        self.fight.neighbour().to_vec()
+    }
+
     /// Switches the light in the air and the glow, to compare.
     pub fn rich(&mut self, on: bool) {
         self.fight.rich = on;

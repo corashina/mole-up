@@ -22,6 +22,10 @@ pub const SWAY: u8 = 13;
 /// Brows, or a second loose thing: pan, nozzle, bobble.
 pub const EXTRA: u8 = 14;
 pub const MOUTH: u8 = 15;
+/// The trunk above the middle and the legs below the knee. They only move by themselves while the
+/// body is limp.
+pub const CHEST: u8 = 16;
+pub const SHIN: [u8; 2] = [17, 18];
 
 /// `+1` for the character's left (index 0), `-1` for the right.
 pub fn side(i: usize) -> f32 {
@@ -70,6 +74,15 @@ impl Rig {
     pub fn grip(&self, i: usize) -> Vec3 {
         self.elbow(i) - Vec3::Y * self.arm.1
     }
+    /// Where the trunk bends when the body is limp.
+    pub fn middle(&self) -> Vec3 {
+        self.waist.lerp(self.neck, 0.42)
+    }
+    /// Never inside a boot.
+    pub fn knee(&self, i: usize) -> Vec3 {
+        let half = (self.hip.y + self.ankle) / 2.0;
+        sided(self.hip, i).with_y(half.max(self.cuff + 0.04))
+    }
     pub fn foot(&self, i: usize) -> Vec3 {
         vec3(self.hip.x * side(i), self.ankle, self.hip.z)
     }
@@ -101,6 +114,9 @@ impl Rig {
             j(self.sway.0, self.sway.1, self.sway.2),
             j(self.extra.0, self.extra.1, self.extra.2),
             j("mouth", HEAD, self.mouth),
+            j("chest", BODY, self.middle()),
+            j("shin_left", LEG[0], self.knee(0)),
+            j("shin_right", LEG[1], self.knee(1)),
         ]
     }
 }

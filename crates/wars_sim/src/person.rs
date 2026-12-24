@@ -169,9 +169,10 @@ impl Person {
     }
 
     /// Follows the limp body for one step while they are down.
-    pub(crate) fn lie(&mut self, feet: Vector) {
+    pub(crate) fn lie(&mut self, feet: Vector, rises: bool) {
         self.before = (self.feet, self.eye);
-        self.eye += (SITTING - self.eye) * 0.12;
+        let height = if rises { EYE_HEIGHT } else { SITTING };
+        self.eye += (height - self.eye) * 0.12;
         (self.feet, self.velocity, self.grounded) = (feet, Vector::ZERO, false);
         self.squeezed = false;
         self.tries = Tries::new(feet);
