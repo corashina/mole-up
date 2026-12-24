@@ -3,15 +3,17 @@
 //! Screens form a stack. Only the top one takes input, and closing it goes back
 //! to the one below with its focus where it was.
 
+use crate::arsenal::Group;
 use crate::controls::{Binding, GameAction};
-use crate::settings::{Settings, Slider, Toggle};
+use crate::settings::{Page, Settings, Slider, Toggle};
 use wars_gear::save::{Loaded, SaveError};
 use wars_tools::Tool;
 
 /// One screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Screen {
     /// The first thing the player sees.
+    #[default]
     Title,
     /// Picking a neighbour.
     Houses,
@@ -150,11 +152,15 @@ pub enum Command {
     Back,
     OpenHouses(Mode),
     OpenShop,
-    /// Open the shop at the tool with this id.
-    OpenShopAt(String),
+    /// Open another shelf of the shop.
+    OpenShelf(Group),
+    /// Look closely at the goods with this id.
+    LookAt(String),
     OpenArsenal,
     Take(Pick),
     OpenSettings,
+    /// Turn to another page of the settings.
+    OpenPage(Page),
     /// Get ready for a house, by its place in the list.
     Meet(usize),
     /// Get ready for the last house again.
@@ -190,8 +196,11 @@ pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
     last_met: usize,
-    /// Id of the tool that the player looks for in the shop.
-    looks_for: Option<String>,
+    /// The open shelf of the shop, and the id of what the player looks at there. The shop chooses
+    /// for a player who has not.
+    shelf: Option<Group>,
+    looks_at: Option<String>,
+    page: Page,
     mode: Mode,
 }
 
@@ -206,7 +215,9 @@ impl Default for Screens {
             stack: vec![title],
             listening: None,
             last_met: 0,
-            looks_for: None,
+            shelf: None,
+            looks_at: None,
+            page: Page::default(),
             mode: Mode::default(),
         }
     }
@@ -231,9 +242,19 @@ impl Screens {
         self.mode
     }
 
-    /// Id of the tool that the player looks for in the shop, if they came for one.
-    pub fn looks_for(&self) -> Option<&str> {
-        self.looks_for.as_deref()
+    /// The shelf of the shop that the player has opened, if any.
+    pub fn shelf(&self) -> Option<Group> {
+        self.shelf
+    }
+
+    /// Id of what the player looks at in the shop, if they have chosen something.
+    pub fn looks_at(&self) -> Option<&str> {
+        self.looks_at.as_deref()
+    }
+
+    /// The open page of the settings.
+    pub fn page(&self) -> Page {
+        self.page
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -308,13 +329,11 @@ impl Screens {
                 return Some(UiAction::Play(mode));
             }
             Command::OpenShop => {
-                self.looks_for = None;
+                (self.shelf, self.looks_at) = (None, None);
                 self.open(Screen::Shop, button);
             }
-            Command::OpenShopAt(id) => {
-                self.looks_for = Some(id);
-                self.open(Screen::Shop, button);
-            }
+            Command::OpenShelf(group) => (self.shelf, self.looks_at) = (Some(group), None),
+            Command::LookAt(id) => self.looks_at = Some(id),
             Command::OpenArsenal => {
                 if self.top() == Screen::Playing {
                     self.push(Screen::Arsenal);
@@ -327,13 +346,24 @@ impl Screens {
                     return Some(UiAction::Take(pick));
                 }
             }
-            Command::OpenSettings => self.open(Screen::Settings, button),
+            Command::OpenSettings => {
+                self.page = Page::default();
+                self.open(Screen::Settings, button);
+            }
+            Command::OpenPage(page) => {
+                self.listening = None;
+                self.page = page;
+            }
             Command::Meet(house) => {
                 self.last_met = house;
                 self.open(Screen::Meet(house), button);
             }
             Command::MeetAgain => self.open(Screen::Meet(self.last_met), button),
-            Command::Buy(id) => return Some(UiAction::Buy(id)),
+            Command::Buy(id) => {
+                // The shop must not go on to something else once this is bought.
+                self.looks_at = Some(id.clone());
+                return Some(UiAction::Buy(id));
+            }
             Command::Pack(id) => return Some(UiAction::Pack(id)),
             Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
