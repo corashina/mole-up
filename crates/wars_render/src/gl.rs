@@ -168,6 +168,16 @@ impl Model {
         }
     }
 
+    /// Draws a rigid model several times, each at its own matrix in `u_joints`.
+    pub fn draw_copies(&self, gl: &glow::Context, copies: usize) {
+        // SAFETY: the bound buffer holds `count` indices of four bytes.
+        unsafe {
+            gl.bind_vertex_array(Some(self.array));
+            let kind = glow::UNSIGNED_INT;
+            gl.draw_elements_instanced(glow::TRIANGLES, self.count, kind, 0, copies as i32);
+        }
+    }
+
     pub fn free(self, gl: &glow::Context) {
         // SAFETY: the array and buffers came from this context.
         unsafe {

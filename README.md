@@ -41,6 +41,7 @@ GitHub runs these on Linux for each pull request, and everybody waits for them. 
 | Loading the largest house | 3 s |
 | The game's work per frame, 95% of frames | 8 ms |
 | The game's work per frame, slowest | 33 ms |
+| Draw calls in a frame | 100 |
 
 `npm run test:others` plays the game in Firefox and WebKit, the engine of Safari. Install them first with
 `npx playwright install firefox webkit`. On Linux without a screen, put `xvfb-run` in front.
