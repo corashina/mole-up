@@ -16,7 +16,7 @@ use crate::{
     Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
-    calls::{Crane, Line, Pizza, WaterTruck},
+    calls::{Crane, Line, Pizza, Vehicle, WaterTruck},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
@@ -69,6 +69,11 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// What stands, flies or runs around because of this tool. `body` is its machine.
     fn show(&self, _body: Option<&Body>, _out: &mut Vec<Part>) {}
+
+    /// A truck or crane that is on the road because of this tool.
+    fn vehicle(&self) -> Option<Vehicle> {
+        None
+    }
 
     /// Animals that are out because of this tool.
     fn animals(&self, _out: &mut Vec<Animal>) {}
@@ -136,6 +141,8 @@ pub struct Context<'a> {
     /// Every box that stops things, on both sides, as it was before this step. See
     /// [`crate::Tools::solids`].
     pub solids: &'a [(u32, Solid)],
+    /// Every truck and crane of both sides, as it was before this step.
+    pub(crate) traffic: &'a [Vehicle],
     /// The machines and shields in both gardens, without the catapults, as they were before this
     /// step.
     pub bodies: &'a [Body],

@@ -11,8 +11,8 @@ const APART: f32 = 1.4;
 /// Seconds below the corner, and digs in that time.
 const DIG: f32 = 8.0;
 const DIGS: u32 = 24;
-/// They take the ground away along both walls, up to this far from the corner in metres. With less,
-/// the walls beside it carry the corner.
+/// They take the ground away along both walls, up to this far from the corner in metres. The room
+/// there gives way halfway through, however wide it is, and its creaking sends them home.
 const REACH: f32 = 4.0;
 /// The last mole looks out for this long before it is gone, in seconds.
 pub const LEAVE: f32 = 1.5;
