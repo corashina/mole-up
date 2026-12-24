@@ -30,28 +30,32 @@ pub fn serve(folder: &Path, port: u16) -> Result<()> {
     Ok(())
 }
 
-fn answer(mut stream: TcpStream, folder: &Path) -> std::io::Result<()> {
+/// Answers one request after the other on the same connection. Browsers on Windows sometimes fail to
+/// open a new one while many tests run, so they should need few.
+fn answer(stream: TcpStream, folder: &Path) -> std::io::Result<()> {
+    // Small answers would otherwise wait for more to send.
+    stream.set_nodelay(true)?;
     let mut lines = BufReader::new(&stream).lines();
-    let request = lines.next().transpose()?.unwrap_or_default();
-    // Read the headers to the end, or the browser can see the connection as reset.
-    while lines
-        .next()
-        .transpose()?
-        .is_some_and(|line| !line.is_empty())
-    {}
-
-    let file = file_for(&request, folder);
-    let (status, kind, body) = match file.and_then(|path| Some((fs::read(&path).ok()?, path))) {
-        Some((body, path)) => ("200 OK", content_type(&path), body),
-        None => ("404 Not Found", "text/plain", b"Not found".to_vec()),
-    };
-    write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    )?;
-    stream.write_all(&body)
+    while let Some(request) = lines.next().transpose()? {
+        // Read the headers to the end, or they would look like the next request.
+        while lines
+            .next()
+            .transpose()?
+            .is_some_and(|line| !line.is_empty())
+        {}
+        let file = file_for(&request, folder);
+        let (status, kind, body) = match file.and_then(|path| Some((fs::read(&path).ok()?, path))) {
+            Some((body, path)) => ("200 OK", content_type(&path), body),
+            None => ("404 Not Found", "text/plain", b"Not found".to_vec()),
+        };
+        let head = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+             Cache-Control: no-store\r\n\r\n",
+            body.len()
+        );
+        (&stream).write_all(&[head.as_bytes(), &body].concat())?;
+    }
+    Ok(())
 }
 
 /// Finds the requested file, and refuses any path that leaves the folder.
@@ -94,6 +98,21 @@ mod tests {
             requested("GET /a/b.js?v=1 HTTP/1.1"),
             Some(PathBuf::from("site/a/b.js"))
         );
+    }
+
+    #[test]
+    fn answers_twice_on_one_connection() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a free port");
+        let mut client = TcpStream::connect(listener.local_addr().expect("its address")).unwrap();
+        let (stream, _) = listener.accept().expect("a connection");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let server = thread::spawn(move || answer(stream, folder));
+        let request = "GET /Cargo.toml HTTP/1.1\r\nHost: here\r\n\r\n";
+        client.write_all(request.repeat(2).as_bytes()).unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        let answers = std::io::read_to_string(client).unwrap();
+        assert_eq!(answers.matches("200 OK").count(), 2, "{answers}");
+        server.join().unwrap().unwrap();
     }
 
     #[test]
