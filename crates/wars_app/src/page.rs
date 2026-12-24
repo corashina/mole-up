@@ -58,6 +58,8 @@ pub(crate) struct Page {
     pub left: Option<(usize, Sim)>,
     pub speaker: Speaker,
     pub last_time_ms: Option<f64>,
+    /// Size of the last picture, if the world stood still in it.
+    pub still_picture: Option<(u32, u32)>,
     /// How long the simulation took in the last frame.
     pub steps_ms: f64,
     pub steps_run: u64,
@@ -119,6 +121,7 @@ fn start() -> Result<(), JsValue> {
         menus: Menus::new(&overlay)?,
         speaker: Speaker::default(),
         last_time_ms: None,
+        still_picture: None,
         steps_ms: 0.0,
         steps_run: 0,
     };
@@ -179,7 +182,12 @@ impl Page {
         let elapsed_ms = time_ms - self.last_time_ms.unwrap_or(time_ms);
         self.last_time_ms = Some(time_ms);
 
-        if time_ms > WARM_UP_MS && self.loading.is_none() && self.ahead.is_none() {
+        // Frames of a paused fight draw nothing, so they say nothing about drawing.
+        if time_ms > WARM_UP_MS
+            && self.loading.is_none()
+            && self.ahead.is_none()
+            && self.still_picture.is_none()
+        {
             self.resolution
                 .frame(elapsed_ms / 1000.0, self.steps_ms / 1000.0);
         }
@@ -402,6 +410,7 @@ impl Page {
     fn draw(&mut self, seconds: f32) {
         let size = (self.canvas.width(), self.canvas.height());
         let Some(playing) = &mut self.playing else {
+            self.still_picture = None;
             // The title hides the canvas, so draw only as long as that loads shaders and models. A
             // house that loads does so itself.
             if self.loading.is_none() && !self.view.ready() {
@@ -409,9 +418,17 @@ impl Page {
             }
             return;
         };
+        // The browser goes on showing the last picture, so a paused world needs only one. Another
+        // size empties the canvas.
+        let paused = self.menus.is_paused();
+        if paused && self.still_picture == Some(size) {
+            return;
+        }
+        let complete = self.loading.is_none() && self.view.ready();
+        self.still_picture = (paused && complete).then_some(size);
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
-        let seconds = if self.menus.is_paused() { 0.0 } else { seconds };
+        let seconds = if paused { 0.0 } else { seconds };
         let Playing {
             fight, feel, hands, ..
         } = &mut **playing;
