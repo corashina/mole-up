@@ -259,9 +259,9 @@ impl Character {
             likes_rocks: 0.0,
             likes: &[
                 ("crane", 0.95),
-                ("plane", 1.0),
+                ("storm", 1.0),
                 ("catapult", 0.8),
-                ("storm", 0.8),
+                ("slingshot", 0.45),
                 ("magnet", 0.6),
             ],
             cunning: 0.65,

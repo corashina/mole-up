@@ -346,6 +346,15 @@ fn fight(
         for seen in tools.events() {
             if let Event::Used {
                 owner,
+                item: Item::Storm,
+                moment: Moment::Works,
+                ..
+            } = *seen
+            {
+                counts[owner.index()].uses(Item::Storm.id());
+            }
+            if let Event::Used {
+                owner,
                 item: item @ (Item::Moles | Item::Dog | Item::Goats | Item::Bees),
                 moment: Moment::Fires,
                 ..
