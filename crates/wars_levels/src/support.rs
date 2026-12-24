@@ -42,13 +42,6 @@ pub struct Support {
     capacity: Vec<f32>,
 }
 
-/// A footing and the share of the house that falls when only it is undermined.
-#[derive(Clone, Debug)]
-pub struct WeakPoint {
-    pub part: usize,
-    pub share: f32,
-}
-
 impl Support {
     #[must_use]
     pub fn new(house: &House, rules: &Rules) -> Self {
@@ -88,11 +81,6 @@ impl Support {
         support
     }
 
-    /// Indices of the parts that rest on soil.
-    pub fn undermineable(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.parts.len()).filter(|i| self.parts[*i].on_soil)
-    }
-
     /// Which parts fall once the soil under `undermined` is gone.
     #[must_use]
     pub fn collapse(&self, undermined: &[usize]) -> Vec<bool> {
@@ -120,20 +108,6 @@ impl Support {
             .map(|i| self.mass[i])
             .sum();
         down / total
-    }
-
-    /// Footings ordered by how much falls when each is undermined alone.
-    #[must_use]
-    pub fn weak_points(&self) -> Vec<WeakPoint> {
-        let mut points: Vec<_> = self
-            .undermineable()
-            .map(|part| WeakPoint {
-                part,
-                share: self.share(&self.collapse(&[part])),
-            })
-            .collect();
-        points.sort_by(|a, b| b.share.total_cmp(&a.share));
-        points
     }
 
     /// One top-down sweep: the load on each part, and what has fallen after it.
