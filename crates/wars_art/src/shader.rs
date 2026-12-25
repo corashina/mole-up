@@ -8,17 +8,18 @@ use crate::detail;
 use crate::mesh::Material;
 use crate::palette::{self, Rgb};
 use crate::texture;
+use crate::weather;
 use glam::Vec3;
 
-/// Joints a single draw can use. Rigid models use joint 0 only.
-pub const MAX_JOINTS: usize = 16;
+/// Joints a single draw can use. Rigid models use joint 0 only, so a draw can hold as many copies.
+pub const MAX_JOINTS: usize = 19;
 
 /// Rooms with a lamp that one picture can have.
 pub const LAMPS: usize = 12;
 
-/// Moving parts of a character, or the single place of a fixed model.
-const JOINTS: &str = "uniform mat4 u_joints[16];
-mat4 joint() { return u_joints[int(a_info.y + 0.5)]; }
+/// Moving parts of a character, or the places of copies of a rigid model that one call draws.
+const JOINTS: &str = "uniform mat4 u_joints[19];
+mat4 joint() { return u_joints[int(a_info.y + 0.5) + gl_InstanceID]; }
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
@@ -52,7 +53,7 @@ pub const POSE_WIDTH: u32 = 256;
 /// Which kind of model a vertex shader draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placing {
-    /// `u_joints`: up to [`MAX_JOINTS`] matrices.
+    /// `u_joints`: up to [`MAX_JOINTS`] matrices, for one model with joints or for rigid copies.
     Joints,
     /// `u_poses`: a [`POSE_WIDTH`] wide RGBA32F texture.
     Pieces,
@@ -73,7 +74,7 @@ fn with_placing(source: &str, p: Placing) -> String {
         Placing::Joints => JOINTS,
         Placing::Pieces => PIECES,
     };
-    source.replace("//JOINT", code)
+    weather::with_shelter(&source.replace("//JOINT", code))
 }
 
 /// Side length of the one shadow map, in texels.
@@ -103,7 +104,12 @@ uniform mat4 u_shadow_proj;
 uniform mat4 u_rooms[12];
 // Seconds, strength, and half the size of the plot.
 uniform vec4 u_wind;
+// How wet and how white the ground is, and how much of the danger shows through fog.
+uniform vec4 u_cover;
 //JOINT
+//SHELTER
+// How far the sky is open to rain and snow.
+out float v_sky;
 out vec3 v_world;
 out vec3 v_local;
 out vec3 v_normal;
@@ -128,6 +134,8 @@ void main() {
         float t = u_wind.x * 1.7 + dot(w.xz, vec2(0.55, 0.35));
         float gust = 0.6 + 0.4 * sin(u_wind.x * 0.37 + w.x * 0.11);
         w.xz += u_wind.y * leaves * gust * vec2(sin(t) + 0.5 * sin(t * 2.7 + w.y * 3.0), cos(t * 0.8));
+        // A strong wind bends the tops over.
+        w.x += (u_wind.y - 1.0) * leaves * (1.2 + gust * sin(u_wind.x * 0.9 + w.x * 0.2));
     }
     v_world = w.xyz;
     v_normal = mat3(m) * a_normal.xyz;
@@ -160,6 +168,7 @@ void main() {
         if (all(greaterThan(before, u_rooms[i][0].xyz)) && all(lessThan(before, u_rooms[i][1].xyz)))
             v_lamp = vec4(u_rooms[i][2].xyz, 1.0);
     }
+    v_sky = u_cover.x + u_cover.y > 0.0 ? 1.0 - roof(before) : 0.0;
     gl_Position = u_view_proj * w;
 }";
 
@@ -217,6 +226,7 @@ in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_shadow;
 in vec4 v_lamp;
+in float v_sky;
 flat in float v_material;
 flat in float v_crack;
 flat in int v_side;
@@ -248,6 +258,7 @@ uniform sampler2D u_yard;
 uniform vec4 u_plot;
 // Metres from the eye that have the finest detail. 0 on a slow PC.
 uniform vec4 u_near;
+uniform vec4 u_cover;
 out vec4 frag;
 
 const int GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
@@ -260,6 +271,9 @@ void main() {
     vec3 v = to_eye / dist;
     float open = v_color.a;
     int kind = int(v_material + 0.5);
+    // How much of the haze a warning on the ground breaks through.
+    float warns = 0.0;
+    float puddle = 0.0;
 
     if (kind == GLOW) {
         base *= 1.7;
@@ -309,6 +323,27 @@ void main() {
         // Lean the normal against the slope.
         n = normalize(n - (look.x * 4.0 - 2.0) * v_across - (look.y * 4.0 - 2.0) * v_up);
         float shiny = GLOSS[kind];
+        float wet = u_cover.x * v_sky * smoothstep(0.25, 0.75, open);
+        if (wet > 0.0) {
+            // Darker and a little shiny, most of all on what faces up. Puddles stand on the lawn.
+            float up = smoothstep(-0.2, 0.9, v_normal.y);
+            base *= 1.0 - wet * (0.16 + 0.26 * up);
+            shiny = max(shiny, wet * (0.12 + 0.38 * up));
+            if (abs(v_world.y) < 0.02 && v_normal.y > 0.95 && (kind == GRASS || kind == GRIT || kind == SOFT)) {
+                float deep = textureLod(u_pattern, v_world.xz * 0.15 + 0.37, 0.0).r;
+                float still = smoothstep(0.645, 0.67, deep + (stain - 0.5) * 0.08);
+                puddle = still * min(wet * 1.4, 1.0);
+                base *= 1.0 - 0.4 * puddle;
+                n = normalize(mix(n, vec3(0.0, 1.0, 0.0), still));
+            }
+        }
+        float white = u_cover.y * v_sky * smoothstep(0.30, 0.65, open);
+        if (white > 0.0) {
+            // Snow lies on what faces up, with a ragged edge.
+            float lies = smoothstep(0.0, 0.16, white * 1.1 - 0.34 * stain - 1.1 * (1.0 - smoothstep(0.1, 0.75, v_normal.y)));
+            base = mix(base, vec3(0.62, 0.69, 0.80) * (0.84 + 0.32 * look.z), lies);
+            shiny *= 1.0 - lies;
+        }
 
         // Things stand on the ground, not over it: the lawn is darker around them, and so is
         // the foot of a wall.
@@ -371,8 +406,8 @@ void main() {
         glint += shiny * (u_sun * lit * key * pow(max(dot(n, h), 0.0), tight) * 1.5
                + u_lamp.rgb * cone * fall * pow(max(dot(n, v), 0.0), 40.0) * 0.6);
         base = base * light + glint * 0.6;
-        // Glass, metal and enamel show the sky, its clouds and the meadow.
-        if (kind == SHINY) {
+        // Glass, metal, enamel and puddles show the sky, its clouds and the meadow.
+        if (kind == SHINY || puddle > 0.0) {
             vec3 r = reflect(-v, n);
             float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
             vec3 seen = mix(u_horizon, u_zenith, smoothstep(0.0, 0.6, r.y));
@@ -380,7 +415,7 @@ void main() {
             seen = mix(u_ground * 0.45, seen, smoothstep(-0.06, 0.03, r.y));
             float bent = 1.0 - clamp(dot(n, v), 0.0, 1.0);
             float share = (0.26 + 0.60 * bent * bent * bent) * mix(0.4, 1.0, open) * (1.0 - 0.75 * min(v_lamp.w, 1.0)) * (1.0 - deep);
-            base = mix(base, seen, share);
+            base = mix(base, seen, kind == SHINY ? share : min(share * 2.2, 0.8) * puddle);
         }
 
         float top = smoothstep(0.1, 0.4, v_normal.y);
@@ -390,13 +425,21 @@ void main() {
             base *= 1.0 - 0.8 * mark.w * (1.0 - smoothstep(0.55, 1.0, r));
             float ring = 1.0 - smoothstep(0.02, 0.05, abs(r - 1.0));
             base = mix(base, vec3(0.85, 0.10, 0.04), ring * top * mark.w);
+            warns = max(warns, ring * top);
         }
+    }
+
+    // Below 0 it is something that the player can take, and glows, most of all at its edges.
+    if (v_crack < -0.01) {
+        float edge = 1.0 - clamp(dot(normalize(v_normal), v), 0.0, 1.0);
+        float beat = 0.65 + 0.35 * sin(u_air.z * 4.5);
+        base += vec3(1.0, 0.72, 0.30) * -v_crack * beat * (0.36 + 0.75 * edge * edge);
     }
 
     // Haze, brighter towards the sun. What is near stays clear.
     float sunward = max(dot(-v, u_sun_dir), 0.0);
     vec3 haze = u_fog.rgb + u_sun * u_air.y * sunward * sunward * sunward * sunward;
-    base = mix(haze, base, exp(-max(dist - u_air.x, 0.0) * u_fog.w));
+    base = mix(haze, base, max(exp(-max(dist - u_air.x, 0.0) * u_fog.w), warns * u_cover.z));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
     // The distance is for the light in the air. A canvas ignores it.
     frag = vec4(grade(base), sqrt(min(dist / REACH_METRES, 1.0)));
@@ -446,6 +489,10 @@ uniform vec3 u_horizon;
 uniform vec3 u_sun;
 // As for solid things. The last number is how dark the night is.
 uniform vec4 u_air;
+// Colour of the fog as it is on solid things, and how much of it there is.
+uniform vec4 u_mist;
+// How overcast it is.
+uniform vec4 u_clouds;
 out vec4 frag;
 
 void main() {
@@ -463,7 +510,7 @@ void main() {
         float h = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
         float r = length(fract(g) - 0.5);
         float twinkle = 0.7 + 0.3 * sin(u_air.z * 2.0 + h * 900.0);
-        c += u_air.w * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
+        c += u_air.w * (1.0 - u_clouds.x) * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
     }
     // The disc of the sun or moon.
     vec3 disc = mix(vec3(1.0, 0.93, 0.72), vec3(0.93, 0.95, 1.0), u_air.w);
@@ -473,15 +520,18 @@ void main() {
         vec2 p = (d.xz / (d.y + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19;
         float thick = texture(u_sheet, p).r;
         // The sun finds a gap.
-        float cover = smoothstep(0.50, 0.585, thick) * (1.0 - 0.85 * smoothstep(0.90, 0.99, s));
+        float cover = smoothstep(0.50 - 0.52 * u_clouds.x, 0.585 - 0.34 * u_clouds.x, thick) * (1.0 - 0.85 * (1.0 - u_clouds.x) * smoothstep(0.90, 0.99, s));
         // Thicker towards the sun means shade on this side.
         float shade = clamp((texture(u_sheet, p + u_sun_dir.xz * 0.03).r - thick) * 5.0 + 0.42 + (thick - 0.55) * 1.6, 0.0, 1.0);
+        // Heaps in a full sky run into each other.
+        shade += (0.5 - shade) * 0.35 * u_clouds.x;
         vec3 bright = min(u_sun * 0.42 + c * 0.35 + 0.16 * day, vec3(1.15));
         vec3 dark = mix(c, u_top * 0.55 + u_horizon * 0.42, 0.75);
         vec3 body = mix(bright, dark, shade);
         body += u_sun * 0.25 * pow(s, 6.0) * (1.0 - cover * 0.5);
         c = mix(c, body, cover * smoothstep(0.015, 0.14, d.y) * 0.94);
     }
+    c = mix(c, u_mist.rgb, u_mist.a * (1.0 - 0.45 * smoothstep(0.05, 0.8, d.y)));
     frag = vec4(grade(c), 1.0);
 }";
 
@@ -496,47 +546,114 @@ uniform mat4 u_view_proj;
 uniform vec3 u_right;
 uniform vec3 u_up;
 out vec2 v_uv;
+out float v_up;
 out vec4 v_color;
 flat out vec2 v_kind;
 void main() {
     vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
     float s = sin(a_look.y), k = cos(a_look.y);
-    vec2 r = mat2(k, s, -s, k) * c * a_center.w;
+    vec2 r = mat2(k, s, -s, k) * c;
     v_uv = c;
+    v_up = r.y;
     v_color = a_color;
     v_kind = a_look.xz;
-    gl_Position = u_view_proj * vec4(a_center.xyz + u_right * r.x + u_up * r.y, 1.0);
+    int kind = int(a_look.x + 0.5);
+    r *= a_center.w;
+    vec3 at = a_center.xyz + (kind == 9 ? vec3(r.x, 0.0, r.y) : u_right * r.x + u_up * r.y);
+    gl_Position = u_view_proj * vec4(at, 1.0);
+    if (kind == 4 || kind == 5 || kind == 8 || kind == 15) {
+        // A blast at a wall is round, so its front must not end where the wall begins.
+        vec4 front = u_view_proj * vec4(at + cross(u_right, u_up) * min(a_center.w * 0.5, 0.6), 1.0);
+        if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
+    }
 }";
 
+/// The numbers are those of [`crate::effects::Shape`].
 pub const SPRITE_FRAGMENT: &str = "#version 300 es
 precision highp float;
 in vec2 v_uv;
+in float v_up;
 in vec4 v_color;
 flat in vec2 v_kind;
 uniform sampler2D u_pattern;
 uniform vec3 u_light;
 out vec4 frag;
 void main() {
+    int kind = int(v_kind.x + 0.5);
     float r = length(v_uv);
-    float edge = texture(u_pattern, v_uv * 0.11 + v_kind.y).r;
+    float edge = texture(u_pattern, v_uv * (kind < 4 ? 0.11 : 0.2) + v_kind.y).r;
+    // About a pixel, for smooth outlines. `d` is the distance to an outline, below 0 inside.
+    float px = 1.5 * length(vec2(dFdx(v_uv.x), dFdy(v_uv.x)));
+    float d = 1.0;
     vec3 c = v_color.rgb * v_color.rgb;
-    float a;
-    if (v_kind.x < 0.5) {
-        a = (1.0 - smoothstep(0.35, 1.0, r + (edge - 0.5) * 0.9)) * v_color.a;
+    float a = v_color.a;
+    float x = abs(v_uv.x), y = v_uv.y;
+    if (kind == 0) {
+        a *= 1.0 - smoothstep(0.35, 1.0, r + (edge - 0.5) * 0.9);
         c *= u_light * (0.85 + 0.35 * (v_uv.y + edge - 0.5));
-    } else if (v_kind.x < 1.5) {
-        a = step(max(abs(v_uv.x) * 1.1, abs(v_uv.y)) + (edge - 0.5) * 0.7, 0.72) * v_color.a;
-        c *= u_light * (0.8 + 0.5 * step(0.0, v_uv.y + v_uv.x * 0.5));
-    } else {
-        float star = 1.0 - smoothstep(0.0, 0.35, abs(v_uv.x * v_uv.y) * 6.0 + r * 0.35);
-        a = star * v_color.a;
+    } else if (kind == 1) {
+        a *= step(max(x * 1.1, abs(y)) + (edge - 0.5) * 0.7, 0.72);
+        c *= u_light * (0.8 + 0.5 * step(0.0, y + v_uv.x * 0.5));
+    } else if (kind == 2) {
+        a *= 1.0 - smoothstep(0.0, 0.35, abs(v_uv.x * y) * 6.0 + r * 0.35);
         c *= 2.0;
-    }
-    if (v_kind.x > 2.5) {
+    } else if (kind == 3) {
         // Something tiny that shines: pollen in the sun or a firefly.
-        a = v_color.a * (exp(-r * r * 9.0) - 0.02) * step(r, 0.95);
-        c = v_color.rgb * v_color.rgb * 1.3;
+        a *= (exp(-r * r * 9.0) - 0.02) * step(r, 0.95);
+        c *= 1.3;
+    } else if (kind == 4) {
+        // Fire: holes eat it up from the edge.
+        float body = 1.0 - r - (edge - 0.5) * 1.5;
+        float gone = (1.0 - a) * 0.8 + 0.08;
+        a = smoothstep(gone, gone + 0.1, body) * (1.0 - smoothstep(0.9, 1.0, r));
+        c = mix(c * 0.8, min(c * 1.7 + vec3(0.18, 0.12, 0.0), 1.0), smoothstep(gone + 0.1, gone + 0.55, body));
+    } else if (kind == 5) {
+        a *= smoothstep(0.06, 0.28, 1.0 - r - (edge - 0.45) * 1.3) * (1.0 - smoothstep(0.8, 1.0, r));
+        c *= u_light * (0.72 + 0.34 * v_up + 0.5 * (edge - 0.5));
+    } else if (kind == 6) {
+        d = r - 0.9;
+        float shine = 1.0 - smoothstep(0.12, 0.2, length(v_uv - vec2(-0.36, 0.4)));
+        a *= max(0.22 + 0.7 * smoothstep(0.5, 0.85, r), shine) * clamp(0.5 - d / px, 0.0, 1.0);
+        c = mix(c * 1.1, vec3(1.0), shine);
+    } else if (kind == 7) {
+        float point = abs(fract(atan(v_uv.x, y) / 1.2566) - 0.5) * 2.0;
+        d = r - mix(0.42, 0.95, point * (0.6 + 0.4 * point));
+        c *= d > -0.13 ? 0.45 : 1.25;
+    } else if (kind == 8) {
+        float wide = 0.05 + 0.13 * a;
+        a *= 1.0 - smoothstep(wide * 0.5, wide, abs(r - 0.8));
+        c *= 1.2;
+    } else if (kind == 9) {
+        a *= 1.0 - smoothstep(0.06, 0.2, abs(r - 0.78 + (edge - 0.5) * 0.3));
+        c *= u_light * (0.7 + edge * 0.5);
+    } else if (kind == 10) {
+        d = r - 0.85;
+        c = mix(c * (0.8 + 0.35 * v_up), vec3(1.0), 1.0 - smoothstep(0.15, 0.25, length(v_uv - vec2(-0.3, 0.35))));
+    } else if (kind == 11) {
+        float bend = (abs(fract(y * 2.5 + v_kind.y * 7.0) - 0.5) - 0.25) * 0.5 * min(y * 5.0, 1.0);
+        float wide = 0.012 + 0.05 * (1.0 - y);
+        float off = abs(v_uv.x - bend) / wide;
+        a *= max(1.0 - smoothstep(0.8, 1.2, off), 0.45 * (1.0 - smoothstep(1.0, 4.0, off))) * step(0.0, y) * step(y, 0.97);
+        c = mix(vec3(1.0), c, smoothstep(0.5, 1.6, off));
+    } else if (kind == 12) {
+        d = max(x - 0.3, abs(y) - 0.9);
+        c *= u_light * (0.75 + 0.35 * step(0.0, v_uv.x));
+    } else if (kind == 13) {
+        float belly = 0.38 * sqrt(max(1.0 - (y + 0.35) * (y + 0.35) * 2.4, 0.0));
+        float head = sqrt(max(0.05 - (y - 0.68) * (y - 0.68), 0.0));
+        float neck = y > -0.3 && y < 0.7 ? 0.13 : 0.0;
+        d = max(x - max(belly, max(head, neck)), -y - 0.88);
+        // Two stripes around the neck.
+        if (abs(abs(y - 0.3) - 0.11) < 0.055) c = vec3(0.65, 0.05, 0.03);
+        c *= u_light * (0.72 + 0.35 * step(-0.08, v_uv.x));
+    } else if (kind == 14) {
+        d = x - 0.5 * (1.0 - y * y) * (0.8 - 0.3 * y);
+        c *= u_light * (0.85 + 0.2 * step(0.0, v_uv.x));
+    } else {
+        a *= max(exp(-r * r * 4.0) - 0.02, 0.0);
     }
+    // What has a hard outline.
+    if (kind == 7 || kind == 10 || kind >= 12 && kind <= 14) a *= clamp(0.5 - d / px, 0.0, 1.0);
     frag = vec4(sqrt(clamp(c, 0.0, 1.0)), a);
 }";
 

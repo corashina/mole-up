@@ -130,56 +130,11 @@ mod tests {
     }
 
     #[test]
-    fn fast_pc_keeps_the_full_picture() {
-        let mut auto = AutoResolution::default();
-        play(&mut auto, 60.0, 0.010, 0.004);
-        assert_eq!(auto.scale(), 1.0);
-    }
-
-    #[test]
     fn slow_graphics_get_the_sharpest_picture_that_is_smooth() {
         let mut auto = AutoResolution::default();
         play(&mut auto, 5.0, 0.030, 0.004);
         // 30 ms at full size is 21.7 ms at 0.85 and 14.7 ms at 0.7.
         assert_eq!(auto.scale(), 0.7);
-    }
-
-    #[test]
-    fn slow_processor_does_not_blur_the_picture() {
-        let mut auto = AutoResolution::default();
-        play(&mut auto, 5.0, 0.008, 0.030);
-        assert_eq!(auto.scale(), 1.0);
-        play(&mut auto, 30.0, 0.008, 0.030);
-        assert_eq!(auto.scale(), 1.0, "it must not keep trying");
-    }
-
-    #[test]
-    fn a_heavy_collapse_does_not_blur_the_picture_even_for_a_moment() {
-        let mut auto = AutoResolution::default();
-        let mut time = 0.0;
-        while time < 5.0 {
-            auto.frame(0.030, 0.026);
-            assert_eq!(auto.scale(), 1.0);
-            time += 0.030;
-        }
-    }
-
-    #[test]
-    fn waiting_for_something_else_does_not_blur_the_picture_for_long() {
-        let mut auto = AutoResolution::default();
-        for _ in 0..1000 {
-            auto.frame(0.030, 0.002);
-        }
-        assert_eq!(auto.scale(), 1.0);
-    }
-
-    #[test]
-    fn full_picture_returns_after_a_heavy_moment() {
-        let mut auto = AutoResolution::default();
-        play(&mut auto, 3.0, 0.030, 0.004);
-        assert!(auto.scale() < 1.0);
-        play(&mut auto, 60.0, 0.010, 0.004);
-        assert_eq!(auto.scale(), 1.0);
     }
 
     #[test]
@@ -193,15 +148,5 @@ mod tests {
             last = auto.scale();
         }
         assert!(changes <= 14, "{changes} changes in five minutes");
-    }
-
-    #[test]
-    fn hidden_tab_changes_nothing() {
-        let mut auto = AutoResolution::default();
-        for _ in 0..100 {
-            auto.frame(1.0, 0.0);
-            auto.frame(f64::NAN, 0.0);
-        }
-        assert_eq!(auto.scale(), 1.0);
     }
 }

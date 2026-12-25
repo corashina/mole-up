@@ -10,6 +10,7 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+wars_core = { path = "../wars_core" }
 wars_gear = { path = "../wars_gear" }
 wars_levels = { path = "../wars_levels" }
 wars_tools = { path = "../wars_tools" }

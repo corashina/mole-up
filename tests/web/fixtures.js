@@ -39,7 +39,7 @@ export const state = (page) => page.evaluate(() => window.gameState());
 /** Writes a save in which these houses are won, the way the game stores it. */
 export function saveOf(won, others = {}) {
   const houses = Object.fromEntries(won.map((id) => [id, { completed: true, best_collapse_percent: 100 }]));
-  const text = JSON.stringify({ version: 2, data: { houses, ...others } });
+  const text = JSON.stringify({ version: 3, data: { houses, ...others } });
   let sum = 0x811c9dc5;
   for (const byte of new TextEncoder().encode(text)) {
     sum = Math.imul(sum ^ byte, 0x01000193);
@@ -73,13 +73,16 @@ export const drawNothing = (page) =>
  * The game gets a fight ready while the player reads about the neighbour. `atOnce` leaves it no time
  * for that.
  *
+ * A fight begins with a scene, and then behind the house. Most tests are about what comes after that, so
+ * they skip the scene and go to the front garden the short way. `from` can be "scene" or "back" to see more.
+ *
  * A headless browser draws only 10 to 30 frames a second while a page holds the mouse, whatever
  * the page does. So the game only gets hold of it in tests about that. Without it, the mouse still
  * works while it is over the page.
  */
 export async function startFight(
   page,
-  { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false, atOnce = false } = {},
+  { holdMouse = false, house = FIRST, won = [], tools = {}, draw = false, atOnce = false, from = "front" } = {},
 ) {
   if (!draw) {
     await drawNothing(page);
@@ -109,6 +112,25 @@ export async function startFight(
   if (holdMouse) {
     await page.waitForFunction(() => document.pointerLockElement !== null);
   }
+  if (from !== "scene") {
+    await skipScene(page);
+  }
+  if (from === "front") {
+    await toFrontGarden(page);
+  }
+}
+
+/** A fight begins behind the house, where nobody sees the other one. */
+export async function toFrontGarden(page) {
+  await page.keyboard.press("KeyR");
+  await expect.poll(async () => (await state(page)).you[2]).toBeLessThan(8);
+}
+
+/** Ends the scene before a fight. */
+export async function skipScene(page) {
+  await expect.poll(() => state(page)).toMatchObject({ opening: true, paused: false });
+  await page.keyboard.press("Space");
+  await expect.poll(() => state(page)).toMatchObject({ opening: false });
 }
 
 /** Clicks buttons one after the other in a single frame. */
@@ -161,7 +183,8 @@ export const startTiming = (page) =>
  *
  * It counts the time that the processor worked on the game's frame. The clock would also count the
  * time in which other programs had the processor, and on GitHub's machines that doubled the result.
- * It covers neither the graphics card nor waiting for it.
+ * It covers neither the graphics card nor waiting for it. `attack` notes how many draw calls a frame
+ * made at most.
  */
 export async function checkFrameWork(page, name) {
   const { traceEvents } = JSON.parse(await page.context().browser().stopTracing());
@@ -174,6 +197,11 @@ export async function checkFrameWork(page, name) {
   console.log(`${name}, by the clock: ${clock.p95.toFixed(1)} ms, slowest ${clock.slowest.toFixed(1)} ms`);
   expect(p95).toBeLessThan(budgets.frameWorkP95Ms);
   expect(slowest).toBeLessThan(budgets.frameWorkMaxMs);
+  const calls = await page.evaluate(() => window.mostDrawCalls);
+  if (calls) {
+    report(`${name}, most draw calls`, calls, budgets.drawCalls, "calls");
+    expect(calls).toBeLessThanOrEqual(budgets.drawCalls);
+  }
 }
 
 function summary(times) {
@@ -194,13 +222,17 @@ const PIXELS_PER_RADIAN = 1 / 0.0023;
  * Throws rocks at the neighbour's house, and calls the plane whenever there are coins for it, if the
  * player has bought it. Goes on until
  * `enough` of that house is down, from 0 to 1, or the fight is over. Aims with the mouse and holds the
- * button, as a player does.
+ * button, as a player does. With `person` it aims at the neighbour, until they lie on the ground.
  */
-export async function attack(page, enough = 1, seconds = 600) {
+export async function attack(page, enough = 1, seconds = 600, person = false) {
   await page.evaluate(
-    async ([enough, pixels, last, key]) => {
+    async ([enough, pixels, last, key, person]) => {
       const phones = /"plane":[1-9]/.test(localStorage.getItem(key) ?? "");
-      const now = () => window.gameState();
+      const now = () => {
+        const state = window.gameState();
+        window.mostDrawCalls = Math.max(window.mostDrawCalls ?? 0, state.draw_calls);
+        return state;
+      };
       const steps = async (count) => {
         const until = now().steps + count;
         while (now().steps < until) {
@@ -220,19 +252,27 @@ export async function attack(page, enough = 1, seconds = 600) {
         window.dispatchEvent(new MouseEvent("mousemove", movement));
         await steps(2);
       };
-      const goOn = () => now().winner === null && now().theirs < enough && now().steps < last;
+      // A fight begins behind the house, sometimes with a scene.
+      if (now().opening) {
+        await press("Space");
+      }
+      if (now().you[2] > 8) {
+        await press("KeyR");
+      }
+      const goOn = () => now().winner === null && now().theirs < enough && now().steps < last && !(person && now().limp > 0);
       for (let turn = 0; goOn(); turn += 1) {
         if (now().down > 0) {
           await steps(20);
           continue;
         }
-        const { you, coins } = now();
-        const calls = phones && coins >= 100;
+        const { you, coins, neighbour } = now();
+        const calls = phones && coins >= 100 && !person;
         // Goes over the whole front, three rocks at each spot.
         const spot = Math.floor(turn / 3);
-        const x = -4.5 + ((spot * 3.7) % 9);
+        const x = person ? neighbour[0] : -4.5 + ((spot * 3.7) % 9);
         // The house gets lower while it falls, so the plane must aim lower too.
-        const [y, z] = calls ? [7.2 - 6 * now().theirs, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        const house = calls ? [7.2 - 6 * now().theirs, -10] : [[1.4, -8], [4.2, -8], [6.6, -9.4]][spot % 3];
+        const [y, z] = person ? [1.1, neighbour[2]] : house;
         const [right, up, ahead] = [x - you[0], y - you[1] - 1.6, -(z - you[2])];
         const far = Math.hypot(right, ahead);
         // The flat one of the two throws that hit, at full power.
@@ -247,8 +287,49 @@ export async function attack(page, enough = 1, seconds = 600) {
         await steps(calls ? 30 : 24);
       }
     },
-    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS],
+    [enough, PIXELS_PER_RADIAN, (await state(page)).steps + seconds * 60, PROGRESS, person],
   );
+}
+
+/** Turns the player to this yaw. The game does not trust a mouse that jumps too far at once. */
+async function face(page, yaw) {
+  const turn = yaw - (await state(page)).yaw;
+  for (let part = 0; part < 4; part += 1) {
+    await look(page, turn / 4, 0);
+  }
+}
+
+/** Presses the key for as long as a finger does. */
+export async function pressUse(page) {
+  await page.keyboard.down("KeyE");
+  await expect.poll(() => state(page)).toMatchObject({ act: true });
+  await page.waitForTimeout(100);
+  await page.keyboard.up("KeyE");
+}
+
+/**
+ * Takes a machine from the shed behind the house and sets it up in the front garden. `number` counts
+ * the ones that still wait there, and `x` says where along the fence it will stand.
+ */
+export async function setUp(page, number, x) {
+  const { shed } = await state(page);
+  const [at] = shed[number];
+  // Along the wall to the shed. Its open side faces the house.
+  await walkTo(page, () => [0, 0, 17.3], 0.3);
+  await walkTo(page, `() => [${at}, 0, 17.4]`, 0.3);
+  // Whoever looks at the back door would open it.
+  await face(page, Math.PI);
+  await expect(page.locator(".prompt")).toContainText("Carry the");
+  await pressUse(page);
+  await expect.poll(() => state(page)).toMatchObject({ moves: true });
+  await walkTo(page, () => [-6.6, 0, 17.2], 0.3);
+  await walkTo(page, () => [-6.6, 0, 6.5], 0.3);
+  await walkTo(page, `() => [${x}, 0, 6]`, 0.3);
+  await face(page, 0);
+  await expect(page.locator(".prompt")).toContainText("Set it up here");
+  await pressUse(page);
+  await expect.poll(() => state(page)).toMatchObject({ moves: false });
+  expect((await state(page)).shed.length, "it stands in the front garden").toBe(shed.length - 1);
 }
 
 /**

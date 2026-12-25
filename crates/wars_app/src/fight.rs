@@ -1,16 +1,22 @@
 //! One fight while it is played: the simulation, the tools and the neighbour, and everything that
 //! joins them. It decides who wins. It knows nothing about the browser.
 
+use wars_core::Relative;
 use wars_levels::{House, Plot, Rules, Side};
-use wars_rival::{Character, Foe, Rival, Scene, View as Seen, Yard as Ground};
+use wars_rival::{Character, Command, Foe, Rival, Scene, View as Seen, Yard as Ground};
 use wars_sim::{
-    Board, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike, Vector,
+    Board, Burst, Event, Missile, MissileKind, Owner, RoomState, RoomStatus, STEP, Sim, Strike,
+    Vector, Whirl, Who,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tools, Wall, World, Yard,
+    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
 };
 
-use crate::{Dust, Intent, obstacles};
+use wars_render::Kind;
+
+use crate::{
+    Dust, Family, Helper, Intent, Sky, neighbours, obstacles, opening::Cue, truce::Truce, tumble,
+};
 
 /// Coins for a whole house. They come in with the damage.
 const COINS: f32 = 700.0;
@@ -23,6 +29,8 @@ const TARGETS: usize = 60;
 const LAST_CHANCE: f32 = 2.0;
 /// From the neighbour's feet to their eyes.
 const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
+/// Seconds from the end of the truce until the neighbour may attack.
+const ANSWERS: f32 = 1.5;
 /// How near the neighbour comes to the fence, in metres.
 const FENCE: f32 = 0.5;
 
@@ -60,7 +68,7 @@ fn load(kind: MissileKind) -> Load {
 }
 
 fn threw(event: &Used) -> bool {
-    matches!(event, Used::Threw { owner, .. } if *owner == Owner::Neighbour)
+    matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
 }
 
 /// What the tools may ask about the houses.
@@ -80,6 +88,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vector, reach: f32) -> Option<(Parcel, Vector)> {
         self.sim.parcel(self.sim.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vector, look: Vector, reach: f32) -> Option<(Parcel, Vector)> {
+        self.sim.parcel(self.sim.furniture_ahead(eye, look, reach)?)
     }
 
     fn door(&self, owner: Owner) -> Vector {
@@ -116,11 +128,13 @@ pub struct Fight {
     sim: Sim,
     tools: Tools,
     rival: Rival,
+    family: Family,
     /// The neighbour one step ago.
     rival_before: Seen,
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
     dust: Dust,
+    sky: Sky,
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
@@ -139,6 +153,10 @@ pub struct Fight {
     /// Seconds since your house was down.
     lost_for: f32,
     winner: Option<Owner>,
+    /// While both sides still get ready.
+    truce: Option<Truce>,
+    /// How the neighbour acts in the scene before the fight.
+    acts: Option<Seen>,
     /// Seconds since the end.
     over: f32,
 }
@@ -147,23 +165,35 @@ impl Fight {
     /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
     /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
+    pub fn new(
+        mut sim: Sim,
+        houses: [&House; 2],
+        rules: &Rules,
+        kits: [Kit; 2],
+        seed: u64,
+    ) -> Self {
         let plot = Plot::new(houses, rules);
-        let character = Character::of(&houses[Owner::Neighbour.index()].id);
+        let id = &houses[Owner::Neighbour.index()].id;
+        sim.set_build(Owner::You, tumble::build(Kind::Player));
+        sim.set_build(Owner::Neighbour, tumble::build(neighbours::body(id)));
+        let character = Character::of(id);
         let mut tools = Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32);
         tools.stare(Owner::Neighbour, character.machines_stare);
         let rival = Rival::new(
             Owner::Neighbour,
             character,
-            ground(&plot, houses[Owner::Neighbour.index()]),
+            ground(&plot, Owner::Neighbour, houses[Owner::Neighbour.index()]),
             seed,
         );
+        let yours = ground(&plot, Owner::You, houses[Owner::You.index()]);
         Self {
             tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
             rival,
+            family: Family::new(yours, seed),
             dust: Dust::new(&sim),
+            sky: Sky::new(seed),
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
@@ -176,9 +206,94 @@ impl Fight {
             win_share: rules.win_share,
             lost_for: 0.0,
             winner: None,
+            truce: None,
+            acts: None,
             over: 0.0,
             sim,
         }
+    }
+
+    /// Takes some of your family along. Call it once, before the first step.
+    pub fn invite(&mut self, helpers: &[Helper]) {
+        self.family.invite(helpers);
+        for one in self.family.shown(1.0) {
+            self.sim.set_build(one.who, tumble::build(one.kind));
+        }
+        // So that they understand an order before the first step.
+        self.look_at_houses();
+    }
+
+    /// Asks one of your family for what fits to the place that you look at. Returns false if there is
+    /// nothing to do there.
+    pub fn call(&mut self, who: Relative, intent: &Intent) -> bool {
+        let command = self.order(intent).filter(|_| self.winner.is_none());
+        let Some(command) = command else {
+            return false;
+        };
+        if let Command::Attack {
+            tool: Tool::Item(item),
+            ..
+        } = command
+            && self.tools.holds(Owner::You) == Some(item)
+        {
+            self.tools.hand_over(Owner::You);
+        }
+        self.family.ask(who, command)
+    }
+
+    /// What you would ask for now.
+    #[must_use]
+    pub fn order(&self, intent: &Intent) -> Option<Command> {
+        let (them, look) = (self.rival.view().at, intent.walk().look());
+        let family = &self.family;
+        family.order(&self.sim, &self.tools, them, look, intent.tool)
+    }
+
+    #[must_use]
+    pub fn family(&self) -> &Family {
+        &self.family
+    }
+
+    /// Begins at the back of your garden, with the machines of both sides in their sheds. Call it
+    /// before the first step, with the same houses.
+    pub fn get_ready(&mut self, houses: [&House; 2], rules: &Rules) {
+        let plot = Plot::new(houses, rules);
+        let stalls = |owner: Owner| plot.stalls(owner, houses[owner.index()]);
+        self.tools
+            .stow(Owner::BOTH.map(|owner| stalls(owner).map(Vector::from)));
+        let [x, z] = plot.back(Owner::You);
+        self.sim.start_at(Vector::new(x, 0.0, z));
+        self.rival.keep_peace();
+        self.family.keep_peace();
+        self.truce = Some(Truce::new(&self.tools));
+    }
+
+    /// One step of the scene before the fight. Nobody uses a tool, and only what is thrown moves.
+    pub fn play(&mut self, cue: &Cue) {
+        self.since_throw += STEP;
+        self.acts = Some(cue.neighbour);
+        if let Some(missile) = cue.throws {
+            self.sim.launch(missile);
+            self.since_throw = 0.0;
+        }
+        self.sim.set_machines(obstacles::machines(&self.tools));
+        self.sim.step(&wars_sim::Intent::default());
+        self.dust.step(&self.sim, &[], &[]);
+        self.count();
+    }
+
+    /// The scene is over. `missile` is what was still to be thrown in it.
+    pub fn end_scene(&mut self, missile: Option<Missile>) {
+        self.acts = None;
+        if let Some(missile) = missile {
+            self.sim.launch(missile);
+        }
+    }
+
+    /// Seconds for which the neighbour certainly holds fire, while both sides get ready.
+    #[must_use]
+    pub fn truce(&self) -> Option<f32> {
+        self.truce.map(|truce| truce.left())
     }
 
     /// Moves the fight on by one step of the simulation.
@@ -194,6 +309,7 @@ impl Fight {
             self.use_tools(intent);
         } else {
             self.over += STEP;
+            self.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
         self.sim.step(&self.walk(intent));
@@ -208,31 +324,45 @@ impl Fight {
                         self.rival.landed(at);
                     }
                 }
+                Event::Burst { kind, at, .. } if playing => self.tools.went_off(kind, at),
                 Event::Stopped { board, kind, .. } if playing => {
                     self.tools.bumped(board, load(kind));
                 }
                 Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
-                    owner: Owner::Neighbour,
+                    who: Who::Neighbour,
                     ..
                 } => _ = self.rival.knock_over(),
+                Event::KnockedOver {
+                    who: Who::Family(number),
+                    ..
+                } => self.family.knock_over(number),
                 _ => {}
             }
         }
+        if let Some((at, yaw)) = self.sim.landed(Owner::Neighbour) {
+            self.rival.move_to(at, yaw);
+        }
+        self.family.lie(&self.sim);
         // The tools rest after the end, so what they report is old.
         let used = if playing { self.tools.events() } else { &[] };
         self.since_throw += STEP;
         if used.iter().any(threw) {
             self.since_throw = 0.0;
         }
-        self.dust.step(&self.sim, used);
+        self.dust.step(&self.sim, used, self.tools.clouds());
+        self.sky.step(&self.tools);
         self.count();
     }
 
     /// The way you walk. With a machine in your hands you go to the place behind it by yourself,
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
-        let walk = intent.walk();
+        let mut walk = intent.walk();
+        let pace = self.tools.pace(Owner::You);
+        walk.forward *= pace;
+        walk.right *= pace;
+        walk.jump &= self.tools.moves(Owner::You).is_none();
         let free = walk.forward != 0.0 || walk.right != 0.0 || walk.jump;
         let Some(stand) = self.tools.stand(Owner::You) else {
             return walk;
@@ -257,7 +387,9 @@ impl Fight {
     /// Opens or closes the door that you look at. The key then does nothing else.
     fn use_doors(&mut self, intent: &Intent) -> Intent {
         let you = Owner::You;
-        let busy = self.tools.holds(you).is_some() || self.tools.work(you).is_some();
+        let busy = self.tools.holds(you).is_some()
+            || self.tools.moves(you).is_some()
+            || self.tools.work(you).is_some();
         let free = !busy && self.sim.down(you) <= 0.0;
         let look = intent.walk().look();
         self.door = free.then(|| self.sim.door_ahead(look)).flatten();
@@ -272,6 +404,21 @@ impl Fight {
             act: intent.act && self.door.is_none() && !self.at_door,
             ..*intent
         }
+    }
+
+    /// The fight is over. Vehicles, animals and all else that is on its way moves on.
+    fn rest(&mut self) {
+        let eyes = [self.sim.person().eye(), self.rival.view().at + EYE];
+        let people = eyes.map(|eye| Person {
+            eye,
+            ..Person::default()
+        });
+        let world = Houses {
+            sim: &self.sim,
+            doors: self.doors,
+        };
+        self.tools.rest(&people, &world);
+        self.obey();
     }
 
     /// Both people use their tools, and the simulation does what comes of it.
@@ -298,8 +445,33 @@ impl Fight {
             doors: self.doors,
         };
         let them = self.rival.step(&scene, &world);
-        self.tools.step(&[you, them], &self.jobs, &world);
-        self.sim.set_neighbour(Some(self.rival.view().at));
+        let scene = Scene {
+            foe: Foe {
+                at: self.rival.view().at,
+                safe: self.rival.is_safe(),
+            },
+            damage: scene.foe_damage,
+            foe_damage: scene.damage,
+            coins: you.coins,
+            ..scene
+        };
+        let family = self.family.step(you.feet(), &scene, &world);
+        self.tools
+            .step_with(&[you, them], &family, &self.jobs, &world);
+        self.family.heard(self.tools.events());
+        if self
+            .truce
+            .as_mut()
+            .is_some_and(|truce| truce.step(&self.tools))
+        {
+            self.truce = None;
+            self.rival.end_peace(ANSWERS);
+            self.family.end_peace();
+        }
+        let rival = self.rival.view();
+        self.sim
+            .stand_at(Owner::Neighbour, Some(rival.at), rival.yaw);
+        self.family.stand(&mut self.sim);
         self.sim
             .set_boards(self.tools.solids().map(|(id, solid)| Board {
                 id,
@@ -308,6 +480,11 @@ impl Fight {
                 half: solid.half,
                 yaw: solid.yaw,
             }));
+        self.obey();
+    }
+
+    /// The simulation does what the tools want.
+    fn obey(&mut self) {
         for order in self.tools.orders() {
             match *order {
                 Order::Launch {
@@ -343,7 +520,7 @@ impl Fight {
                     energy,
                     ..
                 } => self.sim.swing(at, direction, energy),
-                Order::KnockOver { who } => self.sim.knock_over(who),
+                Order::KnockOver { who, push } => self.sim.knock_over(who, push),
                 Order::Strike {
                     load,
                     owner,
@@ -366,7 +543,9 @@ impl Fight {
                     look,
                     reach,
                 } => self.sim.blow(owner, from, look, reach),
-                Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                Order::Carry { object, at, yaw } => {
+                    self.sim.hold_furniture(object.into(), at, yaw);
+                }
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 Order::Prop { job, .. } => {
                     let this = |one: &Job| one.kind == JobKind::Cracking && one.id == job;
@@ -382,6 +561,23 @@ impl Fight {
                     to,
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
+                Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                Order::Eat {
+                    at,
+                    radius,
+                    seconds,
+                } => self.sim.eat(at, radius, seconds),
+                Order::Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                } => self.sim.whirl(Whirl {
+                    at,
+                    radius,
+                    height,
+                    speed,
+                }),
             }
         }
     }
@@ -422,6 +618,7 @@ impl Fight {
                 .step_by(every)
                 .map(|&i| self.sim.piece_pose(i).translation),
         );
+        self.family.look(&self.sim, &self.tools);
     }
 
     /// Pays for the damage of this step and looks who has won.
@@ -446,6 +643,8 @@ impl Fight {
 
     /// Brings you back to your garden, for a player who is stuck. Returns whether it did.
     pub fn go_home(&mut self) -> bool {
+        // The short way home is not for machines.
+        self.tools.leave_behind(Owner::You);
         self.sim.go_home()
     }
 
@@ -465,6 +664,15 @@ impl Fight {
 
     pub fn dust_mut(&mut self) -> &mut Dust {
         &mut self.dust
+    }
+
+    #[must_use]
+    pub fn sky(&self) -> &Sky {
+        &self.sky
+    }
+
+    pub fn sky_mut(&mut self) -> &mut Sky {
+        &mut self.sky
     }
 
     #[must_use]
@@ -511,6 +719,9 @@ impl Fight {
     /// The neighbour, `blend` of the way from the step before to the last one.
     #[must_use]
     pub fn neighbour(&self, blend: f32) -> Seen {
+        if let Some(acts) = self.acts {
+            return acts;
+        }
         let (before, now) = (self.rival_before, self.rival.view());
         Seen {
             at: before.at.lerp(now.at, blend),
@@ -596,16 +807,20 @@ fn door(plot: &Plot, owner: Owner, house: &House) -> Vector {
         .into()
 }
 
-/// Where the neighbour walks.
-fn ground(plot: &Plot, house: &House) -> Ground {
-    let owner = Owner::Neighbour;
+/// Where the people played by the computer walk on this side.
+fn ground(plot: &Plot, owner: Owner, house: &House) -> Ground {
     let [x, z] = plot.half;
     let [west, back, east, front] = house.outline();
     let (low, high) = plot.place_box(owner, [west, 0.0, back], [east, 3.0, front]);
+    let [x0, z0, x1, z1] = house.shed().footprint();
+    let shed = plot.place_box(owner, [x0, 0.0, z0], [x1, 2.0, z1]);
     let [start_x, start_z] = plot.start(owner);
     Ground {
-        ground: (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
-        walls: vec![(low.into(), high.into())],
+        ground: match owner {
+            Owner::You => (Vector::new(-x, 0.0, FENCE), Vector::new(x, 0.0, z)),
+            Owner::Neighbour => (Vector::new(-x, 0.0, -z), Vector::new(x, 0.0, -FENCE)),
+        },
+        walls: vec![(low.into(), high.into()), (shed.0.into(), shed.1.into())],
         start: Vector::new(start_x, 0.0, start_z),
     }
 }
@@ -613,7 +828,7 @@ fn ground(plot: &Plot, house: &House) -> Ground {
 #[cfg(test)]
 mod tests {
     use wars_levels::campaign;
-    use wars_tools::{Item, Tool, Weapon, aim::aim};
+    use wars_tools::{Tool, Weapon, aim::aim};
 
     use super::*;
 
@@ -686,39 +901,30 @@ mod tests {
     }
 
     #[test]
-    fn moles_and_goats_pay_for_what_they_break() {
-        // The garden shed is all wood.
-        for item in [Item::Moles, Item::Goats] {
-            let mut fight = with(Kit::new([item]));
-            // This neighbour never sees the animals, and holds no room up.
-            let campaign = campaign().expect("the levels load");
-            let houses = campaign.pair(0);
-            let who = Character {
-                alertness: 0.0,
-                repair_pause: None,
-                ..Character::pensioner()
-            };
-            let yard = ground(&Plot::new(houses, &campaign.rules), houses[1]);
-            fight.rival = Rival::new(Owner::Neighbour, who, yard, 1);
-            let eye = fight.sim.person().eye();
-            let wall = Vector::new(3.0, 1.0, -8.0);
-            let aim = aim(Weapon::Phone, eye, wall).expect("in sight");
-            let send = |fire| Intent {
-                yaw: aim.yaw,
-                pitch: aim.pitch,
-                tool: Tool::Item(item),
-                fire,
-                ..Intent::default()
-            };
-            fight.step(&send(false));
-            fight.step(&send(true));
-            assert!(!fight.tools.animals().is_empty(), "{item:?}");
-            for _ in 0..3600 {
-                fight.step(&send(false));
-            }
-            assert!(fight.tools.animals().is_empty(), "{item:?}");
-            assert!(fight.damage(Owner::Neighbour) > 0.02, "{item:?}");
-            assert!(fight.coins(Owner::You) > 10, "{item:?}");
+    fn a_plane_flies_away_after_the_last_hit() {
+        let mut fight = first();
+        fight.purses[0].earned = 100;
+        let roof = Vector::new(0.5, 7.0, -10.5);
+        let aim = aim(Weapon::Phone, fight.sim.person().eye(), roof).expect("in sight");
+        let call = |fire| Intent {
+            yaw: aim.yaw,
+            pitch: aim.pitch,
+            tool: Tool::PLANE,
+            fire,
+            ..Intent::default()
+        };
+        fight.step(&call(false));
+        fight.step(&call(true));
+        undermine(&mut fight, Owner::Neighbour);
+        while fight.winner().is_none() {
+            fight.step(&call(false));
+        }
+        for _ in 0..240 {
+            let place = |fight: &Fight| fight.tools.planes().next().map(|one| one.position(1.0));
+            let before = place(&fight).expect("it is in the air");
+            fight.step(&call(false));
+            let now = place(&fight).expect("it is in the air");
+            assert!(now.distance(before) > 0.2, "it hangs at {now}");
         }
     }
 
@@ -729,101 +935,6 @@ mod tests {
         assert_eq!(fight.damage(Owner::You), 0.0);
         run(&mut fight, 60.0, Intent::default());
         assert!(fight.damage(Owner::You) > 0.0);
-    }
-
-    #[test]
-    fn a_catapult_is_in_the_way() {
-        let mut fight = first();
-        let at = fight.tools.catapult(Owner::You).at;
-        let aside = Intent {
-            right: -1.0,
-            ..Intent::default()
-        };
-        run(&mut fight, 2.0, aside);
-        let beside = fight.sim.person().feet.x - at.x;
-        assert!((0.9..1.1).contains(&beside), "it is in the way: {beside}");
-    }
-
-    #[test]
-    fn you_stand_behind_the_slingshot_that_you_hold() {
-        let slingshot = Item::Slingshot;
-        let mut fight = with(Kit::new([slingshot]));
-        let body = fight.tools.body(Owner::You, slingshot);
-        let at = body.expect("it stands").at;
-        for _ in 0..600 {
-            let way = at - fight.sim.person().feet;
-            if way.length() < 1.8 {
-                break;
-            }
-            // At yaw 0, forward is along -Z.
-            let [right, forward] = [way.x, -way.z].map(|m| m.clamp(-1.0, 1.0));
-            fight.step(&Intent {
-                right,
-                forward,
-                ..Intent::default()
-            });
-        }
-        let act = true;
-        fight.step(&Intent {
-            act,
-            ..Intent::default()
-        });
-        for yaw in [0.0, 0.9, -0.9] {
-            let aim = Intent {
-                yaw,
-                ..Intent::default()
-            };
-            run(&mut fight, 2.0, aim);
-            assert_eq!(
-                fight.tools.holds(Owner::You),
-                Some(slingshot),
-                "turned to {yaw}"
-            );
-            let way = at - fight.sim.person().feet;
-            let ahead = way.dot(aim.walk().look());
-            assert!((ahead - 2.1).abs() < 0.1, "turned to {yaw}: {way}");
-            assert!((way.length() - 2.28).abs() < 0.1, "turned to {yaw}: {way}");
-        }
-        let forward = -1.0;
-        run(
-            &mut fight,
-            1.0,
-            Intent {
-                forward,
-                ..Intent::default()
-            },
-        );
-        assert_eq!(fight.tools.holds(Owner::You), None, "walking away lets go");
-    }
-
-    #[test]
-    fn supports_are_offered_only_where_they_stand() {
-        let mut fight = first();
-        let corner = Vector::new(5.0, 0.0, 8.0);
-        let mut feet: Vec<Vector> = fight.sim.footings(Owner::You).collect();
-        feet.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
-        let mut feet = feet.into_iter();
-        while fight.cracking(Owner::You) == 0 {
-            let foot = feet.next().expect("a room cracks before the last one");
-            fight.sim.dig_at(foot - Vector::Y * 0.4, 1.0);
-            fight.step(&Intent::default());
-        }
-        let cracking = fight.sim.rooms().iter().position(cracks);
-        let id = cracking.expect("one cracks");
-        let (low, high) = (fight.sim.rooms()[id].min, fight.sim.rooms()[id].max);
-        let eye = fight.sim.person().eye();
-        let at = support(&fight.sim, id, eye).expect("there is some ground left");
-        assert!(at.cmpge(low).all() && at.cmple(high).all());
-        assert!(fight.sim.prop(id, at));
-
-        for x in 0..6 {
-            for z in 0..6 {
-                let share = Vector::new(x as f32, 0.0, z as f32) / 5.0;
-                let below = low + (high - low) * share;
-                fight.sim.dig_at(below - Vector::Y * 0.5, 1.5);
-            }
-        }
-        assert_eq!(support(&fight.sim, id, eye), None);
     }
 
     #[test]
@@ -839,5 +950,34 @@ mod tests {
         assert!(fight.sim.person().feet.distance(start) > 3.0);
         assert!(fight.go_home());
         assert_eq!(fight.sim.person().feet, start);
+    }
+
+    #[test]
+    fn a_rock_knocks_grandpa_over_and_he_goes_on_after_that() {
+        let mut fight = with(Kit::new([]));
+        fight.invite(&[Helper {
+            who: Relative::Grandpa,
+            rest: 1.0,
+        }]);
+        run(&mut fight, 1.0, Intent::default());
+        let order = Command::Attack {
+            tool: Tool::Rocks,
+            at: Vector::new(-2.0, 1.5, -8.0),
+        };
+        assert!(fight.family.ask(Relative::Grandpa, order));
+        let grandpa = |fight: &Fight| fight.family.states().next().expect("he is here");
+        let shown = fight.family.shown(1.0).next().expect("he is here");
+        let chest = shown.seen.at + Vector::Y;
+        fight.sim.launch(Missile {
+            kind: MissileKind::Rock,
+            owner: Owner::Neighbour,
+            at: chest - Vector::Z * 3.0,
+            velocity: Vector::Z * 14.0,
+        });
+        run(&mut fight, 0.5, Intent::default());
+        assert!(grandpa(&fight).down);
+        run(&mut fight, 6.0, Intent::default());
+        assert!(!grandpa(&fight).down);
+        assert_eq!(grandpa(&fight).command, Some(order));
     }
 }

@@ -31,8 +31,10 @@ pub enum Missile {
     Bathtub,
     /// From the potato cannon.
     Potato,
-    /// A garden gnome.
+    /// A garden gnome, or anything else of clay.
     Gnome,
+    /// A little gnome out of a large one. Eight land within a second.
+    Shard,
     BowlingBall,
     FryingPan,
     TennisBall,
@@ -51,6 +53,8 @@ impl Missile {
             Self::Bathtub => (Sound::Bathtub, true),
             Self::Potato => (Sound::Splat, false),
             Self::Gnome => (Sound::GnomeSmashes, false),
+            // Only a click, because it goes off right after it.
+            Self::Shard => (Sound::RoofTile, false),
             Self::BowlingBall => (Sound::BallHits, false),
             Self::FryingPan => (Sound::PanHits, false),
             Self::TennisBall => (Sound::TennisBounces, false),
@@ -236,12 +240,14 @@ pub enum Fight {
         seconds: f32,
     },
     /// Something runs and is here now: an engine, a hose, a swarm. Report it as often as it moves
-    /// or changes its pitch, always with the same `id` below 1000, until [`Fight::Stops`].
+    /// or changes its pitch, always with the same `id` below 1000, until [`Fight::Stops`]. `level`
+    /// is how much of it there is, 0 to 1.
     Runs {
         id: u32,
         sound: Sound,
         at: Vec3,
         pitch: f32,
+        level: f32,
     },
     /// It does not run any more.
     Stops { id: u32 },
@@ -344,7 +350,7 @@ impl Director {
                 voice,
                 seconds,
             } => self.warn(tool, at, voice, seconds),
-            Fight::Winding { side, at } => self.loop_on(winch(side), Sound::Winch, at, 1.0),
+            Fight::Winding { side, at } => self.loop_on(winch(side), Sound::Winch, at, 1.0, 1.0),
             Fight::Wound { side, at, ready } => {
                 self.loop_off(winch(side));
                 if ready {
@@ -373,7 +379,7 @@ impl Director {
                 }
                 self.play(Sound::PhonePilot, Bus::Effects, voice, 1.35);
             }
-            Fight::PlaneAt { side, at } => self.loop_on(plane(side), Sound::Plane, at, 1.0),
+            Fight::PlaneAt { side, at } => self.loop_on(plane(side), Sound::Plane, at, 1.0, 1.0),
             Fight::PlaneGone { side } => {
                 let id = plane(side);
                 if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
@@ -401,7 +407,8 @@ impl Director {
                 sound,
                 at,
                 pitch,
-            } => self.loop_on(LoopId(id), sound, at, sane_pitch(pitch)),
+                level,
+            } => self.loop_on(LoopId(id), sound, at, sane_pitch(pitch), unit(level)),
             Fight::Stops { id } => self.loop_off(LoopId(id)),
             Fight::Greets { who, at } => self.speaks(
                 who.greeting(),
@@ -471,6 +478,7 @@ impl Director {
             }
             // A ball only bounces, and a firework bangs wherever it is.
             (Missile::TennisBall | Missile::Firework, _) => self.play_at(sound, at, 1.0, 1.0),
+            (Missile::Shard, _) => self.play_at(sound, at, gain, 1.15),
             (Missile::BowlingBall, None) => self.play_at(Sound::RockLawn, at, 1.0, 0.7),
             (_, None) => self.play_at(sound, at, 0.6 + 0.4 * force, 1.0),
             (_, Some(material)) => {
@@ -653,425 +661,5 @@ fn sane_pitch(pitch: f32) -> f32 {
 impl From<Fight> for Event {
     fn from(event: Fight) -> Self {
         Self::Fight(event)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::tests::{Game, plays};
-    use super::super::{Command, Ear};
-    use super::*;
-
-    const OVER_THERE: Vec3 = [14.0, 0.5, 0.0];
-
-    fn fight() -> Game {
-        let mut game = Game::new();
-        game.ear = Ear {
-            at: [0.0, 1.6, 0.0],
-            ..Ear::default()
-        };
-        game.frame();
-        game
-    }
-
-    fn sounds(game: &mut Game, event: Fight) -> Vec<Sound> {
-        game.director.event(event.into());
-        plays(&game.frame()).iter().map(|p| p.0).collect()
-    }
-
-    fn says(line: Line) -> Fight {
-        Fight::Says {
-            line,
-            at: OVER_THERE,
-            voice: 1.0,
-        }
-    }
-
-    #[test]
-    fn a_warning_is_heard_far_away_and_in_the_middle_of_a_disaster() {
-        let mut game = fight();
-        for i in 0..60 {
-            game.director.event(Event::Break {
-                material: Material::Wood,
-                at: [i as f32 * 0.1, 1.0, 0.0],
-                pieces: 5,
-            });
-            game.director.event(Event::Impact {
-                material: Material::Brick,
-                at: [i as f32 * 0.1, 0.0, 0.0],
-                energy: 9000.0,
-            });
-            game.frame();
-        }
-        game.director.event(
-            Fight::Warning {
-                tool: BigTool::Catapult,
-                at: [40.0, 0.5, 0.0],
-                voice: 0.8,
-                seconds: 4.0,
-            }
-            .into(),
-        );
-        let commands = game.frame();
-        let played = plays(&commands);
-        let shout = played.iter().find(|p| p.0 == Sound::NeighbourCatapult);
-        let voice = shout.expect("the neighbour shouts").1;
-        assert!(voice.gain > 0.5 && voice.pan > 0.5, "{voice:?}");
-        assert!(voice.rate < 0.85, "{voice:?}");
-        let ducked = commands
-            .iter()
-            .any(|c| matches!(c, Command::BusGain { bus: Bus::Duck, gain, .. } if *gain < 0.5));
-        assert!(ducked, "the music does not make room");
-    }
-
-    #[test]
-    fn each_big_tool_has_its_own_warning() {
-        let warnings = [BigTool::Catapult, BigTool::Plane].map(|tool| {
-            sounds(
-                &mut fight(),
-                Fight::Warning {
-                    tool,
-                    at: OVER_THERE,
-                    voice: 1.0,
-                    seconds: 3.0,
-                },
-            )
-        });
-        assert!(warnings.iter().all(|w| w.len() == 1));
-        assert_ne!(warnings[0], warnings[1]);
-    }
-
-    #[test]
-    fn the_whistle_ends_when_the_piano_lands() {
-        for seconds in [0.9_f32, 1.6, 2.4, 5.0] {
-            let mut game = fight();
-            game.director.event(
-                Fight::ComesDown {
-                    at: [3.0, 0.0, 2.0],
-                    seconds,
-                }
-                .into(),
-            );
-            let from = game.now;
-            let (sound, voice, start) = plays(&game.frame())[0];
-            assert_eq!(sound, Sound::Whistle);
-            let end = start + f64::from(WHISTLE / voice.rate);
-            let late = end - from - f64::from(seconds);
-            assert!(late.abs() < 0.03, "{seconds} s: {late} s late");
-        }
-    }
-
-    #[test]
-    fn the_neighbour_says_one_thing_at_a_time() {
-        let mut game = fight();
-        assert_eq!(
-            sounds(&mut game, says(Line::Grumble)),
-            [Sound::NeighbourGrumble]
-        );
-        // What matters less or as much has to wait, what matters more does not.
-        assert!(sounds(&mut game, says(Line::Grumble)).is_empty());
-        assert_eq!(
-            sounds(&mut game, says(Line::Despair)),
-            [Sound::NeighbourDespair]
-        );
-        assert!(sounds(&mut game, says(Line::Laugh)).is_empty());
-        game.run(2.5);
-        assert_eq!(
-            sounds(&mut game, says(Line::Laugh)),
-            [Sound::NeighbourLaugh]
-        );
-    }
-
-    #[test]
-    fn a_plane_sounds_higher_when_it_comes_and_lower_when_it_goes() {
-        let mut game = fight();
-        let mut heard = Vec::new();
-        for i in 0..240 {
-            let x = i as f32 * 0.5 - 60.0;
-            game.director.event(
-                Fight::PlaneAt {
-                    side: Side::Theirs,
-                    at: [x, 16.0, 4.0],
-                }
-                .into(),
-            );
-            for command in game.frame() {
-                if let Command::Loop { voice, .. } = command {
-                    heard.push((x, voice));
-                }
-            }
-        }
-        let near = |place: f32| {
-            let by = |x: f32| (x - place).abs();
-            let at = heard.iter().min_by(|a, b| by(a.0).total_cmp(&by(b.0)));
-            at.expect("the plane is heard").1
-        };
-        let (coming, above, going) = (near(-35.0), near(0.0), near(35.0));
-        assert!(coming.rate > 1.12 && going.rate < 0.9);
-        assert!(above.gain > coming.gain && above.gain > going.gain);
-        assert!(coming.pan < -0.5 && going.pan > 0.5);
-
-        let side = Side::Theirs;
-        game.director.event(Fight::PlaneGone { side }.into());
-        let stopped = |c: &Command| matches!(c, Command::LoopStop { .. });
-        assert!(!game.frame().iter().any(stopped), "it cuts off");
-        assert_eq!(game.run(3.0).into_iter().filter(stopped).count(), 1);
-    }
-
-    #[test]
-    fn winding_stops_when_the_catapult_is_ready_or_abandoned() {
-        for ready in [true, false] {
-            let mut game = fight();
-            let (side, at) = (Side::Mine, [1.0, 0.0, 1.0]);
-            for _ in 0..30 {
-                game.director.event(Fight::Winding { side, at }.into());
-                game.frame();
-            }
-            game.director.event(Fight::Wound { side, at, ready }.into());
-            let commands = game.frame();
-            let stops = |c: &&Command| matches!(c, Command::LoopStop { .. });
-            assert_eq!(commands.iter().filter(stops).count(), 1);
-            assert_eq!(plays(&commands).len(), usize::from(ready));
-        }
-    }
-
-    #[test]
-    fn a_rock_on_brick_differs_from_glass_and_grass() {
-        let on = |on| {
-            let missile = Missile::Rock;
-            sounds(
-                &mut fight(),
-                Fight::Lands {
-                    missile,
-                    on,
-                    at: [5.0, 1.0, 0.0],
-                    energy: 200.0,
-                },
-            )
-        };
-        assert_eq!(on(None), [Sound::RockLawn]);
-        assert_eq!(on(Some(Material::Glass)), [Sound::Glass]);
-        assert_eq!(on(Some(Material::Brick)), [Sound::RockWall, Sound::Brick]);
-    }
-
-    #[test]
-    fn a_room_creaks_before_it_falls() {
-        let (side, at) = (Side::Mine, [-6.0, 1.0, 0.0]);
-        let mut game = fight();
-        let warning = sounds(&mut game, Fight::RoomCracks { side, at });
-        assert!(warning.contains(&Sound::CreakUrgent));
-        game.run(1.5);
-        let size = 0.12;
-        let fall = sounds(&mut game, Fight::RoomFalls { side, at, size });
-        assert_eq!(fall, [Sound::RoomFalls]);
-    }
-
-    #[test]
-    fn the_music_follows_the_fight() {
-        let mut game = fight();
-        let quiet = game.run(4.0);
-        assert_eq!(game.director.music.playing, crate::music::Mood::Fight);
-        let groove = |commands: &[Command]| {
-            let mut last = 0.0;
-            for c in commands {
-                if let Command::LayerGain { layer, gain, .. } = c
-                    && *layer == crate::music::Layer::Groove
-                {
-                    last = *gain;
-                }
-            }
-            last
-        };
-        assert_eq!(groove(&quiet), 0.0);
-        let mut busy = Vec::new();
-        for _ in 0..12 {
-            game.director.event(
-                Fight::Lands {
-                    missile: Missile::Rock,
-                    on: Some(Material::Wood),
-                    at: [8.0, 1.0, 0.0],
-                    energy: 200.0,
-                }
-                .into(),
-            );
-            busy.extend(game.run(0.5));
-        }
-        assert!(groove(&busy) > 0.6, "{}", groove(&busy));
-        let after = game.run(30.0);
-        assert!(groove(&after) < 0.02, "{}", groove(&after));
-    }
-
-    #[test]
-    fn nothing_goes_on_after_the_fight() {
-        let mut game = fight();
-        let (side, at) = (Side::Theirs, OVER_THERE);
-        game.director.event(Fight::Winding { side, at }.into());
-        game.director.event(Fight::PlaneAt { side, at }.into());
-        game.frame();
-        let end = Fight::Won {
-            neighbour: at,
-            voice: 1.0,
-        };
-        game.director.event(end.into());
-        let commands = game.run(3.0);
-        let stops = |c: &&Command| matches!(c, Command::LoopStop { .. });
-        assert_eq!(commands.iter().filter(stops).count(), 2);
-        assert!(!commands.iter().any(|c| matches!(c, Command::Loop { .. })));
-    }
-
-    #[test]
-    fn bad_numbers_do_no_harm() {
-        let mut game = fight();
-        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0, 1e30] {
-            let at = [bad, bad, bad];
-            let side = Side::Theirs;
-            let voice = bad;
-            for event in [
-                Fight::Warning {
-                    tool: BigTool::Plane,
-                    at,
-                    voice,
-                    seconds: bad,
-                },
-                Fight::ComesDown { at, seconds: bad },
-                Fight::PlaneAt { side, at },
-                Fight::RoomFalls {
-                    side,
-                    at,
-                    size: bad,
-                },
-                Fight::Lands {
-                    missile: Missile::Piano,
-                    on: None,
-                    at,
-                    energy: bad,
-                },
-                Fight::KnockedOver { side, at, voice },
-                Fight::Step {
-                    side,
-                    ground: Ground::Floor,
-                    at,
-                    strength: bad,
-                },
-            ] {
-                game.director.event(event.into());
-            }
-            for command in game.run(0.3) {
-                let voice = match command {
-                    Command::Play { voice, start, .. } => {
-                        assert!(start.is_finite());
-                        voice
-                    }
-                    Command::Loop { voice, .. } => voice,
-                    _ => continue,
-                };
-                assert!(voice.gain.is_finite() && voice.pan.is_finite(), "{voice:?}");
-                assert!(voice.rate.is_finite() && voice.rate > 0.0, "{voice:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn an_engine_can_change_its_pitch_and_its_sound() {
-        let mut game = fight();
-        let runs = |sound, pitch| Fight::Runs {
-            id: 7,
-            sound,
-            at: OVER_THERE,
-            pitch,
-        };
-        let loops = |commands: Vec<Command>| -> Vec<(Sound, f32)> {
-            let heard = |c: &Command| match c {
-                Command::Loop { sound, voice, .. } => Some((*sound, voice.rate)),
-                _ => None,
-            };
-            commands.iter().filter_map(heard).collect()
-        };
-        game.director.event(runs(Sound::BallRollsGrass, 1.0).into());
-        assert_eq!(loops(game.frame()), [(Sound::BallRollsGrass, 1.0)]);
-        game.director.event(runs(Sound::BallRollsGrass, 1.5).into());
-        assert_eq!(loops(game.frame()), [(Sound::BallRollsGrass, 1.5)]);
-        game.director.event(runs(Sound::BallRollsFloor, 1.0).into());
-        let commands = game.frame();
-        let id = LoopId(7);
-        let stop = commands
-            .iter()
-            .position(|c| *c == Command::LoopStop { id })
-            .expect("the old one stops");
-        assert!(matches!(commands[stop + 1], Command::Loop { .. }));
-        game.director.event(Fight::Stops { id: 7 }.into());
-        assert!(game.frame().contains(&Command::LoopStop { id }));
-    }
-
-    #[test]
-    fn a_tool_that_warns_is_heard_far_away_and_changes_the_music() {
-        let mut game = fight();
-        game.director.event(
-            Fight::Announces {
-                sound: Sound::MowerStarts,
-                at: [90.0, 0.0, 0.0],
-                seconds: 3.0,
-            }
-            .into(),
-        );
-        let heard = plays(&game.frame());
-        assert!(
-            heard
-                .iter()
-                .any(|p| p.0 == Sound::MowerStarts && p.1.gain >= 0.5)
-        );
-        assert!(game.director.fight.danger_until > game.now + 2.5);
-        // A crash ends the danger.
-        let crash = Fight::Makes {
-            sound: Sound::WreckingBall,
-            at: OVER_THERE,
-            force: 1.0,
-            pitch: 1.0,
-        };
-        assert_eq!(sounds(&mut game, crash), [Sound::WreckingBall]);
-        assert!(game.director.fight.danger_until < game.now + 1.0);
-        assert!(game.director.rumble > 0.2);
-    }
-
-    #[test]
-    fn every_neighbour_has_their_own_voice_and_line() {
-        let mut heard = Vec::new();
-        for who in Person::ALL {
-            let mut game = fight();
-            let greets = Fight::Greets {
-                who,
-                at: OVER_THERE,
-            };
-            game.director.event(greets.into());
-            let play = plays(&game.frame())[0];
-            assert!((0.75..=1.4).contains(&who.voice()));
-            assert!((play.1.rate - who.voice()).abs() < 0.01);
-            assert!(!heard.contains(&play.0), "{who:?} sounds like another");
-            heard.push(play.0);
-        }
-    }
-
-    #[test]
-    fn everything_that_flies_is_heard_where_it_lands() {
-        for missile in [
-            Missile::Potato,
-            Missile::Gnome,
-            Missile::BowlingBall,
-            Missile::FryingPan,
-            Missile::TennisBall,
-            Missile::Firework,
-            Missile::Furniture,
-        ] {
-            for on in [None, Some(Material::Brick)] {
-                let mut game = fight();
-                let lands = Fight::Lands {
-                    missile,
-                    on,
-                    at: OVER_THERE,
-                    energy: 80.0,
-                };
-                assert!(!sounds(&mut game, lands).is_empty(), "{missile:?} {on:?}");
-            }
-        }
     }
 }

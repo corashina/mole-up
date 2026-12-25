@@ -1,5 +1,5 @@
 use rapier3d::math::Vector;
-use wars_core::Owner;
+use wars_core::{BurstKind, Owner, Who};
 
 use crate::MissileKind;
 
@@ -29,8 +29,8 @@ pub enum Event {
         owner: Owner,
         at: Vector,
     },
-    /// This person was hit. They sit down for a moment, and nobody is hurt.
-    KnockedOver { owner: Owner, at: Vector },
+    /// This person was hit. They fall over for a moment, and nobody is hurt.
+    KnockedOver { who: Who, at: Vector },
     /// Bonds of one material broke.
     Cracked {
         at: Vector,
@@ -77,6 +77,12 @@ pub enum Event {
     Door { at: Vector, opens: bool },
     /// Something went off. `radius` is the size of the hole, and `power` is 1 for a small charge.
     Exploded { at: Vector, radius: f32, power: f32 },
+    /// What a weapon sent went off. [`BurstKind::blast`] says how far it reaches.
+    Burst {
+        kind: BurstKind,
+        owner: Owner,
+        at: Vector,
+    },
 }
 
 /// How close a large part of a house is to falling. Rises at once and fades within a second.

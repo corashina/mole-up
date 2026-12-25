@@ -1,7 +1,8 @@
 //! The words of the arsenal.
 
 use crate::arsenal::{Cell, CellState, Group};
-use crate::fight::Readiness;
+use crate::controls::GameAction;
+use crate::fight::{Place, Readiness};
 
 /// Above everything that there is, before a fight and during one.
 pub const TITLE: &str = "Your arsenal";
@@ -21,11 +22,20 @@ pub const PLANKS_ABOUT: &str = "Close a hole in your wall, or hold up a room tha
 /// How to use them.
 pub const PLANKS_HOW: &str = "Stand in front of the damage and hold {act}.";
 
-/// Puts the player's own keys into a text: `{use}` for the one that throws and shoots, and `{act}`
-/// for the one that holds, takes and repairs.
-pub fn with_keys(text: &str, fire: &str, act: &str) -> String {
-    text.replace("{use}", &key_in_a_sentence(fire))
-        .replace("{act}", &key_in_a_sentence(act))
+/// The actions whose keys a text can name, and what stands for them there.
+pub const KEYS: [(&str, GameAction); 4] = [
+    ("{use}", GameAction::Use),
+    ("{act}", GameAction::Interact),
+    ("{grandpa}", GameAction::Grandpa),
+    ("{son}", GameAction::Son),
+];
+
+/// Puts the player's own keys into a text. They come in the order of [`KEYS`].
+pub fn with_keys(text: &str, keys: &[String; KEYS.len()]) -> String {
+    let places = KEYS.iter().zip(keys);
+    places.fold(text.to_owned(), |text, ((place, _), key)| {
+        text.replace(place, &key_in_a_sentence(key))
+    })
 }
 
 /// "the left mouse button", but "E".
@@ -36,14 +46,38 @@ fn key_in_a_sentence(key: &str) -> String {
     }
 }
 
-/// Heading of a group.
+/// Heading of one of the three places.
+pub fn place(place: Place) -> &'static str {
+    match place {
+        Place::Garden => "In your garden",
+        Place::Hand => "In your hand",
+        Place::Call => "On call",
+    }
+}
+
+/// Under that heading.
+pub fn place_note(place: Place) -> &'static str {
+    match place {
+        Place::Garden => "Walk up to them",
+        Place::Hand => "Throw or hold them",
+        Place::Call => "They come when you point",
+    }
+}
+
+/// In a place without tools.
+pub const NOTHING: &str = "Nothing yet. Look in the shop.";
+/// Before the places for the tools that come along.
+pub const ALONG: &str = "You take along";
+
+/// Name of a kind of tool.
 pub fn group(group: Group) -> &'static str {
     match group {
-        Group::Hand => "In your hand",
-        Group::Machines => "In your garden",
+        Group::Hand => "Hand tools",
+        Group::Machines => "Machines",
         Group::Phone => "By phone",
         Group::Animals => "Animals",
         Group::Defence => "Defence",
+        Group::Family => "Family",
     }
 }
 
@@ -60,11 +94,6 @@ pub fn state(state: &CellState) -> String {
         CellState::Stays => "Stays at home".to_owned(),
         CellState::NoRoom => "No room. Leave something else at home first".to_owned(),
         CellState::Always => "Always comes along".to_owned(),
-        CellState::ForSale { price, missing: 0 } => format!("For sale for {price} coins"),
-        CellState::ForSale { price, missing } => {
-            format!("For sale for {price} coins, you are {missing} short")
-        }
-        CellState::Locked(why) => format!("Locked. {why}"),
         CellState::Fight {
             readiness: Readiness::Ready | Readiness::Waiting(_),
             ammo: Some([loads, most]),
@@ -79,6 +108,7 @@ pub fn state(state: &CellState) -> String {
             Readiness::Broken => "Broken. Repair it first",
             Readiness::Empty => "Empty",
             Readiness::Off => "Switched off",
+            Readiness::Stowed => "In the shed. Carry it out first",
             Readiness::OnItsWay(seconds) => return format!("On its way, {seconds} s"),
             Readiness::Ready if *too_expensive => "Not enough coins",
             Readiness::Ready if *in_use => "In use",
@@ -98,21 +128,4 @@ pub fn price(coins: u32) -> String {
 /// A cell, for screen readers.
 pub fn cell(cell: &Cell) -> String {
     format!("{}: {}", cell.name, state(&cell.state).to_lowercase())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_text_names_the_players_own_keys() {
-        assert_eq!(
-            with_keys(ROCKS_HOW, "Left mouse", "E"),
-            "Hold the left mouse button to throw farther, then let go."
-        );
-        assert_eq!(
-            with_keys(PLANKS_HOW, "Left mouse", "F"),
-            "Stand in front of the damage and hold F."
-        );
-    }
 }

@@ -1,0 +1,19 @@
+/* The scene before a fight: dark bars, the words, and the key that ends it. It takes the place of
+   the display. */
+.wars-ui .opening { position: absolute; inset: 0; container-type: size; }
+.wars-ui .hud:has(> .opening:not([hidden])) > .fight { display: none; }
+.wars-ui .opening .bar { position: absolute; left: 0; right: 0; height: 11%; background: #11181d; }
+.wars-ui .opening .bar.above { top: 0; }
+.wars-ui .opening .bar.below { bottom: 0; }
+.wars-ui .opening .line { position: absolute; left: 50%; bottom: calc(11% + 1.1em); translate: -50% 0; width: max-content; max-width: min(34em, 92%); padding: .4em 1em .5em; text-align: center; font-size: 1.3em; }
+.wars-ui .opening .line b { display: block; font-size: .72em; font-weight: 700; color: var(--yellow); }
+.wars-ui .opening .line b:empty { display: none; }
+.wars-ui .opening .skip { position: absolute; right: 1.4em; bottom: 0; height: 11cqh; display: flex; align-items: center; gap: .5em; color: var(--on-panel); font-weight: 600; }
+
+/* How long both sides still get ready, and the start */
+.wars-ui .get-ready { padding: .3em .9em .4em; text-align: center; font-variant-numeric: tabular-nums; }
+.wars-ui .get-ready b { display: block; font-weight: 600; }
+.wars-ui .get-ready p { font-size: .9em; color: var(--on-panel-quiet); }
+.wars-ui .get-ready p:empty { display: none; }
+.wars-ui .get-ready[data-begins] { background: var(--yellow); color: var(--ink); font-size: 1.25em; }
+.wars-ui .get-ready[data-begins] b { font-weight: 700; }

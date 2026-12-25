@@ -15,6 +15,9 @@ pub struct House {
     pub name: String,
     /// Coins for winning with just the winning share of damage.
     pub payout: u32,
+    /// How hard both houses are to break in the fight against this neighbour. 1 is a strong house. It
+    /// rises with the tools of the player, so that a later fight does not end in a minute.
+    pub toughness: f32,
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub chimneys: Vec<Chimney>,
@@ -187,7 +190,8 @@ pub struct PlotRules {
     pub between_houses: f32,
     pub beside_house: f32,
     pub behind_house: f32,
-    /// Below this is bedrock.
+    /// Below this is bedrock. The moles dig 1.9 m deep. Every metre more makes a fight load about
+    /// 8 ms longer, because the soil is made of small cells.
     pub soil_depth: f32,
     pub fence_height: f32,
 }

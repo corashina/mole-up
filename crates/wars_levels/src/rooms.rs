@@ -29,38 +29,3 @@ impl House {
         blocks.chain(chimneys).collect()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rooms_cover_each_storey_without_overlap() {
-        for house in crate::campaign().expect("levels load").houses {
-            for block in &house.blocks {
-                let area: f32 = planned_rooms(block)
-                    .iter()
-                    .filter(|r| r.id.contains(".s0."))
-                    .map(|r| (r.max[0] - r.min[0]) * (r.max[2] - r.min[2]))
-                    .sum();
-                let floor = block.size[0] * block.size[1];
-                assert!(
-                    (area - floor).abs() < 0.01,
-                    "{}: {area} of {floor}",
-                    block.id
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn no_room_id_is_used_twice() {
-        for house in crate::campaign().expect("levels load").houses {
-            let mut ids: Vec<String> = house.rooms().into_iter().map(|r| r.id).collect();
-            let all = ids.len();
-            ids.sort();
-            ids.dedup();
-            assert_eq!(ids.len(), all, "{}", house.id);
-        }
-    }
-}

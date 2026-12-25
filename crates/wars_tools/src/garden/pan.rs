@@ -1,8 +1,9 @@
 //! The boomerang frying pan. It flies straight out, turns around at the end of its way or at the
-//! first thing it hits, and comes back. A click at the right moment catches it. Otherwise it knocks
+//! first thing it hits, and comes back. What it hits rings like a bell, and glass breaks. A click at the right moment catches it. Otherwise it knocks
 //! over whoever threw it, and they must wait longer for the next throw.
 
 use glam::Vec3;
+use wars_core::Owner;
 
 use super::{Pull, Wait, touches};
 use crate::{
@@ -25,8 +26,8 @@ const STEER: f32 = 0.1;
 /// A click counts as a catch when the pan is this close, in metres. That is under half a second.
 const CATCH: f32 = 5.2;
 /// Seconds until it can be thrown again after a catch, and after it was lost.
-const CAUGHT: f32 = 0.4;
-const LOST: f32 = 5.0;
+const CAUGHT: f32 = 14.0;
+const LOST: f32 = 24.0;
 /// It gives up after this many seconds.
 const LONGEST: f32 = 6.0;
 /// Radians per second.
@@ -88,7 +89,7 @@ impl Pan {
     fn land(&mut self, caught: bool, at: Vec3, cx: &mut Context) {
         self.flight = None;
         let (moment, seconds) = if caught {
-            (Moment::Stopped, CAUGHT)
+            (Moment::Stopped, CAUGHT * cx.tuning.wait)
         } else {
             (Moment::Ends, LOST * cx.tuning.wait)
         };
@@ -118,7 +119,7 @@ impl Pan {
 
         if !flight.bumped && touches(input.foe, flight.at, TOUCH) {
             let foe = owner.other();
-            cx.orders.push(Order::KnockOver { who: foe });
+            cx.orders.push(knocks(foe, flight.velocity));
             cx.happens(Item::FryingPan, Moment::Works, flight.at);
             if flight.out.is_some() {
                 flight.turn_back(home);
@@ -149,7 +150,7 @@ impl Pan {
 
         if flight.out.is_none() && flight.at.distance(home) < BACK * STEP + 0.3 {
             if !flight.caught {
-                cx.orders.push(Order::KnockOver { who: owner });
+                cx.orders.push(knocks(owner, flight.velocity));
             }
             return self.land(flight.caught, flight.at, cx);
         }
@@ -157,6 +158,15 @@ impl Pan {
             return self.land(false, flight.at, cx);
         }
         self.flight = Some(flight);
+    }
+}
+
+/// The pan hits somebody on the head.
+fn knocks(who: Owner, velocity: Vec3) -> Order {
+    let flat = Vec3::new(velocity.x, 0.0, velocity.z).normalize_or_zero();
+    Order::KnockOver {
+        who: who.into(),
+        push: flat * 2.4 + Vec3::Y * 1.6,
     }
 }
 

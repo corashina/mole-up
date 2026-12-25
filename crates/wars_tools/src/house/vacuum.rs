@@ -1,5 +1,5 @@
 use glam::Vec3;
-use wars_core::{Owner, Parcel};
+use wars_core::{BurstKind, Owner, Parcel};
 
 use crate::{
     Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Person, Readiness,
@@ -15,7 +15,7 @@ const SUCKS: f32 = 0.9;
 /// The motor howls this long before the furniture leaves, in seconds.
 const HOWLS: f32 = 1.3;
 /// Seconds until it can suck again after a shot.
-const COOLS: f32 = 8.0;
+const COOLS: f32 = 45.0;
 /// Where the nozzle ends, seen from the eyes: ahead, to the right and up, in metres.
 const NOZZLE: [f32; 3] = [1.3, 0.45, -0.3];
 
@@ -31,7 +31,8 @@ enum State {
     Cooling(f32),
 }
 
-/// Sucks furniture out of the own house and shoots it over the fence.
+/// Sucks furniture out of the own house and shoots it over the fence, together with a bag full of
+/// dust that bursts there.
 #[derive(Debug)]
 pub(crate) struct Vacuum {
     state: State,
@@ -40,6 +41,9 @@ pub(crate) struct Vacuum {
     held: Option<(Vec3, f32, f32)>,
     /// To drop in the next step, because the person has let go.
     lost: Option<Parcel>,
+    /// What it has shot, until that lands, and then where the bag bursts.
+    shot: Option<Parcel>,
+    bursts: Option<Vec3>,
 }
 
 impl Default for Vacuum {
@@ -49,6 +53,8 @@ impl Default for Vacuum {
             threat: None,
             held: None,
             lost: None,
+            shot: None,
+            bursts: None,
         }
     }
 }
@@ -113,6 +119,13 @@ impl Gadget for Vacuum {
                 object: parcel.object,
             });
         }
+        if let Some(at) = self.bursts.take() {
+            cx.orders.push(Order::Burst {
+                kind: BurstKind::Dust,
+                owner: cx.owner,
+                at,
+            });
+        }
         // A shot that has left is still a threat until it lands.
         if self.parcel().is_none()
             && let Some(threat) = &mut self.threat
@@ -142,6 +155,7 @@ impl Gadget for Vacuum {
             cx.orders.push(Order::Carry {
                 object: parcel.object,
                 at,
+                yaw: intent.yaw,
             });
         };
         match self.state {
@@ -181,6 +195,7 @@ impl Gadget for Vacuum {
                     velocity: intent.look() * speed,
                 });
                 cx.happens(Item::Vacuum, Moment::Fires, at);
+                self.shot = Some(parcel);
                 self.state = State::Cooling(COOLS * cx.tuning.wait);
             }
             State::Howling(parcel, speed, left) => {
@@ -188,6 +203,15 @@ impl Gadget for Vacuum {
                 self.warn(input, cx, parcel, speed, left - STEP);
                 self.state = State::Howling(parcel, speed, left - STEP);
             }
+        }
+    }
+
+    fn landed(&mut self, load: Load, at: Vec3) {
+        if let Some(parcel) = self.shot
+            && load == Load::Furniture(parcel)
+        {
+            self.shot = None;
+            self.bursts = Some(at);
         }
     }
 

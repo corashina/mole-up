@@ -8,15 +8,16 @@ use crate::Event;
 
 /// The hit looks this far around for the house, in metres.
 const NEAR: f32 = 1.5;
-/// Joules that knock out a piece with joints of one kilonewton. Strong walls take more, but less than
-/// their full share, or brick houses would hardly break.
-const TOUGHNESS: f32 = 18.0;
+/// Joules that knock out a piece with joints of one kilonewton, in a house with a toughness of 1.
+/// Strong walls take more, but less than their full share, or brick houses would hardly break.
+const TOUGHNESS: f32 = 100.0;
 const STRONG: f32 = 0.7;
-/// Very heavy things waste most of their energy: they break no more than this many joules would.
+/// Very heavy things waste most of their energy: they break no more than this many joules would. It
+/// is less in a house that is not tough, see [`Collapse::holds`].
 const MOST: f32 = 12_000.0;
-/// The piece in the middle goes out for this share of what it costs, so that every rock makes a
-/// hole. Only a chimney takes more than one.
-const FIRST: f32 = 0.1;
+/// The piece in the middle goes out for this share of what it costs, or less in a house that is not
+/// tough. One rock makes a hole in the first house, and only cracks the walls of a later one.
+const FIRST: f32 = 0.3;
 /// From 0 to 1, how much farther a hit reaches into the house than along the wall.
 const DEEP: f32 = 0.5;
 /// Share of the energy that a hit piece flies away with, and its fastest speed in metres per
@@ -47,24 +48,42 @@ impl Collapse {
             return false;
         };
         let direction = direction.normalize_or(-Vector::Y);
-        self.shove_furniture(at, direction, energy);
+        self.shove_furniture(at, direction, energy, events);
         if !self.standing(start) {
             self.push_rubble(self.pieces[start].body, direction, energy * ON_RUBBLE);
             return self.world.bodies[self.pieces[start].body].mass() < LIGHT;
         }
 
         let cost = self.cost(start);
-        if energy < cost * FIRST {
+        if energy < cost * FIRST * self.toughness(start).min(1.0) {
+            self.repaint(start);
             for l in self.first_link[start]..self.first_link[start + 1] {
                 let damage = &mut self.bonds[self.links[l].bond].damage;
                 *damage = (*damage + energy / cost).min(0.95);
             }
             return false;
         }
-        let useful = energy / (1.0 + energy / MOST);
+        let useful = energy / (1.0 + energy / (MOST * self.holds(start)));
         let (out, spare) = self.knocked_out(start, at, direction, useful);
+        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
+        for group in self.open(&out, spare, events) {
+            let body = self.pieces[group[0]].body;
+            let share = self.world.bodies[body].mass() / mass;
+            self.push_rubble(body, direction, energy * share * CARRIED);
+        }
+        true
+    }
+
+    /// Takes pieces out of the house, and cracks the edge of the hole with the `spare` joules.
+    /// Returns the pieces that stay together, for each chunk.
+    pub(super) fn open(
+        &mut self,
+        out: &[usize],
+        spare: f32,
+        events: &mut Vec<Event>,
+    ) -> Vec<Vec<usize>> {
         let mut is_out = vec![false; self.pieces.len()];
-        for &i in &out {
+        for &i in out {
             is_out[i] = true;
         }
         let mut broken = Vec::new();
@@ -85,22 +104,21 @@ impl Collapse {
         for &bond in &broken {
             let bond = self.structure.bonds[bond];
             let edge = if is_out[bond.a] { bond.b } else { bond.a };
+            let toughness = self.toughness(edge);
             for l in self.first_link[edge]..self.first_link[edge + 1] {
                 let state = &mut self.bonds[self.links[l].bond];
-                let force = (0.3 + spare / (state.strength * 1e-3 * TOUGHNESS)).min(CRACKED);
+                let force =
+                    (0.3 + spare / (state.strength * 1e-3 * TOUGHNESS * toughness)).min(CRACKED);
                 state.damage = state.damage.max(force);
             }
         }
         self.report_cracks(&broken, events);
-        let mass: f32 = out.iter().map(|&i| self.structure.pieces[i].mass).sum();
-        for group in self.groups(|i| is_out[i]) {
-            self.let_go(&group, events);
-            let body = self.pieces[group[0]].body;
-            let share = self.world.bodies[body].mass() / mass;
-            self.push_rubble(body, direction, energy * share * CARRIED);
+        let groups = self.groups(|i| is_out[i]);
+        for group in &groups {
+            self.let_go(group, events);
         }
         self.check_support = true;
-        true
+        groups
     }
 
     /// Shoves a fallen piece.
@@ -110,17 +128,23 @@ impl Collapse {
 
     /// The piece at a point, standing or fallen.
     pub(super) fn piece_at(&self, at: Vector) -> Option<usize> {
-        self.piece_within(at, NEAR)
+        self.piece_within(at, NEAR, |_| true)
     }
 
-    /// The closest piece that is not farther away than `reach`.
-    pub(super) fn piece_within(&self, at: Vector, reach: f32) -> Option<usize> {
+    /// The closest piece of this kind that is not farther away than `reach`.
+    pub(super) fn piece_within(
+        &self,
+        at: Vector,
+        reach: f32,
+        wanted: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         // Footings are in the ground, so a hit on the edge of the lawn goes for the wall. Low
         // rubble does not catch anything.
         let above = |_: ColliderHandle, c: &Collider| {
             let number = c.user_data as usize;
             let piece = self.structure.pieces.get(number);
             piece.is_some_and(|p| p.kind != PartKind::Footing && !self.crumbled(number))
+                && wanted(number)
         };
         let w = &self.world;
         let pipeline = w.broad_phase.as_query_pipeline(
@@ -143,14 +167,25 @@ impl Collapse {
         self.cost_of(i, |b| b.strength)
     }
 
+    /// How tough the house is that a piece belongs to.
+    fn toughness(&self, piece: usize) -> f32 {
+        self.structure.toughness[self.structure.pieces[piece].owner.index()]
+    }
+
+    /// Share of a very large blow that still counts. One rock opens a weak house, but one piano must
+    /// not flatten it.
+    pub(super) fn holds(&self, piece: usize) -> f32 {
+        self.toughness(piece).min(1.0).sqrt()
+    }
+
     fn cost_of(&self, i: usize, strength: impl Fn(&super::BondState) -> f32) -> f32 {
         let joined = self.links(i).iter().filter(|l| l.stiffness > 0.0);
         let joints: f32 = joined.map(|l| strength(&self.bonds[l.bond])).sum();
-        TOUGHNESS * libm::powf(joints * 1e-3, STRONG) * self.firmness(i)
+        TOUGHNESS * self.toughness(i) * libm::powf(joints * 1e-3, STRONG) * self.firmness(i)
     }
 
     /// The pieces that a hit takes out, from the middle outwards, and the energy left after them.
-    fn knocked_out(
+    pub(super) fn knocked_out(
         &self,
         start: usize,
         at: Vector,
@@ -183,7 +218,7 @@ impl Collapse {
         }
     }
 
-    fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
+    pub(super) fn push_rubble(&mut self, body: RigidBodyHandle, direction: Vector, energy: f32) {
         if body == self.base {
             return;
         }

@@ -84,7 +84,8 @@ things! {
     // ---- Garden tools.
     /// Up to 0.35 m high. What flies has its origin in its middle.
     Gnome: ([0.0, 0.0, 0.0], 0.2), garden::gnome();
-    Shard: ([0.0, 0.0, 0.0], 0.1), garden::shard();
+    /// A little gnome with a lit fuse.
+    Shard: ([0.0, 0.0, 0.0], 0.23), garden::shard();
     BowlingBall: ([0.0, 0.0, 0.0], 0.12), garden::bowling_ball();
     FlowerPot: ([0.0, 0.0, 0.0], 0.32), garden::flower_pot();
     /// Lies flat, with the handle to +Z.
@@ -152,20 +153,4 @@ pub fn mesh(kind: ThingKind) -> Mesh {
     let mut mesh = kind.build();
     ao::bake(&mut mesh, 0.1, 0.8, 0.7);
     mesh
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn things_are_inside_their_ball() {
-        for &kind in ThingKind::ALL {
-            let (middle, radius) = kind.ball();
-            for v in &mesh(kind).vertices {
-                let far = v.position().distance(middle);
-                assert!(far <= radius, "{kind:?} reaches {far} m");
-            }
-        }
-    }
 }

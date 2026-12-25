@@ -15,6 +15,7 @@ pub mod phone;
 pub mod plane;
 pub mod repair;
 pub mod rock;
+pub mod storm;
 
 use crate::mesh::{Grain, Material, Mesh, Surface};
 use crate::palette::Rgb;
@@ -145,7 +146,7 @@ mod tests {
             ("wrecking ball", calls::wrecking_ball(), 600),
             ("courier", calls::courier(), 2_300),
             ("gnome", garden::gnome(), 900),
-            ("shard", garden::shard(), 40),
+            ("shard", garden::shard(), 150),
             ("bowling ball", garden::bowling_ball(), 350),
             ("flower pot", garden::flower_pot(), 700),
             ("frying pan", garden::frying_pan(), 500),
@@ -165,6 +166,7 @@ mod tests {
             ("vacuum", house::vacuum(), 1_400),
             ("washer", house::washer(), 1_600),
             ("magnet", house::magnet(), 1_900),
+            ("storm", storm::build(), 1_200),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

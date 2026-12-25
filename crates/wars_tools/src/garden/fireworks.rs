@@ -3,6 +3,7 @@
 //! plane. When a plane comes into sight, they go there at once.
 
 use glam::Vec3;
+use wars_core::BurstKind;
 
 use super::{Wait, pass, touches};
 use crate::{
@@ -16,7 +17,7 @@ const TURN: f32 = 1.2;
 const PITCH: [f32; 2] = [0.0, 1.4];
 /// Seconds of burning fuse, which warn the other side, and until the box is full again.
 const FUSE: f32 = 1.5;
-const LOAD: f32 = 31.0;
+const LOAD: f32 = 85.0;
 const ROCKETS: u32 = 6;
 /// Seconds between two rockets.
 const PAUSE: f32 = 0.3;
@@ -60,6 +61,11 @@ impl Rocket {
                 cx.effects.push(Effect::ScarePlane {
                     owner: cx.owner.other(),
                 });
+                cx.orders.push(Order::Burst {
+                    kind: BurstKind::Stars,
+                    owner: cx.owner,
+                    at: self.at,
+                });
                 cx.happens(Item::Fireworks, Moment::Stopped, self.at);
                 return false;
             }
@@ -84,11 +90,23 @@ impl Rocket {
             });
         }
         if near {
-            cx.orders.push(Order::KnockOver { who: target });
+            let flat = Vec3::new(self.velocity.x, 0.0, self.velocity.z);
+            cx.orders.push(Order::KnockOver {
+                who: target.into(),
+                push: flat.normalize_or_zero() * 3.4 + Vec3::Y * 4.0,
+            });
         }
         self.at = wall.unwrap_or(end);
         let goes_off = wall.is_some() || near || over(self.left);
         if goes_off {
+            // At a wall the simulation lets it go off.
+            if wall.is_none() {
+                cx.orders.push(Order::Burst {
+                    kind: BurstKind::Stars,
+                    owner,
+                    at: self.at,
+                });
+            }
             cx.happens(Item::Fireworks, Moment::Works, self.at);
         }
         !goes_off

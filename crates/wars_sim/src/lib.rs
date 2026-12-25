@@ -23,10 +23,13 @@
 mod animals;
 mod board;
 mod builder;
+mod burst;
 mod collapse;
+mod doll;
 mod event;
 mod flood;
 mod missile;
+mod people;
 mod person;
 mod random;
 mod sim;
@@ -38,7 +41,9 @@ mod structure;
 
 pub use board::Board;
 pub use builder::SimBuilder;
-pub use collapse::{Furniture, Hole, RoomState, RoomStatus};
+pub use burst::Burst;
+pub use collapse::{Furniture, Hole, RoomState, RoomStatus, Whirl};
+pub use doll::{Blow, Build, Doll, Limb};
 pub use event::{Event, Strain};
 pub use flood::Flood;
 pub use missile::{Flying, Missile, MissileKind, Strike};
@@ -50,7 +55,7 @@ pub use soil::{CELL, Soil};
 pub use soil_mesh::{SoilCorner, SoilMesh};
 pub use solid::{Hold, Solid};
 pub use structure::Piece;
-pub use wars_core::{Owner, Parcel};
+pub use wars_core::{BurstKind, Owner, Parcel, Who};
 
 /// Length of one simulation step in seconds.
 pub const STEP: f32 = 1.0 / 60.0;

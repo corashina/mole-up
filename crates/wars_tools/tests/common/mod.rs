@@ -4,7 +4,9 @@
 pub use wars_core::Owner;
 use wars_core::Parcel;
 use wars_levels::Plot;
-use wars_sim::{Board, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike};
+use wars_sim::{
+    Board, Burst, BurstKind, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike, Whirl,
+};
 use wars_tools::{
     Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
     STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
@@ -14,6 +16,12 @@ pub const YOU: Owner = Owner::You;
 pub const THEM: Owner = Owner::Neighbour;
 
 pub struct Houses<'a>(&'a Sim);
+
+impl<'a> Houses<'a> {
+    pub fn of(sim: &'a Sim) -> Self {
+        Self(sim)
+    }
+}
 
 impl World for Houses<'_> {
     fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
@@ -26,6 +34,10 @@ impl World for Houses<'_> {
 
     fn furniture(&self, near: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
         self.0.parcel(self.0.furniture_near(near, reach)?)
+    }
+
+    fn ahead(&self, eye: Vec3, look: Vec3, reach: f32) -> Option<(Parcel, Vec3)> {
+        self.0.parcel(self.0.furniture_ahead(eye, look, reach)?)
     }
 
     fn corner(&self, side: Owner, near: Vec3) -> Option<Vec3> {
@@ -69,6 +81,8 @@ pub struct Fight {
     pub cracked: bool,
     /// What landed, and whether it hit a house.
     pub hits: Vec<(MissileKind, bool)>,
+    /// What went off.
+    pub bursts: Vec<BurstKind>,
     /// Balls and the like that the tools sent.
     pub launched: usize,
     pub seconds: f32,
@@ -96,6 +110,7 @@ impl Fight {
         let furniture: Vec<_> = furniture
             .map(|b| Furniture {
                 hangs: b.hangs.map(|at| at.to_array().into()),
+                name: b.name,
                 ..Furniture::new(b.middle.to_array(), b.yaw, b.half.to_array(), b.mass)
             })
             .collect();
@@ -121,6 +136,7 @@ impl Fight {
             knocked: 0,
             cracked: false,
             hits: Vec::new(),
+            bursts: Vec::new(),
             launched: 0,
             seconds: 0.0,
         }
@@ -132,7 +148,8 @@ impl Fight {
             for owner in Owner::BOTH {
                 self.people[owner.index()].down = self.sim.down(owner) > 0.0;
             }
-            self.sim.set_neighbour(Some(self.people[1].feet()));
+            self.sim
+                .stand_at(Owner::Neighbour, Some(self.people[1].feet()), 0.0);
             self.tools.step(&self.people, &[], &Houses(&self.sim));
             for order in self.tools.orders() {
                 match *order {
@@ -158,7 +175,9 @@ impl Fight {
                             velocity,
                         });
                     }
-                    Order::Carry { object, at } => self.sim.hold_furniture(object.into(), at),
+                    Order::Carry { object, at, yaw } => {
+                        self.sim.hold_furniture(object.into(), at, yaw);
+                    }
                     Order::Drop { object } => self.sim.drop_furniture(object.into()),
                     Order::Give { from: THEM, coins } => self.given += coins,
                     Order::Strike {
@@ -191,6 +210,23 @@ impl Fight {
                         to,
                     } => self.sim.undermine(side, corner, from, to),
                     Order::Bite { at, direction } => self.sim.bite(at, direction),
+                    Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                    Order::Eat {
+                        at,
+                        radius,
+                        seconds,
+                    } => self.sim.eat(at, radius, seconds),
+                    Order::Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    } => self.sim.whirl(Whirl {
+                        at,
+                        radius,
+                        height,
+                        speed,
+                    }),
                     _ => {}
                 }
             }
@@ -215,9 +251,18 @@ impl Fight {
             for event in self.sim.events() {
                 match *event {
                     Seen::Stopped { board, .. } => self.tools.bumped(board, Load::Rock),
+                    Seen::Burst { kind, at, .. } => {
+                        self.bursts.push(kind);
+                        self.tools.went_off(kind, at);
+                    }
                     Seen::Cracking { .. } => self.cracked = true,
-                    Seen::Hit { kind, material, .. } => {
+                    Seen::Hit {
+                        kind, at, material, ..
+                    } => {
                         self.hits.push((kind, material.is_some()));
+                        if let MissileKind::Furniture(parcel) = kind {
+                            self.tools.hit(Load::Furniture(parcel), at);
+                        }
                     }
                     _ => {}
                 }
@@ -253,6 +298,22 @@ impl Fight {
         self.run(seconds);
         self.people[who.index()].intent.fire = false;
         self.run(STEP);
+    }
+
+    /// Puts a thing from your house into your catapult, wherever it is.
+    pub fn serve(&mut self, object: usize) {
+        self.sim
+            .hold_furniture(object, Vec3::new(-4.0, 1.0, 5.0), 0.0);
+        self.sim.drop_furniture(object);
+        let person = &mut self.people[0];
+        person.eye = Vec3::new(-4.0, 1.6, 6.8);
+        person.intent.lifts = true;
+        self.look(YOU, Vec3::new(-4.0, 1.0, 5.0));
+        for act in [true, false, true, false] {
+            self.people[0].intent.act = act;
+            self.run(STEP);
+        }
+        assert_eq!(self.tools.waiting(YOU, Item::Catapult).count(), 1);
     }
 
     /// Puts a person beside their machine, and presses the use key once.

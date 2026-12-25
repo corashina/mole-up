@@ -1,7 +1,8 @@
 {
   "id": "brick_cottage",
   "name": "Brick cottage",
-  "payout": 240,
+  "payout": 300,
+  "toughness": 1.1,
   "blocks": [
     { "id": "cottage", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "z",

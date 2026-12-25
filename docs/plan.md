@@ -44,15 +44,17 @@ You and your neighbour can't stand each other. Destroy their house before they d
 
 ## 2. One fight, start to finish
 
-1. **Look.** You stand in your garden. You see both houses and the neighbour behind the fence.
-2. **Set up.** You place machines in your garden. The neighbour does the same.
+1. **Look.** A short scene shows why the war begins **[T]**: the street, a word from the neighbour, and a rock through your window. Space, E or a click skips it **[C]**. Then you stand behind your house, at the back of the garden **[T]**.
+2. **Set up.** Your machines wait in an open shed there. You carry them to the front garden one by one, and put them down where they aim at the other house **[T]**. The neighbour does the same.
 3. **Attack.** You throw, aim and phone. Damage earns coins at once.
 4. **Defend.** You hear a warning, step aside, repair the house or place a shield.
 5. **Break.** Rooms crack, creak and fall one after the other.
 6. **End.** The house that loses 70% first has lost. You watch the last fall, then you get your coins.
 
 Rules that follow from this **[C]**
-- The neighbour does not attack in the first 10 seconds.
+- The battle begins when you attack, or when everything of yours stands in the front garden. Whoever waits has 20 seconds, and 14 more for each machine. Until then the neighbour does not attack.
+- People carry a machine over their head and walk at three quarters of their usual speed. Whoever falls over drops it. A machine works, and can break, once it stands in the front garden.
+- After "start again" there is no scene.
 - "Destroyed" counts fallen parts by weight, for each house separately. Repairs don't lower the number.
 - If both houses pass 70% in the same fall, you win.
 - After a knock-down of 3 seconds, a person can't be knocked over again for 3 seconds.
@@ -73,7 +75,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 - A rock makes a hole where it hits **[T]**.
 - A room falls only when its own support is gone. The other rooms stay up **[T]**.
-- Furniture falls separately when its floor goes **[T]**. Lamps and pictures fall when their ceiling or wall goes. Nothing breaks them **[T]**.
+- Furniture falls separately when its floor goes **[T]**. Lamps and pictures fall when their ceiling or wall goes. They don't break easily **[T]**, but hard hits destroy them for good, and then nobody can use them **[T]**. A fridge stands one catapult stone and not two **[C]**.
 - A fallen piece of a wall, floor or roof crumbles into low rubble once it lies still. Things fly over the rubble, so the front of a house does not shield the back **[T]**.
 - Before a room falls, it cracks and creaks for at least 1.5 seconds **[C]**.
 
@@ -93,7 +95,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take five tools into a fight. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal: one square for each tool, in groups, with a strip that says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
+You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
 Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
 
 **The more advanced and expensive a tool is, the more it does by itself [T].**
@@ -102,19 +104,22 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 |---|---|---|
 | You aim | Everything in the hand, and the giant slingshot | Aim and shoot **[T]** |
 | You load, it fires | Catapult (stones **[T]**), potato cannon (potatoes), fireworks (rockets) | Walk over the things that lie in your garden to pick them up **[T]**. You carry four at most. Press a key at the machine to put them in **[C]** |
+| You feed it from your house | Catapult, giant slingshot, potato cannon | Take a fridge or anything else from your own house in both arms and put it in **[T]** |
 | It does everything | Tennis ball machine, lawnmower, washing machine, laser, magnet | Press a key once to switch it on **[C]** |
 
+- Everything that stands or hangs in your house can be ammunition **[T]**. Each thing has its own size and weight **[T]**. A heavy one makes a larger hole, and you walk slower with it **[C]**. You carry one at a time, and can also throw it a few metres **[C]**. The catapult takes everything, the slingshot up to 110 kg, and the cannon small things up to 30 kg **[C]**. Things fly before stones do **[C]**.
 - Machines that work by themselves fire over time at random places of the other house **[T]**. The cannon goes for a machine now and then **[C]**.
-- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 3% with the catapult, 3.5% with the cannon, the fireworks or the lawnmower, 4.5% with the washing machine and 5.5% with the laser. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
+- A dearer machine breaks more in a minute **[T]**. Measured on all ten houses, a usual minute with one machine costs a whole house about 1.5% with the catapult, 2.5% with the fireworks or the washing machine, 3% with the lawnmower and 8% with the laser. The cannon also shoots at machines and people, and breaks 1%. A damaged house loses more. The tennis ball machine and the magnet break little and disturb the neighbour instead **[C]**.
+- Houses get tougher from fight to fight, because the tools get stronger **[C]**. The first one is a wreck that rocks can bring down. Later a rock only cracks a wall. Measured with scripted players: an average one needs 5 to 6 minutes for a fight, and 4.5 to 5.5 minutes together with the family.
 
 ### 5.1 The first six
 
 | Tool | How you use it | What it does | How to stop it |
 |---|---|---|---|
 | Rocks | In the hand. Hold the button to throw farther | A small hole. Knocks a person over. No limit | Step aside, or a mattress |
-| Catapult | Machine. You put stones in, up to 4. 32 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall | Break the machine |
-| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 9.5 s to fill | Flies fast and straight. Good against machines, windows and people | Mattress |
-| Laser | Machine. You switch it on. Burns for 4 s, then cools for 52 s | Cuts a line. Good for cutting off a wall or a support | A mirror sends it back |
+| Catapult | Machine. You put stones in, up to 4. 75 s between shots | A heavy stone over the fence and over shields. Breaks a large hole in a roof or wall, and the shock throws people over | Break the machine |
+| Potato cannon | Machine. You put potatoes in, up to 5 loads. 3 quick shots for each load, then 50 s to fill | Flies fast and straight. Good against machines, windows and people. Leaves a stinking gas **[T]**: whoever is in it coughs and has no hand free | Mattress |
+| Laser | Machine. You switch it on. Burns for 4 s, then cools for 100 s | Cuts a line, and the embers go on eating the wall. Good for cutting off a wall or a support | A mirror sends it back |
 | Plane by phone | Phone. Costs coins. Comes after 10 s | Drops a piano or a bathtub on the place you marked. The largest hit | Watch the shadow and leave. A firework can hit the plane |
 | Moles | Let them go at the fence. 20 s to arrive | Dig away the ground under one corner. Molehills show their way | A rock or a hose next to the molehill sends them home |
 
@@ -122,19 +127,19 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 
 | Group | Tool | What makes it different |
 |---|---|---|
-| By hand | Garden gnomes | Fly badly, but break into many small hits |
-| | Bowling ball | Rolls through doors and knocks out supports |
-| | Boomerang frying pan | Comes back. Catch it, or it hits you |
-| Garden | Giant slingshot | Shoots any object that you pick up |
-| | Fireworks | Many small bangs. The only thing that stops a plane |
-| | Runaway lawnmower | Drives through the garden and into walls and machines |
-| | Hose | Makes walls soft for a time, so the next hit breaks more |
+| By hand | Garden gnomes | Burst in mid-air into eight little gnomes with lit fuses, and each of them explodes **[T]** |
+| | Bowling ball | Rolls through doors and knocks out supports. Then it explodes inside the house |
+| | Boomerang frying pan | Rings like a gong, which cracks the wall and breaks glass. Comes back. Catch it, or it hits you |
+| Garden | Giant slingshot | Shoots any object that you pick up. Its own flower pots burst into pollen, which makes people sneeze and fall over |
+| | Fireworks | Many coloured stars. The only thing that stops a plane |
+| | Runaway lawnmower | Drives through the garden and into walls and machines. In the end its engine blows up |
+| | Hose | Pickle juice, an acid **[T]**: eats holes, and makes walls soft for a time, so the next hit breaks more |
 | | Leaf blower | Sends light things back over the fence |
-| From the house | Vacuum cleaner | Sucks in your own furniture and shoots it |
-| | Jumping washing machine | Hops to their house and shakes a room until it cracks |
+| From the house | Vacuum cleaner | Sucks in your own furniture and shoots it, with a bag of dust that bursts there |
+| | Jumping washing machine | Hops to their house and shakes a room until it cracks. Then foam gushes out, and people slip on it |
 | | Tennis ball machine | Keeps the neighbour on the ground for a while, then fills for 42 s |
-| | Giant magnet | Pulls metal tools over the fence |
-| By phone | Crane with a wrecking ball | Swings three times. You choose the height |
+| | Giant magnet | Strikes metal with lightning, and pulls it over the fence |
+| By phone | Crane with a wrecking ball | Swings three times, and every hit shakes the whole wall. You choose the height |
 | | Water truck | Floods the garden. Soft ground lets the house sink |
 | | Pizza delivery | The neighbour goes to the door for 8 seconds |
 | Animals | Dog | Steals a tool or a repair plank |
@@ -142,6 +147,7 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | | Bees | Chase the neighbour out of one room |
 
 **Rules for every tool [C]**
+- Each tool has an effect of its own: an explosion, a gas, an acid or something else that nobody mixes up **[T]**. The strong effects come with long waits **[T]**. The list is `BurstKind` in `wars_core` and `CloudKind` in `wars_tools`.
 - Each tool has one clear use and one clear answer to it.
 - An attack that breaks more than a small hole gives a warning of at least 2 seconds, with sound and picture.
 - Both sides use the same tools with the same rules.
@@ -155,7 +161,7 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | Mattress | Stops things that fly. Tears after five hits | [T] mattress, [C] numbers |
 | Mirror | Sends a laser back. A rock breaks it | [T] mirror, [C] the rest |
 
-A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your five places **[C]**.
+A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your ten places **[C]**.
 
 ## 6. Money and the shop
 
@@ -224,7 +230,7 @@ The limits stay as they are in `tests/web/budgets.json`.
 | `wars_sim` | Changes: two houses, breaking by room, furniture, a person who walks, damage for each side |
 | `wars_tools` (new) | Every tool, shield and repair, as rules without a browser |
 | `wars_rival` (new) | The neighbour: decides what to do. Reuses the way finding of `mole_guards` |
-| `wars_gear` | Changes: shop, coins, saves, the five places |
+| `wars_gear` | Changes: shop, coins, saves, the ten places |
 | `wars_levels` | Changes: ten equal houses, ten neighbours, one plot for two houses |
 | `wars_homes`, `wars_art`, `wars_render` | Stay. New: machines, tools, hands, more detail |
 | `wars_feel` | Keeps camera and slow motion |

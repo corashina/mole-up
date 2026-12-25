@@ -18,6 +18,8 @@ pub struct Neighbour {
     pub brings: Vec<String>,
     /// A hint at their weak point.
     pub hint: String,
+    /// What they shout over the fence before the first rock flies.
+    pub quarrel: String,
 }
 
 /// Everything the shop sells.
@@ -26,6 +28,8 @@ pub struct Neighbour {
 pub struct Stock {
     /// Tools that a player takes into a fight. Rocks and shields need no place.
     pub places: usize,
+    /// How many of them can be machines, because the garden has no more room.
+    pub machines: usize,
     /// In the order of the shelves.
     pub goods: Vec<Goods>,
 }
@@ -39,7 +43,8 @@ pub struct Goods {
     pub name: String,
     /// What it does to the house, the neighbour or their machines.
     pub about: String,
-    /// What the player does to use it. It names no key, because players can change the keys.
+    /// What the player does to use it. For a key it holds a
+    /// name in braces, such as `{grandpa}`, because players can change the keys.
     pub how: String,
     pub kind: GoodsKind,
     /// 0 for what every player has from the start.
@@ -65,6 +70,8 @@ pub enum GoodsKind {
     Animal,
     /// Protects the house. Needs none of the places.
     Shield,
+    /// A relative who helps in the fight. Needs none of the places either.
+    Family,
 }
 
 /// A better version of a tool. It counts instead of the ones before it, not on top of them.
@@ -168,6 +175,9 @@ pub(crate) fn shop_problems(campaign: &Campaign) -> Vec<String> {
         }
         if one.hint.chars().count() > 60 {
             found.push(format!("{}: the hint is too long", one.house));
+        }
+        if !(1..=50).contains(&one.quarrel.chars().count()) {
+            found.push(format!("{}: the quarrel is empty or too long", one.house));
         }
     }
     found

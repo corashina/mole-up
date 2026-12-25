@@ -31,6 +31,33 @@ Milliseconds for one picture of 1280 x 720, drawn by the processor in Chromium (
 
 The triangles are from 9 places in 16 directions each, with the brick cottage and the garden shed. Clouds are painted on the sky now, so their models are gone.
 
+## Weather
+
+`Frame::air` changes the light, and `Frame::storms` adds what somebody ordered by phone. All of it shows at both levels. Air without weather gives the same picture as before, to the pixel.
+
+| Effect | Where | Cost |
+|---|---|---|
+| Overcast sky, softer sun, closer fog, a soft flash | `look` in `wars_render/src/weather.rs`, a few numbers for each picture | none |
+| Clouds that close the sky, fog in the sky | `shader.rs`, sky | none |
+| Wet ground and roofs, puddles that show the sky | `shader.rs`, solid | one texture read for each pixel of wet lawn |
+| Snow on what faces up | `shader.rs`, solid | none |
+| No rain, wet or snow in a room with a roof | `roof` in `wars_art/src/weather.rs`, up to 8 boxes for each vertex, only when it is wet or white | none that shows |
+| Leaves bend in the wind | `shader.rs`, vertices | none |
+| Rain, snow and rings on the lawn | `wars_art/src/weather.rs`, all from the number of the drop and the time | up to 380 triangles, 1 draw call |
+| Thicker rain under a storm | the same draw call | 110 triangles for each storm |
+| Cloud, bolt and tornado | `wars_art/src/tools/storm.rs`, no shadow | 1,190 triangles and 1 draw call for each storm |
+
+With rain and a storm on each side that is 2,980 triangles and 3 draw calls. A test in `wars_render/src/weather.rs` keeps it below 3,000.
+
+Milliseconds for one picture of 1280 x 720 at the plain level, measured with software drawing like the table above on 2026-12-24, the middle of 7 rounds. Rounds differ by up to 40 ms, so most of these differences mean nothing.
+
+| View | No weather | Rain | Snow | Fog | Rain and two storms |
+|---|---|---|---|---|---|
+| Street, from the garden | 201 | 213 | 194 | 226 | 212 |
+| Both houses from above | 237 | 253 | | | 268 |
+
+A warning on the ground shows through fog, and fog hides what flies less than it hides the houses.
+
 ## What kept it cheap
 
 - **Clouds and cracks come from one texture** (`Sheet` in `texture.rs`, made at load). Computing them for each pixel cost much more.
@@ -47,4 +74,5 @@ The triangles are from 9 places in 16 directions each, with the brick cottage an
 4. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
 5. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
 6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
-7. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.
+7. For weather use `viewer.weather("rain")` with a name from `Weather::id`, and `viewer.storm(false, 18)` for a storm over the neighbour's house 18 seconds after the call. `viewer.storm(false, -1)` ends it.
+8. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.

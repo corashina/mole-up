@@ -6,22 +6,27 @@
 
 mod arsenal;
 mod build;
+mod family;
 mod fight;
 mod guide;
 mod loading;
 mod menus;
+mod opening;
 mod pictures;
+mod settings;
+mod shop;
 mod store;
 mod tools;
 
 use crate::controls::{Binding, GameAction, PlayInput};
 use crate::fight::{FightView, Refusal};
 use crate::guide::{GuideView, Tip};
-use crate::navigation::{Area, Nav, next_focus};
+use crate::navigation::{Area, Nav, arrive, next_focus};
+use crate::opening::OpeningView;
 use crate::screens::{
     Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
 };
-use crate::settings::{Settings, Slider};
+use crate::settings::{Page, Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use fight::FightDisplay;
@@ -29,6 +34,7 @@ use guide::GuideCards;
 use js_sys::{Function, Promise, Reflect};
 use loading::Loading;
 use menus::{Content, Player};
+use opening::Opening;
 use std::cell::RefCell;
 use std::rc::Rc;
 pub use store::LocalStore;
@@ -45,7 +51,9 @@ const STYLE: &str = concat!(
     include_str!("ui.css"),
     include_str!("guide.css"),
     include_str!("fight.css"),
-    include_str!("arsenal.css")
+    include_str!("family.css"),
+    include_str!("arsenal.css"),
+    include_str!("opening.css")
 );
 /// How long the reason why nothing happened stays.
 const REFUSAL_MS: f64 = 2600.0;
@@ -71,6 +79,7 @@ struct State {
     hud: HtmlElement,
     fight: FightDisplay,
     guide: GuideCards,
+    opening: Opening,
     screens: Screens,
     content: Content,
     controls: Controls,
@@ -111,6 +120,7 @@ impl Ui {
         let hud = add_html(&root, "div", "hud")?;
         let fight = FightDisplay::new(&hud)?;
         let guide = GuideCards::new(fight.hints(), fight.messages())?;
+        let opening = Opening::new(&hud, fight.top())?;
         let backdrop = pictures::backdrop(&root)?;
         // Below the menus, so that the player can still pause or leave.
         let loading = Loading::new(&root)?;
@@ -128,6 +138,7 @@ impl Ui {
             hud,
             fight,
             guide,
+            opening,
             screens: Screens::default(),
             content: Content {
                 mode: Mode::default(),
@@ -135,7 +146,9 @@ impl Ui {
                 free: Player::default(),
                 shop: Shop::default(),
                 free_shop: Shop::default(),
-                looks_for: None,
+                shelf: None,
+                looks_at: None,
+                page: Page::default(),
                 arsenal: Vec::new(),
                 planks: None,
                 just_bought: None,
@@ -255,6 +268,21 @@ impl Ui {
             let layout = &state.content.layout;
             state.guide.show(view, &settings.controls, layout)
         });
+    }
+
+    /// Shows the scene before a fight, or how long both sides still get ready.
+    pub fn show_opening(&self, view: OpeningView<'_>) {
+        self.with(|state| {
+            let Content {
+                settings, layout, ..
+            } = &state.content;
+            state.opening.show(view, &settings.controls, layout)
+        });
+    }
+
+    /// Forgets all keys and mouse buttons, also those that are still down.
+    pub fn forget_input(&self) {
+        self.read(|state| state.input.clear());
     }
 
     /// Everything the player asked for since the last call.
@@ -468,7 +496,9 @@ impl State {
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
         self.content.mode = self.screens.mode();
-        self.content.looks_for = self.screens.looks_for().map(str::to_owned);
+        self.content.shelf = self.screens.shelf();
+        self.content.looks_at = self.screens.looks_at().map(str::to_owned);
+        self.content.page = self.screens.page();
         self.content.listening = self.screens.listening();
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);
@@ -531,7 +561,15 @@ impl State {
         let current = self.screens.focus().unwrap_or(0);
         match nav {
             Nav::Back => return self.run(Command::Back),
-            Nav::Activate => return self.activate(current),
+            Nav::Activate => {
+                // Pressed again, the chosen one leads on to what the player can do with it.
+                let mut choices = self.controls.choices.iter();
+                let on = choices.find(|choice| choice.chosen == current);
+                return match on.and_then(|choice| choice.then) {
+                    Some(next) => self.focus(next),
+                    None => self.activate(current),
+                };
+            }
             Nav::Left | Nav::Right => {
                 if let Some((_, Control::Slide(slider))) = self.controls.list.get(current) {
                     return self.step_slider(current, *slider, nav == Nav::Right);
@@ -540,7 +578,10 @@ impl State {
             Nav::Up | Nav::Down => {}
         }
         let areas = self.areas()?;
-        self.focus(next_focus(&areas, current, nav).unwrap_or(current))
+        let next = next_focus(&areas, current, nav).unwrap_or(current);
+        let (next, chooses) = arrive(&self.controls.choices, current, next);
+        self.focus(next)?;
+        if chooses { self.activate(next) } else { Ok(()) }
     }
 
     /// Where the controls would be if the window had room for everything. Otherwise the ones that
@@ -561,8 +602,12 @@ impl State {
                 {
                     -above
                 }
-                Some((.., below)) => *below,
-                None => 0.0,
+                Some((scroller, _, below))
+                    if r.bottom() > scroller.get_bounding_client_rect().bottom() =>
+                {
+                    *below
+                }
+                _ => 0.0,
             };
             let edges = [r.left(), r.top() + down, r.right(), r.bottom() + down];
             Area(edges.map(|edge| edge as f32))
@@ -817,7 +862,7 @@ impl State {
                 let Some(tool) = tools.find(|one| key.is_some() && one.key == key) else {
                     return Ok(false);
                 };
-                let pick = Pick::Tool(tool.tool.tool);
+                let pick = Pick::Tool(tool.tool);
                 event.prevent_default();
                 self.run(Command::Take(pick))?;
                 return Ok(true);

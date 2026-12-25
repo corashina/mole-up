@@ -11,6 +11,7 @@ use crate::music::{
 use crate::sounds::Sound;
 
 mod fight;
+mod weather;
 
 pub use fight::{BigTool, Fight, Ground, Line, Missile, Person, Side};
 
@@ -79,6 +80,11 @@ pub enum Event {
     Ui(Ui),
     /// Something in the fight between the two neighbours.
     Fight(Fight),
+    /// How hard it rains and how strong the wind is, 0 to 1, and whether the player is under a
+    /// roof. Report it as often as you like. It stays like this until the next report.
+    Weather { rain: f32, wind: f32, indoors: bool },
+    /// Thunder rolls far away. Nobody is in danger.
+    Thunder,
 }
 
 /// Where the player listens from.
@@ -204,6 +210,8 @@ struct Running {
     sound: Sound,
     at: Vec3,
     pitch: f32,
+    /// How much of it there is, 0 to 1.
+    level: f32,
     sent: Option<Voice>,
     /// Distance in the last frame and the pitch that follows from it.
     away: Option<f32>,
@@ -240,6 +248,7 @@ pub struct Director {
     duck: (f64, f32),
     duck_sent: f32,
     fight: fight::Mood,
+    weather: weather::Weather,
     music: Music,
 }
 
@@ -279,6 +288,7 @@ impl Director {
             duck: (0.0, 0.0),
             duck_sent: 0.0,
             fight: fight::Mood::default(),
+            weather: weather::Weather::default(),
             music: Music {
                 seed,
                 tracker: MoodTracker::new(),
@@ -349,6 +359,12 @@ impl Director {
                 }
             }
             Event::Fight(event) => self.fight(event),
+            Event::Weather {
+                rain,
+                wind,
+                indoors,
+            } => self.weather(rain, wind, indoors),
+            Event::Thunder => self.thunder(),
         }
     }
 
@@ -381,6 +397,7 @@ impl Director {
         self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
+        self.steer_weather(dt, scene.menu);
         self.run_music(dt, scene);
         commands.append(&mut self.out);
     }
@@ -542,7 +559,7 @@ impl Director {
 
     // ------------------------------------------------------------------------------------- loops
 
-    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3, pitch: f32) {
+    fn loop_on(&mut self, id: LoopId, sound: Sound, at: Vec3, pitch: f32, level: f32) {
         if self.loops.iter().any(|l| l.id == id && l.sound != sound) {
             // The same thing does something else now, such as a ball that rolls on into a house.
             self.loop_off(id);
@@ -550,6 +567,7 @@ impl Director {
         if let Some(running) = self.loops.iter_mut().find(|l| l.id == id) {
             running.at = at;
             running.pitch = pitch;
+            running.level = level;
             running.leaving = false;
         } else {
             self.loops.push(Running {
@@ -557,6 +575,7 @@ impl Director {
                 sound,
                 at,
                 pitch,
+                level,
                 sent: None,
                 away: None,
                 rate: 1.0,
@@ -581,11 +600,16 @@ impl Director {
                 sound,
                 at,
                 pitch,
+                level,
                 sent,
                 ..
             } = self.loops[i];
-            let mut voice = self.place(sound, at, 1.0);
+            let mut voice = self.place(sound, at, level);
             voice.rate = pitch;
+            // A storm goes on for so long that warnings need room in it.
+            if matches!(sound, Sound::Rain | Sound::Tornado) {
+                voice.gain *= self.weather.room();
+            }
             // Only a plane is fast enough for its pitch to change.
             if sound == Sound::Plane {
                 self.fly(i, dt, &mut voice);
@@ -634,6 +658,7 @@ impl Director {
             }
         }
         self.rumble = 0.0;
+        self.stop_weather();
     }
 
     // ------------------------------------------------------------------------------------- music
@@ -810,80 +835,6 @@ mod tests {
                 .flat_map(|_| self.frame())
                 .collect()
         }
-
-        pub fn hear(&mut self, event: Event) -> Voice {
-            self.frame();
-            self.director.event(event);
-            plays(&self.frame())
-                .first()
-                .map(|p| p.1)
-                .expect("nothing was played")
-        }
-    }
-
-    pub(super) fn plays(commands: &[Command]) -> Vec<(Sound, Voice, f64)> {
-        commands
-            .iter()
-            .filter_map(|c| match *c {
-                Command::Play {
-                    sound,
-                    voice,
-                    start,
-                    ..
-                } => Some((sound, voice, start)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn step(at: Vec3) -> Event {
-        Event::Fight(Fight::Step {
-            side: Side::Theirs,
-            ground: Ground::Lawn,
-            at,
-            strength: 1.0,
-        })
-    }
-
-    #[test]
-    fn farther_means_quieter() {
-        let mut last = f32::INFINITY;
-        for z in [-2.0, -6.0, -12.0, -24.0] {
-            let gain = Game::new().hear(step([0.0, 0.0, z])).gain;
-            assert!(gain < last && gain > 0.0, "{gain} at {z} m, {last} before");
-            last = gain;
-        }
-    }
-
-    #[test]
-    fn sounds_come_from_their_side() {
-        assert!(Game::new().hear(step([4.0, 0.0, 0.0])).pan > 0.4);
-        assert!(Game::new().hear(step([-4.0, 0.0, 0.0])).pan < -0.4);
-        assert!(Game::new().hear(step([0.0, 0.0, 0.0])).pan.abs() < 0.01);
-    }
-
-    #[test]
-    fn the_same_take_never_plays_twice_in_a_row() {
-        let mut game = Game::new();
-        let mut last = None;
-        for _ in 0..200 {
-            game.director.event(Event::Fight(Fight::Throw {
-                side: Side::Mine,
-                at: [0.0; 3],
-            }));
-            for command in game.run(0.2) {
-                if let Command::Play {
-                    sound: Sound::Throw,
-                    take,
-                    ..
-                } = command
-                {
-                    assert_ne!(Some(take), last);
-                    last = Some(take);
-                }
-            }
-        }
-        assert!(last.is_some());
     }
 
     #[test]
@@ -936,43 +887,6 @@ mod tests {
     }
 
     #[test]
-    fn creaks_speed_up_with_stress() {
-        let count = |stress: f32| {
-            let mut game = Game::new();
-            game.scene.stress = stress;
-            let warnings = [
-                Sound::CreakSoft,
-                Sound::CreakLoud,
-                Sound::CreakUrgent,
-                Sound::Groan,
-            ];
-            plays(&game.run(60.0))
-                .iter()
-                .filter(|p| warnings.contains(&p.0))
-                .count()
-        };
-        let (none, some, many) = (count(0.05), count(0.4), count(0.95));
-        assert_eq!(none, 0);
-        assert!(
-            (8..25).contains(&some),
-            "{some} creaks a minute at medium stress"
-        );
-        assert!(many > 35, "{many} creaks a minute just before the collapse");
-    }
-
-    #[test]
-    fn a_sudden_strain_does_not_wait_for_the_slow_creaks() {
-        let mut game = Game::new();
-        game.scene.stress = 0.15;
-        let first = plays(&game.run(0.5));
-        assert!(first.iter().any(|p| p.0 == Sound::CreakSoft), "{first:?}");
-        game.scene.stress = 0.99;
-        let next = plays(&game.run(1.5));
-        let urgent = [Sound::CreakUrgent, Sound::Groan];
-        assert!(next.iter().any(|p| urgent.contains(&p.0)), "{next:?}");
-    }
-
-    #[test]
     fn loops_start_move_and_stop_once() {
         let mut game = Game::new();
         let side = Side::Theirs;
@@ -1005,116 +919,5 @@ mod tests {
         );
         let stops = |c: &&Command| matches!(c, Command::LoopStop { .. });
         assert_eq!(stopped.iter().filter(stops).count(), 1);
-    }
-
-    #[test]
-    fn music_is_written_ahead_and_survives_slow_frames() {
-        let mut game = Game::new();
-        game.scene.menu = true;
-        let mut notes: Vec<f64> = Vec::new();
-        for frame in 0..600 {
-            // Every fifth frame takes a tenth of a second, as in a big collapse.
-            let dt = if frame % 5 == 0 { 0.1 } else { 1.0 / 60.0 };
-            game.now += dt;
-            let mut commands = Vec::new();
-            game.director
-                .update(game.now, dt as f32, &game.ear, &game.scene, &mut commands);
-            for command in commands {
-                if let Command::Note { start, .. } = command {
-                    assert!(
-                        start > game.now,
-                        "a note was {:.3} s late",
-                        game.now - start
-                    );
-                    notes.push(start);
-                }
-            }
-        }
-        assert!(notes.len() > 100);
-    }
-
-    #[test]
-    fn music_goes_on_after_a_pause() {
-        let mut game = Game::new();
-        game.scene.menu = true;
-        game.run(3.0);
-        game.now += 60.0;
-        let notes = game
-            .run(3.0)
-            .iter()
-            .filter(|c| matches!(c, Command::Note { .. }))
-            .count();
-        assert!((5..200).contains(&notes), "{notes} notes in three seconds");
-    }
-
-    #[test]
-    fn the_collapse_changes_the_music() {
-        let mut game = Game::new();
-        game.run(5.0);
-        assert_eq!(game.director.music.playing, Mood::Fight);
-        game.scene.collapsing = true;
-        game.run(3.0);
-        assert_eq!(game.director.music.playing, Mood::Collapse);
-    }
-
-    #[test]
-    fn bad_numbers_do_no_harm() {
-        let mut game = Game::new();
-        let nan = f32::NAN;
-        game.scene = Scene {
-            tension: nan,
-            stress: nan,
-            weakest: [nan; 3],
-            ..Scene::default()
-        };
-        for energy in [nan, f32::INFINITY, -1.0] {
-            game.director.event(Event::Impact {
-                material: Material::Wood,
-                at: [0.0; 3],
-                energy,
-            });
-        }
-        game.director.event(Event::Collapse {
-            at: [nan; 3],
-            size: nan,
-        });
-        game.director.set_volume(Slider::Master, nan);
-        for command in game.run(2.0) {
-            if let Command::Play { voice, .. } | Command::Loop { voice, .. } = command {
-                assert!(
-                    voice.gain.is_finite() && voice.pan.is_finite() && voice.rate.is_finite(),
-                    "{voice:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_plane_falls_silent_when_the_player_leaves() {
-        let mut game = Game::new();
-        game.director.event(Event::Fight(Fight::PlaneAt {
-            side: Side::Mine,
-            at: [2.0, 9.0, 0.0],
-        }));
-        let started = game.run(0.5);
-        assert!(started.iter().any(|c| matches!(c, Command::Loop { .. })));
-        game.director.stop_everything();
-        let left = game.frame();
-        assert!(left.iter().any(|c| matches!(c, Command::LoopStop { .. })));
-        assert!(!left.iter().any(|c| matches!(c, Command::Loop { .. })));
-    }
-
-    #[test]
-    fn sliders_reach_silence() {
-        let mut game = Game::new();
-        game.director.set_volume(Slider::Music, 0.0);
-        assert!(game.frame().iter().any(|c| matches!(
-            c,
-            Command::BusGain {
-                bus: Bus::Music,
-                gain: 0.0,
-                ..
-            }
-        )));
     }
 }

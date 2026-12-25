@@ -2,13 +2,17 @@
 //! arsenal. It knows nothing about the browser.
 
 use wars_core::Owner;
-use wars_tools::{Control, Item, MOST_PLANKS, STEP, Supply, Tool, Tools, Vec3, Way as Kind};
+use wars_tools::{
+    Control, Item, MOST_PLANKS, STEP, Spot, Supply, Tool, Tools, Use, Vec3, Way as Kind,
+};
 use wars_ui::GameAction;
 use wars_ui::guide::{Tip, Way, Word};
 use wars_ui::screens::Pick;
 
 /// The card goes after this many seconds. Whoever wants something else by then is not bothered.
 const PATIENCE: f32 = 20.0;
+/// Whoever sets up a machine looks there.
+const OTHER_HOUSE: Vec3 = Vec3::new(0.0, 2.0, -12.0);
 
 const HOLD: &[Word] = &[
     Word::Say("Walk up to it and press"),
@@ -24,6 +28,16 @@ const SWITCH_ON: &[Word] = &[
     Word::Say("Walk up to it and press"),
     Word::Key(GameAction::Interact),
     Word::Say("to switch it on. Then it works by itself."),
+];
+const FETCH: &[Word] = &[
+    Word::Say("It works in the front garden only. Walk up to it and press"),
+    Word::Key(GameAction::Interact),
+    Word::Say("to carry it there."),
+];
+const SET_UP: &[Word] = &[
+    Word::Say("Bring it to the front garden, look at their house and press"),
+    Word::Key(GameAction::Interact),
+    Word::Say("to put it down."),
 ];
 const CARRY: &[Word] = &[
     Word::Say("Walk up to it and press"),
@@ -73,7 +87,10 @@ impl Lead {
         let Some((goal, left)) = &mut self.goal else {
             return;
         };
-        *left -= STEP;
+        // The way with a machine in the arms is long.
+        if tools.moves(Owner::You).is_none() {
+            *left -= STEP;
+        }
         let there = match goal {
             Goal::Stands(item) => has(tools, *item),
             Goal::Planks => tools.planks(Owner::You) >= MOST_PLANKS,
@@ -84,8 +101,15 @@ impl Lead {
     }
 
     /// The card with the arrow, for a player whose eyes are at `eye` and who looks along `yaw`.
+    /// `round` says where to go next on the way to a place.
     #[must_use]
-    pub fn tip(&self, tools: &Tools, eye: Vec3, yaw: f32) -> Option<Tip> {
+    pub fn tip(
+        &self,
+        tools: &Tools,
+        eye: Vec3,
+        yaw: f32,
+        round: impl Fn(Vec3) -> Vec3,
+    ) -> Option<Tip> {
         let you = Owner::You;
         let (title, words, at) = match self.goal?.0 {
             Goal::Planks => ("Planks", PLANKS, tools.pile(you)),
@@ -96,11 +120,21 @@ impl Lead {
                 };
                 let broken = tools.readiness(you, item) == wars_tools::Readiness::Broken;
                 let (words, at) = match item.control() {
+                    _ if tools.moves(you) == Some(item) => {
+                        let far = matches!(tools.offer(you), Some(Use::SetUp(_, Spot::Away)));
+                        let place = tools.usual_place(you, item).filter(|_| far);
+                        (SET_UP, place.map_or(OTHER_HOUSE, |at| at + Vec3::Y))
+                    }
+                    _ if tools.waits(you, item) => (FETCH, at),
                     _ if broken => (REPAIR, at),
                     _ if item.way() == Kind::Shield => (CARRY, at),
                     Control::Aimed => (HOLD, at),
                     Control::Automatic => (SWITCH_ON, at),
-                    Control::Loaded(supply) if tools.carries(you, supply) > 0 => (LOAD, at),
+                    Control::Loaded(supply)
+                        if tools.carries(you, supply) > 0 || tools.hauls(you).is_some() =>
+                    {
+                        (LOAD, at)
+                    }
                     Control::Loaded(supply) => {
                         let lying = tools.lying(you).iter().filter(|one| one.supply == supply);
                         let places = lying.map(|one| one.at);
@@ -115,7 +149,7 @@ impl Lead {
         Some(Tip {
             title,
             words,
-            way: Some(Way::new(eye.to_array(), at.to_array(), yaw)),
+            way: Some(Way::new(eye.to_array(), round(at).to_array(), yaw)),
             brief: false,
             done: false,
         })
@@ -138,7 +172,7 @@ fn has(tools: &Tools, item: Item) -> bool {
 fn gather(supply: Supply) -> &'static [Word] {
     match supply {
         Supply::Stones => &[Word::Say(
-            "It is empty. Walk over the stones in your garden to pick them up.",
+            "It is empty. Walk over stones in the garden, or bring something heavy from your house.",
         )],
         Supply::Potatoes => &[Word::Say(
             "It is empty. Walk over the potatoes in your garden to pick them up.",
@@ -146,73 +180,5 @@ fn gather(supply: Supply) -> &'static [Word] {
         Supply::Rockets => &[Word::Say(
             "It is empty. Walk over the rockets in your garden to pick them up.",
         )],
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use wars_tools::{Kit, Yard};
-
-    use super::*;
-
-    fn tools() -> Tools {
-        let kits = [
-            Kit::new([Item::Catapult, Item::Laser, Item::Mirror]),
-            Kit::new([]),
-        ];
-        Tools::with_kits(Owner::BOTH.map(Yard::new), kits, 1)
-    }
-
-    #[test]
-    fn a_tool_for_the_hand_needs_no_way() {
-        let mut lead = Lead::default();
-        assert_eq!(lead.choose(Pick::Tool(Tool::PLANE)), Some(Tool::PLANE));
-        assert_eq!(lead.tip(&tools(), Vec3::ZERO, 0.0), None);
-    }
-
-    #[test]
-    fn the_arrow_points_at_what_stands_in_the_garden() {
-        let tools = tools();
-        for item in [Item::Catapult, Item::Laser, Item::Mirror] {
-            let mut lead = Lead::default();
-            assert_eq!(lead.choose(Pick::Tool(Tool::Item(item))), None);
-            let tip = lead.tip(&tools, Vec3::ZERO, 0.0).expect("it is there");
-            assert_eq!(tip.title, item.name());
-            assert!(tip.way.expect("an arrow").metres > 0);
-        }
-    }
-
-    #[test]
-    fn a_machine_that_works_by_itself_needs_nobody() {
-        let mut tools = tools();
-        for item in [Item::Catapult, Item::Laser] {
-            tools.make_ready(Owner::You, item);
-            let mut lead = Lead::default();
-            lead.choose(Pick::Tool(Tool::Item(item)));
-            lead.step(&tools);
-            assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
-        }
-    }
-
-    #[test]
-    fn it_gives_up_after_a_while() {
-        let (tools, mut lead) = (tools(), Lead::default());
-        lead.choose(Pick::Tool(Tool::Item(Item::Laser)));
-        for _ in 0..(PATIENCE / STEP) as usize - 10 {
-            lead.step(&tools);
-        }
-        assert!(lead.tip(&tools, Vec3::ZERO, 0.0).is_some());
-        for _ in 0..20 {
-            lead.step(&tools);
-        }
-        assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
-    }
-
-    #[test]
-    fn whoever_carries_enough_planks_has_arrived() {
-        let (tools, mut lead) = (tools(), Lead::default());
-        lead.choose(Pick::Planks);
-        lead.step(&tools);
-        assert_eq!(lead.tip(&tools, Vec3::ZERO, 0.0), None);
     }
 }

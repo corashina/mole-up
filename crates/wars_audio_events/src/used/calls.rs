@@ -1,4 +1,5 @@
-//! Who comes when somebody phones: the crane, the water truck and the pizza courier.
+//! Who comes when somebody phones: the crane, the water truck and the pizza courier. The storm has
+//! a file of its own, but its phone call is here.
 
 use wars_audio::{BigTool, Fight, Line, Sound};
 use wars_core::Owner;

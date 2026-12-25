@@ -4,8 +4,10 @@
 mod animals;
 mod arms;
 mod calls;
+mod clouds;
 mod garden;
 mod house;
+mod storm;
 
 use wars_audio::{BigTool, Director, Fight, Sound};
 use wars_core::Owner;
@@ -38,9 +40,13 @@ pub enum Hum {
     Magnet,
     Dog,
     Bees,
+    Acid,
+    Gas,
+    Tornado,
+    Downpour,
 }
 
-const HUMS: usize = Hum::Bees as usize + 1;
+const HUMS: usize = Hum::Downpour as usize + 1;
 
 impl Hum {
     fn id(self, owner: Owner) -> usize {
@@ -55,6 +61,7 @@ struct Running {
     sound: Sound,
     at: Vector,
     pitch: f32,
+    level: f32,
 }
 
 /// The last thing that a tool reported.
@@ -117,6 +124,7 @@ impl Used {
                 sound: run.sound,
                 at: run.at.into(),
                 pitch: run.pitch,
+                level: run.level,
             };
             director.event(event.into());
         }
@@ -154,6 +162,7 @@ impl Used {
                 garden::moment(owner, item, moment, at, cx);
                 house::moment(owner, item, moment, at, cx);
                 animals::moment(owner, item, moment, at, cx);
+                storm::moment(owner, item, moment, at, cx);
                 match (item, moment) {
                     (Item::Lawnmower, Moment::Fires) => self.starts(Hum::Mower, owner, at),
                     (Item::FryingPan, Moment::Fires) => self.starts(Hum::Pan, owner, at),
@@ -170,7 +179,9 @@ impl Used {
             garden::hums(self, owner, cx);
             house::hums(self, owner, cx);
             animals::hums(self, &there, owner);
+            clouds::hums(self, owner, cx);
         }
+        storm::hums(self, cx);
     }
 
     fn run(&mut self, hum: Hum, owner: Owner, sound: Sound, at: Vector, pitch: f32) {
@@ -179,6 +190,7 @@ impl Used {
             sound,
             at,
             pitch,
+            level: 1.0,
         });
     }
 

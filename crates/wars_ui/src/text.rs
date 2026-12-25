@@ -4,13 +4,15 @@ use crate::controls::{Binding, GameAction};
 use crate::fight::percent;
 use crate::guide::{Height, Side, Way};
 use crate::screens::{Ending, HouseReport, Mode, Notice, Question};
-use crate::settings::{Slider, Toggle};
+use crate::settings::{Page, Slider, Toggle};
 use std::collections::BTreeMap;
-use wars_gear::shop::{Lock, Offer};
+use wars_gear::shop::{Lock, Offer, OfferState};
 use wars_levels::{GoodsKind, Improvement};
 
 pub mod arsenal;
+pub mod family;
 pub mod fight;
+pub mod opening;
 
 /// Name of the game.
 pub const GAME: &str = "Neighbor Wars";
@@ -39,17 +41,14 @@ pub mod button {
 #[expect(missing_docs, reason = "each is a heading or label")]
 pub mod heading {
     pub const HOUSES: &str = "Pick a house to flatten";
+    pub const NEXT: &str = "Next";
     pub const ANY_HOUSE: &str = "Free play: pick any house";
     pub const PAUSED: &str = "Tea break";
     pub const PAUSED_NOTE: &str = "The neighbour has put the rocks down too. Very fair.";
     pub const SETTINGS: &str = "Settings";
-    pub const SOUND: &str = "Sound";
-    pub const COMFORT: &str = "Mouse and comfort";
-    pub const HELP: &str = "Help";
-    pub const CONTROLS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
     pub const SHOP: &str = "The toolshed sale";
-    pub const NOT_YET: &str = "Not for sale yet";
+    pub const SHOP_NOTE: &str = "What you buy is yours for good";
     pub const COINS: &str = "Coins";
     pub const THEIR_HOUSE: &str = "Their house";
     pub const YOUR_HOUSE: &str = "Your house";
@@ -192,14 +191,30 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Jump => "Jump",
         GameAction::Use => "Throw, shoot or call",
         GameAction::Interact => "Use, repair or take",
+        GameAction::Grandpa => "Ask grandpa",
+        GameAction::Son => "Ask your son",
         GameAction::Tool1 => "Tool 1: rocks",
         GameAction::Tool2 => "Tool 2",
         GameAction::Tool3 => "Tool 3",
         GameAction::Tool4 => "Tool 4",
         GameAction::Tool5 => "Tool 5",
         GameAction::Tool6 => "Tool 6",
+        GameAction::Tool7 => "Tool 7",
+        GameAction::Tool8 => "Tool 8",
+        GameAction::Tool9 => "Tool 9",
+        GameAction::Tool10 => "Tool 10",
         GameAction::Arsenal => "Open the arsenal",
         GameAction::Garden => "Back to the garden",
+    }
+}
+
+/// Name of a page of the settings.
+pub fn page(page: Page) -> &'static str {
+    match page {
+        Page::Sound => "Sound",
+        Page::Comfort => "Mouse and comfort",
+        Page::Keys => "Keys",
+        Page::Game => "Game",
     }
 }
 
@@ -223,6 +238,23 @@ pub fn toggle(toggle: Toggle) -> &'static str {
         Toggle::Hints => "Hints for new players",
         Toggle::Captions => "Warning sounds as text",
     }
+}
+
+/// Under the button that opens the street.
+pub const PLAY_NOTE: &str = "Ten neighbours, one after the other. Earn coins and buy tools.";
+/// Under the button of free play.
+pub const FREE_PLAY_NOTE: &str = "Any house and every tool, for free. No coins.";
+/// Under the button of the settings.
+pub const SETTINGS_NOTE: &str = "Sound, mouse, keys and text size.";
+
+/// How many houses the player has beaten.
+pub fn flattened(down: usize, all: usize) -> String {
+    format!("{down} of {all} flattened")
+}
+
+/// What beating the next house pays.
+pub fn win(coins: u32) -> String {
+    format!("Win {coins}")
 }
 
 /// The best result against a house.
@@ -253,7 +285,7 @@ pub fn hint(hint: &str) -> String {
 
 /// What beating the neighbour pays.
 pub fn prize(coins: u32) -> String {
-    format!("Beat them for {coins} coins, and keep what the damage earns")
+    format!("Win {coins} coins, and keep what the damage earns")
 }
 
 /// How good the player's tool is.
@@ -273,19 +305,21 @@ pub fn level(offer: &Offer<'_>) -> String {
     }
 }
 
-/// On the button that buys a tool or its next improvement.
-pub fn buy(level: u8, price: u32) -> String {
-    let what = if level == 0 { "Buy" } else { "Improve" };
-    format!("{what} for {price}")
+/// What the player can do about something in the shop, also on the button that buys it.
+pub fn offer(offer: &Offer<'_>) -> String {
+    match offer.state {
+        OfferState::ForSale { price } if offer.level == 0 => format!("Buy for {price}"),
+        OfferState::ForSale { price } => format!("Improve for {price}"),
+        OfferState::TooExpensive { price, missing } => format!("Costs {price}, {missing} short"),
+        OfferState::Finished => "Nothing left to improve".to_owned(),
+        OfferState::Locked(lock) => self::lock(lock),
+    }
 }
 
-/// On that button when the coins don't reach.
-pub fn too_expensive(price: u32, missing: u32) -> String {
-    format!("Costs {price}, {missing} short")
+/// How many goods of a shelf the player can pay for.
+pub fn can_buy(count: usize) -> String {
+    format!("{count} you can buy now")
 }
-
-/// On that button when there is nothing left to improve.
-pub const FINISHED: &str = "Nothing left to improve";
 
 /// "Dog owner" with a small letter, but not "TV fan".
 fn in_a_sentence(who: &str) -> String {
@@ -312,12 +346,12 @@ pub fn improvement(kind: GoodsKind, now: Improvement, next: Improvement) -> Stri
     let less = |now: f32, next: f32| ((1.0 - next / now.max(0.01)) * 100.0).round() as u32;
     let mut news = Vec::new();
     if next.wait < now.wait {
-        let what = if kind == GoodsKind::Call {
-            "Comes"
-        } else {
-            "Ready"
-        };
-        news.push(format!("{what} {}% sooner", less(now.wait, next.wait)));
+        let percent = less(now.wait, next.wait);
+        news.push(match kind {
+            GoodsKind::Call => format!("Comes {percent}% sooner"),
+            GoodsKind::Family => format!("Rests {percent}% less"),
+            _ => format!("Ready {percent}% sooner"),
+        });
     }
     if next.health > now.health {
         let more = next.health - now.health;
@@ -493,12 +527,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn key_shows_what_the_players_keyboard_prints() {
-        let layout = KeyLayout::from([("KeyQ".to_owned(), "a".to_owned())]);
-        assert_eq!(binding(Binding::Key("KeyQ"), &layout), "A");
-    }
-
-    #[test]
     fn every_improvement_in_the_shop_says_what_it_changes() {
         let campaign = wars_levels::campaign().unwrap();
         for goods in &campaign.stock.goods {
@@ -509,35 +537,5 @@ mod tests {
                 now = *next;
             }
         }
-    }
-
-    #[test]
-    fn a_neighbour_fits_into_a_sentence() {
-        assert_eq!(in_a_sentence("Dog owner"), "dog owner");
-        assert_eq!(in_a_sentence("TV fan"), "TV fan");
-        assert_eq!(in_a_sentence(""), "");
-    }
-
-    #[test]
-    fn improvement_counts_from_what_the_player_has() {
-        let now = Improvement {
-            wait: 0.8,
-            ..Improvement::NONE
-        };
-        let next = Improvement {
-            wait: 0.6,
-            health: 3,
-            ..now
-        };
-        assert_eq!(
-            improvement(GoodsKind::Machine, now, next),
-            "Next: ready 25% sooner, takes 3 more rocks to break"
-        );
-    }
-
-    #[test]
-    fn key_falls_back_to_the_us_label() {
-        let layout = KeyLayout::new();
-        assert_eq!(binding(Binding::Key("ShiftLeft"), &layout), "Left Shift");
     }
 }

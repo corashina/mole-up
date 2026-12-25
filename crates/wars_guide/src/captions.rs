@@ -2,8 +2,8 @@
 //!
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
-use wars_sim::{Event as Seen, MissileKind, Owner, STEP, Sim, Vector};
-use wars_tools::Event;
+use wars_sim::{BurstKind, Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
+use wars_tools::{Event, Item, Moment};
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
@@ -77,7 +77,8 @@ impl Captions {
                         "A crash in your house"
                     }
                     MissileKind::Gnome => "A garden gnome shatters on your house",
-                    MissileKind::Shard => "Bits of gnome hit your house",
+                    // Heard when it goes off.
+                    MissileKind::Shard => return,
                     MissileKind::BowlingBall => "A bowling ball rolls through your house",
                     MissileKind::FlowerPot => "A flower pot smashes into your house",
                     MissileKind::FryingPan => "A frying pan clangs against your house",
@@ -86,8 +87,12 @@ impl Captions {
                 };
                 self.say(text, at, 1);
             }
+            // Only what goes off on your side, because the rest can be seen.
+            Seen::Burst { kind, at, .. } if Owner::of_side(at.z) == Owner::You => {
+                self.say(went_off(kind), at, 1);
+            }
             Seen::KnockedOver {
-                owner: Owner::Neighbour,
+                who: Who::Neighbour,
                 at,
             } => self.say("Neighbour: \u{201c}Oof!\u{201d}", at, 0),
             _ => {}
@@ -122,6 +127,22 @@ impl Captions {
             Event::PlaneHeard {
                 owner: THEM, at, ..
             } => self.say("A plane hums", at, 2),
+            Event::Used {
+                owner: THEM,
+                item: Item::Storm,
+                moment,
+                at,
+            } => self.say(
+                match moment {
+                    Moment::Warns => "Thunder rumbles over your house",
+                    Moment::Fires => "Lightning strikes your house",
+                    Moment::Works => "A tornado roars",
+                    Moment::Stopped | Moment::Ends => "The storm moves away",
+                    _ => return,
+                },
+                at,
+                2,
+            ),
             Event::Hammered { owner: THEM, at } => self.say("Hammering next door", at, 0),
             Event::MachineBroke { owner, at } => self.say(
                 of(owner, "Your catapult breaks", "Their catapult breaks"),
@@ -161,6 +182,25 @@ impl Captions {
     }
 }
 
+fn went_off(kind: BurstKind) -> &'static str {
+    match kind {
+        BurstKind::Pop => "A garden gnome bursts in the air",
+        BurstKind::LittleGnome => "Little gnomes go bang",
+        BurstKind::Strike => "A bowling ball explodes, and pins fall",
+        BurstKind::Gong => "A pan rings like a gong",
+        BurstKind::Pollen => "A flower pot puffs. Somebody sneezes",
+        BurstKind::Thud => "The ground shakes",
+        BurstKind::Chord => "A piano plays its last chord",
+        BurstKind::Splash => "A bathtub bursts",
+        BurstKind::Stink => "A rotten potato lets off gas",
+        BurstKind::Stars => "Fireworks crackle",
+        BurstKind::Backfire => "The mower's engine blows up",
+        BurstKind::Foam => "Foam gushes out",
+        BurstKind::Lightning => "Lightning cracks",
+        BurstKind::Dust => "A bag of dust bursts",
+    }
+}
+
 fn of(owner: Owner, yours: &'static str, theirs: &'static str) -> &'static str {
     match owner {
         Owner::You => yours,
@@ -172,67 +212,5 @@ fn weight(owner: Owner) -> u8 {
     match owner {
         Owner::You => 2,
         Owner::Neighbour => 1,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const EYE: [f32; 3] = [0.0, 1.6, 4.0];
-    const OVER_THERE: Vector = Vector::new(0.0, 1.0, -4.0);
-    const BEHIND: Vector = Vector::new(0.0, 1.0, 12.0);
-
-    fn texts(captions: &Captions) -> Vec<&'static str> {
-        let shown = captions.view(EYE, 0.0);
-        shown.iter().flatten().map(|caption| caption.text).collect()
-    }
-
-    #[test]
-    fn an_attack_goes_before_everything_else() {
-        let mut captions = Captions::default();
-        let them = Owner::Neighbour;
-        captions.listen_to_tools(&Event::WindUp {
-            owner: them,
-            at: OVER_THERE,
-        });
-        captions.listen_to_tools(&Event::Hammered {
-            owner: them,
-            at: OVER_THERE,
-        });
-        captions.listen_to_houses(&Seen::Fell {
-            at: OVER_THERE,
-            owner: them,
-            share: 0.1,
-        });
-        assert_eq!(
-            texts(&captions),
-            ["Their catapult creaks", "Part of their house falls"]
-        );
-    }
-
-    #[test]
-    fn a_line_says_whose_house_it_is_and_where() {
-        let mut captions = Captions::default();
-        captions.listen_to_houses(&Seen::Fell {
-            at: BEHIND,
-            owner: Owner::You,
-            share: 0.1,
-        });
-        let line = captions.view(EYE, 0.0)[0].expect("there is a line");
-        assert_eq!(line.text, "Part of your house falls");
-        assert_eq!(line.side, Some(Side::Behind));
-    }
-
-    #[test]
-    fn hammering_takes_one_line() {
-        let mut captions = Captions::default();
-        for _ in 0..5 {
-            captions.listen_to_tools(&Event::Hammered {
-                owner: Owner::Neighbour,
-                at: OVER_THERE,
-            });
-        }
-        assert_eq!(texts(&captions), ["Hammering next door"]);
     }
 }

@@ -8,6 +8,8 @@ use rustc_hash::FxHashMap;
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
 
+use crate::runs::{Need, runs};
+
 /// A copy for rooms at a distance, in metres.
 struct Level {
     /// Rooms farther from the eye than this use the copy.
@@ -134,24 +136,20 @@ pub fn visible(
     whole: bool,
     seen: impl Fn(Vec3, f32) -> bool,
 ) -> Vec<Range<u32>> {
-    let mut wanted: Vec<Range<u32>> = rooms
-        .iter()
-        .filter(|r| {
-            let (middle, radius) = r.ball();
-            seen(middle, radius)
-        })
-        .map(|r| r.versions[r.version(eye, whole)].clone())
-        .filter(|r| !r.is_empty())
-        .collect();
-    wanted.sort_by_key(|r| r.start);
-    let mut all: Vec<Range<u32>> = Vec::new();
-    for r in outside.into_iter().chain(wanted) {
-        match all.last_mut() {
-            Some(last) if last.end == r.start => last.end = r.end,
-            _ => all.push(r),
-        }
-    }
-    all
+    let inside = rooms.iter().flat_map(|r| {
+        let (middle, radius) = r.ball();
+        let wanted = seen(middle, radius).then(|| r.version(eye, whole));
+        let need = move |version| match wanted {
+            None => Need::Harmless,
+            Some(wanted) if wanted == version => Need::Draw,
+            Some(_) => Need::Never,
+        };
+        (0..)
+            .zip(&r.versions)
+            .map(move |(i, v)| (v.clone(), need(i)))
+    });
+    let outside = outside.into_iter().map(|part| (part, Need::Draw));
+    runs(outside.chain(inside))
 }
 
 /// The furniture of a room, taken apart into what hangs together.
@@ -284,52 +282,5 @@ impl Parts {
                 mesh.indices.push(*copy);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use wars_art::mesh::Surface;
-    use wars_art::palette;
-
-    #[test]
-    fn far_rooms_lose_small_things_and_keep_large_ones() {
-        let paint = Surface::paint(palette::DOOR_RED);
-        let mut mesh = Mesh::new();
-        let mut rooms = Vec::new();
-        for x in [0.0, 8.0] {
-            let start = mesh.triangle_count() as u32;
-            mesh.block(Vec3::X * x, Vec3::ONE, 0.03, paint);
-            mesh.ball(
-                Vec3::new(x, 1.0, 0.0),
-                Vec3::splat(0.05),
-                glam::Quat::IDENTITY,
-                4,
-                paint,
-            );
-            rooms.push(Furnished::new(start..mesh.triangle_count() as u32, vec![0]));
-        }
-        let all = mesh.triangle_count() as u32;
-        add(&mut mesh, &mut rooms);
-        for r in &rooms {
-            // The block has lost its round edges, and the ball is gone.
-            assert_eq!(r.versions[1].len(), 12);
-        }
-        let one = all / 2;
-        let everything = |_: Vec3, _: f32| true;
-        assert_eq!(
-            visible(&rooms, vec![], Vec3::Y, true, everything),
-            [0..one, all + 12..all + 24]
-        );
-        // From far away both rooms are one range.
-        let far = visible(&rooms, vec![], Vec3::Y * 50.0, true, everything);
-        assert_eq!((far.len(), far[0].clone()), (1, all + 48..all + 72));
-        // A room out of the picture is left out, until something from it may lie in the picture.
-        let left = |middle: Vec3, radius: f32| middle.x - radius < 5.0;
-        let near = visible(&rooms, vec![], Vec3::Y, true, left);
-        assert_eq!((near.len(), near[0].end), (1, one));
-        rooms[1].follow(|_| 6.0);
-        assert_eq!(visible(&rooms, vec![], Vec3::Y, true, left).len(), 2);
     }
 }

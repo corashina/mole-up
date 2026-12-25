@@ -7,7 +7,7 @@ use wars_levels::{House, Rules};
 use wars_sim::{Sim, SimBuilder};
 use wars_tools::Kit;
 
-use crate::{Playing, View};
+use crate::{Helper, Playing, View};
 
 pub struct Loading {
     stage: Stage,
@@ -21,10 +21,14 @@ pub struct Loading {
 pub struct Start {
     /// What you and the neighbour bring.
     pub kits: [Kit; 2],
+    /// Who comes along to help you.
+    pub family: Vec<Helper>,
     /// Decides what happens by chance in the fight.
     pub seed: u64,
     /// What the player knows already.
     pub lessons: Lessons,
+    /// Whether a scene comes first. Nobody wants to see it again in the next try.
+    pub scene: bool,
 }
 
 enum Stage {
@@ -106,14 +110,25 @@ impl Loading {
                     return Err(error);
                 }
             },
-            (Stage::Shown(sim), _) => match self.start.take() {
+            (Stage::Shown(sim), view) => match self.start.take() {
                 None => (Stage::Shown(sim), Progress::Wait),
-                Some(Start {
-                    kits,
-                    seed,
-                    lessons,
-                }) => {
-                    let playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
+                Some(start) => {
+                    // Or the first picture of them has to make their models.
+                    if let Some(Err(error)) = view.map(|view| view.expect(&start.family)) {
+                        self.stage = Stage::Shown(sim);
+                        self.start = Some(start);
+                        return Err(error);
+                    }
+                    let Start {
+                        kits,
+                        family,
+                        seed,
+                        lessons,
+                        scene,
+                    } = start;
+                    let mut playing = Playing::new(*sim, houses, rules, kits, seed, lessons);
+                    playing.invite(&family);
+                    playing.begin(houses, rules, scene);
                     (Stage::Draw, Progress::Ready(Box::new(playing)))
                 }
             },

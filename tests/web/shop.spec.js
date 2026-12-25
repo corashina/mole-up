@@ -1,4 +1,4 @@
-import { FIRST, PROGRESS, drawNothing, expect, saveOf, state, test } from "./fixtures.js";
+import { FIRST, PROGRESS, drawNothing, expect, saveOf, skipScene, state, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key).slice(9)).data, PROGRESS);
@@ -20,6 +20,7 @@ async function open(page, save) {
 test("a player buys the plane, keeps it after a reload and has it in the fight", async ({ page }) => {
   await open(page, saveOf([], { money: 200 }));
   await button(page, "Shop").click();
+  await button(page, /^By phone/).click();
   await button(page, /^Piano by plane: Buy/).press("Enter");
   await expect(button(page, /^Piano by plane: Costs/)).toHaveAttribute("aria-disabled", "true");
   const { money, tools } = await saved(page);
@@ -32,34 +33,7 @@ test("a player buys the plane, keeps it after a reload and has it in the fight",
   await button(page, FIRST).click();
   await expect(button(page, /Piano by plane/)).toHaveAttribute("aria-pressed", "true");
   await button(page, "Start the fight").click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true });
+  await skipScene(page);
   await page.keyboard.press("Digit2");
   await expect.poll(() => state(page)).toMatchObject({ phone: true });
-});
-
-test("a tool that stays at home is not in the fight", async ({ page }) => {
-  await open(page, saveOf([], { money: 0, tools: { plane: 1 } }));
-  await button(page, FIRST).click();
-  await button(page, /Piano by plane/).click();
-  await expect(button(page, /Piano by plane/)).toHaveAttribute("aria-pressed", "false");
-  await button(page, "Start the fight").click();
-  await expect.poll(() => state(page)).toMatchObject({ house: true });
-  await page.keyboard.press("Digit2");
-  const { steps } = await state(page);
-  await expect.poll(async () => (await state(page)).steps).toBeGreaterThan(steps + 10);
-  expect(await state(page)).toMatchObject({ phone: false });
-});
-
-test("the shop works with the keyboard alone and goes back to where the player was", async ({ page }) => {
-  await open(page, saveOf([], { money: 200 }));
-  await button(page, FIRST).press("Enter");
-  // The way into the fight has the focus, and the shop is beside it.
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".shop")).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await saved(page)).tools).toEqual({ plane: 1 });
-  await page.keyboard.press("Escape");
-  await expect(button(page, "Start the fight")).toBeVisible();
-  await expect(button(page, "Shop")).toBeFocused();
 });

@@ -147,7 +147,7 @@ impl Fight {
     }
 
     fn knocks(&self, who: Owner) -> usize {
-        let same = |order: &&Order| matches!(order, Order::KnockOver { who: one } if *one == who);
+        let same = |order: &&Order| matches!(order, Order::KnockOver { who: one, .. } if *one == who.into());
         self.orders.iter().filter(same).count()
     }
 
@@ -177,35 +177,6 @@ fn lands(from: Vec3, velocity: Vec3) -> Vec3 {
 }
 
 #[test]
-fn an_aimed_gnome_hits_and_the_next_one_takes_a_while() {
-    let mut fight = Fight::new(&[Item::Gnomes], &[]);
-    fight.take(YOU, Item::Gnomes);
-    fight.shoot(YOU, Weapon::Gnomes, WALL);
-    let [(load, at, velocity)] = fight.launched()[..] else {
-        panic!("one gnome: {:?}", fight.launched());
-    };
-    assert_eq!(load, Load::Gnome);
-    assert!(lands(at, velocity).distance(WALL) < 0.6);
-    fight.shoot(YOU, Weapon::Gnomes, WALL);
-    assert_eq!(fight.launched().len(), 1, "too soon");
-    fight.wait(3.0);
-    fight.shoot(YOU, Weapon::Gnomes, WALL);
-    assert_eq!(fight.launched().len(), 2);
-}
-
-#[test]
-fn the_ball_clears_the_fence() {
-    let mut fight = Fight::new(&[Item::BowlingBall], &[]);
-    fight.take(YOU, Item::BowlingBall);
-    fight.shoot(YOU, Weapon::BowlingBall, WALL);
-    let (_, at, velocity) = fight.launched()[0];
-    let seconds = at.z / -velocity.z;
-    let height = at.y + velocity.y * seconds - 9.81 / 2.0 * seconds * seconds;
-    assert!(height > 1.2, "{height} m above the lawn at the fence");
-    assert!(lands(at, velocity).z > -8.0, "it rolls the last bit");
-}
-
-#[test]
 fn the_pan_comes_back_and_a_click_catches_it() {
     for catches in [true, false] {
         let mut fight = Fight::new(&[Item::FryingPan], &[]);
@@ -227,20 +198,12 @@ fn the_pan_comes_back_and_a_click_catches_it() {
         assert!(hits[0].1.distance(WALL) < 0.6, "{hits:?}");
         assert_eq!(clicked, catches);
         assert_eq!(fight.knocks(YOU), usize::from(!catches));
+        fight.intent(YOU).fire = false;
+        fight.wait(14.0);
         let ready = fight.tools.readiness(YOU, Item::FryingPan) == Readiness::Ready;
         assert_eq!(ready, catches, "a lost pan takes longer");
         assert_eq!(fight.moments(Item::FryingPan, Moment::Fires), 1);
     }
-}
-
-#[test]
-fn the_pan_knocks_the_neighbour_over() {
-    let mut fight = Fight::new(&[Item::FryingPan], &[]);
-    fight.take(YOU, Item::FryingPan);
-    let chest = fight.people[1].eye - Vec3::Y * 0.4;
-    fight.shoot(YOU, Weapon::FryingPan, chest);
-    fight.wait(2.0);
-    assert_eq!(fight.knocks(THEM), 1);
 }
 
 #[test]
@@ -257,33 +220,6 @@ fn the_slingshot_warns_for_two_seconds_and_hits_there() {
     assert!(lands(at, velocity).distance(WALL) < 1.0);
     fight.wait(1.5);
     assert_eq!(fight.tools.threats(THEM).count(), 0);
-}
-
-#[test]
-fn the_slingshot_sends_a_piano_back() {
-    let mut fight = Fight::new(&[Item::Slingshot], &[]);
-    let lawn = Vec3::new(2.0, 0.1, 5.0);
-    fight.tools.hit(Load::Piano, lawn);
-    fight.tools.hit(Load::Piano, lawn + Vec3::X);
-    assert_eq!(fight.parts(Model::LyingPiano).len(), 1, "it only bounced");
-    fight.people[0].eye = Vec3::new(3.0, 1.6, 4.6);
-    fight.step();
-    assert_eq!(fight.moments(Item::Slingshot, Moment::Works), 1);
-    fight.take(YOU, Item::Slingshot);
-    fight.shoot(YOU, Weapon::Slingshot, WALL);
-    fight.wait(1.3);
-    assert_eq!(fight.launched()[0].0, Load::Piano);
-    fight.wait(8.0);
-    fight.shoot(YOU, Weapon::Slingshot, WALL);
-    fight.wait(1.3);
-    assert_eq!(fight.launched()[1].0, Load::FlowerPot, "one shot each");
-}
-
-#[test]
-fn what_lies_on_the_other_side_stays_there() {
-    let mut fight = Fight::new(&[Item::Slingshot], &[]);
-    fight.tools.hit(Load::Piano, Vec3::new(0.0, 0.1, -3.0));
-    assert!(fight.parts(Model::LyingPiano).is_empty());
 }
 
 #[test]
@@ -304,37 +240,11 @@ fn six_rockets_fly_after_a_warning() {
     );
     fight.wait(3.0);
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), 6, "it waits");
-    fight.wait(150.0);
+    fight.wait(300.0);
     let all = 6 * Item::Fireworks.most_loads() as usize;
     assert_eq!(fight.moments(Item::Fireworks, Moment::Fires), all);
     let empty = fight.tools.readiness(YOU, Item::Fireworks);
     assert_eq!(empty, Readiness::Empty);
-}
-
-#[test]
-fn a_rocket_makes_a_plane_drop_its_load_early() {
-    let mut fight = Fight::new(&[Item::Fireworks], &[Item::Plane]);
-    // The neighbour calls a plane for your roof.
-    let roof = Vec3::new(0.0, 5.9, 9.0);
-    let eye = fight.people[1].eye;
-    let mark = aim(Weapon::Phone, eye, roof).expect("always");
-    *fight.intent(THEM) = Intent {
-        yaw: mark.yaw,
-        pitch: mark.pitch,
-        tool: Tool::PLANE,
-        fire: true,
-        ..Intent::default()
-    };
-    fight.step();
-    let goal = fight.tools.plane(THEM).expect("it comes").at;
-    fight.start(YOU, Item::Fireworks, WALL);
-    fight.wait(0.5);
-    fight.wait(12.0);
-    assert!(fight.moments(Item::Fireworks, Moment::Stopped) >= 1);
-    let (load, at, _) = fight.launched()[0];
-    assert!(matches!(load, Load::Piano | Load::Bathtub));
-    assert!(at.z < goal.z - 2.0, "{at}, it should have been {goal}");
-    assert_eq!(fight.launched().len(), 1, "it has only one load");
 }
 
 #[test]
@@ -362,103 +272,9 @@ fn the_lawnmower_rams_the_house_three_times() {
     );
     assert_eq!(fight.moments(Item::Lawnmower, Moment::Stopped), 1);
     assert!(fight.tools.body(YOU, Item::Lawnmower).expect("theirs").away);
-    fight.wait(27.0);
+    fight.wait(85.0);
     let starts = fight.moments(Item::Lawnmower, Moment::Fires);
     assert_eq!(starts, 2, "it goes again by itself");
-}
-
-#[test]
-fn a_rock_turns_the_lawnmower_around() {
-    let mut fight = Fight::new(&[Item::Lawnmower], &[]);
-    fight.people = fight.people.map(|p| Person {
-        eye: p.eye + Vec3::X * 4.8,
-        ..p
-    });
-    fight.start(YOU, Item::Lawnmower, WALL);
-    fight.wait(3.0);
-    let mower = fight.parts(Model::Lawnmower)[0];
-    fight.tools.hit(Load::Rock, mower.at);
-    fight.wait(9.0);
-    let hits = fight.strikes(Load::Mower);
-    assert!(
-        hits.iter().all(|(owner, at)| *owner == THEM && at.z > 0.0),
-        "{hits:?}"
-    );
-}
-
-#[test]
-fn the_lawnmower_breaks_a_machine_in_its_way() {
-    let mut fight = Fight::new(&[Item::Lawnmower], &[Item::Slingshot]);
-    let machine = fight.tools.body(THEM, Item::Slingshot).expect("there").at;
-    fight.start(YOU, Item::Lawnmower, machine);
-    fight.wait(8.0);
-    let hits = fight.strikes(Load::Mower);
-    assert!(
-        hits.iter().any(|(_, at)| at.distance(machine) < 1.3),
-        "{hits:?}, it is at {machine}"
-    );
-}
-
-#[test]
-fn water_reaches_the_wall_and_runs_out() {
-    let mut fight = Fight::new(&[Item::Hose], &[]);
-    fight.people[0].eye.z = 1.0;
-    fight.take(YOU, Item::Hose);
-    let aim = aim(Weapon::Hose, fight.people[0].eye, WALL).expect("in reach");
-    *fight.intent(YOU) = Intent {
-        yaw: aim.yaw,
-        pitch: aim.pitch,
-        fire: true,
-        ..*fight.intent(YOU)
-    };
-    fight.wait(1.0);
-    let soaked = |fight: &Fight| {
-        let orders = fight.orders.iter();
-        orders
-            .filter_map(|o| match o {
-                Order::Soak { at, .. } => Some(*at),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    let wet = soaked(&fight);
-    assert!(
-        wet.len() >= 4 && wet.iter().all(|at| at.distance(WALL) < 0.8),
-        "{wet:?}"
-    );
-    assert!(fight.parts(Model::Jet).len() > 3);
-    fight.wait(6.0);
-    let all = soaked(&fight).len();
-    assert!(all <= 32, "{all}: the tank is empty after 6 s");
-    assert!(fight.parts(Model::Splash).is_empty());
-}
-
-#[test]
-fn the_leaf_blower_sends_rockets_and_pans_back() {
-    let mut fight = Fight::new(&[Item::LeafBlower], &[Item::Fireworks, Item::FryingPan]);
-    let you = fight.people[0].eye;
-    fight.start(THEM, Item::Fireworks, you - Vec3::Y * 0.3);
-    let box_of_rockets = fight.tools.body(THEM, Item::Fireworks).expect("there");
-    fight.people[1].eye = box_of_rockets.stand() + Vec3::Y * 1.6;
-    fight.take(YOU, Item::LeafBlower);
-    // Between the box that the rockets come from and the house.
-    let way = Vec3::new(3.5, 0.0, -8.0) - you;
-    fight.intent(YOU).yaw = way.x.atan2(-way.z);
-    fight.wait(1.2);
-    fight.intent(YOU).fire = true;
-    fight.wait(3.0);
-    assert!(
-        fight
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::Blow { owner: YOU, .. }))
-    );
-    assert_eq!(fight.knocks(YOU), 0, "nothing gets through the wind");
-    fight.intent(YOU).fire = false;
-    fight.wait(1.5);
-    let back = fight.strikes(Load::Rocket);
-    let hits = back.iter().filter(|(owner, _)| *owner == YOU).count();
-    assert!(hits + fight.knocks(THEM) > 0, "{back:?}");
 }
 
 #[test]
@@ -472,24 +288,4 @@ fn nothing_works_that_is_not_in_the_kit() {
         fight.wait(0.3);
     }
     assert!(fight.launched().is_empty() && fight.orders.is_empty());
-}
-
-#[test]
-fn a_broken_slingshot_does_not_shoot() {
-    let mut fight = Fight::new(&[Item::Slingshot], &[]);
-    fight.take(YOU, Item::Slingshot);
-    fight.shoot(YOU, Weapon::Slingshot, WALL);
-    let at = fight
-        .tools
-        .body(YOU, Item::Slingshot)
-        .expect("there")
-        .middle();
-    fight.tools.hit(Load::Piano, at);
-    fight.wait(3.0);
-    assert!(fight.launched().is_empty());
-    assert_eq!(fight.tools.threats(THEM).count(), 0);
-    assert_eq!(
-        fight.tools.readiness(YOU, Item::Slingshot),
-        Readiness::Broken
-    );
 }

@@ -43,7 +43,7 @@ Each house must be recognisable from its outline and from its main colour alone.
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
 - Furniture, lamps and pictures have bodies of their own and stay whole. What is fixed to a piece shrinks with it when the piece crumbles into rubble.
-- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show copies without small things (`wars_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `wars_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg), [broken houses](../../docs/art/houses-broken.jpg).
+- Furniture is decoration and pays nothing. It is drawn only when the house is broken or the player is inside. Rooms farther than 4.5 m from the eye show copies without small things (`wars_render/src/rooms.rs`), and rooms outside of the picture are left out. Skirting boards, door frames and curtains come from `wars_homes/src/trimmings.rs` in short lengths, each held by the wall behind it. [All furniture](../../docs/art/furniture.jpg), [rooms](../../docs/art/rooms.jpg).
 - Garden things stay clear of the paths and of the places for the tools. `cargo test -p wars_homes` checks this.
 - A house without a look of its own gets a plain one.
 
@@ -70,6 +70,19 @@ Pear bodies, tiny legs, huge hands and feet, big noses, wide-apart eyes, heads a
 
 The dog cannot fight. It has fewer moves.
 
+### Your family
+
+`Kind::FAMILY` lists the people who fight for you. They have the same moves as the neighbours. The player mostly sees them from behind, 3 to 12 m away, so judge them from there.
+
+| `Kind` | Look | Idle |
+|---|---|---|
+| `Grandpa` | long and bent like a hook, bald with two white wings of hair, pointed beard, monocle, brown trousers up to the hump | strokes the beard, then shades one eye and looks for a target |
+| `Son` | 1.25 m, stick legs, yellow cap on backwards, cream shorts, red sneakers | hands behind the head, kicks at the grass |
+
+- The mark of the family is a yellow scarf with teal stripes (`scarf` in `characters/people.rs`) over a teal checked shirt, like your own sleeves. No neighbour may wear it, and every new member of the family must.
+- Its end hangs down the back and flies up when they run (`tail` in `characters/motion.rs`).
+- They come on top of a neighbour, so they stay cheaper than any of them: at most 2,700 triangles, about 900 from afar and about 400 in the shadow.
+
 ### Moves
 
 | Action | Use it for |
@@ -86,7 +99,7 @@ The dog cannot fight. It has fewer moves.
 - The rock, phone and hammer come by themselves too. They are larger than yours, because a neighbour has huge fists.
 - A new move goes into `characters/fight.rs`. Take all places from the measurements of the `Rig`, so that it fits other bodies. `clear`, `belly` and `back` keep hands out of hats and bellies, and people on top of the lawn when they lie.
 - How somebody walks and stands is a `Manner` in `characters/motion.rs`.
-- To see them, open the scenes "Neighbour" and "All ten" of the viewer.
+- To see them, open the scenes "Neighbour", "Everybody" and "Your family" of the viewer.
 
 ## Animals
 
@@ -99,8 +112,6 @@ The dog cannot fight. It has fewer moves.
 - Steps follow the speed (`animals/gait.rs`), so feet do not slide.
 
 ## Surfaces
-
-![Before and after](../../docs/art/surfaces.jpg)
 
 Each `Material` has a layer of close-up detail with relief that catches the light. It is made in code (`detail.rs`), costs no triangles and stays in place when a wall breaks. So choose the material first, and model only what changes the outline.
 
@@ -137,9 +148,18 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
 - The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
+- A storm (`tools/storm.rs`) is one model with joints: heaps of cloud, a bolt, rings that turn, dust and planks. It is light enough to stand out from its own dark sky.
 - The test `models_stay_small` has a triangle limit for each tool.
 
 ![Hands](../../docs/art/hands.jpg)
+
+## Blasts and clouds
+
+- `wars_app/src/blasts.rs` has one table entry for each thing that goes off and for each cloud that lingers. Each has a shape in colours of its own, so that it can be told apart from 12 to 20 m away.
+- An entry is a list of `Spray`s: a `Shape`, colours, sizes and speeds. A new `Shape` needs a branch in `SPRITE_FRAGMENT`.
+- Use few large puffs. A blast has up to 28 sprites, and one that comes in eights up to 12.
+- At most one flash in 0.4 s, however much goes off. "Less flashing" leaves all of them out, so nothing may depend on a flash.
+- Fire is orange, then soot. It harms houses and nobody else.
 
 ## Light and air
 
@@ -154,6 +174,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
+| Weather: overcast, rain, snow, fog, wind, wet and white ground | `weather.rs`, `shader.rs`, `wars_render/src/weather.rs` | yes |
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
 | God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
 
@@ -178,7 +199,7 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
 | Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at a quarter of the width |
-| Sprites (dust, dirt, sparks, pollen) | 256 |
+| Sprites | 512 in one draw call: 256 for dust and chips, 256 for blasts and what lingers |
 | Downloaded art files | none |
 
 The kept copy holds soil, garden and a standing house. A frame copies it and adds only what moves. A piece must move 4 mm before its shadow is drawn again, and thin pieces throw their shadow with one side only.

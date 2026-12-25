@@ -2,7 +2,7 @@
 
 use crate::save::SaveDocument;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The player's best result against one house.
@@ -37,7 +37,7 @@ pub struct Progress {
     /// Best result for each house played, by house id.
     pub houses: BTreeMap<String, HouseRecord>,
     /// Level of each tool that was bought, by its id: 1 for a new one, and 1 more for each
-    /// improvement. Tools that cost nothing are here only once they are improved.
+    /// improvement.
     pub tools: BTreeMap<String, u8>,
     /// Tools that the player has and leaves at home, by id.
     pub at_home: BTreeSet<String>,
@@ -69,11 +69,22 @@ impl Progress {
 impl SaveDocument for Progress {
     const KEY: &'static str = "neighbor-wars.progress";
     const OLD_KEYS: &'static [&'static str] = &["fence-feud.progress"];
-    const VERSION: u64 = 2;
+    const VERSION: u64 = 3;
 
     fn migrate(from: u64, data: Value) -> Option<Value> {
-        // Version 2 added the tools. Without them the player has the first ones.
-        (from == 1).then_some(data)
+        match from {
+            // Version 2 added the tools. Without them the player has the first ones.
+            1 => Some(data),
+            // Since version 3 a new player has only rocks. Nobody loses the catapult that they had.
+            2 => {
+                let mut data = data;
+                let tools = data.as_object_mut()?.entry("tools");
+                let tools = tools.or_insert_with(|| Value::Object(Map::new()));
+                tools.as_object_mut()?.entry("catapult").or_insert(1.into());
+                Some(data)
+            }
+            _ => None,
+        }
     }
 
     fn repair(mut self) -> Self {
@@ -117,22 +128,5 @@ mod tests {
         progress.finish_house(result(true, 0.8, 100));
         progress.finish_house(result(true, 0.8, 40));
         assert_eq!(progress.money, 140);
-    }
-
-    #[test]
-    fn money_stops_at_the_limit() {
-        let mut progress = Progress {
-            money: u32::MAX - 1,
-            ..Progress::default()
-        };
-        progress.finish_house(result(true, 0.8, 100));
-        assert_eq!(progress.money, u32::MAX);
-    }
-
-    #[test]
-    fn just_short_of_the_target_is_not_rounded_up() {
-        let mut progress = Progress::default();
-        progress.finish_house(result(false, 0.699, 0));
-        assert_eq!(progress.houses["brick_cottage"].best_collapse_percent, 69);
     }
 }

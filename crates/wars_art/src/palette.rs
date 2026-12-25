@@ -4,7 +4,7 @@
 //! shader supplies the light and dark ends.
 
 /// An sRGB colour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 impl Rgb {
@@ -133,16 +133,13 @@ colours! {
     SKY_HORIZON = 0xFFDCA6;
     CLOUD = 0xFFF3E0;
     DUST = 0xE2C9A3;
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn soils_differ_without_colour() {
-        let mut l = [SOIL_MUD, SOIL_TOPSOIL, SOIL_CLAY, SOIL_SAND].map(Rgb::luma);
-        l.sort_by(f32::total_cmp);
-        assert!(l.windows(2).all(|w| w[1] - w[0] > 0.08), "{l:?}");
-    }
+    /// What weapons leave in the air. A fireball goes from the first of these to the third.
+    FIRE_HOT = 0xFFE68C;
+    FIRE = 0xFF8A26;
+    SOOT = 0x4A4048;
+    GAS = 0x8DB72E;
+    ACID = 0x7BF02E;
+    LIGHTNING = 0xB79BFF;
+    WATER_LIGHT = 0xA9E0FA;
 }

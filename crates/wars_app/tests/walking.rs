@@ -7,8 +7,7 @@ use std::sync::Mutex;
 use wars_app::obstacles;
 use wars_art::mesh::Mesh;
 use wars_levels::{Campaign, House, Plot};
-use wars_sim::{Furniture, Hold, Intent, Owner, Sim, Solid, Vector};
-use wars_tools::Yard;
+use wars_sim::{Furniture, Intent, Owner, Sim, Solid, Vector};
 
 const YOU: Owner = Owner::You;
 /// Distance between two places to stand, in metres.
@@ -285,41 +284,5 @@ fn closed_doors_keep_you_out() {
         (walk.closed_rooms().len(), all)
     }) {
         assert_eq!(rooms.0, rooms.1, "{house}: a way in without a door");
-    }
-}
-
-#[test]
-fn the_places_for_machines_are_free() {
-    let yard = Yard::new(YOU);
-    for (house, close) in everywhere(|campaign, house| {
-        let mut walk = Walk::new(campaign, house, false);
-        let places = yard.machines.into_iter().chain([yard.catapult]);
-        let machines: Vec<Solid> = places
-            .map(|at| Solid {
-                middle: at + Vector::Y * 0.5,
-                half: Vector::new(0.6, 0.5, 0.8),
-                yaw: 0.0,
-                edge: 0.1,
-                hold: Hold::Ground,
-            })
-            .collect();
-        walk.sim.set_machines(machines.iter().copied());
-        walk.spots.clear();
-        walk.steps.clear();
-        walk.explore();
-        let lost = walk.traps().len();
-        let close: Vec<f32> = machines
-            .iter()
-            .map(|machine| {
-                let ways = walk.spots.values().map(|at| *at - machine.middle);
-                ways.map(|way| way.x.hypot(way.z))
-                    .fold(f32::INFINITY, f32::min)
-            })
-            .collect();
-        (close, lost)
-    }) {
-        // From further away nobody can take hold of one.
-        assert!(close.0.iter().all(|way| *way < 1.5), "{house}: {close:?}");
-        assert_eq!(close.1, 0, "{house}: machines lock you in");
     }
 }

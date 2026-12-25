@@ -2,14 +2,20 @@
 //! Open the page with `#` and one of these names, such as `#phone`. `#won`, `#perfect`, `#street`,
 //! `#lost` and `#building` show the screens around a fight.
 
+use wars_core::Relative;
 use wars_tools::Item;
 use wars_ui::controls::GameAction;
+use wars_ui::family::{FamilyView, Member, Order, Task};
 use wars_ui::fight::{
-    Aim, FightView, HouseView, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
+    Aim, FightView, HouseView, Named, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
 use wars_ui::guide::{Height, Tip, Way, Word};
 use wars_ui::screens::Ending;
 
+const FRIDGE: Named = Named {
+    name: "fridge",
+    kilograms: 90,
+};
 const ROCKS: ToolView = tool(Tool::Rocks, ToolState::Ready);
 const PHONE: ToolView = tool(Tool::PLANE, ToolState::Ready);
 const SLINGSHOT: ToolView = tool(Tool::Item(Item::Slingshot), ToolState::Ready);
@@ -37,6 +43,46 @@ const fn house(destroyed: f32, cracking: u8) -> HouseView {
     HouseView {
         destroyed,
         cracking,
+    }
+}
+
+const FULL: &[ToolView] = &[
+    held(ROCKS),
+    ToolView {
+        price: 90,
+        ..tool(Tool::Item(Item::Crane), ToolState::Ready)
+    },
+    ToolView {
+        price: 160,
+        ..tool(Tool::Item(Item::WaterTruck), ToolState::Ready)
+    },
+    tool(Tool::PLANE, ToolState::OnItsWay { seconds: 4.2 }),
+    tool(Tool::Item(Item::Bees), ToolState::Waiting { left: 0.6 }),
+    tool(Tool::Item(Item::Gnomes), ToolState::Ready),
+    tool(Tool::Item(Item::Hose), ToolState::Waiting { left: 0.4 }),
+    CATAPULT,
+    ToolView {
+        ammo: Some([0, 6]),
+        ..tool(Tool::Item(Item::Cannon), ToolState::Empty)
+    },
+    tool(Tool::Item(Item::Laser), ToolState::Off),
+    tool(Tool::Item(Item::Washer), ToolState::Broken),
+    tool(Tool::Item(Item::Mattress), ToolState::Ready),
+    tool(Tool::Item(Item::Mirror), ToolState::Ready),
+];
+
+const fn family(grandpa: Task, son: Task, order: Option<Order>) -> FamilyView {
+    let grandpa = Member {
+        who: Relative::Grandpa,
+        task: grandpa,
+    };
+    let son = Member {
+        who: Relative::Son,
+        task: son,
+    };
+    FamilyView {
+        members: [Some(grandpa), Some(son)],
+        order,
     }
 }
 
@@ -197,6 +243,21 @@ impl Sample {
                 coins: 1284,
                 ..middle
             },
+            // A player who has bought a lot: ten tools and both shields.
+            "full" => FightView {
+                tools: FULL,
+                carried: [3, 6, 2],
+                family: family(
+                    Task::Does(Order::Machines),
+                    Task::Waits,
+                    Some(Order::Attack(Tool::Rocks)),
+                ),
+                ..middle
+            },
+            "family" => FightView {
+                family: family(Task::Done(Order::Repair), Task::Down, None),
+                ..middle
+            },
             // Everything that can show at once.
             "crowded" => {
                 refusal = Some(Refusal::NoPlanks);
@@ -207,7 +268,13 @@ impl Sample {
                     coins: 1284,
                     planks: Some(0),
                     aim: Aim::Mark { allowed: true },
-                    prompt: Some((Prompt::NailPlanks, 0.3)),
+                    prompt: Some((Prompt::DropOrThrow, 0.0)),
+                    haul: Some(FRIDGE),
+                    family: family(
+                        Task::Does(Order::Attack(Tool::PLANE)),
+                        Task::Waits,
+                        Some(Order::Attack(Tool::PLANE)),
+                    ),
                     threats: [Some(piano), Some(stone), Some(bees)],
                     ..calling
                 }

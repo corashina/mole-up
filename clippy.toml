@@ -44,6 +44,8 @@ disallowed-methods = [
     "rapier3d::pipeline::PhysicsWorld::insert_deformable",
 ]
 disallowed-types = [
+    "rapier3d::control::KinematicCharacterController",
+    "rapier3d::dynamics::FrictionModel",
     "rapier3d::parry::shape::Compound",
     "rapier3d::parry::shape::ConvexPolyhedron",
     "rapier3d::parry::shape::HeightField",

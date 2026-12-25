@@ -13,6 +13,7 @@ use web_sys::{
 };
 
 use crate::menus::{Menus, Request};
+use crate::playing::FIRST_LOOK;
 use crate::speaker::Speaker;
 use crate::view::Moment;
 use crate::{Controls, Loading, Playing, Progress, Start, View};
@@ -22,6 +23,7 @@ const MAX_STEPS_PER_FRAME: u32 = 4;
 /// Drawing time grows with the number of pixels. On a sharper screen the browser enlarges the
 /// picture, so a 4K monitor costs no more than this.
 const MAX_PIXELS: f64 = 1920.0 * 1200.0;
+const FRAMES_PER_MEASURE: u32 = 30;
 
 /// Right after opening, the page is busy making its sounds. Slow frames then say nothing about
 /// drawing, and changing the resolution costs a slow frame of its own.
@@ -60,6 +62,9 @@ pub(crate) struct Page {
     pub last_time_ms: Option<f64>,
     /// Size of the last picture, if the world stood still in it.
     pub still_picture: Option<(u32, u32)>,
+    /// Width and height of the canvas on the page, and the frames until that is measured again.
+    shown: [f64; 2],
+    measure_in: u32,
     /// How long the simulation took in the last frame.
     pub steps_ms: f64,
     pub steps_run: u64,
@@ -122,11 +127,16 @@ fn start() -> Result<(), JsValue> {
         speaker: Speaker::default(),
         last_time_ms: None,
         still_picture: None,
+        shown: [0.0; 2],
+        measure_in: 0,
         steps_ms: 0.0,
         steps_run: 0,
     };
     PAGE.set(Some(page));
     listen_to_player(&window, &document)?;
+    listen(&window, "resize", |_: Event| {
+        with_page(|page| page.measure_in = 0);
+    })?;
     start_frames(window)
 }
 
@@ -196,6 +206,7 @@ impl Page {
             *playing.fight.tools().kit(Owner::You)
         });
         self.menus.steer(&mut self.controls, &kit);
+        self.watch_scene();
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
@@ -203,9 +214,16 @@ impl Page {
             self.load_ahead(number);
         } else if !self.menus.is_paused() {
             if let Some(playing) = &mut self.playing
+                && !playing.in_scene()
                 && self.menus.wants_home()
             {
                 playing.go_home();
+                self.controls.look_ahead();
+            }
+            if let Some(playing) = &mut self.playing {
+                for who in self.menus.asks() {
+                    playing.ask(who, &self.controls.intent());
+                }
             }
             self.run_steps(elapsed_ms / 1000.0 * f64::from(self.pace()));
         }
@@ -226,6 +244,19 @@ impl Page {
         } else {
             self.play_sound((elapsed_ms / 1000.0) as f32);
         }
+    }
+
+    /// In the scene before a fight, the keys only end it, and the player looks where it will lead.
+    fn watch_scene(&mut self) {
+        let Some(playing) = self.playing.as_mut().filter(|playing| playing.in_scene()) else {
+            return;
+        };
+        if self.loading.is_none() && self.menus.wants_on() {
+            playing.skip_scene();
+            // The button that ended the scene throws no rock.
+            self.menus.forget_input();
+        }
+        self.controls = Controls::facing(FIRST_LOOK);
     }
 
     fn now(&self) -> f64 {
@@ -274,7 +305,7 @@ impl Page {
     fn follow_menus(&mut self) {
         for request in self.menus.take_requests() {
             match request {
-                Request::Start(number) => self.start_house(number),
+                Request::Start { house, scene } => self.start_house(house, scene),
                 Request::Leave => {
                     if let Some(playing) = self.playing.take() {
                         self.left = Some((self.house, playing.fight.into_sim()));
@@ -295,7 +326,7 @@ impl Page {
     }
 
     /// Starts to build a fight afresh, behind a sign.
-    fn start_house(&mut self, number: usize) {
+    fn start_house(&mut self, number: usize, scene: bool) {
         if let Some(playing) = self.playing.take() {
             self.left = Some((self.house, playing.fight.into_sim()));
         }
@@ -304,8 +335,10 @@ impl Page {
         let mut loading = self.begin(number);
         loading.start(Start {
             kits: self.menus.kits(number),
+            family: self.menus.family(),
             seed: self.steps_run,
             lessons: self.menus.lessons(),
+            scene,
         });
         self.loading = Some(loading);
         self.menus.show_loading(Some(number));
@@ -328,7 +361,7 @@ impl Page {
             return;
         };
         if let Some(playing) = self.load_for(&mut loading, self.house, LOAD_MS) {
-            self.controls = Controls::default();
+            self.controls = Controls::facing(FIRST_LOOK);
             self.playing = Some(playing);
         }
         self.loading = Some(loading);
@@ -391,9 +424,15 @@ impl Page {
         self.speaker.play(seconds, &ear, &scene);
     }
 
-    fn fit_canvas(&self) {
-        let width = f64::from(self.canvas.client_width());
-        let height = f64::from(self.canvas.client_height());
+    fn fit_canvas(&mut self) {
+        // To answer, the browser lays the whole page out again. So this asks when the window
+        // changes, and now and then in case a page around the game changed it.
+        if self.measure_in == 0 {
+            self.measure_in = FRAMES_PER_MEASURE;
+            self.shown = [self.canvas.client_width(), self.canvas.client_height()].map(f64::from);
+        }
+        self.measure_in -= 1;
+        let [width, height] = self.shown;
         let ratio = self
             .window
             .device_pixel_ratio()
@@ -429,6 +468,8 @@ impl Page {
         let intent = self.controls.intent();
         // A paused world keeps its dust in the air.
         let seconds = if paused { 0.0 } else { seconds };
+        let calm = self.menus.settings().reduce_shake;
+        let camera = playing.shot(calm);
         let Playing {
             fight, feel, hands, ..
         } = &mut **playing;
@@ -438,9 +479,11 @@ impl Page {
             look: [intent.yaw, intent.pitch],
             blend: self.clock.blend(),
             seconds: seconds * feel.pace(),
-            sway: feel.sway(self.menus.settings().reduce_shake),
-            hands: hands.hands(fight, intent.tool),
+            sway: feel.sway(calm),
+            camera,
+            hands: hands.hands(fight, intent.tool).filter(|_| camera.is_none()),
             rich: self.resolution.extras(),
+            calm: self.menus.settings().reduce_flashing,
         };
         report(self.view.frame(fight, &moment));
     }

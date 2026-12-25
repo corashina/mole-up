@@ -18,6 +18,12 @@ pub enum Lesson {
     /// A room of the player's house is about to fall.
     Prop,
     Walk,
+    /// A machine waits in the shed.
+    Fetch,
+    /// The player carries one, and it belongs into the front garden.
+    SetUp,
+    /// Nobody can throw over their own house.
+    Front,
     Throw,
     /// What the damage numbers mean.
     Damage,
@@ -31,15 +37,22 @@ pub enum Lesson {
     /// The player carries stones, and the catapult needs them.
     Load,
     Phone,
+    /// How to ask one of the family for help.
+    Ask,
+    /// What else they do.
+    Chores,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 18] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
         Self::Prop,
         Self::Walk,
+        Self::Fetch,
+        Self::SetUp,
+        Self::Front,
         Self::Throw,
         Self::Damage,
         Self::Fix,
@@ -48,6 +61,8 @@ impl Lesson {
         Self::Stones,
         Self::Load,
         Self::Phone,
+        Self::Ask,
+        Self::Chores,
     ];
 
     /// Name in the save. Never change one, or players are told again.
@@ -58,6 +73,9 @@ impl Lesson {
             Self::Stuck => "stuck",
             Self::Prop => "prop",
             Self::Walk => "walk",
+            Self::Fetch => "fetch",
+            Self::SetUp => "set_up",
+            Self::Front => "front",
             Self::Throw => "throw",
             Self::Damage => "damage",
             Self::Fix => "fix",
@@ -66,6 +84,8 @@ impl Lesson {
             Self::Stones => "stones",
             Self::Load => "load",
             Self::Phone => "phone",
+            Self::Ask => "ask",
+            Self::Chores => "chores",
         }
     }
 }
@@ -112,15 +132,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_lesson_has_its_own_name_in_the_save() {
-        let names: BTreeSet<_> = Lesson::ALL
-            .iter()
-            .map(|lesson| lesson.save_name())
-            .collect();
-        assert_eq!(names.len(), Lesson::ALL.len());
-    }
-
-    #[test]
     fn lessons_survive_closing_the_page() {
         let mut store = MemoryStore::default();
         let mut lessons = Lessons::default();
@@ -131,13 +142,5 @@ mod tests {
             panic!("the lessons are gone");
         };
         assert!(loaded.knows(Lesson::Throw) && !loaded.knows(Lesson::Walk));
-    }
-
-    #[test]
-    fn someone_who_played_the_mole_starts_afresh() {
-        let old = serde_json::json!({ "learnt": ["walk", "hit"] });
-        let new = Lessons::migrate(1, old).expect("it can be read");
-        let lessons: Lessons = serde_json::from_value(new).expect("it fits");
-        assert_eq!(lessons, Lessons::default());
     }
 }

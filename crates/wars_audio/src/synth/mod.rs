@@ -1,6 +1,7 @@
 //! The recipes behind the sounds, grouped by what makes the noise in the game.
 
 pub mod animals;
+pub mod blasts;
 pub mod fight;
 pub mod garden;
 pub mod house;
@@ -10,3 +11,4 @@ pub mod menu;
 pub mod neighbour;
 pub mod people;
 mod voice;
+pub mod weather;

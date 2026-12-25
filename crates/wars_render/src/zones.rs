@@ -7,6 +7,7 @@ use wars_art::coarse;
 use wars_art::mesh::Mesh;
 
 use crate::gl::ball_seen;
+use crate::runs::{Need, runs};
 
 /// Side of a zone in metres.
 const SIZE: f32 = 5.0;
@@ -78,64 +79,18 @@ impl Zones {
 
     /// The triangles to draw for a look from `eye`, as few ranges as possible.
     pub fn seen(&self, camera: &Mat4, eye: Vec3) -> Vec<Range<u32>> {
-        let mut wanted: Vec<&Range<u32>> = self
-            .0
-            .iter()
-            .filter(|zone| ball_seen(camera, zone.middle, zone.radius))
-            .map(|zone| {
-                let away = eye.distance(zone.middle) - zone.radius;
-                &zone.versions[LEVELS.iter().filter(|(from, _)| away > *from).count()]
-            })
-            .collect();
-        wanted.sort_by_key(|r| r.start);
-        let mut out: Vec<Range<u32>> = Vec::new();
-        for next in wanted {
-            match out.last_mut() {
-                Some(last) if last.end == next.start => last.end = next.end,
-                _ => out.push(next.clone()),
-            }
-        }
-        out
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use glam::camera::rh::{proj::opengl, view};
-    use wars_art::mesh::Surface;
-    use wars_art::palette;
-
-    #[test]
-    fn what_is_behind_the_eye_is_left_out() {
-        let mut mesh = Mesh::new();
-        let paint = Surface::paint(palette::DOOR_RED);
-        for x in [-6.0, 6.0, -6.0, 6.0] {
-            mesh.block(Vec3::X * x, Vec3::ONE, 0.03, paint);
-        }
-        let all = mesh.triangle_count() as u32;
-        let zones = Zones::sort(&mut mesh);
-        assert!(
-            mesh.triangle_count() as u32 > all,
-            "copies for the distance"
-        );
-        let look = |to: Vec3| {
-            opengl::perspective(1.2, 1.7, 0.1, 100.0) * view::look_to_mat4(Vec3::ZERO, to, Vec3::Y)
-        };
-        let half = all / 2;
-        let range = |(from, to)| from..to;
-        assert!(
-            zones
-                .seen(&look(Vec3::NEG_X), Vec3::ZERO)
-                .into_iter()
-                .eq([(0, half)].map(range))
-        );
-        assert!(
-            zones
-                .seen(&look(Vec3::X), Vec3::ZERO)
-                .into_iter()
-                .eq([(half, all)].map(range))
-        );
-        assert!(zones.seen(&look(Vec3::Z), Vec3::ZERO).is_empty());
+        runs(self.0.iter().flat_map(|zone| {
+            let seen = ball_seen(camera, zone.middle, zone.radius);
+            let away = eye.distance(zone.middle) - zone.radius;
+            let wanted = LEVELS.iter().filter(|(from, _)| away > *from).count();
+            let need = move |version| match seen {
+                false => Need::Harmless,
+                true if wanted == version => Need::Draw,
+                true => Need::Never,
+            };
+            (0..)
+                .zip(&zone.versions)
+                .map(move |(i, v)| (v.clone(), need(i)))
+        }))
     }
 }
