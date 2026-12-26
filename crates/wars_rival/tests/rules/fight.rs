@@ -5,7 +5,7 @@
 //! The shares below are chosen so that fights take as long as on real houses, where
 //! `cargo run --release -p wars_rival --example duel` plays them.
 
-mod common;
+use crate::common;
 
 use common::{Plot, house, tools, turned, yard};
 use wars_core::{GRAVITY, Owner};

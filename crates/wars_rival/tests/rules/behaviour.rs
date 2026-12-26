@@ -1,6 +1,6 @@
 //! One habit of the neighbour at a time.
 
-mod common;
+use crate::common;
 
 use common::{Plot, tools, yard};
 use wars_core::Owner;

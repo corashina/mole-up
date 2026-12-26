@@ -35,23 +35,43 @@ jobs:
       - run: cargo clippy --workspace --exclude xtask --target wasm32-unknown-unknown --locked -- -D warnings
 
   rust:
-    name: Rule tests
+    name: Rule tests, ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Half of the time goes to these two crates. A new crate joins the others by itself.
+        include:
+          - part: houses and tools
+            packages: -p wars_sim -p wars_tools
+          - part: all the rest
+            packages: --workspace --exclude wars_sim --exclude wars_tools
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
+        with:
+          key: ${{ matrix.part }}
+      - run: cargo test ${{ matrix.packages }} --locked
 
   browser:
-    name: Browser and speed tests
+    name: Browser and speed tests, ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Side by side on one machine they would spoil each other's timings.
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
+      # Each of the browser jobs builds the same game.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser
+          save-if: ${{ matrix.part == 1 }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -59,23 +79,52 @@ jobs:
           cache-dependency-path: tests/web/package-lock.json
       - run: npm ci
         working-directory: tests/web
-      - run: npx playwright install --with-deps chromium
+      # The machine already has the libraries that Chromium needs.
+      - run: npx playwright install --only-shell chromium
         working-directory: tests/web
       # Builds the game first.
-      - run: npm test
-        working-directory: tests/web
-      # Firefox and WebKit, the engine of Safari, only on the way into main.
-      # Firefox finds no WebGL on Linux without a screen, so it gets a virtual one.
-      - if: github.event_name == 'push' || github.base_ref == 'main'
-        run: npx playwright install --with-deps firefox webkit && xvfb-run --auto-servernum npm run test:others
+      - run: npm test -- --shard=${{ matrix.part }}/2
         working-directory: tests/web
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: browser-build
+          name: browser-build-${{ matrix.part }}
           path: |
             dist
             tests/web/playwright-report
+          retention-days: 7
+
+  other-browsers:
+    name: Firefox and WebKit
+    # WebKit is the engine of Safari. Only on the way into main.
+    if: github.event_name == 'push' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser
+          save-if: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/web/package-lock.json
+      - run: npm ci
+        working-directory: tests/web
+      - run: npx playwright install --with-deps firefox webkit
+        working-directory: tests/web
+      # Firefox finds no WebGL on Linux without a screen, so it gets a virtual one. No test here
+      # measures time, so both browsers play at once.
+      - run: xvfb-run --auto-servernum npm run test:others -- --workers=2
+        working-directory: tests/web
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: other-browsers
+          path: tests/web/playwright-report
           retention-days: 7
 
   windows:

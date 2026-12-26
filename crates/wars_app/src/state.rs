@@ -44,6 +44,12 @@ fn page_fields(page: &Page) -> Vec<Field> {
         ("phone", intent.tool.is_phone().to_string()),
         ("house", page.house_is_ready().to_string()),
         ("paused", page.menus.is_paused().to_string()),
+        (
+            "ahead",
+            (page.ahead.as_ref())
+                .is_some_and(|(_, loading)| loading.waits())
+                .to_string(),
+        ),
         ("draw_calls", page.view.stats().draws.to_string()),
         ("triangles", page.view.stats().triangles.to_string()),
         ("limp", page.view.limp().to_string()),

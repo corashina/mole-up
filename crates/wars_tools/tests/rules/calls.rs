@@ -1,6 +1,6 @@
 //! Phones for the water truck, the crane and the pizza, on two real houses.
 
-mod common;
+use crate::common;
 
 use common::{Fight, THEM, YOU};
 use wars_sim::RoomStatus;
@@ -65,7 +65,7 @@ fn whoever_opens_the_door_keeps_their_coins() {
     assert_eq!(fight.given, 0);
 }
 
-/// `cargo test --release -p wars_tools --test calls balance -- --ignored --nocapture`
+/// `cargo test --release -p wars_tools --test rules calls::balance -- --ignored --nocapture`
 #[test]
 #[ignore = "prints the balance"]
 fn balance() {

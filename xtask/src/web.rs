@@ -1,27 +1,10 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{fs, path::Path, process::Command};
 
 use wasm_bindgen_cli_support::Bindgen;
 
 use crate::{Result, unused};
 
 const TARGET: &str = "wasm32-unknown-unknown";
-
-/// What wasm-opt may use. These work in every browser we target. Do not switch to
-/// `--all-features`: it writes files that current browsers refuse to load.
-const BROWSER_FEATURES: [&str; 8] = [
-    "--enable-bulk-memory",
-    "--enable-bulk-memory-opt",
-    "--enable-multivalue",
-    "--enable-mutable-globals",
-    "--enable-nontrapping-float-to-int",
-    "--enable-reference-types",
-    "--enable-sign-ext",
-    "--enable-simd",
-];
 
 pub fn build_all(root: &Path) -> Result<()> {
     let mut packages = Vec::new();
@@ -35,7 +18,10 @@ pub fn build_all(root: &Path) -> Result<()> {
     packages.iter().try_for_each(|package| build(root, package))
 }
 
-/// Compiles the crate, writes its JavaScript loader, copies its web/ folder and shrinks the result.
+/// Compiles the crate, writes its JavaScript loader and copies its web/ folder.
+///
+/// There is no wasm-opt after this. It took 15 seconds, made the download 1% smaller and the game no
+/// faster.
 pub fn build(root: &Path, package: &str) -> Result<()> {
     let page = root.join("crates").join(package).join("web");
     if !page.join("index.html").is_file() {
@@ -69,43 +55,20 @@ pub fn build(root: &Path, package: &str) -> Result<()> {
         .web(true)?
         .typescript(false)
         .omit_default_module_path(false)
+        // The names of functions are a quarter of the file. Keep them to read a profile or an error.
+        .remove_name_section(true)
+        .remove_producers_section(true)
         .generate_output()?;
     let emptied = unused::remove(game.wasm_mut());
     println!("dist/{package}: took out {emptied} large functions that the game never runs");
     game.emit(&out)?;
 
     let wasm = out.join(format!("{package}_bg.wasm"));
-    shrink(root, &wasm)?;
     println!(
         "dist/{package}: {} KB of WebAssembly",
         fs::metadata(&wasm)?.len() / 1024
     );
     Ok(())
-}
-
-/// Runs wasm-opt, which `npm ci` in tests/web installs. Without it the game works but is larger.
-fn shrink(root: &Path, wasm: &Path) -> Result<()> {
-    let script: PathBuf = root.join("tests/web/node_modules/binaryen/bin/wasm-opt");
-    if !script.is_file() {
-        eprintln!(
-            "note: wasm-opt not found, so the download is larger. Run `npm ci` in tests/web."
-        );
-        return Ok(());
-    }
-    let status = Command::new("node")
-        .arg(script)
-        // rustc has optimised already. Higher levels take minutes, and the download gets larger.
-        .args(["-O1", "--strip-debug", "--strip-producers"])
-        .args(BROWSER_FEATURES)
-        .arg(wasm)
-        .arg("-o")
-        .arg(wasm)
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("wasm-opt failed".into())
-    }
 }
 
 fn copy_folder(from: &Path, to: &Path) -> Result<()> {
