@@ -112,3 +112,9 @@ Claude chose the first one and told Tomasz, because it is the only one that keep
 ## Left to the builder
 
 Size and projection of the picture, number of steps, kind of noise, the format of the texture, how long a repaint and a blend take, how the drift avoids double edges, and the exact colours.
+
+## Changed while building
+
+- The picture of the sky is a disc and not a wide strip. It is sharper, needs less painting, and the sky shader reads it without trigonometry.
+- On the slowest PCs clouds still get a very small part painted in each frame, so they change very slowly and do not stop.
+- The moon stands 27 degrees to the side, because it looked like an egg further out.
