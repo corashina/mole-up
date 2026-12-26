@@ -160,6 +160,12 @@ pub struct Sky {
     pub rainbow: Option<([f32; 2], f32)>,
 }
 
+impl Default for Sky {
+    fn default() -> Self {
+        COTTAGE
+    }
+}
+
 /// Names and values for [`crate::sky`]'s shaders, for `Program::set`.
 pub type Uniforms = Vec<(&'static str, Vec<f32>)>;
 
@@ -295,7 +301,7 @@ impl Sky {
     pub fn haze(&self) -> [[f32; 4]; 2] {
         let toward = self.air.toward.mix(self.air.middle, 0.12).linear();
         let side = self.sun_at().with_y(0.0).normalize_or(Vec3::X);
-        [four(toward, 1.0), [side.x, side.z, 0.0, 0.0]]
+        [four(toward, 0.0), [side.x, side.z, 0.0, 0.0]]
     }
 }
 

@@ -11,22 +11,12 @@ pub fn garden_shed(house: &House) -> Home {
         lawn: (p::GRASS.shade(0.95), p::GRASS.mix(p::GRASS_TIP, 0.45)),
         ..Grounds::default()
     };
-    let morning = light(
-        v(0.62, 0.6, 0.5),
-        (hex(0xFFEFC4), 1.55),
-        (hex(0xA6C8F2), 0.66),
-        (hex(0xA8B08A), 0.42),
-        hex(0x4FA3E0),
-        hex(0xE4F1DF),
-        0.006,
-    );
     let mut s = Site::new(
         house,
         crook(house, (0.035, 0.012), 0.014, 0.025, 0.2),
         grounds,
-        morning,
+        sky::SHED,
     );
-    s.home.sky = Some(wars_art::sky::SHED);
     s.coat(
         "shed",
         Coat {

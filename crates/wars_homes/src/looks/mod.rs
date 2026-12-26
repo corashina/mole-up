@@ -14,11 +14,11 @@ mod villa;
 
 use glam::Vec3;
 use wars_art::garden::{Fence, Grounds, Land, Trees};
-use wars_art::home::{Coat, Fitting, Home, Light, Thing};
+use wars_art::home::{Coat, Fitting, Home, Thing};
 use wars_art::house::Crook;
 use wars_art::mesh::{Grain, Material, Mesh, Surface};
 use wars_art::palette::{self as p, Rgb};
-use wars_art::shader::Mood;
+use wars_art::sky::{self, Sky};
 use wars_levels::{Axis, House};
 
 use crate::furniture::*;
@@ -35,11 +35,11 @@ struct Site<'a> {
 }
 
 impl<'a> Site<'a> {
-    fn new(house: &'a House, crook: Crook, grounds: Grounds, light: Light) -> Self {
+    fn new(house: &'a House, crook: Crook, grounds: Grounds, sky: Sky) -> Self {
         let home = Home {
             crook: Some(crook),
             grounds,
-            light,
+            sky,
             ..Home::default()
         };
         Self { house, home }
@@ -152,23 +152,6 @@ fn boards(c: Rgb) -> Surface {
 }
 const fn hex(c: u32) -> Rgb {
     Rgb::hex(c)
-}
-
-/// Sun colour and strength, sky, ground light and haze with density, then the two sky colours.
-fn light(
-    dir: Vec3,
-    sun: (Rgb, f32),
-    sky: (Rgb, f32),
-    ground: (Rgb, f32),
-    top: Rgb,
-    horizon: Rgb,
-    haze: f32,
-) -> Light {
-    Light {
-        mood: Mood::of(dir, sun, sky, ground, (horizon.mix(top, 0.12), haze)),
-        sky_top: top,
-        sky_horizon: horizon,
-    }
 }
 
 const BOARDS: Material = Material::Boards;

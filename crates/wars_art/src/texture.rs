@@ -1,5 +1,5 @@
 //! Tiling patterns, made at start-up: a small one for broad stains, wisps and dust, and a large one
-//! for clouds and cracks. Close-up detail is in [`crate::detail`].
+//! for cracks. Close-up detail is in [`crate::detail`].
 
 /// Width and height in texels.
 pub const SIZE: usize = 128;
@@ -28,22 +28,20 @@ pub fn pattern() -> Vec<u8> {
     out
 }
 
-/// Width and height of the sheet in texels.
-pub const SHEET: usize = 512;
-/// The sheet has this many cells across. Cracks run between them.
+/// Width and height of the cracks in texels.
+pub const CRACKS: usize = 512;
+/// They have this many cells across. Cracks run between them.
 pub const CELLS: usize = 5;
 /// The distance to the next crack that 255 stands for, in cells.
 pub const CELL_EDGE: f32 = 0.25;
 
-/// Makes the sheet row by row, so that no frame waits for all of it. Two bytes for each texel: how
-/// thick the clouds are, and the distance to the border between two cells. Both tile.
-pub struct Sheet {
+/// Makes the picture of the cracks row by row, so that no frame waits for all of it. Each byte is
+/// the distance to the border between two cells. It tiles.
+pub struct Cracks {
     cells: Vec<Cell>,
-    /// Large heaps with ragged edges, each with its share. The mean of the sum is about a half.
-    heaps: [(f32, Noise); 5],
 }
 
-/// What a cell of the sheet and the eight around it hold, row by row.
+/// What a cell of the cracks and the eight around it hold, row by row.
 struct Cell {
     /// A point in each, from the corner of the middle cell.
     points: [(f32, f32); 9],
@@ -74,34 +72,20 @@ impl Cell {
     }
 }
 
-impl Default for Sheet {
+impl Default for Cracks {
     fn default() -> Self {
-        let heaps = [
-            (5, 0.42, 21),
-            (11, 0.27, 22),
-            (23, 0.16, 23),
-            (47, 0.09, 24),
-            (95, 0.06, 25),
-        ];
         Self {
             cells: (0..CELLS * CELLS).map(Cell::new).collect(),
-            heaps: heaps.map(|(n, share, seed)| (share, Noise::new(n, n, seed))),
         }
     }
 }
 
-impl Sheet {
+impl Cracks {
     pub fn rows(&self, rows: std::ops::Range<usize>) -> Vec<u8> {
-        let mut out = Vec::with_capacity(rows.len() * SHEET * 2);
-        for y in rows {
-            for x in 0..SHEET {
-                let (u, v) = (x as f32 / SHEET as f32, y as f32 / SHEET as f32);
-                let near = (self.edge(u, v) / CELL_EDGE).min(1.0);
-                let thick: f32 = self.heaps.iter().map(|(share, n)| share * n.at(u, v)).sum();
-                out.extend([thick, near].map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8));
-            }
-        }
-        out
+        let part = |at: usize| at as f32 / CRACKS as f32;
+        rows.flat_map(|y| (0..CRACKS).map(move |x| (part(x), part(y))))
+            .map(|(u, v)| ((self.edge(u, v) / CELL_EDGE).min(1.0) * 255.0) as u8)
+            .collect()
     }
 
     /// Distance to the border between the two nearest points, in cells.

@@ -14,22 +14,12 @@ pub fn garden_villa(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let spring = light(
-        v(0.55, 0.66, 0.55),
-        (hex(0xFFF0CE), 1.5),
-        (hex(0xB4C2F6), 0.7),
-        (hex(0xA9B58C), 0.46),
-        hex(0x74B4EC),
-        hex(0xF6E6EE),
-        0.007,
-    );
     let mut s = Site::new(
         house,
         crook(house, (-0.018, 0.008), -0.008, 0.02, 0.3),
         grounds,
-        spring,
+        sky::VILLA,
     );
-    s.home.sky = Some(wars_art::sky::VILLA);
     s.coat(
         "villa",
         Coat {

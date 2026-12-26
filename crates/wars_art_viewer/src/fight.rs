@@ -141,12 +141,6 @@ impl Fight {
         Ok(fight)
     }
 
-    /// Shows the plain sky and its light, or the one with painted clouds.
-    pub fn plain_sky(&mut self, plain: bool) {
-        self.renderer.plain_sky = plain;
-        self.renderer.light_up();
-    }
-
     /// What a button does.
     pub fn act(&mut self, name: &str) {
         match name {

@@ -44,6 +44,15 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// Somebody who has never played, with coins for their first tools.
+    #[must_use]
+    pub fn new(start_coins: u32) -> Self {
+        Self {
+            money: start_coins,
+            ..Self::default()
+        }
+    }
+
     /// Adds the payout and keeps the better of the old and new result. Call it
     /// once for each fight.
     pub fn finish_house(&mut self, result: HouseResult<'_>) {

@@ -10,9 +10,9 @@ use crate::gl::{Pending, Program};
 
 /// Texture slots for the two pictures that the sky shows, and for what clouds are made of.
 /// Nothing else uses them.
-pub const BEFORE: u32 = 8;
-pub const AFTER: u32 = 9;
-const BILLOWS: u32 = 10;
+pub const BEFORE: u32 = 9;
+pub const AFTER: u32 = 10;
+const BILLOWS: u32 = 11;
 
 /// The last pictures are painted in tiles of this size, one in each frame.
 const TILE: (u32, u32) = (64, 8);
@@ -142,8 +142,8 @@ impl Painter {
         self.programs = Some(Programs { paint, draw });
     }
 
-    /// From now on this is the sky. None leaves it to the plain one.
-    pub fn choose(&mut self, gl: &glow::Context, sky: Option<Sky>) {
+    /// From now on this is the sky.
+    pub fn choose(&mut self, gl: &glow::Context, sky: Sky) {
         if let Some(shown) = self.shown.take() {
             shown.before.free(gl);
             shown.next.free(gl);
@@ -151,7 +151,7 @@ impl Painter {
                 after.free(gl);
             }
         }
-        self.wanted = sky;
+        self.wanted = Some(sky);
     }
 
     /// Whether the sky has its clouds.
@@ -276,11 +276,10 @@ impl Painter {
         }
     }
 
-    /// Makes both pictures ready to be read, by the sky and by what reflects it. Returns whether
-    /// there are any.
-    pub fn show(&self, gl: &glow::Context) -> bool {
+    /// Makes both pictures ready to be read, by the sky and by what reflects it.
+    pub fn show(&self, gl: &glow::Context) {
         let Some(shown) = &self.shown else {
-            return false;
+            return;
         };
         let after = shown.after.as_ref().unwrap_or(&shown.before);
         for (slot, picture) in [(BEFORE, &shown.before), (AFTER, after)] {
@@ -290,7 +289,6 @@ impl Painter {
                 gl.bind_texture(glow::TEXTURE_2D, Some(picture.texture));
             }
         }
-        true
     }
 
     /// Binds the program of the sky after [`Self::show`]. False if there is none yet.

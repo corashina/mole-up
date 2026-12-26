@@ -3,8 +3,9 @@
 
 use std::ops::Range;
 
-use glam::{Mat4, Vec3, Vec4};
+use glam::{IVec3, Mat4, Vec3, Vec4};
 use glow::HasContext;
+use wars_art::daylight::Region;
 use wars_art::effects::{MAX_SPRITES, Sprite};
 use wars_art::mesh::{Material, Mesh, Vertex};
 use wars_art::shader::{POSE_WIDTH, SHADOW_SIZE};
@@ -12,8 +13,10 @@ use wars_art::{detail, texture, yard};
 
 /// Texture slot for the shade of the lawn.
 pub const YARD: u32 = 4;
+/// The part of the depth that belongs to the hands. The world only gets there closer than 7 cm.
+const HANDS: f32 = 0.1;
 /// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
-pub const SHEET: u32 = 7;
+pub const CRACKS: u32 = 7;
 
 pub struct Program {
     pub id: glow::Program,
@@ -292,7 +295,7 @@ pub struct Fixed {
     /// The shade that things and houses lay on the lawn.
     yard: glow::Texture,
     pub detail: Detail,
-    pub sheet: Sheet,
+    pub cracks: Cracks,
     /// What the picture reads.
     shadows: ShadowMap,
     /// Only what stands still. Copying it is far cheaper than drawing it again.
@@ -326,7 +329,7 @@ impl Fixed {
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
             let detail = Detail::new(gl)?;
-            let sheet = Sheet::new(gl)?;
+            let cracks = Cracks::new(gl)?;
 
             let yard = gl.create_texture()?;
             gl.active_texture(TEXTURE0 + YARD);
@@ -361,7 +364,7 @@ impl Fixed {
                 pattern,
                 yard,
                 detail,
-                sheet,
+                cracks,
                 shadows,
                 still_shadows,
                 empty: gl.create_vertex_array()?,
@@ -497,10 +500,16 @@ impl Fixed {
     pub fn begin_hands(&self, gl: &glow::Context) {
         // SAFETY: plain state changes on a live context.
         unsafe {
-            gl.clear(glow::DEPTH_BUFFER_BIT);
+            // In front of everything, but the rest of the depth stays for the dark corners.
+            gl.depth_range_f32(0.0, HANDS);
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
         }
+    }
+
+    pub fn end_hands(&self, gl: &glow::Context) {
+        // SAFETY: a plain state change on a live context.
+        unsafe { gl.depth_range_f32(0.0, 1.0) };
     }
 
     /// Draws sprites with the bound sprite program, over the finished picture.
@@ -527,29 +536,28 @@ impl Fixed {
     }
 }
 
-/// The clouds and cracks of [`texture::Sheet`], made in parts because all of it at once takes a
-/// tenth of a second.
-pub struct Sheet {
-    source: texture::Sheet,
+/// The cracks of [`texture::Cracks`], made in parts because all of it at once takes too long.
+pub struct Cracks {
+    source: texture::Cracks,
     texture: glow::Texture,
     rows: usize,
 }
 
-impl Sheet {
+impl Cracks {
     fn new(gl: &glow::Context) -> Result<Self, String> {
-        let n = texture::SHEET as i32;
+        let n = texture::CRACKS as i32;
         // SAFETY: the context is alive.
         let texture = unsafe {
             use glow::*;
             let texture = gl.create_texture()?;
-            gl.active_texture(TEXTURE0 + SHEET);
+            gl.active_texture(TEXTURE0 + CRACKS);
             gl.bind_texture(TEXTURE_2D, Some(texture));
-            gl.tex_storage_2d(TEXTURE_2D, n.ilog2() as i32 + 1, RG8, n, n);
+            gl.tex_storage_2d(TEXTURE_2D, n.ilog2() as i32 + 1, R8, n, n);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
             texture
         };
         Ok(Self {
-            source: texture::Sheet::default(),
+            source: texture::Cracks::default(),
             texture,
             rows: 0,
         })
@@ -557,13 +565,13 @@ impl Sheet {
 
     /// Makes the next `count` rows. True once all are there.
     pub fn make(&mut self, gl: &glow::Context, count: usize) -> bool {
-        let n = texture::SHEET;
+        let n = texture::CRACKS;
         if self.rows < n {
             let end = (self.rows + count).min(n);
             let texels = self.source.rows(self.rows..end);
-            // SAFETY: the rows are inside the texture, and `texels` has two bytes for each texel.
+            // SAFETY: the rows are inside the texture, and `texels` has one byte for each texel.
             unsafe {
-                gl.active_texture(glow::TEXTURE0 + SHEET);
+                gl.active_texture(glow::TEXTURE0 + CRACKS);
                 gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
                 gl.tex_sub_image_2d(
                     glow::TEXTURE_2D,
@@ -572,7 +580,7 @@ impl Sheet {
                     self.rows as i32,
                     n as i32,
                     (end - self.rows) as i32,
-                    glow::RG,
+                    glow::RED,
                     glow::UNSIGNED_BYTE,
                     glow::PixelUnpackData::Slice(Some(&texels)),
                 );
@@ -583,6 +591,73 @@ impl Sheet {
             self.rows = end;
         }
         self.rows == n
+    }
+}
+
+/// The light of [`wars_art::daylight`] for each half metre of the plot.
+pub struct Volume {
+    texture: glow::Texture,
+}
+
+impl Volume {
+    /// Texture slot that the shaders read it from.
+    pub const SLOT: u32 = 8;
+
+    /// Four bytes for each of the `size` blocks.
+    pub fn new(gl: &glow::Context, size: IVec3, texels: &[u8]) -> Result<Self, String> {
+        // SAFETY: the context is alive.
+        let volume = unsafe {
+            use glow::*;
+            let texture = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + Self::SLOT);
+            gl.bind_texture(TEXTURE_3D, Some(texture));
+            gl.tex_storage_3d(TEXTURE_3D, 1, RGBA8, size.x, size.y, size.z);
+            for (key, value) in [
+                (TEXTURE_MIN_FILTER, LINEAR),
+                (TEXTURE_MAG_FILTER, LINEAR),
+                (TEXTURE_WRAP_S, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
+                (TEXTURE_WRAP_R, CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameter_i32(TEXTURE_3D, key, value as i32);
+            }
+            Self { texture }
+        };
+        let all = Region {
+            low: IVec3::ZERO,
+            high: size,
+        };
+        volume.write(gl, all, texels);
+        Ok(volume)
+    }
+
+    /// Changes a part of it. `texels` hold only that part.
+    pub fn write(&self, gl: &glow::Context, part: Region, texels: &[u8]) {
+        let (low, size) = (part.low, part.size());
+        assert_eq!(texels.len() as i32, 4 * size.element_product());
+        // SAFETY: the length was just checked, and WebGL checks the place.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0 + Self::SLOT);
+            gl.bind_texture(glow::TEXTURE_3D, Some(self.texture));
+            gl.tex_sub_image_3d(
+                glow::TEXTURE_3D,
+                0,
+                low.x,
+                low.y,
+                low.z,
+                size.x,
+                size.y,
+                size.z,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(texels)),
+            );
+        }
+    }
+
+    pub fn free(self, gl: &glow::Context) {
+        // SAFETY: the texture came from this context.
+        unsafe { gl.delete_texture(self.texture) }
     }
 }
 

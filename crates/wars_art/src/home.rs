@@ -5,7 +5,6 @@ use crate::garden::Grounds;
 use crate::house::Crook;
 use crate::mesh::{Material, Mesh};
 use crate::palette::{self, Rgb};
-use crate::shader::Mood;
 use crate::sky::Sky;
 use glam::Vec3;
 
@@ -20,9 +19,8 @@ pub struct Home {
     pub fittings: Vec<Fitting>,
     pub grounds: Grounds,
     pub things: Vec<Thing>,
-    pub light: Light,
-    /// A sky with clouds that have depth. It brings its own light in place of `light`.
-    pub sky: Option<Sky>,
+    /// The neighbour's sky is over both houses and gives their light.
+    pub sky: Sky,
 }
 
 impl Home {
@@ -120,32 +118,4 @@ pub struct Thing {
     pub mesh: Mesh,
     pub at: [f32; 2],
     pub yaw: f32,
-}
-
-/// Time of day.
-#[derive(Clone, Copy, Debug)]
-pub struct Light {
-    pub mood: Mood,
-    pub sky_top: Rgb,
-    pub sky_horizon: Rgb,
-}
-
-impl From<Sky> for Light {
-    fn from(sky: Sky) -> Self {
-        Self {
-            mood: sky.mood(),
-            sky_top: sky.air.top,
-            sky_horizon: sky.air.away,
-        }
-    }
-}
-
-impl Default for Light {
-    fn default() -> Self {
-        Self {
-            mood: Mood::garden(),
-            sky_top: palette::SKY_TOP,
-            sky_horizon: palette::SKY_HORIZON,
-        }
-    }
 }

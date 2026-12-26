@@ -14,9 +14,8 @@ pub fn brick_cottage(house: &House) -> Home {
         house,
         crook(house, (0.02, -0.008), 0.01, 0.02, 0.25),
         grounds,
-        Light::default(),
+        sky::COTTAGE,
     );
-    s.home.sky = Some(wars_art::sky::COTTAGE);
     s.coat(
         "cottage",
         Coat {

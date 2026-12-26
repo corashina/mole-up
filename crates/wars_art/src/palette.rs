@@ -130,7 +130,6 @@ colours! {
     MONEY = 0xFFCB3D;
 
     SKY_TOP = 0x2C86DC;
-    SKY_HORIZON = 0xFFDCA6;
     CLOUD = 0xFFF3E0;
     DUST = 0xE2C9A3;
 

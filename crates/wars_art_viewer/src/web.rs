@@ -106,11 +106,6 @@ impl Viewer {
         self.fight.rich = on;
     }
 
-    /// Shows the old sky with flat clouds, to compare.
-    pub fn plain_sky(&mut self, plain: bool) {
-        self.fight.plain_sky(plain);
-    }
-
     /// Paints so many tiles of the sky in each frame, to have it ready sooner.
     pub fn clouds(&mut self, tiles: f32) {
         self.fight.clouds = tiles;
