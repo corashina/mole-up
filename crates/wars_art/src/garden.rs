@@ -633,7 +633,7 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
             ground(a, t) + Vec3::Y * r * 0.45,
             v(r * 1.25, r, r * 1.1),
             Quat::IDENTITY,
-            8,
+            7,
             leaves(c),
         );
     }
@@ -716,16 +716,6 @@ fn neighbour(paint: Rgb, seed: u32, tall: f32) -> Mesh {
         let ids = [q(x, h - 0.1, d), q(x, h - 0.1, -d), q(x, peak - 0.35, 0.0)]
             .map(|p| m.vertex(p, Vec3::X * s, g));
         m.tri(ids[0], ids[1], ids[2]);
-        bar(
-            &mut m,
-            q(0.0, h - 0.46, rd + 0.05),
-            v(rw * 2.0, 0.13, 0.14),
-            metal,
-        );
-        // Boards up the corners.
-        for x in [-w, w] {
-            bar(&mut m, v(x, h * 0.5, d * s), v(0.26, h, 0.26), cream);
-        }
         // One window in each narrow side.
         let mut side = Mesh::new();
         window(
@@ -781,6 +771,16 @@ fn neighbour(paint: Rgb, seed: u32, tall: f32) -> Mesh {
         v(0.1, h - 0.4, 0.1),
         metal,
     );
+    bar(
+        &mut m,
+        v(0.0, h - 0.46, rd + 0.05),
+        v(rw * 2.0, 0.13, 0.14),
+        metal,
+    );
+    // Boards up the corners.
+    for x in [-w, w] {
+        bar(&mut m, v(x, h * 0.5, d), v(0.26, h, 0.26), cream);
+    }
     let shutters = (!seed.is_multiple_of(3))
         .then_some([palette::HEDGE, palette::WALL_NAVY][(seed / 2 % 2) as usize]);
     let mut front = Mesh::new();
@@ -796,7 +796,8 @@ fn neighbour(paint: Rgb, seed: u32, tall: f32) -> Mesh {
         Surface::paint([palette::DOOR_RED, palette::WALL_NAVY, palette::HEDGE][seed as usize % 3]);
     bar(&mut front, v(0.0, 1.15, 0.0), v(1.15, 2.3, 0.16), cream);
     bar(&mut front, v(0.0, 1.1, 0.06), v(0.9, 2.1, 0.12), door);
-    bar(&mut front, v(0.32, 1.1, 0.16), v(0.09, 0.09, 0.09), metal);
+    let knob = [(0.27, 1.05), (0.37, 1.05), (0.37, 1.15), (0.27, 1.15)];
+    front.panel(knob.map(|(x, y)| v(x, y, 0.13)), metal);
     bar(
         &mut front,
         v(0.0, 0.14, 0.4),
@@ -851,7 +852,8 @@ fn window(m: &mut Mesh, x: f32, y: f32, shutters: Option<Rgb>, lit: bool) {
     bar(m, v(x, y - 0.51, 0.08), v(1.04, 0.09, 0.26), cream);
 }
 
-/// A sharp box for what is far away.
+/// A sharp box on the front of what is far away. It has no back, and a tall thin one has no ends
+/// either, because nobody gets to see them.
 fn bar(m: &mut Mesh, center: Vec3, size: Vec3, s: Surface) {
     let [a, b] = [center - size * 0.5, center + size * 0.5];
     let front = [
@@ -860,8 +862,15 @@ fn bar(m: &mut Mesh, center: Vec3, size: Vec3, s: Surface) {
         v(b.x, b.y, b.z),
         v(a.x, b.y, b.z),
     ];
-    let back = front.map(|p| p.with_z(a.z));
-    slab(m, front, back, s, s, s);
+    m.panel(front, s);
+    let ends = size.y < size.x * 3.0;
+    for i in 0..4 {
+        // The edges run along the bottom, up the right, along the top and down the left.
+        if ends || i % 2 == 1 {
+            let [from, to] = [front[i], front[(i + 1) % 4]];
+            m.panel([from.with_z(a.z), to.with_z(a.z), to, from], s);
+        }
+    }
 }
 
 /// Stepping stones, none of them quite in line.
