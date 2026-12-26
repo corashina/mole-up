@@ -35,7 +35,7 @@ impl Zones {
     /// Puts the triangles of each zone next to each other, and the copies for the distance after
     /// them.
     pub fn sort(mesh: &mut Mesh) -> Self {
-        let (mut zones, mut end) = (Self::split(mesh), 0);
+        let (mut zones, mut end) = (Self::split(mesh, 0..mesh.triangle_count() as u32), 0);
         // Level by level, so that zones next to each other are one range.
         for (number, (_, cell)) in LEVELS.into_iter().enumerate() {
             for zone in &mut zones {
@@ -53,24 +53,29 @@ impl Zones {
 
     /// The same without copies, for [`Self::near`].
     pub fn only(mesh: &mut Mesh) -> Self {
-        Self(Self::split(mesh))
+        Self::part(mesh, 0..mesh.triangle_count() as u32)
     }
 
-    fn split(mesh: &mut Mesh) -> Vec<Zone> {
+    /// The same for some of the triangles. The others keep their places.
+    pub fn part(mesh: &mut Mesh, triangles: Range<u32>) -> Self {
+        Self(Self::split(mesh, triangles))
+    }
+
+    fn split(mesh: &mut Mesh, triangles: Range<u32>) -> Vec<Zone> {
+        let mut start = triangles.start;
+        let triangles = triangles.start as usize * 3..triangles.end as usize * 3;
         let at = |i: u32| mesh.vertices[i as usize].position();
         let place = |t: &[u32; 3]| {
             let middle = (at(t[0]) + at(t[1]) + at(t[2])) / 3.0;
             let cell = |v: f32| (v / SIZE).round().clamp(-LAST, LAST) as i32;
             (cell(middle.x), cell(middle.z))
         };
-        let mut all: Vec<[u32; 3]> = mesh
-            .indices
+        let mut all: Vec<[u32; 3]> = mesh.indices[triangles.clone()]
             .chunks_exact(3)
             .map(|t| [t[0], t[1], t[2]])
             .collect();
         all.sort_by_cached_key(place);
-        let mut start = 0;
-        let zones: Vec<Zone> = all
+        let zones = all
             .chunk_by(|a, b| place(a) == place(b))
             .map(|own| {
                 let corners = || own.iter().flatten().map(|&i| at(i));
@@ -85,7 +90,7 @@ impl Zones {
                 }
             })
             .collect();
-        mesh.indices = all.concat();
+        mesh.indices[triangles].copy_from_slice(all.as_flattened());
         zones
     }
 

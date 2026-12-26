@@ -247,6 +247,8 @@ impl Garden {
 struct House {
     model: Model,
     skin: Skin,
+    /// The small shapes near the eye.
+    fine: Zones,
     lamps: Vec<Lamp>,
     shelter: Shelter,
     rooms: Vec<Furnished>,
@@ -286,6 +288,10 @@ struct Rest {
     drawn: Vec3,
     turn: Quat,
 }
+
+/// Small shapes of your own house stand out in full up to the first distance and are gone at the
+/// second, in metres.
+const FINE: [f32; 2] = [6.0, 9.0];
 
 /// Work that is spread over the frames after the first one.
 enum Stage {
@@ -937,6 +943,21 @@ impl Renderer {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
+                if self.grown > 0.0 {
+                    // The other house is never close, so its larger shapes always show.
+                    let [near, far] = if site.middle > 0.0 {
+                        FINE
+                    } else {
+                        [60.0, 80.0]
+                    };
+                    later.piece.set(gl, "u_grow", &[near, far, self.grown, 0.0]);
+                    let place = Mat4::from_rotation_translation(site.turn(), Vec3::Z * site.middle);
+                    for range in house.fine.near(&(camera * place), eye, far) {
+                        self.stats.add((1, range.len() as u32));
+                        house.model.draw_range(gl, range);
+                    }
+                    later.piece.set(gl, "u_grow", &[0.0; 4]);
+                }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
@@ -1171,6 +1192,7 @@ impl House {
                     ..
                 },
             ball: (middle, radius),
+            fine,
             ..
         } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
@@ -1187,6 +1209,7 @@ impl House {
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             skin,
+            fine,
             lamps: lamps
                 .into_iter()
                 .map(|l| l.on_plot(turn, site.middle))

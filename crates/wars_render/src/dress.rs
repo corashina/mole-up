@@ -9,6 +9,7 @@ use wars_art::mesh::{Grain, Material, Mesh, Surface};
 use wars_art::palette::{self, Rgb};
 use wars_art::soil::{self, Soil};
 
+use crate::fine;
 use crate::lamps::{self, Lamp};
 use crate::rooms::{self, Furnished};
 use crate::trim::{self, Crowd, Filling, Openings, Standing};
@@ -162,6 +163,8 @@ pub struct Dressed {
     pub inner: Vec<u32>,
     /// The furniture, room by room.
     pub rooms: Vec<Furnished>,
+    /// The triangles of the small shapes that only fast PCs draw, see [`fine`].
+    pub fine: Range<u32>,
 }
 
 /// Things fixed to the outside throw a shadow if two of their sides are longer than this, in metres.
@@ -195,8 +198,8 @@ impl Skin {
 
 /// All pieces in one mesh, in house space. Patterns run on across cracks because they follow the
 /// resting place. A piece's number is in `info[1]` (low byte) and `info[3]` (high byte). The bodies
-/// of [`Home::bodies`] have the numbers after the pieces.
-pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
+/// of [`Home::bodies`] have the numbers after the pieces. `close` says that the player walks around this house.
+pub fn pieces(pieces: &[Piece], home: &Home, close: bool) -> Dressed {
     let mut m = Mesh::new();
     let openings = Openings::find(pieces);
     let plain = [Coat::default()];
@@ -381,7 +384,15 @@ pub fn pieces(pieces: &[Piece], home: &Home) -> Dressed {
         }
         rooms.push(Furnished::new(start..m.triangle_count() as u32, holders));
     }
+    let start = m.triangle_count() as u32;
+    // So far only houses that look old have them.
+    if home.age > 0.0 {
+        let coat = |at| *coat(coats, at);
+        let put = |number, bit: &Mesh| add(&mut m, number, bit);
+        fine::shapes(pieces, &openings, &standing, &crowd, home, coat, close, put);
+    }
     Dressed {
+        fine: start..m.triangle_count() as u32,
         mesh: m,
         skin,
         lamps: lamps::find(home, &standing),
@@ -578,7 +589,7 @@ mod tests {
             material: PieceMaterial::Brick,
             kind: PieceKind::Wall,
         };
-        let m = pieces(&vec![piece; 700], &Home::default()).mesh;
+        let m = pieces(&vec![piece; 700], &Home::default(), true).mesh;
         let last = m.vertices.last().unwrap();
         assert_eq!(
             usize::from(last.info[1]) + 256 * usize::from(last.info[3]),

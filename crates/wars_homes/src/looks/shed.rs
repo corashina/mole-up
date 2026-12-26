@@ -44,6 +44,7 @@ pub fn garden_shed(house: &House) -> Home {
         trim: p::TRIM_CREAM,
     };
     s.fit(w.eaves(0.42, rust, p::TRIM_CREAM));
+    s.roof(&w, 0.42, rust, paint(p::PIPE_COPPER.shade(0.8)));
     s.fit(w.corners(0.14, paint(p::TRIM_CREAM), false));
     s.fit(w.gable_timbers(p::TRIM_CREAM));
     for door in w.doors() {

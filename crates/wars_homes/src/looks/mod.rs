@@ -21,6 +21,7 @@ use wars_art::palette::{self as p, Rgb};
 use wars_art::shader::Mood;
 use wars_levels::{Axis, House};
 
+use crate::fine;
 use crate::furniture::*;
 use crate::rooms::{Den, railing};
 use crate::shape::{Shape, cloth, glow, grit, leaves, paint, shiny, v, wood};
@@ -74,6 +75,17 @@ impl<'a> Site<'a> {
 
     fn fit(&mut self, all: impl IntoIterator<Item = Fitting>) {
         self.home.fittings.extend(all);
+    }
+
+    /// The small shapes of a roof that hangs `over` its walls. Their pattern is `tiles`.
+    fn roof(&mut self, wing: &Wing, over: f32, tiles: Surface, metal: Surface) {
+        let crook = self
+            .home
+            .crook
+            .as_ref()
+            .expect("every house bends a little");
+        let all = fine::roof(wing, crook, over, tiles, metal);
+        self.home.fine.extend(all);
     }
 
     /// Wallpaper and furniture for the rooms.

@@ -19,6 +19,7 @@
 mod build;
 mod cast;
 mod dress;
+mod fine;
 mod finish;
 mod gl;
 mod ground;

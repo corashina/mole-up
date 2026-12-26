@@ -13,7 +13,7 @@ use crate::shape::{Shape, cloth, glow, grit, paint, shiny, v, wood};
 
 const FLOOR: f32 = 0.2;
 /// Half a roof plate.
-const PLATE: f32 = 0.075;
+pub const PLATE: f32 = 0.075;
 
 /// The surfaces of a part that has walls and a roof of its own.
 #[derive(Clone, Copy, Debug)]

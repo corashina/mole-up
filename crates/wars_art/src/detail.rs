@@ -45,7 +45,7 @@ pub const fn rows(material: Material) -> Option<[u32; 2]> {
 }
 
 /// How far a row is moved along, in bricks. The shader has the same rule.
-fn shift(row: u32) -> f32 {
+pub fn shift(row: u32) -> f32 {
     (row as f32 * 0.37 + 0.13).fract()
 }
 

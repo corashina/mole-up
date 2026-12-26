@@ -38,7 +38,10 @@ pub fn leaves(mesh: &Mesh) -> Mesh {
             let color = mix(&|i| Vec3::from_slice(&corners[i].color.map(f32::from)));
             let open = mix(&|i| Vec3::splat(f32::from(corners[i].color[3])));
             let first = out.vertices.len();
-            leaf(&mut out, at, n, color, &mut rng);
+            let [r, g, b] = color.to_array().map(|c| c as u8);
+            let long = rng.range(LONG[0], LONG[1]);
+            let tone = rng.range(0.84, 1.26);
+            leaf(&mut out, at, n, Rgb(r, g, b).shade(tone), long, &mut rng);
             for v in &mut out.vertices[first..] {
                 (v.info[1], v.info[3]) = (info[1], info[3]);
                 v.color[3] = open.x as u8;
@@ -48,20 +51,18 @@ pub fn leaves(mesh: &Mesh) -> Mesh {
     out
 }
 
-/// A folded leaf of two triangles that leans away from the surface. One sees it from both sides.
-fn leaf(m: &mut Mesh, at: Vec3, n: Vec3, color: Vec3, rng: &mut Rng) {
+/// A folded leaf of two triangles, `long` metres, that leans away from the surface with the normal
+/// `n`. One sees it from both sides.
+pub fn leaf(m: &mut Mesh, at: Vec3, n: Vec3, color: Rgb, long: f32, rng: &mut Rng) {
     let flat = rng
         .jitter(1.0)
         .cross(n)
         .normalize_or(n.any_orthonormal_vector());
-    let long = rng.range(LONG[0], LONG[1]);
     let (lean, wide) = (rng.range(0.25, 0.8), long * rng.range(0.26, 0.36));
     let way = (flat + n * lean).normalize();
     let side = way.cross(n).normalize_or(flat);
     let up = side.cross(way) * (wide * 0.45);
-    let tone = rng.range(0.84, 1.26);
-    let [r, g, b] = (color * tone).to_array().map(|c| c.min(255.0) as u8);
-    let look = Surface::new(Rgb(r, g, b), Material::Leaves);
+    let look = Surface::new(color, Material::Leaves);
     let light = (n + flat * 0.35).normalize();
     let mut put = |p: Vec3, high: f32| {
         let i = m.vertex(at + p, light, look);

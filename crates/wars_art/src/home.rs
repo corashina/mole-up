@@ -22,6 +22,9 @@ pub struct Home {
     pub light: Light,
     /// How old the outside looks: 0 is new, 1 has moss at its foot and streaks under its roof.
     pub age: f32,
+    /// Gutters, the edges of tiles and other small shapes that only fast PCs draw. Nobody runs into
+    /// them.
+    pub fine: Vec<Fitting>,
 }
 
 impl Home {

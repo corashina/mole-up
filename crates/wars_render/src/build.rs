@@ -9,6 +9,7 @@ use crate::dress::{self, Dressed, Piece};
 use crate::gl::ball;
 use crate::renderer::{Site, VERTICES_AT_ONCE};
 use crate::rooms;
+use crate::zones::Zones;
 
 /// A house that is being built. The last call of [`Self::step`] completes all fields.
 #[derive(Default)]
@@ -20,6 +21,10 @@ pub struct Build {
     pub dressed: Dressed,
     /// Middle and radius of a ball around the house, in its own space.
     pub ball: (Vec3, f32),
+    /// Where the small shapes are, see [`crate::fine`].
+    pub fine: Zones,
+    /// The player walks around this house.
+    close: bool,
     stage: Stage,
 }
 
@@ -45,6 +50,7 @@ impl Build {
         Self {
             pieces,
             places,
+            close: site.middle > 0.0,
             ..Self::default()
         }
     }
@@ -54,7 +60,7 @@ impl Build {
         let mesh = &mut self.dressed.mesh;
         self.stage = match std::mem::take(&mut self.stage) {
             Stage::Dress => {
-                self.dressed = dress::pieces(&self.pieces, home);
+                self.dressed = dress::pieces(&self.pieces, home, self.close);
                 Stage::Shade(Box::new(Baker::new(&self.dressed.mesh, 0.25, 1.2, 0.55)))
             }
             Stage::Shade(mut baker) => {
@@ -74,6 +80,7 @@ impl Build {
                     crook.bend(mesh);
                 }
                 self.ball = ball(mesh);
+                self.fine = Zones::part(mesh, self.dressed.fine.clone());
                 Stage::Copy
             }
             Stage::Copy => {
