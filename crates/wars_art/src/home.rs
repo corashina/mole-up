@@ -60,6 +60,8 @@ pub struct Coat {
     pub flowers: bool,
     /// Share of the windows with a lamp behind them, 0 to 1.
     pub lit: f32,
+    /// Boards over the windows that keep the rain off, unless the wall is of bricks.
+    pub hoods: bool,
 }
 
 impl Default for Coat {
@@ -76,6 +78,7 @@ impl Default for Coat {
             shutters: None,
             flowers: false,
             lit: 0.0,
+            hoods: true,
         }
     }
 }

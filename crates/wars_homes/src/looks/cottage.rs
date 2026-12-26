@@ -37,7 +37,10 @@ pub fn brick_cottage(house: &House) -> Home {
         trim: p::WALL_TEAL,
     };
     s.fit(w.eaves(0.5, roof, p::TRIM_CREAM));
-    s.roof(&w, 0.5, roof, paint(p::METAL_DARK.mix(p::METAL, 0.35)));
+    s.roof(
+        &w,
+        w.cover(0.5, roof, paint(p::METAL_DARK.mix(p::METAL, 0.35))),
+    );
     s.fit(w.corners(0.17, Surface::new(p::PATH_STONE, Material::Plaster), true));
     for door in w.doors() {
         s.fit([w.porch(door, 2.0, &dormer), w.lantern(door, 0.85)]);

@@ -63,10 +63,26 @@ pub fn farmhouse(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.7;
     let w = s.wing("house");
     let cream = grit(p::TRIM_CREAM);
     s.fit(w.eaves_part((-5.0, 2.4), 0.8, thatch, p::WOOD_DARK));
     s.fit(w.eaves_part((2.4, 5.0), 0.55, tin, p::TRIM_CREAM));
+    let metal = paint(p::METAL.mix(p::ROOF_BRICK, 0.4));
+    for cover in [
+        Cover {
+            to: 2.4,
+            gutter: None,
+            ..w.cover(0.8, thatch, metal)
+        },
+        Cover {
+            from: 2.4,
+            gutter: Some((metal, 4.9)),
+            ..w.cover(0.55, tin, metal)
+        },
+    ] {
+        s.roof(&w, cover);
+    }
     s.fit(w.gable(
         -1.0,
         Surface::new(p::TRIM_CREAM.mix(p::PATH_STONE, 0.45), Material::Stone),

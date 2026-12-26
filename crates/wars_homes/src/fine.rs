@@ -5,7 +5,7 @@ use glam::{Vec2, Vec3};
 use wars_art::detail;
 use wars_art::home::Fitting;
 use wars_art::house::Crook;
-use wars_art::mesh::{Grow, Mesh, Surface};
+use wars_art::mesh::{Grow, Material, Mesh, Rng, Surface};
 
 use crate::shape::Shape;
 use crate::shell::{Wing, fitting};
@@ -17,8 +17,45 @@ const FLAT: f32 = 0.85;
 const TOP: f32 = 1.02;
 /// The same for the edge that hangs over the wall.
 const EDGE: f32 = 1.38;
+/// How wide a gutter is, from its middle.
+const R: f32 = 0.075;
+
+/// A roof, or a part of one between two places across the span.
+#[derive(Clone, Copy)]
+pub struct Cover {
+    pub from: f32,
+    pub to: f32,
+    /// How far it hangs over the walls.
+    pub over: f32,
+    /// The surface that carries the pattern.
+    pub skin: Surface,
+    /// Gutters of this colour, with a pipe this far from the middle of the house.
+    pub gutter: Option<(Surface, f32)>,
+}
 
 impl Wing<'_> {
+    /// The whole roof.
+    pub fn cover(&self, over: f32, skin: Surface, metal: Surface) -> Cover {
+        Cover {
+            from: -self.c,
+            to: self.c,
+            over,
+            skin,
+            gutter: Some((metal, self.c - 0.28)),
+        }
+    }
+
+    /// Both ends of a roof, where it hangs over the gables by `share` of what it does at the sides.
+    fn reach(&self, r: &Cover, share: f32) -> [f32; 2] {
+        [r.from, r.to].map(|end| {
+            if end.abs() > self.c - 0.01 {
+                end + end.signum() * r.over * share
+            } else {
+                end
+            }
+        })
+    }
+
     /// Height of the roof's outer face.
     fn face(&self, along: f32, over: f32) -> f32 {
         let rise = self.block.roof.height / self.s;
@@ -38,7 +75,8 @@ impl Wing<'_> {
     /// The edge of each row of tiles, or a strip over each second gap between boards. `over` is how
     /// far the roof hangs over. The pattern of the roof stays level while the house bends, so the
     /// shapes look for its lines in the bent house.
-    pub fn courses(&self, crook: &Crook, over: f32, s: Surface) -> Vec<Fitting> {
+    fn courses(&self, crook: &Crook, r: &Cover) -> Vec<Fitting> {
+        let Cover { over, skin: s, .. } = *r;
         let Some([columns, rows]) = detail::rows(s.material) else {
             return Vec::new();
         };
@@ -47,7 +85,9 @@ impl Wing<'_> {
         let rise = self.block.roof.height / self.s;
         let level = 1.0 / (1.0 + rise * rise).sqrt() < FLAT;
         let far = self.s + over;
-        let c = self.c + over * 0.7;
+        let [low, high_end] = self.reach(r, 0.7);
+        let c = low.abs().max(high_end.abs());
+        let within = |across: f32| across > low && across < high_end;
         let mut all = Vec::new();
         for side in [1.0f32, -1.0] {
             let n = (self.at(side * rise, 1.0, 0.0) - self.at(0.0, 0.0, 0.0)).normalize();
@@ -73,6 +113,9 @@ impl Wing<'_> {
                 let count = (c / (wide.min(high) * 2.0)) as i32;
                 for k in -count..=count {
                     let across = k as f32 * high * 2.0;
+                    if !within(across) {
+                        continue;
+                    }
                     let steps = 4;
                     for i in 0..steps {
                         let [a, b] = [i, i + 1].map(|i| {
@@ -100,9 +143,7 @@ impl Wing<'_> {
                         let y = y + if k == 0.5 { 0.012 } else { 0.035 };
                         settle(start.with_x(x), [Some(x), Some(y)])
                     });
-                    let whole = points
-                        .iter()
-                        .all(|p| p.x.abs() < c && p.y > 0.3 && p.y < far);
+                    let whole = points.iter().all(|p| within(p.x) && p.y > 0.3 && p.y < far);
                     if !whole {
                         continue;
                     }
@@ -193,16 +234,17 @@ impl Wing<'_> {
     }
 
     /// Round tiles over the ridge.
-    pub fn ridge_tiles(&self, over: f32, s: Surface) -> Vec<Fitting> {
+    fn ridge_tiles(&self, r: &Cover) -> Vec<Fitting> {
         const SIDES: usize = 5;
         let rise = self.block.roof.height / self.s;
         let lift = crate::shell::PLATE * (1.0 + rise * rise).sqrt();
         let y = self.top + self.block.roof.height + lift + 0.02;
-        let c = self.c + over * 0.75;
-        let count = (c * 2.0 / 0.4).round();
+        let s = r.skin.color(r.skin.color.shade(0.9));
+        let [from, to] = self.reach(r, 0.75);
+        let count = ((to - from) / 0.4).round();
         (0..count as i32)
             .map(|i| {
-                let [a, b] = [i, i + 1].map(|i| -c + 2.0 * c * i as f32 / count);
+                let [a, b] = [i, i + 1].map(|i| from + (to - from) * i as f32 / count);
                 let mut m = Mesh::new();
                 // Each tile is wider where it covers the next.
                 let arch = |across: f32, r: f32| {
@@ -234,16 +276,61 @@ impl Wing<'_> {
             .collect()
     }
 
+    /// Straw that hangs out of the lower edges of a thatched roof.
+    fn straw(&self, r: &Cover) -> Vec<Fitting> {
+        let rise = self.block.roof.height / self.s;
+        let [from, to] = self.reach(r, 0.7);
+        let mut rng = Rng::new(331);
+        let count = ((to - from) / 0.5).round();
+        let mut all = Vec::new();
+        for side in [1.0f32, -1.0] {
+            let out = (self.at(side, 0.0, 0.0) - self.at(0.0, 0.0, 0.0)).normalize();
+            let across = (self.at(0.0, 0.0, 1.0) - self.at(0.0, 0.0, 0.0)).normalize();
+            for i in 0..count as i32 {
+                let [a, b] = [i, i + 1].map(|i| from + (to - from) * i as f32 / count);
+                let mut m = Mesh::new();
+                // Bundles in two rows. The lower one hangs, the upper one covers where it starts.
+                for (row, long) in [(0.0f32, 0.26f32), (0.22, 0.20)] {
+                    for k in 0..7 {
+                        let at = a + (b - a) * (k as f32 + rng.range(0.2, 0.8)) / 7.0;
+                        let along = self.s + r.over - row + 0.02;
+                        let lip = if row == 0.0 { 0.01 } else { 0.03 };
+                        let root = self.at(side * along, self.face(along, r.over) + lip, at);
+                        let tip = root
+                            + out * rng.range(0.05, 0.11)
+                            + across * rng.range(-0.05, 0.05)
+                            - Vec3::Y * long * rng.range(0.8, 1.25) * (0.5 + 0.5 * rise.min(1.0));
+                        let half = across * rng.range(0.035, 0.06);
+                        let tone = r.skin.color.shade(rng.range(0.8, 1.2));
+                        let q = [
+                            root - half,
+                            root + half,
+                            tip + half * 0.35,
+                            tip - half * 0.35,
+                        ];
+                        self.facing(&mut m, q, out + Vec3::Y * 0.4, r.skin.color(tone));
+                    }
+                }
+                for v in &mut m.vertices {
+                    v.grow(Grow::towards(out), 0.2);
+                }
+                let middle = a.midpoint(b);
+                all.push(fitting(m, self.roof_hold(side, self.s, middle)));
+            }
+        }
+        all
+    }
+
     /// Half round gutters below both edges of the roof, with a pipe down to the lawn at one end of
-    /// each. `over` is how far the roof hangs over.
-    pub fn gutters(&self, over: f32, s: Surface) -> Vec<Fitting> {
-        const R: f32 = 0.075;
+    /// each.
+    fn gutters(&self, r: &Cover, (s, pipe): (Surface, f32)) -> Vec<Fitting> {
+        let over = r.over;
         let rise = self.block.roof.height / self.s;
         let dark = s.color(s.color.shade(0.6));
         let middle = self.s + over + 0.045;
         let y = self.top - over * rise - 0.01;
-        let c = self.c + over * 0.7;
-        let count = (2.0 * c / 1.25).round();
+        let [from, to] = self.reach(r, 0.7);
+        let count = ((to - from) / 1.25).round();
         let mut all = Vec::new();
         for side in [1.0f32, -1.0] {
             let out = self.at(side, 0.0, 0.0) - self.at(0.0, 0.0, 0.0);
@@ -255,7 +342,7 @@ impl Wing<'_> {
                 m
             };
             for i in 0..count as i32 {
-                let [a, b] = [i, i + 1].map(|i| -c + 2.0 * c * i as f32 / count);
+                let [a, b] = [i, i + 1].map(|i| from + (to - from) * i as f32 / count);
                 let mut m = Mesh::new();
                 let arc = |across: f32, r: f32, k: usize| {
                     let turn = std::f32::consts::PI * k as f32 / 5.0;
@@ -299,7 +386,11 @@ impl Wing<'_> {
                 ));
             }
             // The pipe: a bend back to the wall, then straight down in lengths.
-            let across = side * (self.c - 0.28);
+            let across = if r.from + r.to == 0.0 {
+                side * pipe
+            } else {
+                pipe
+            };
             let wall = self.s + 0.075;
             let at = |along: f32, y: f32| self.at(side * along, y, across);
             let bend = [
@@ -344,12 +435,16 @@ impl Wing<'_> {
     }
 }
 
-/// Fills [`wars_art::home::Home::fine`] for one wing.
-pub fn roof(w: &Wing, crook: &Crook, over: f32, s: Surface, metal: Surface) -> Vec<Fitting> {
-    let mut all = w.courses(crook, over, s);
-    if s.material == wars_art::mesh::Material::Tiles {
-        all.extend(w.ridge_tiles(over, s.color(s.color.shade(0.9))));
+/// What belongs into [`wars_art::home::Home::fine`] for one roof.
+pub fn roof(w: &Wing, crook: &Crook, r: &Cover) -> Vec<Fitting> {
+    let mut all = w.courses(crook, r);
+    match r.skin.material {
+        Material::Tiles => all.extend(w.ridge_tiles(r)),
+        Material::Fur => all.extend(w.straw(r)),
+        _ => {}
     }
-    all.extend(w.gutters(over, metal));
+    if let Some(gutter) = r.gutter {
+        all.extend(w.gutters(r, gutter));
+    }
     all
 }

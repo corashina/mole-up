@@ -59,8 +59,10 @@ pub fn bungalow(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.3;
     let w = s.wing("main");
     s.fit(w.eaves(0.9, tiles(coral), p::CLOUD));
+    s.roof(&w, w.cover(0.9, tiles(coral), paint(p::CLOUD.shade(0.92))));
     s.fit(w.gable(1.0, boards(p::CLOUD)));
     s.fit(w.gable(-1.0, paint(p::WALL_MINT)));
     s.fit(seam(1.6, p::WALL_CORAL));

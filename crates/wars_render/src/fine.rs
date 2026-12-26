@@ -12,7 +12,7 @@ use wars_art::mesh::{Grow, Material, Mesh, Rng, Surface};
 use wars_art::palette::{self, Rgb};
 
 use crate::dress::{Piece, PieceKind};
-use crate::trim::{Crowd, FRAME, Filling, Hole, Openings, Standing, open_box};
+use crate::trim::{Crowd, FRAME, Filling, Hole, Opening, Openings, Standing, open_box};
 
 /// Share of the bricks of a wall that stand out or lie loose.
 const LOOSE: f32 = 0.07;
@@ -136,7 +136,7 @@ pub fn shapes(
         if face.abs() > 0.4 || !close && front.out().z < -0.5 {
             continue;
         }
-        front.lintel(&mut rng, &mut add);
+        front.lintel(o.what == Filling::Pane, &mut rng, &mut add);
         match o.what {
             Filling::Pane => front.window(&o.pieces, close, &mut rng, &mut add),
             Filling::Door => front.door(&o.pieces, close, &mut add),
@@ -146,15 +146,50 @@ pub fn shapes(
         }
     }
     if close {
+        for (o, hole) in openings.holes(all, &coat) {
+            inside(o, &hole, crowd, &mut add);
+        }
+    }
+    if close {
         for coat in &home.coats {
             loose_bricks(walls, coat, &mut rng, &mut add);
         }
     }
 }
 
+/// The same frames, sashes and knobs on the sides of a hole that look into a room.
+fn inside(o: &Opening, hole: &Hole, crowd: &Crowd, add: &mut impl FnMut(usize, &Mesh)) {
+    let outer = hole.face().filter(|(face, _)| face.abs() <= 0.4);
+    let ((l, r), top) = (hole.sides(), hole.hi.y + FRAME * 0.5);
+    let Some(wall) = crowd.at(hole.point(l.midpoint(r), top, 0.0)) else {
+        return;
+    };
+    let wall = crowd.piece(wall);
+    let middle = hole.point(0.0, 0.0, 0.0)[hole.across];
+    for (face, side) in [
+        (wall.lo[hole.across] - middle, -1.0f32),
+        (wall.hi[hole.across] - middle, 1.0),
+    ] {
+        if outer.is_some_and(|(_, out)| out == side) {
+            continue;
+        }
+        let front = Front {
+            hole,
+            crowd,
+            face,
+            side,
+        };
+        front.moulding(o.what == Filling::Pane, add);
+        match o.what {
+            Filling::Pane => front.sash(&o.pieces, add),
+            Filling::Door => front.leaf(&o.pieces, add),
+        }
+    }
+}
+
 impl Front<'_> {
     /// Bricks on end over the hole of a brick wall, or a board that keeps the rain off.
-    fn lintel(&self, rng: &mut Rng, add: &mut impl FnMut(usize, &Mesh)) {
+    fn lintel(&self, window: bool, rng: &mut Rng, add: &mut impl FnMut(usize, &Mesh)) {
         let ((l, r), top) = (self.hole.sides(), self.hole.hi.y + FRAME);
         let (color, material) = self.hole.coat.wall;
         if material == Material::Bricks {
@@ -173,6 +208,10 @@ impl Front<'_> {
                     add(i, &bit);
                 }
             }
+            return;
+        }
+        // Doors have a roof of their own.
+        if !window || !self.hole.coat.hoods {
             return;
         }
         let s = Surface::paint(self.hole.coat.trim);
@@ -218,16 +257,10 @@ impl Front<'_> {
         }
     }
 
-    fn window(
-        &self,
-        panes: &[usize],
-        close: bool,
-        rng: &mut Rng,
-        add: &mut impl FnMut(usize, &Mesh),
-    ) {
+    /// The wood that holds the glass.
+    fn sash(&self, panes: &[usize], add: &mut impl FnMut(usize, &Mesh)) {
         let ((l, r), d, u) = (self.hole.sides(), self.hole.lo.y, self.hole.hi.y);
         let s = Surface::paint(self.hole.coat.trim.shade(0.95));
-        // The sash that holds the glass.
         let wide = 0.055;
         let bars = parts([d, u], 0.6)
             .flat_map(|y| [([l, l + wide], y), ([r - wide, r], y)])
@@ -241,6 +274,17 @@ impl Front<'_> {
                 add(i, &self.boxed(x, y, [base, base + 0.042], s));
             }
         }
+    }
+
+    fn window(
+        &self,
+        panes: &[usize],
+        close: bool,
+        rng: &mut Rng,
+        add: &mut impl FnMut(usize, &Mesh),
+    ) {
+        let ((l, r), d, u) = (self.hole.sides(), self.hole.lo.y, self.hole.hi.y);
+        self.sash(panes, add);
         if r - l > 1.9 {
             return;
         }
@@ -379,7 +423,7 @@ impl Front<'_> {
     }
 
     fn door(&self, leaves: &[usize], close: bool, add: &mut impl FnMut(usize, &Mesh)) {
-        let ((l, r), d, u) = (self.hole.sides(), self.hole.lo.y, self.hole.hi.y);
+        let ((l, r), d) = (self.hole.sides(), self.hole.lo.y);
         let stone = Surface::new(palette::PATH_STONE, Material::Plaster);
         // Two steps of stone.
         let mut steps = self.boxed([l - 0.22, r + 0.22], [-0.05, d - 0.10], [0.0, 0.34], stone);
@@ -392,9 +436,14 @@ impl Front<'_> {
         if let Some(i) = self.crowd.at(self.at(l.midpoint(r), d - 0.1, -0.1)) {
             add(i, &steps);
         }
-        if !close {
-            return;
+        if close {
+            self.leaf(leaves, add);
         }
+    }
+
+    /// Hinges, a knob and a slot for letters on the door itself.
+    fn leaf(&self, leaves: &[usize], add: &mut impl FnMut(usize, &Mesh)) {
+        let ((l, r), d, u) = (self.hole.sides(), self.hole.lo.y, self.hole.hi.y);
         let iron = Surface::new(palette::METAL_DARK, Material::Paint);
         let brass = Surface::new(palette::METAL.mix(palette::MONEY, 0.45), Material::Shiny);
         let mut on_leaf = |x: f32, y: f32, make: &dyn Fn(f32) -> Mesh| {

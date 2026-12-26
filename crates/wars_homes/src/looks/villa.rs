@@ -42,10 +42,12 @@ pub fn garden_villa(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.25;
     let w = s.wing("villa");
     let slate = tiles(p::ROOF_SLATE);
     let white = paint(p::CLOUD);
     s.fit(w.eaves(0.6, slate, p::TRIM_CREAM));
+    s.roof(&w, w.cover(0.6, slate, paint(p::CLOUD.shade(0.9))));
     s.fit(w.corners(0.22, paint(p::CLOUD), false));
     for end in [1.0, -1.0] {
         s.fit(w.gable(end, paint(p::WALL_LILAC.mix(p::CLOUD, 0.12))));
