@@ -20,7 +20,7 @@ uniform vec4 u_disc;
 uniform vec4 u_moon;
 uniform vec3 u_star;
 uniform vec3 u_falls;
-// Middle of the rainbow and its radius, both in radians. No radius means no rainbow.
+// Middle of the rainbow, and the cosine of its radius. Without one it is 1.
 uniform vec4 u_bow;
 out vec4 frag;
 
@@ -43,40 +43,51 @@ float speck(vec3 g, float rare, float size) {
     if (h < rare) return 0.0;
     h = fract(h * 731.0);
     vec3 off = fract(g) - 0.5 - 0.3 * (fract(h * vec3(91.7, 173.3, 57.1)) - 0.5);
-    return (1.0 - smoothstep(0.0, size * (0.6 + 0.8 * fract(h * 531.0)), length(off)))
-        * (0.7 + 0.3 * sin(u_now.y * 1.6 + h * 900.0));
+    // A few are large and bright, and most are small.
+    float great = fract(h * 531.0);
+    great *= great * great;
+    return (1.0 - smoothstep(0.0, size * (0.6 + 0.8 * great), length(off)))
+        * (0.6 + 0.4 * great) * (0.8 + 0.2 * sin(u_now.y * 1.6 + h * 900.0));
 }
 
 // Curtains of light. Each stands on a line that winds along the sky.
 vec3 northern_lights(vec3 d) {
-    float wide = length(d.xz), up = atan(d.y / wide), t = u_now.y;
+    float wide = length(d.xz), up = d.y / wide, t = u_now.y;
+    float ahead = smoothstep(0.35, -0.15, d.z / wide);
+    // Above them, below them and behind the player is nothing.
+    if (ahead == 0.0 || up > 1.6 || up < 0.08) return vec3(0.0);
     // Along the sky, from the left of the neighbour's house to the right of it.
     float along = d.x / wide * 1.4;
     vec3 sum = vec3(0.0);
     for (int i = 0; i < 3; i++) {
         float k = float(i);
-        float foot = 0.24 + 0.15 * k + 0.10 * sin(along * (2.3 + 0.7 * k) + k * 2.1 + t * 0.05)
-            + 0.035 * sin(along * (7.0 - k) - t * 0.09 + k);
-        float high = (up - foot) / (0.34 + 0.06 * k);
-        if (high < -0.12 || high > 1.0) continue;
-        float ray = textureLod(u_noise, vec3(along * 1.7 + 0.1 * high, t * 0.004 + k * 0.37, 0.3 * k), 0.0).g;
-        float fine = textureLod(u_noise, vec3(along * 6.3 + 0.2 * high, t * 0.012, 0.5 + 0.2 * k), 0.0).g;
-        float light = smoothstep(-0.12, 0.05, high) * exp(-max(high, 0.0) * 3.4) * (1.0 - high)
-            * smoothstep(0.30, 0.72, ray) * (0.45 + 1.1 * fine);
+        float foot = 0.24 + 0.18 * k + 0.12 * sin(along * (2.3 + 0.7 * k) + k * 2.1 + t * 0.05);
+        float high = (up - foot) / (0.40 + 0.10 * k);
+        if (high < -0.2 || high > 0.9) continue;
+        // Waves of different lengths make broad folds with thin rays in them.
+        vec3 at = (along + 0.05 * high) * vec3(6.1, 15.7, 47.0) + t * vec3(0.031, -0.047, 0.11) + k * vec3(1.9, 4.1, 2.7);
+        vec3 wave = sin(at + 1.3 * sin(at.yzx * 0.37));
+        float folds = smoothstep(-0.7, 1.1, wave.x + 0.45 * wave.y);
+        high -= 0.07 * wave.y;
+        float fall = max(0.9 - high, 0.0);
+        float light = smoothstep(-0.12, 0.05, high) * fall * fall * fall * folds * (0.95 + 0.35 * wave.z);
         sum += light * mix(vec3(0.10, 1.0, 0.52), vec3(0.62, 0.22, 1.0), smoothstep(0.05, 0.55, high)) * (1.0 - 0.22 * k);
     }
-    return sum * smoothstep(0.35, -0.15, d.z / wide);
+    return sum * ahead;
 }
 
 vec3 rainbow(vec3 d) {
-    float off = (acos(clamp(dot(d, u_bow.xyz), -1.0, 1.0)) - u_bow.w) / 0.055;
-    // The second one is wider, fainter and the other way round.
-    float second = (off * 0.055 - 0.17) / -0.085;
-    vec3 own = vec3(0.80, 0.45, 0.12);
-    vec3 a = exp(-pow((vec3(off) - own) * 3.6, vec3(2.0)));
-    vec3 b = exp(-pow((vec3(second) - own) * 3.6, vec3(2.0)));
-    a.r += 0.35 * exp(-pow((off - 0.02) * 6.0, 2.0));
-    return (a + 0.28 * b + 0.10 * smoothstep(0.1, -2.0, off) * smoothstep(-9.0, -2.0, off)) * smoothstep(0.0, 0.12, d.y);
+    // How far outside the bow it is, in widths of the bow.
+    float off = (u_bow.w - dot(d, u_bow.xyz)) / (sqrt(1.0 - u_bow.w * u_bow.w) * 0.055);
+    if (off > 4.5 || off < -9.0 || d.y <= 0.0) return vec3(0.0);
+    vec3 c = vec3(0.10 * smoothstep(0.1, -2.0, off) * smoothstep(-9.0, -2.0, off));
+    if (off > -0.8) {
+        // The second one is wider, fainter and the other way round.
+        bool second = off > 1.5;
+        vec3 x = (vec3(second ? 2.3 - off * 0.647 : off) - vec3(0.80, 0.45, 0.12)) * 3.6;
+        c += exp(-x * x) * (second ? 0.28 : 1.0);
+    }
+    return c * smoothstep(0.0, 0.12, d.y);
 }
 
 void main() {
@@ -84,8 +95,7 @@ void main() {
     vec3 c = background(d);
     vec4 cloud = mix(clouds(u_before, d, u_drift.xy), clouds(u_after, d, u_drift.zw), u_now.x);
     if (u_now.z > 0.0 && d.y > 0.0 && cloud.a < 0.97) {
-        float stars = speck(d * 60.0, 0.975, 0.17) + 0.6 * speck(d.zxy * 130.0, 0.955, 0.24);
-        c += u_now.z * stars * vec3(0.9, 0.94, 1.0) * smoothstep(0.03, 0.3, d.y);
+        c += u_now.z * speck(d * 105.0, 0.955, 0.30) * vec3(0.9, 0.94, 1.0) * smoothstep(0.03, 0.3, d.y);
         float across = dot(d, BAND);
         if (u_now.w > 0.0 && abs(across) < 0.38) {
             // A band of dust and faint stars across the sky.
@@ -143,6 +153,6 @@ void main() {
     }
     c = mix(c, disc, round_);
     c = c * (1.0 - cloud.a) + cloud.rgb;
-    if (u_bow.w > 0.0) c += 0.30 * rainbow(d);
+    if (u_bow.w < 1.0) c += 0.30 * rainbow(d);
     frag = vec4(grade(c), 1.0);
 }

@@ -288,7 +288,10 @@ impl Sky {
                 "u_moon",
                 vec![f32::from(disc.moon), falls, disc.lit, self.northern_lights],
             ),
-            ("u_bow", four(middle.to_array(), wide.to_radians()).into()),
+            (
+                "u_bow",
+                four(middle.to_array(), wide.to_radians().cos()).into(),
+            ),
             ("u_star", star.to_array().into()),
             ("u_falls", way.to_array().into()),
         ]);

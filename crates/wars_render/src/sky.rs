@@ -2,6 +2,8 @@
 //! shaders and tells why.
 #![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
 
+use std::f32::consts::FRAC_PI_4;
+
 use glam::Mat4;
 use glow::HasContext;
 use wars_art::sky::{self, Billows, NOISE, PICTURES, Sky};
@@ -20,6 +22,12 @@ const TILE: (u32, u32) = (64, 8);
 /// the one of the first seconds.
 const SOON_TILE: (u32, u32) = (128, 16);
 const FIRST_TILE: (u32, u32) = (128, 32);
+/// While one of the last pictures is painted, the clouds move on by at most so many seconds. On a slow
+/// PC that takes longer, so there they drift more slowly. A picture that is older than this no
+/// longer fits the next one.
+const DRIFTS: f32 = 45.0;
+/// How much of the time that is left goes into them on a PC that has little.
+const UNHURRIED: f32 = 0.35;
 /// Seconds in which a sharper picture takes over from the first ones.
 const SHARPENS: f32 = 3.0;
 
@@ -28,7 +36,7 @@ struct Picture {
     size: u32,
     texture: glow::Texture,
     target: glow::Framebuffer,
-    /// Seconds since the sky appeared.
+    /// The place of the clouds in it, as [`Shown::wind`].
     when: f32,
 }
 
@@ -83,7 +91,9 @@ struct Programs {
 /// The pictures of one sky.
 struct Shown {
     sky: Sky,
+    /// Seconds since the sky appeared, and those that the wind has carried the clouds.
     clock: f32,
+    wind: f32,
     before: Picture,
     /// None as long as there is only one.
     after: Option<Picture>,
@@ -204,6 +214,7 @@ impl Painter {
             self.shown = Some(Shown {
                 sky,
                 clock: 0.0,
+                wind: 0.0,
                 before: first,
                 after: None,
                 next: Picture::new(gl, PICTURES[1])?,
@@ -219,7 +230,11 @@ impl Painter {
         // At a low level a tile gets narrower and never less high, so that the tiles stay in rows.
         let (wide, high) = if last {
             let first = shown.before.size == PICTURES[0];
-            let (wide, high) = if first { SOON_TILE } else { TILE };
+            let ((wide, high), share) = match first {
+                true => (SOON_TILE, share),
+                false if share < 1.0 => (TILE, share * UNHURRIED),
+                false => (TILE, share),
+            };
             (((wide as f32 * share) as u32).max(8), high)
         } else {
             FIRST_TILE
@@ -229,6 +244,8 @@ impl Painter {
         let x = x.max(first);
         let wide = wide.min(end - x);
         paint(next, [x, y, wide, high]);
+        let part = (wide * high) as f32 / (FRAC_PI_4 * (next.size * next.size) as f32);
+        shown.wind += seconds.min(DRIFTS * part);
         shown.tile = if x + wide < end {
             (x + wide, y)
         } else {
@@ -307,7 +324,7 @@ impl Painter {
         );
         draw.set(gl, "u_inverse_view_proj", &camera.inverse().to_cols_array());
         let after = shown.after.as_ref().unwrap_or(&shown.before);
-        let ages = [&shown.before, after].map(|picture| shown.clock - picture.when);
+        let ages = [&shown.before, after].map(|picture| shown.wind - picture.when);
         for (name, values) in shown.sky.draw(ages, shown.later, shown.clock) {
             draw.set(gl, name, &values);
         }
@@ -333,7 +350,7 @@ impl Shown {
             }
         };
         self.after = Some(std::mem::replace(&mut self.next, next));
-        self.next.when = self.clock;
+        self.next.when = self.wind;
         self.tile = (0, 0);
         self.later = 0.0;
         self.hurries = self.before.size != sharp;
