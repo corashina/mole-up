@@ -9,8 +9,10 @@ use wars_art::palette::Rgb;
 use crate::dress::{Piece, PieceMaterial};
 use crate::gl::Volume;
 
-/// Work for one frame of a fight, in cells that rays pass. About a millisecond.
+/// Work for one frame of a fight, in cells that rays pass. Less than a millisecond, and half of it
+/// on a PC that is short of time.
 const FRAME: usize = 200_000;
+const SLOW_FRAME: usize = FRAME / 2;
 /// The same while a fight loads.
 const LOAD: usize = 1_500_000;
 /// Triangles of a house that go into the copy at once.
@@ -189,8 +191,15 @@ impl Days {
         Ok(true)
     }
 
-    /// Does the part of this frame.
-    pub fn follow(&mut self, gl: &glow::Context, volume: &Volume, houses: &[impl Stands], dt: f32) {
+    /// Does the part of this frame. `quick` is for a PC with time to spare.
+    pub fn follow(
+        &mut self,
+        gl: &glow::Context,
+        volume: &Volume,
+        houses: &[impl Stands],
+        dt: f32,
+        quick: bool,
+    ) {
         if !self.begun {
             return;
         }
@@ -220,7 +229,7 @@ impl Days {
             }
             Stage::Build { .. } => self.build(houses, TRIANGLES),
             Stage::Trace => {
-                if !self.light.trace(FRAME) {
+                if !self.light.trace(if quick { FRAME } else { SLOW_FRAME }) {
                     self.stage = Stage::Fade(0.0);
                 }
             }

@@ -13,6 +13,8 @@ const FINE: f32 = 4.0;
 const BLOCK: i32 = 2;
 /// Nothing stands higher than this, in cells.
 const HIGH: i32 = 40;
+/// Things farther away than this throw no light back and hide no sky, in cells.
+const REACH: i64 = 40;
 /// Beyond the fence, in metres.
 const EDGE: f32 = 1.0;
 const RAYS: usize = 48;
@@ -276,22 +278,22 @@ impl Daylight {
     }
 
     fn follow(&mut self, from: Vec3, d: Vec3, left: &mut i64) -> Met {
-        let (cell, color, before) = match self.walk(from, d, left) {
+        let (cell, color, before) = match self.walk(from, d, REACH, left) {
             Hit::Out if d.y > 0.0 => return Met::Sky,
-            // Beyond the fence lies a sunny meadow.
+            // Far away lies a sunny meadow.
             Hit::Out => return Met::Thing(self.lawn, true),
             Hit::Lawn(i, before) => (self.full.len() + i, self.lawn, before),
             Hit::Cell(i, before) => (i, unpack(self.full[i]), before),
         };
         if self.sunny[cell] == 0 {
-            let lit = matches!(self.walk(before, self.sun, left), Hit::Out);
+            let lit = matches!(self.walk(before, self.sun, i64::MAX, left), Hit::Out);
             self.sunny[cell] = 1 + u8::from(lit);
         }
         Met::Thing(color, self.sunny[cell] == 2)
     }
 
-    /// From cell to cell until something is in the way.
-    fn walk(&self, from: Vec3, d: Vec3, left: &mut i64) -> Hit {
+    /// From cell to cell until something is in the way, or for `reach` cells.
+    fn walk(&self, from: Vec3, d: Vec3, reach: i64, left: &mut i64) -> Hit {
         let step = IVec3::new(sign(d.x), sign(d.y), sign(d.z));
         // How far along the ray one cell is, and the next border.
         let far = d.abs().max(Vec3::splat(1e-5)).recip();
@@ -329,6 +331,9 @@ impl Daylight {
             }
             if self.full[i as usize] != 0 {
                 break Hit::Cell(i as usize, place());
+            }
+            if passed >= reach {
+                break Hit::Out;
             }
         };
         *left -= passed;

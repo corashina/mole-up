@@ -610,7 +610,7 @@ impl Renderer {
                     days.broke(number);
                 }
             }
-            days.follow(&self.gl, &self.volume, &self.houses, frame.dt);
+            days.follow(&self.gl, &self.volume, &self.houses, frame.dt, frame.rich);
         }
         if let Some(garden) = &mut self.garden
             && self.props.fall(frame.dt)
