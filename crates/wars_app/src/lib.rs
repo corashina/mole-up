@@ -10,7 +10,7 @@
 //! | `hands` | What your own hands do in the picture |
 //! | `playing` | A fight with its sound, its hints for new players and how it feels |
 //! | `display` | What the display shows of a fight |
-//! | `lead` | The way to what the player chose in the arsenal |
+//! | `lead` | The way to what the player chose among all tools |
 //! | `loading` | Builds a fight in small parts, behind a sign |
 //! | `view`, `things` | Hands a fight to the renderer |
 //! | `obstacles` | What people run into besides walls and furniture |

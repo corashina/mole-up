@@ -1,7 +1,7 @@
 
 /* The card for new players, in the left corner at the top. It waits while the player has to run. */
 .wars-ui .hints { grid-area: hints; justify-self: start; align-self: start; }
-.wars-ui .tip { display: flex; align-items: center; gap: .7em; width: max-content; max-width: min(21em, 50cqw - 21.5em); padding: .45em .8em .55em; }
+.wars-ui .tip { display: flex; align-items: center; gap: .7em; width: max-content; max-width: min(21em, 100%); padding: .45em .8em .55em; }
 .wars-ui .fight:has(.threat[data-on-you]:not([hidden])) .tip { display: none; }
 .wars-ui .tip .says > b { display: block; font-weight: 700; }
 .wars-ui .tip .says p { font-size: .94em; line-height: 1.4; }
@@ -21,12 +21,13 @@
 .wars-ui :is(.tip, .threat)[data-kick=b] { animation: slide-b .2s ease-out; }
 @keyframes slide-a { from { opacity: 0; translate: 0 -.2em; } }
 @keyframes slide-b { from { opacity: 0; translate: 0 -.2em; } }
-@container (max-width: 72em) {
-  .wars-ui .tip { max-width: min(30em, 100%); }
+/* In a low window only the arrow stays, for as long as it leads somewhere. */
+@container (max-height: 27em) {
+  .wars-ui .tip:is(:not([data-way]), [data-done]), .wars-ui .tip .says { display: none; }
 }
 
 /* Sounds in words, for players who want them */
-.wars-ui .captions { display: flex; flex-direction: column-reverse; align-items: center; gap: .25em; }
+.wars-ui .captions { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: .25em; }
 .wars-ui .caption { display: flex; align-items: center; gap: .4em; padding: .1em .7em .15em; background: var(--panel); color: var(--on-panel); border-radius: var(--radius-small); font-size: .94em; }
 .wars-ui .caption .arrow { width: 1em; height: 1em; flex: none; }
 .wars-ui .caption .side:empty { display: none; }

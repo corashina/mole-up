@@ -79,7 +79,7 @@ impl Captions {
                     }
                     MissileKind::Gnome => "A garden gnome shatters on your house",
                     // Heard when it goes off.
-                    MissileKind::Shard => return,
+                    MissileKind::Shard | MissileKind::Balloon => return,
                     MissileKind::BowlingBall => "A bowling ball rolls through your house",
                     MissileKind::FlowerPot => "A flower pot smashes into your house",
                     MissileKind::FryingPan => "A frying pan clangs against your house",
@@ -202,6 +202,7 @@ fn went_off(kind: BurstKind) -> &'static str {
         BurstKind::Foam => "Foam gushes out",
         BurstKind::Lightning => "Lightning cracks",
         BurstKind::Dust => "A bag of dust bursts",
+        BurstKind::Paint => "A paint balloon bursts",
     }
 }
 

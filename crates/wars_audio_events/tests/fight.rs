@@ -8,7 +8,8 @@ use wars_core::{Owner, Parcel};
 use wars_rival::Event as Did;
 use wars_sim::{Board, Burst, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use wars_tools::{
-    Aim, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Wall, Weapon, World, Yard, aim::aim,
+    Aim, Flyer, Intent, Item, Kit, Load, Order, Person, Tool, Tools, Wall, Weapon, World, Yard,
+    aim::aim,
 };
 
 const CATAPULT: Vector = Vector::new(-4.0, 0.0, 4.5);
@@ -44,6 +45,20 @@ impl World for Houses<'_> {
     fn wood(&self, side: Owner, near: Vector) -> Option<Wall> {
         let (at, out) = self.0.wooden_wall(side, near)?;
         Some(Wall { at, out })
+    }
+
+    /// Only a piano, which is all that is ever sent back here.
+    fn flying(&self) -> Vec<Flyer> {
+        let all = self.0.flying().iter().map(|one| (one.id, one.missile));
+        let pianos = all.filter(|(_, one)| one.kind == MissileKind::Piano);
+        let flyer = |(id, one): (u32, Missile)| Flyer {
+            id,
+            load: Load::Piano,
+            owner: one.owner,
+            at: one.at,
+            velocity: one.velocity,
+        };
+        pianos.map(flyer).collect()
     }
 }
 
@@ -180,6 +195,11 @@ impl Fight {
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
                 Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                Order::Return {
+                    id,
+                    owner,
+                    velocity,
+                } => self.sim.send_back(id, owner, velocity),
                 Order::Drop { object } => self.sim.drop_furniture(object.into()),
                 _ => {}
             }
@@ -315,6 +335,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Shard => MissileKind::Shard,
         Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
+        Load::Balloon => MissileKind::Balloon,
         Load::Hailstone => MissileKind::Hailstone,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
@@ -603,4 +624,55 @@ fn two_clouds_stay_within_the_limits_and_end_with_the_fight() {
     fight.run(6.0);
     assert!(fight.running.is_empty(), "{:?}", fight.running);
     assert!(fight.stopped.iter().all(|s| s.0 <= end + 0.1));
+}
+
+/// How loud a loop was at the end of each step, and where from left to right.
+fn listen(fight: &mut Fight, seconds: f32, wanted: Sound) -> Vec<(f64, Voice)> {
+    let mut heard = Vec::new();
+    for _ in 0..(seconds / STEP) as u32 {
+        fight.step();
+        let voice = fight.voices.get(&wanted);
+        heard.extend(voice.map(|voice| (fight.now(), *voice)));
+    }
+    heard
+}
+
+/// Every tool that needs a good moment uses the same sign, so one of them is enough.
+#[test]
+fn the_right_moment_to_click_can_be_heard() {
+    let mut fight = Fight::with(0, Kit::new([Item::Trampoline]));
+    fight.people[0].intent.tool = Tool::Item(Item::Trampoline);
+    fight.run(4.0);
+    let above = fight.people[0].eye.with_y(24.0) + Vector::X;
+    let drop = |fight: &mut Fight| {
+        fight.sim.launch(Missile {
+            kind: MissileKind::Piano,
+            owner: Owner::Neighbour,
+            at: above,
+            velocity: Vector::ZERO,
+        });
+    };
+    drop(&mut fight);
+    let taps = listen(&mut fight, 4.0, Sound::CueRises);
+    let hit = fight.first(Sound::Piano).expect("nobody stops it");
+    let tick = fight.first(Sound::CueTick).expect("a tick");
+    assert!((0.4..0.55).contains(&(hit - tick)), "{} s", hit - tick);
+    let (first, last) = (taps[0], taps[taps.len() - 1]);
+    assert!((1.4..1.6).contains(&(hit - first.0)), "{}", hit - first.0);
+    assert!((0.05..0.2).contains(&(hit - last.0)), "{}", hit - last.0);
+    assert!(taps.is_sorted_by(|a, b| a.1.rate <= b.1.rate));
+    assert!(first.1.rate < 1.05 && last.1.rate > 1.95);
+    assert_eq!(fight.count(&[Sound::CueTick], 0.0, 99.0), 1);
+
+    // A click on the tick is a perfect block.
+    drop(&mut fight);
+    while fight.count(&[Sound::CueTick], 0.0, 99.0) < 2 {
+        fight.step();
+    }
+    fight.people[0].intent.fire = true;
+    fight.run(1.0);
+    assert_eq!(fight.count(&[Sound::SpringsShoot], 0.0, 99.0), 1);
+    assert_eq!(fight.count(&[Sound::BoingBig], 0.0, 99.0), 1);
+    assert_eq!(fight.count(&[Sound::Coin], 0.0, 99.0), 3);
+    assert!(!fight.voices.contains_key(&Sound::CueRises));
 }

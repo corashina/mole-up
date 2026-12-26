@@ -387,6 +387,9 @@ impl Fight {
         if scene.name == "home" {
             things.extend(rows::home(self.clock));
         }
+        if scene.name == "toys" {
+            things.extend(rows::toys(self.clock));
+        }
         if scene.name == "calls" {
             things.extend(rows::calls(self.clock));
         }

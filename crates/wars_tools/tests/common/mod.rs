@@ -8,8 +8,8 @@ use wars_sim::{
     Board, Burst, BurstKind, Event as Seen, Furniture, Missile, MissileKind, Sim, Strike, Whirl,
 };
 use wars_tools::{
-    Aim, Event, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness, Refusal,
-    STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
+    Aim, Event, Flyer, Intent, Item, Kit, Load, Model, Moment, Order, Part, Person, Readiness,
+    Refusal, STEP, Tool, Tools, Vec3, Wall, Weapon, World, Yard, aim::aim,
 };
 
 pub const YOU: Owner = Owner::You;
@@ -48,6 +48,18 @@ impl World for Houses<'_> {
         let (at, out) = self.0.wooden_wall(side, near)?;
         Some(Wall { at, out })
     }
+
+    fn flying(&self) -> Vec<Flyer> {
+        let flying = self.0.flying().iter().filter(|one| one.lies.is_none());
+        let flying = flying.map(|one| Flyer {
+            id: one.id,
+            load: load(one.missile.kind),
+            owner: one.missile.owner,
+            at: one.missile.at,
+            velocity: one.missile.velocity,
+        });
+        flying.collect()
+    }
 }
 
 fn kind(load: Load) -> MissileKind {
@@ -65,9 +77,28 @@ fn kind(load: Load) -> MissileKind {
         Load::Rocket => MissileKind::Rocket,
         Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
+        Load::Balloon => MissileKind::Balloon,
         Load::Hailstone => MissileKind::Hailstone,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
+}
+
+fn load(kind: MissileKind) -> Load {
+    let known = [
+        Load::Rock,
+        Load::Stone,
+        Load::Piano,
+        Load::Bathtub,
+        Load::Potato,
+        Load::Gnome,
+        Load::Shard,
+        Load::BowlingBall,
+        Load::FlowerPot,
+        Load::Balloon,
+    ];
+    let mut known = known.into_iter();
+    let found = known.find(|load| self::kind(*load) == kind);
+    found.unwrap_or(Load::TennisBall)
 }
 
 pub struct Fight {
@@ -82,6 +113,8 @@ pub struct Fight {
     pub cracked: bool,
     /// What landed, and whether it hit a house.
     pub hits: Vec<(MissileKind, bool)>,
+    /// Where things came down.
+    pub landed: Vec<Vec3>,
     /// What went off.
     pub bursts: Vec<BurstKind>,
     /// Balls and the like that the tools sent.
@@ -137,6 +170,7 @@ impl Fight {
             knocked: 0,
             cracked: false,
             hits: Vec::new(),
+            landed: Vec::new(),
             bursts: Vec::new(),
             launched: 0,
             seconds: 0.0,
@@ -154,6 +188,11 @@ impl Fight {
             self.tools.step(&self.people, &[], &Houses(&self.sim));
             for order in self.tools.orders() {
                 match *order {
+                    Order::Return {
+                        id,
+                        owner,
+                        velocity,
+                    } => self.sim.send_back(id, owner, velocity),
                     Order::Mud { at, radius } => self.sim.turn_to_mud(at, radius),
                     Order::Hit {
                         at,
@@ -251,7 +290,11 @@ impl Fight {
             self.sim.step(&wars_sim::Intent::default());
             for event in self.sim.events() {
                 match *event {
-                    Seen::Stopped { board, .. } => self.tools.bumped(board, Load::Rock),
+                    Seen::Stopped { id, board, .. } => {
+                        self.tools.shielded(board, id);
+                        self.tools.bumped(board, Load::Rock);
+                    }
+                    Seen::BlownBack { id, owner, .. } => self.tools.blown_back(owner, id),
                     Seen::Burst { kind, at, .. } => {
                         self.bursts.push(kind);
                         self.tools.went_off(kind, at);
@@ -261,6 +304,7 @@ impl Fight {
                         kind, at, material, ..
                     } => {
                         self.hits.push((kind, material.is_some()));
+                        self.landed.push(at);
                         if let MissileKind::Furniture(parcel) = kind {
                             self.tools.hit(Load::Furniture(parcel), at);
                         }

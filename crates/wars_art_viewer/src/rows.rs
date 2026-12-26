@@ -201,3 +201,30 @@ pub fn home(clock: f32) -> Vec<Thing> {
     }
     all
 }
+
+/// A trampoline on the lawn, one that jumps on its springs, and paint on a mattress and in balloons.
+pub fn toys(clock: f32) -> Vec<Thing> {
+    let still = Quat::IDENTITY;
+    let turn = |a: f32| Quat::from_rotation_y(a);
+    let up = 0.15 + 2.2 * (clock * 1.3).sin().max(0.0);
+    let foot = Vec3::new(-1.5, 0.0, 0.4);
+    let hop = 0.25 * (clock * 2.6).sin().abs();
+    // It runs down towards the lawn, as on the front of a house.
+    let wall = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    vec![
+        thing(ThingKind::Trampoline, 0.0, 0.135, -0.4, turn(0.3)),
+        between(ThingKind::Spring, foot, foot + Vec3::Y * up),
+        thing(ThingKind::Trampoline, foot.x, up, foot.z, still),
+        thing(ThingKind::Mattress, 1.5, 0.0, 0.3, still),
+        thing(ThingKind::Paint, 1.5, 1.05, 0.18, wall),
+        thing(ThingKind::Balloon, 0.75, 0.12, -0.8, turn(0.4)),
+        thing(ThingKind::Balloon, 0.0, 0.30 + hop, -0.4, turn(clock)),
+        thing(
+            ThingKind::Balloon,
+            0.6,
+            1.4,
+            -0.2,
+            Quat::from_rotation_z(clock * 2.0),
+        ),
+    ]
+}

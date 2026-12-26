@@ -45,6 +45,13 @@ pub enum Order {
     },
     /// Throw a person over. `push` is the speed that they get, in metres per second.
     KnockOver { who: Who, push: Vec3 },
+    /// Send something that flies back or somewhere else, by the number of its [`crate::Flyer`]. It
+    /// belongs to this person from then on.
+    Return {
+        id: u32,
+        owner: Owner,
+        velocity: Vec3,
+    },
     /// Coins from this person to the other one.
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
@@ -183,6 +190,24 @@ pub enum Event {
     Refused {
         owner: Owner,
         why: Refusal,
+    },
+    /// This side has stopped an attack, and got coins for it.
+    Blocked {
+        owner: Owner,
+        at: Vec3,
+        coins: u32,
+        perfect: bool,
+    },
+    /// A person has paint in the eyes for so many seconds.
+    Painted {
+        who: Who,
+        at: Vec3,
+        seconds: f32,
+    },
+    /// The paint of this person is on the house of the other side.
+    Splashed {
+        owner: Owner,
+        at: Vec3,
     },
     /// Something that a newer tool did, for sound and dust.
     Used {

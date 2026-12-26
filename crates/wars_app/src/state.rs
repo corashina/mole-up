@@ -96,7 +96,17 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
             )
         })
         .collect();
+    let blocks = Owner::BOTH.map(|owner| tools.block_coins(owner));
+    let mut attacks = tools.attacks(Owner::You).into_iter();
+    let lands = attacks.find(|attack| attack.is_steep());
+    let lands = lands.map(|attack| place(attack.lands.to_array()));
+    let perfect = tools.cue(Owner::You).is_some_and(|cue| cue.perfect);
     vec![
+        // Where the next thing from above comes down.
+        ("lands", lands.unwrap_or_else(|| "null".to_owned())),
+        // Coins for the blocks of each side, and whether a click now would be a perfect one.
+        ("blocks", format!("{blocks:?}")),
+        ("perfect", perfect.to_string()),
         ("family", format!("[{}]", family.join(","))),
         ("lying", format!("[{}]", lying.join(","))),
         ("carried", carried.iter().sum::<u32>().to_string()),

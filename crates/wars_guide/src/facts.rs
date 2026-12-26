@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector, Who};
-use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tool, Tools};
+use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tools};
 use wars_ui::GameAction;
 
 /// The arrow for a throw points this high up on the other house, in metres.
@@ -36,9 +36,11 @@ pub enum Deed {
     /// They went back to their garden at once.
     WentHome,
     AskedFamily,
+    /// They opened the window that explains the tools.
+    OpenedTools,
 }
 
-const DEEDS: usize = Deed::AskedFamily as usize + 1;
+const DEEDS: usize = Deed::OpenedTools as usize + 1;
 
 pub struct Facts {
     last_yaw: Option<f32>,
@@ -52,9 +54,12 @@ pub struct Facts {
     pub coins: u32,
     /// What the plane costs this player.
     pub plane_price: u32,
-    /// What the player has brought.
+    /// How many tools the player has brought.
+    pub tools: usize,
     pub has_catapult: bool,
-    /// The number of the key that takes the plane. A plane without a key is only in the arsenal.
+    pub has_trampoline: bool,
+    /// The number of the key that takes the plane. A plane without a key is only in the window with
+    /// all tools.
     pub plane_key: Option<usize>,
     /// The key that asks somebody of the family who has come along.
     pub family_key: Option<GameAction>,
@@ -96,7 +101,9 @@ impl Facts {
             walked: 0.0,
             coins: 0,
             plane_price: 0,
+            tools: 0,
             has_catapult: false,
+            has_trampoline: false,
             plane_key: None,
             family_key: None,
             loaded: 0,
@@ -183,10 +190,12 @@ impl Facts {
         self.catapult = catapult.middle();
         self.catapult_broken = catapult.state == CatapultState::Broken;
         let kit = tools.kit(YOU);
+        self.tools = kit.items().count();
         self.has_catapult = kit.has(Item::Catapult);
+        self.has_trampoline = kit.has(Item::Trampoline);
         let keys = GameAction::TOOLS.len();
-        let mut carried = kit.carried().take(keys);
-        self.plane_key = carried.position(|tool| tool == Tool::PLANE);
+        let mut row = kit.items().take(keys);
+        self.plane_key = row.position(|item| item == Item::Plane);
         self.plane_price = tools.price(YOU, Item::Plane);
         self.loaded = catapult.loads;
         self.stones = tools.carries(YOU, Supply::Stones);

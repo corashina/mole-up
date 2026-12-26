@@ -1,5 +1,6 @@
-//! Garden gnomes and the bowling ball, which leave the hand like a rock. What they do on the way is
-//! up to the simulation: a gnome comes apart in the air, and a ball rolls and then goes off.
+//! Garden gnomes, the bowling ball and the paint balloon, which leave the hand like a rock. What
+//! they do on the way is up to the simulation: a gnome comes apart in the air, and a ball rolls and
+//! then goes off.
 
 use super::{Pull, Wait, pass};
 use crate::{
@@ -42,6 +43,16 @@ pub(crate) const BALL: Throw = Throw {
     fill: 1.1,
     pause: 40.0,
     wide: 1.2,
+};
+
+/// Light, so it flies as far as a rock. It hurts nobody, so the warning is only news.
+pub(crate) const PAINT: Throw = Throw {
+    load: Load::Balloon,
+    item: Item::PaintBalloon,
+    speed: [6.0, 15.5],
+    fill: 0.9,
+    pause: 45.0,
+    wide: 0.0,
 };
 
 #[derive(Debug)]

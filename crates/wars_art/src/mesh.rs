@@ -81,11 +81,13 @@ pub enum Grain {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
     pub pos: [f32; 3],
-    /// XYZ normal. W is 0, or says how the vertex grows out of the model near the eye, see [`Grow`].
+    /// XYZ normal. W of a still model says how the vertex grows out near the eye, see [`Grow`]. W of
+    /// a model with joints is the share of a second joint, see [`Vertex::follow`].
     pub normal: [i8; 4],
     /// sRGB colour; A is ambient occlusion (255 = open).
     pub color: [u8; 4],
-    /// Material, joint index, grain axis, high byte of a piece index.
+    /// Material, joint index, grain axis, and one more than the second joint or the high byte
+    /// of a piece index.
     pub info: [u8; 4],
 }
 
@@ -127,6 +129,13 @@ impl Vertex {
             _ if code > 127 => (127 - code) as i8,
             _ => code as i8,
         };
+    }
+
+    /// Follows `joint`, and `other` by `share` of the way, from 0 to 1. So skin bends without a seam.
+    pub(crate) fn follow(&mut self, joint: usize, other: usize, share: f32) {
+        self.info[1] = joint as u8;
+        self.info[3] = other as u8 + 1;
+        self.normal[3] = (share * 127.0).round() as i8;
     }
 }
 

@@ -77,6 +77,7 @@ fn a_shield_stops_the_other_side_only() {
         matches!(
             stopped[..],
             [Event::Stopped {
+                id: 0,
                 board: 2,
                 kind: MissileKind::Potato,
                 ..

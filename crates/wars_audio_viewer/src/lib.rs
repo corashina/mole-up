@@ -400,6 +400,15 @@ fn send(
                 Fight::PlaneGone { side }
             }))
         }
+        // `kind` is "perfect" for a click that is right now, or for a block that was.
+        "cue" => Some(Event::Fight(Fight::Cue {
+            close: amount,
+            perfect: kind == "perfect",
+        })),
+        "cue_ends" => Some(Event::Fight(Fight::CueEnds)),
+        "pays" => Some(Event::Fight(Fight::Pays {
+            perfect: kind == "perfect",
+        })),
         "hammer" => Some(Event::Fight(Fight::Hammer { at })),
         "room_cracks" => Some(Event::Fight(Fight::RoomCracks { side, at })),
         "room" => Some(Event::Fight(Fight::RoomFalls {

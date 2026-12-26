@@ -35,6 +35,8 @@ pub struct Character {
     /// Time between two repaired holes. `None` for a neighbour who never repairs.
     pub repair_pause: Option<f32>,
 
+    /// Chance that a block is perfect, and that it at least helps. The rest goes wrong.
+    pub timing: (f32, f32),
     /// Chance to notice something that is about to land on them.
     pub alertness: f32,
     /// Time between noticing and running.
@@ -87,6 +89,7 @@ impl Character {
             player_pause: 12.0,
             call_pause: 45.0,
             repair_pause: Some(14.0),
+            timing: (0.3, 0.3),
             alertness: 0.8,
             reaction: 0.4,
             hide: 3.5,
@@ -111,6 +114,7 @@ impl Character {
             spread: 2.8,
             learning: 0.75,
             cunning: 0.3,
+            timing: (0.1, 0.3),
             alertness: 0.4,
             reaction: 0.8,
             ..Self::average()
@@ -129,6 +133,7 @@ impl Character {
             spite: 0.25,
             call_pause: 25.0,
             repair_pause: Some(8.0),
+            timing: (0.5, 0.3),
             alertness: 0.9,
             reaction: 0.3,
             ..Self::average()
@@ -155,4 +160,6 @@ const PLAYER: &[(&str, f32)] = &[
     ("hose", 0.5),
     ("gnomes", 0.45),
     ("mattress", 0.5),
+    ("paint_balloon", 0.45),
+    ("trampoline", 0.5),
 ];

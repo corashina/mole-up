@@ -134,6 +134,12 @@ impl Laser {
             && !self.met
         {
             cx.happens(solid.item, Moment::Stopped, at);
+            if solid.item == Item::Mirror {
+                cx.effects.push(Effect::SentLightBack {
+                    owner: solid.owner,
+                    at,
+                });
+            }
         }
         self.met = met.is_some();
         let owner = self.owner;

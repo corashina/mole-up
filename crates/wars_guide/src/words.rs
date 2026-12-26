@@ -26,7 +26,7 @@ const fn call(phone: GameAction) -> [Word; 4] {
     [
         Say("Press"),
         Key(phone),
-        Say("and look at their roof. The price is on the phone. Call with"),
+        Say("and look at their roof. The price is on its picture. Call with"),
         Key(FIRE),
     ]
 }
@@ -66,7 +66,7 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
         Lesson::Damage => (
             "That is a start",
             &[Say(
-                "The bars at the top show what is left. At 70% down, a house has lost.",
+                "The bars at the top show how much of each house is left. At 0%, a house has lost.",
             )],
         ),
         Lesson::Dodge => ("Look out!", &[Say("Something heavy lands here. Run!")]),
@@ -103,6 +103,22 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
             &[Say(
                 "Look at your own house, and they repair it. Look at your lawn, and they load your machines.",
             )],
+        ),
+        Lesson::Tools => (
+            "What does it do?",
+            &[
+                Say("Press"),
+                Key(GameAction::Arsenal),
+                Say("to read about each of your tools. The fight waits."),
+            ],
+        ),
+        Lesson::Block => (
+            "Your trampoline",
+            &[
+                Say("When something falls, stand near its shadow with the trampoline. Press"),
+                Key(FIRE),
+                Say("when the ring has closed, just before it lands."),
+            ],
         ),
         Lesson::Planks => (
             "A hole in your house",
@@ -148,7 +164,10 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
 
 /// Whether a card only tells something. The others ask for something and stay until it is done.
 pub fn is_news(lesson: Lesson) -> bool {
-    matches!(lesson, Lesson::Damage | Lesson::Hit | Lesson::Chores)
+    matches!(
+        lesson,
+        Lesson::Damage | Lesson::Hit | Lesson::Chores | Lesson::Block
+    )
 }
 
 /// Enough to read a card twice while doing something else.
