@@ -296,7 +296,7 @@ pub const COTTAGE: Sky = Sky {
     },
     daylight: Daylight {
         from: [-142.0, 30.0],
-        sun: (hex(0xFFE4AE), 1.75),
+        sun: (hex(0xFFE4AE), 1.47),
         sky: (hex(0xA2B8E0), 0.66),
         ground: (hex(0xA3AC84), 0.44),
         haze: 0.007,

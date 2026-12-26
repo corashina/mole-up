@@ -17,6 +17,7 @@ pub mod plane;
 pub mod repair;
 pub mod rock;
 pub mod storm;
+pub mod toys;
 
 use crate::mesh::{Grain, Material, Mesh, Surface};
 use crate::palette::Rgb;
@@ -121,7 +122,8 @@ mod tests {
             ("plane", plane::build(), 5_400),
             ("piano", drops::piano(), 2_200),
             ("bathtub", drops::bathtub(), 2_400),
-            ("hands", hands::build(), 6_500),
+            ("left hand", hands::build(0), 3_250),
+            ("right hand", hands::build(1), 3_250),
             ("phone", phone::build(), 900),
             ("plank", repair::plank(), 200),
             ("patch", repair::patch(1.2, 1.0, 1), 900),
@@ -168,6 +170,10 @@ mod tests {
             ("vacuum", house::vacuum(), 1_400),
             ("washer", house::washer(), 1_600),
             ("magnet", house::magnet(), 1_900),
+            ("trampoline", toys::trampoline(), 1_000),
+            ("spring", toys::spring(), 600),
+            ("paint", toys::paint(), 480),
+            ("balloon", toys::balloon(), 300),
             ("tornado", storm::build(StormKind::Tornado), 1_450),
             ("thundercloud", storm::build(StormKind::Thunder), 1_450),
             ("hail cloud", storm::build(StormKind::Hail), 1_450),

@@ -636,6 +636,9 @@ impl Renderer {
         let mut tools = self
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
+        for paint in tools.iter_mut().filter(|one| one.is_paint()) {
+            paint.shift(self.bent(paint.joints[0].w_axis.truncate()));
+        }
         tools.extend(self.shed.animals(frame.animals, frame.dt));
         tools.extend(frame.storms.iter().map(|s| s.drawn(self.time)));
         self.cast.follow(frame.people, frame.dt);
@@ -707,6 +710,19 @@ impl Renderer {
             self.painter
                 .work(&self.gl, self.fixed.empty, frame.dt, frame.clouds)?;
         self.prepare()
+    }
+
+    /// How far a place on a house is drawn from where the simulation has it.
+    fn bent(&self, at: Vec3) -> Vec3 {
+        let nearest = |site: &&Site| (at.z - site.middle).abs();
+        let site = self
+            .sites
+            .iter()
+            .min_by(|a, b| nearest(a).total_cmp(&nearest(b)));
+        site.and_then(|site| Some((site, site.home.crook?)))
+            .map_or(Vec3::ZERO, |(site, crook)| {
+                site.outside(crook.apply(site.inside(at))) - at
+            })
     }
 
     fn remove_houses(&mut self) {

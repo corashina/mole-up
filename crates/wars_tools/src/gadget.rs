@@ -12,11 +12,12 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Cannon, CloudKind, Event, Item, Laser, Load, Moment, Order, Person, Pile, Refusal,
-    Shield, Solid, Threat, Tuning, World,
+    Animal, Attack, Cannon, CloudKind, Cue, Event, Item, Laser, Load, Moment, Order, Paint, Person,
+    Pile, Refusal, Shield, Solid, Threat, Tuning, World,
     animals::Animals,
     auto::{Dice, Reach},
     calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
+    defence::Trampoline,
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
@@ -52,6 +53,11 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Power of the shot while the fire button is down, from 0 to 1.
     fn power(&self) -> Option<f32> {
+        None
+    }
+
+    /// The sign for the right moment to click, while it is in the hand.
+    fn cue(&self) -> Option<Cue> {
         None
     }
 
@@ -101,6 +107,7 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
         Item::Gnomes
         | Item::BowlingBall
+        | Item::PaintBalloon
         | Item::FryingPan
         | Item::Slingshot
         | Item::Fireworks
@@ -110,6 +117,7 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Cannon => Some(Box::new(Cannon::new(tuning))),
         Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
         Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
+        Item::Trampoline => Some(Box::new(Trampoline::default())),
         Item::TennisMachine => Some(Box::new(TennisMachine::default())),
         Item::Vacuum => Some(Box::new(Vacuum::default())),
         Item::Washer => Some(Box::new(Washer::default())),
@@ -165,6 +173,10 @@ pub struct Context<'a> {
     pub tuning: Tuning,
     /// Where the plane of the other side is, while it still has its load.
     pub foe_plane: Option<Vec3>,
+    /// What flies and is about to hit this side, the most urgent first.
+    pub attacks: &'a [Attack],
+    /// The paint of this person on the other house.
+    pub(crate) paint: &'a mut Option<Paint>,
     /// Where the machines of the other side stand that are not broken.
     pub foe_machines: &'a [Vec3],
     /// The same in every run of the same fight.
@@ -183,6 +195,16 @@ pub enum Effect {
     Harm { at: Vec3, reach: f32, harm: u32 },
     /// Takes the planks out of a person's hands. They must fetch new ones from the pile.
     TakePlanks { owner: Owner },
+    /// This person has stopped something that flew, by the number of its [`crate::Flyer`].
+    Stopped {
+        owner: Owner,
+        id: u32,
+        perfect: bool,
+    },
+    /// The mirror of this person has turned a laser around.
+    SentLightBack { owner: Owner, at: Vec3 },
+    /// Water of this person takes the paint of the other side off.
+    Wash { owner: Owner, at: Vec3, reach: f32 },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
     /// The plane of this person loses its load where it is now.
@@ -229,7 +251,15 @@ impl Context<'_> {
     }
 
     /// A random place of the other house that still stands, for a machine that shoots from `from`.
+    /// It goes for the paint of its owner first.
     pub fn target(&mut self, from: Vec3, reach: Reach) -> Option<Vec3> {
+        let foe = self.owner.other();
+        if !self.dice.is_fixed(foe)
+            && let (Some(paint), Some(body)) = (self.paint.as_mut(), self.body.as_ref())
+            && let Some(at) = paint.target(self.world, foe, body.item, (from, reach))
+        {
+            return Some(at);
+        }
         self.dice.place(self.world, self.owner.other(), from, reach)
     }
 
@@ -468,6 +498,12 @@ pub enum Model {
     Magnet,
     /// A heap of soil that moles pushed up.
     Molehill,
+    /// The origin is the middle of its mat.
+    Trampoline,
+    /// Its spring, 1 m upwards from the origin.
+    Spring,
+    /// A splash of paint. It lies flat, with the wall below it.
+    Paint,
 }
 
 impl Model {

@@ -1,7 +1,7 @@
 //! Catapults, planes, hammers and planks.
 
-use wars_audio::{BigTool, Director, Event as Heard, Fight, Ui};
-use wars_core::Owner;
+use wars_audio::{BigTool, Director, Event as Heard, Fight, Sound, Ui};
+use wars_core::{Owner, Who};
 use wars_tools::{Body, Catapult, Event, Item, Threat, Tools};
 
 use crate::{Neighbour, side, used};
@@ -143,7 +143,17 @@ impl Sky {
             | Event::Nailed { at, .. }
             | Event::Propped { at, .. } => tell(Fight::Mended { at: at.into() }),
             // See `used`.
-            Event::Used { .. } => {}
+            Event::Used { .. } | Event::Blocked { .. } => {}
+            // The balloon itself has burst already. This says what it has hit.
+            Event::Painted { who, at, .. } => {
+                let pitch = match who {
+                    Who::You => 1.0,
+                    Who::Neighbour => there.who.voice(),
+                    Who::Family(_) => 0.85,
+                };
+                tell(used::makes(Sound::Splutters, at, pitch));
+            }
+            Event::Splashed { at, .. } => tell(used::makes(Sound::PaintRuns, at, 1.0)),
             Event::Refused { owner, .. } => {
                 if owner == Owner::You {
                     director.event(Heard::Ui(Ui::Denied));

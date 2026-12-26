@@ -6,7 +6,7 @@ use common::{Plot, tools, yard};
 use wars_core::Owner;
 use wars_rival::{Character, Doing, Foe, Rival, Scene};
 use wars_tools::{
-    Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Supply, Tools, Vec3, World,
+    Flyer, Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Supply, Tools, Vec3, World,
 };
 
 const ME: Owner = Owner::Neighbour;
@@ -269,4 +269,55 @@ fn stones_come_from_the_lawn_and_go_into_the_catapult() {
     let stone = |o: &&Order| matches!(o, Order::Launch { load, .. } if *load == Load::Stone);
     let thrown = garden.orders.iter().filter(stone).count();
     assert!(thrown >= 3, "only {thrown} stones in three minutes");
+}
+
+/// A piano that has fallen for this many seconds, onto the front of the neighbour's house.
+struct Falling(f32);
+
+impl World for Falling {
+    fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        Plot.ray(from, to)
+    }
+
+    fn flying(&self) -> Vec<Flyer> {
+        let velocity = Vec3::NEG_Y * 9.81 * self.0;
+        let at = Vec3::new(3.0, 26.0, -8.5) + velocity * self.0 / 2.0;
+        let piano = Flyer {
+            id: 7,
+            load: Load::Piano,
+            owner: Owner::You,
+            at,
+            velocity,
+        };
+        (at.y > 6.0).then_some(piano).into_iter().collect()
+    }
+}
+
+#[test]
+fn whoever_has_good_timing_sends_a_piano_back() {
+    for (timing, blocks) in [((1.0, 0.0), 10), ((0.0, 1.0), 10), ((0.0, 0.0), 0)] {
+        let mut returns = 0;
+        for seed in 0..10 {
+            let who = Character {
+                timing,
+                alertness: 1.0,
+                ..Character::homeowner()
+            };
+            let mut garden = Garden::with(who, seed);
+            garden.tools = common::tools_with(1, Kit::new([Item::Trampoline]));
+            garden.run(2.0);
+            for step in 0..240 {
+                garden.step(&Falling(step as f32 * STEP));
+            }
+            for order in &garden.orders {
+                let Order::Return { velocity, .. } = order else {
+                    continue;
+                };
+                returns += 1;
+                let far = velocity.z > 4.0;
+                assert_eq!(far, timing.0 > 0.0, "{timing:?}: {velocity}");
+            }
+        }
+        assert_eq!(returns, blocks, "{timing:?}");
+    }
 }

@@ -35,25 +35,28 @@ pub enum GameAction {
     Grandpa,
     /// Ask the son for the same.
     Son,
-    /// Take the first carried tool in the hand.
+    /// Take rocks in the hand.
+    Rocks,
+    /// Choose the first tool of the row. What stands in the garden stays there, and the player is
+    /// led to it.
     Tool1,
-    /// Take the second carried tool in the hand.
+    /// Choose the second tool of the row.
     Tool2,
-    /// Take the third carried tool in the hand.
+    /// Choose the third tool of the row.
     Tool3,
-    /// Take the fourth carried tool in the hand.
+    /// Choose the fourth tool of the row.
     Tool4,
-    /// Take the fifth carried tool in the hand.
+    /// Choose the fifth tool of the row.
     Tool5,
-    /// Take the sixth carried tool in the hand.
+    /// Choose the sixth tool of the row.
     Tool6,
-    /// Take the seventh carried tool in the hand.
+    /// Choose the seventh tool of the row.
     Tool7,
-    /// Take the eighth carried tool in the hand.
+    /// Choose the eighth tool of the row.
     Tool8,
-    /// Take the ninth carried tool in the hand.
+    /// Choose the ninth tool of the row.
     Tool9,
-    /// Take the tenth carried tool in the hand.
+    /// Choose the tenth tool of the row.
     Tool10,
     /// Open the arsenal, or close it again.
     Arsenal,
@@ -63,7 +66,7 @@ pub enum GameAction {
 
 impl GameAction {
     /// Every action, in the order of the settings screen.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Forward,
         Self::Back,
         Self::Left,
@@ -73,6 +76,7 @@ impl GameAction {
         Self::Interact,
         Self::Grandpa,
         Self::Son,
+        Self::Rocks,
         Self::Tool1,
         Self::Tool2,
         Self::Tool3,
@@ -95,7 +99,7 @@ impl GameAction {
         }
     }
 
-    /// The actions that pick a carried tool, in the order of the number keys.
+    /// The actions that choose a tool, in the order of the row.
     pub const TOOLS: [Self; 10] = [
         Self::Tool1,
         Self::Tool2,
@@ -121,6 +125,7 @@ impl GameAction {
             Self::Interact => "interact",
             Self::Grandpa => "grandpa",
             Self::Son => "son",
+            Self::Rocks => "rocks",
             Self::Tool1 => "tool1",
             Self::Tool2 => "tool2",
             Self::Tool3 => "tool3",
@@ -191,6 +196,7 @@ impl Default for Controls {
             Binding::Key("KeyE"),
             Binding::Key("KeyF"),
             Binding::Key("KeyG"),
+            Binding::Key("KeyQ"),
             Binding::Key("Digit1"),
             Binding::Key("Digit2"),
             Binding::Key("Digit3"),
@@ -365,6 +371,14 @@ mod tests {
         controls.swap(GameAction::Jump, GameAction::Use);
         let text = serde_json::to_string(&controls).unwrap();
         assert_eq!(serde_json::from_str::<Controls>(&text).unwrap(), controls);
+    }
+
+    #[test]
+    fn a_player_who_uses_q_for_something_else_keeps_it() {
+        let old = BTreeMap::from([("jump".to_owned(), "KeyQ".to_owned())]);
+        let controls = Controls::from(old);
+        assert_eq!(controls.binding(GameAction::Jump), Binding::Key("KeyQ"));
+        assert_eq!(controls.binding(GameAction::Rocks), Binding::Key("Tab"));
     }
 
     #[test]

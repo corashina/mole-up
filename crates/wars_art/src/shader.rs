@@ -20,7 +20,11 @@ pub const LAMPS: usize = 12;
 
 /// Moving parts of a character, or the places of copies of a rigid model that one call draws.
 const JOINTS: &str = "uniform mat4 u_joints[19];
-mat4 joint() { return u_joints[int(a_info.y + 0.5) + gl_InstanceID]; }
+mat4 joint() {
+    mat4 m = u_joints[int(a_info.y + 0.5) + gl_InstanceID];
+    // Skin near a joint follows both bones.
+    return a_normal.w > 0.0 ? m * (1.0 - a_normal.w) + u_joints[int(a_info.w + 0.5)] * a_normal.w : m;
+}
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
@@ -367,7 +371,8 @@ void main() {
             // The farther away the thing is that throws the shadow, the softer the edge.
             float far = 1.0 - texture(u_shadow, vec3(v_shadow.xy, v_shadow.z - FAR_THING));
             float wide = mix(0.7, 2.6, far) / SHADOW_TEXELS;
-            float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+            // Grain hides the steps of the edge, but so close to the eye it would show as dots.
+            float turn = 6.2832 * step(1.5, dist) * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
             for (int i = 0; i < 5; i++) {
                 float a = turn + float(i) * 1.2566;
                 vec2 o = i == 0 ? vec2(0.0) : vec2(cos(a), sin(a)) * wide;
@@ -470,6 +475,7 @@ void main() {
 const SHADOW_VERTEX: &str = "#version 300 es
 precision highp float;
 layout(location=0) in vec3 a_pos;
+layout(location=1) in vec4 a_normal;
 layout(location=3) in vec4 a_info;
 uniform mat4 u_shadow_proj;
 //JOINT

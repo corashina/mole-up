@@ -66,8 +66,11 @@ pub fn kits(
     house: &House,
     mode: Mode,
 ) -> [Kit; 2] {
-    let goods = shop.packed(progress).chain(shop.always(progress));
-    let yours = goods.filter_map(|one| {
+    let mut goods: Vec<_> = shop.packed(progress).chain(shop.always(progress)).collect();
+    // The order of the shop is also the order of the row and of the number keys.
+    let place = |id: &str| campaign.stock.goods.iter().position(|one| one.id == id);
+    goods.sort_by_key(|one| place(&one.id));
+    let yours = goods.into_iter().filter_map(|one| {
         let mut tuning = tuning(shop.improvement(progress, &one.id));
         if mode == Mode::Free {
             tuning.price = 0.0;

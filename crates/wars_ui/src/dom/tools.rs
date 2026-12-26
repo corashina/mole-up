@@ -280,6 +280,38 @@ const TOOLS: &[(&str, Icon)] = &[
             ),
         ],
     ),
+    // On its way up, on three long springs.
+    (
+        "trampoline",
+        &[
+            (
+                "n",
+                "M12 21l5 5-10 5 10 5-10 5 6 4M37 20l-6 5 10 5-10 5 10 5-5 4M24 24l-5 4 11 5-11 5 6 6",
+            ),
+            (
+                "y",
+                "M24 4c13-1 21 4 21 10s-9 12-21 12S3 21 3 15 12 5 24 4z",
+            ),
+            ("k", "M24 9c9 0 14 2 14 6s-6 6-14 6-14-2-14-6 5-6 14-6z"),
+            ("n", "M6 9l6 3M42 8l-6 3M24 4v5M6 21l6-2M42 21l-6-2M24 21v5"),
+        ],
+    ),
+    // With its knot on top, and a drop that could not wait.
+    (
+        "paint_balloon",
+        &[
+            ("a", "M20 9 17 2l7 2 7-2-3 8z"),
+            (
+                "p",
+                "M22 8h5c2 5 14 8 14 19 0 10-8 17-17 17S7 37 7 27C7 16 20 13 22 8z",
+            ),
+            (
+                "a",
+                "M8 23c5-4 10 3 16 0s11-3 16 0c3 13-6 21-16 21S5 36 8 23z",
+            ),
+            ("n", "M14 21c0-3 2-5 5-7"),
+        ],
+    ),
     // Bald, with tufts beside the ears, and a beard that hides the rest.
     (
         "grandpa",

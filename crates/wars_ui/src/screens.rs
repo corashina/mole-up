@@ -3,9 +3,8 @@
 //! Screens form a stack. Only the top one takes input, and closing it goes back
 //! to the one below with its focus where it was.
 
-use crate::arsenal::Group;
 use crate::controls::{Binding, GameAction};
-use crate::settings::{Page, Settings, Slider, Toggle};
+use crate::settings::{Settings, Slider, Toggle};
 use wars_gear::save::{Loaded, SaveError};
 use wars_tools::Tool;
 
@@ -24,7 +23,7 @@ pub enum Screen {
     Shop,
     /// In a fight, with only the display showing.
     Playing,
-    /// Everything that the player has with them, over the fight, which waits.
+    /// What each tool does and how it is, over the fight, which waits.
     Arsenal,
     /// The pause menu.
     Pause,
@@ -109,7 +108,7 @@ impl From<&SaveError> for Notice {
     }
 }
 
-/// Something in the arsenal that the player wants to use.
+/// Something that the player wants to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
     /// A tool for the hand, or something that stands in the garden.
@@ -155,15 +154,11 @@ pub enum Command {
     Back,
     OpenHouses(Mode),
     OpenShop,
-    /// Open another shelf of the shop.
-    OpenShelf(Group),
-    /// Look closely at the goods with this id.
+    /// Look closely at the tool with this id, in the shop or before a fight.
     LookAt(String),
     OpenArsenal,
     Take(Pick),
     OpenSettings,
-    /// Turn to another page of the settings.
-    OpenPage(Page),
     /// Get ready for a house, by its place in the list.
     Meet(usize),
     /// Get ready for the last house again.
@@ -200,11 +195,9 @@ pub struct Screens {
     stack: Vec<Open>,
     listening: Option<GameAction>,
     last_met: usize,
-    /// The open shelf of the shop, and the id of what the player looks at there. The shop chooses
-    /// for a player who has not.
-    shelf: Option<Group>,
+    /// Id of what the player looks at in the shop or before a fight. The screen chooses for a player
+    /// who has not.
     looks_at: Option<String>,
-    page: Page,
     mode: Mode,
 }
 
@@ -219,9 +212,7 @@ impl Default for Screens {
             stack: vec![title],
             listening: None,
             last_met: 0,
-            shelf: None,
             looks_at: None,
-            page: Page::default(),
             mode: Mode::default(),
         }
     }
@@ -246,19 +237,9 @@ impl Screens {
         self.mode
     }
 
-    /// The shelf of the shop that the player has opened, if any.
-    pub fn shelf(&self) -> Option<Group> {
-        self.shelf
-    }
-
-    /// Id of what the player looks at in the shop, if they have chosen something.
+    /// Id of what the player looks at in the shop or before a fight, if they have chosen something.
     pub fn looks_at(&self) -> Option<&str> {
         self.looks_at.as_deref()
-    }
-
-    /// The open page of the settings.
-    pub fn page(&self) -> Page {
-        self.page
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -333,10 +314,9 @@ impl Screens {
                 return Some(UiAction::Play(mode));
             }
             Command::OpenShop => {
-                (self.shelf, self.looks_at) = (None, None);
+                self.looks_at = None;
                 self.open(Screen::Shop, button);
             }
-            Command::OpenShelf(group) => (self.shelf, self.looks_at) = (Some(group), None),
             Command::LookAt(id) => self.looks_at = Some(id),
             Command::OpenArsenal => {
                 if self.top() == Screen::Playing {
@@ -350,25 +330,24 @@ impl Screens {
                     return Some(UiAction::Take(pick));
                 }
             }
-            Command::OpenSettings => {
-                self.page = Page::default();
-                self.open(Screen::Settings, button);
-            }
-            Command::OpenPage(page) => {
-                self.listening = None;
-                self.page = page;
-            }
+            Command::OpenSettings => self.open(Screen::Settings, button),
             Command::Meet(house) => {
-                self.last_met = house;
+                (self.last_met, self.looks_at) = (house, None);
                 self.open(Screen::Meet(house), button);
             }
-            Command::MeetAgain => self.open(Screen::Meet(self.last_met), button),
+            Command::MeetAgain => {
+                self.looks_at = None;
+                self.open(Screen::Meet(self.last_met), button);
+            }
             Command::Buy(id) => {
                 // The shop must not go on to something else once this is bought.
                 self.looks_at = Some(id.clone());
                 return Some(UiAction::Buy(id));
             }
-            Command::Pack(id) => return Some(UiAction::Pack(id)),
+            Command::Pack(id) => {
+                self.looks_at = Some(id.clone());
+                return Some(UiAction::Pack(id));
+            }
             Command::ChooseSky(id) => return Some(UiAction::ChooseSky(id)),
             Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
@@ -519,18 +498,18 @@ pub struct HouseReport {
     pub house: String,
     /// How it ended.
     pub ending: Ending,
-    /// How much of the neighbour's house fell, 0 to 1.
-    pub theirs: f32,
-    /// How much of the player's house fell, 0 to 1.
-    pub yours: f32,
+    /// How much the neighbour's house could still take, in percent. See [`left`](crate::fight::left).
+    pub theirs_left: u8,
+    /// The same for the player's house.
+    pub yours_left: u8,
     /// What is left of the coins from the damage.
     pub kept: u32,
     /// Coins for the win.
     pub prize: u32,
     /// This was the last neighbour who was still unbeaten.
     pub last: bool,
-    /// Names of what this win brought into the shop.
-    pub news: Vec<String>,
+    /// The id and the name of everything that this win brought into the shop.
+    pub news: Vec<[String; 2]>,
 }
 
 #[cfg(test)]

@@ -9,10 +9,11 @@ use wars_tools::{
 };
 
 use crate::animals::{ANIMALS, Outing, can_scare};
+use crate::guard::Guard;
 use crate::math::{Ground, Rng};
 use crate::mind::{Facts, Wish, choose};
 use crate::nav::PathFinder;
-use crate::orders::{Command, rest_after};
+use crate::orders::{AROUND, Command, rest_after};
 use crate::roster::MOODS;
 use crate::{Character, Doing, Event, NavGrid, Scene, Yard};
 
@@ -194,6 +195,9 @@ pub struct Rival {
     /// What they run from, and where to.
     dodging: Option<(u32, Vec3)>,
     pub(crate) noticed: Vec<Noticed>,
+    /// Attacks that they have thought about, and the one that they want to stop.
+    pub(crate) weighed: Vec<u32>,
+    pub(crate) guards: Option<Guard>,
     pub(crate) seen_foe: Option<(Vec3, f32)>,
     pub(crate) house_practice: Practice,
     foe_practice: Practice,
@@ -259,6 +263,8 @@ impl Rival {
             think_at: 0.0,
             dodging: None,
             noticed: Vec::new(),
+            weighed: Vec::new(),
+            guards: None,
             seen_foe: None,
             house_practice: Practice::default(),
             foe_practice: Practice::default(),
@@ -346,7 +352,7 @@ impl Rival {
         self.steps as f32 * STEP
     }
 
-    fn set_doing(&mut self, doing: Doing) {
+    pub(crate) fn set_doing(&mut self, doing: Doing) {
         if self.doing != doing {
             self.doing = doing;
             self.doing_since = self.time();
@@ -377,6 +383,9 @@ impl Rival {
         }
 
         let holds_button = self.task.is_some_and(|task| task.holds_button());
+        if !holds_button && let Some(intent) = self.guard(scene) {
+            return intent;
+        }
         // A room falls soon after it cracks, so this can't wait for the end of a task.
         if !holds_button && self.steps.is_multiple_of(LOOK_EVERY) && self.room_is_urgent(scene) {
             self.task = None;
@@ -446,7 +455,7 @@ impl Rival {
         intent
     }
 
-    fn intent(&self) -> Intent {
+    pub(crate) fn intent(&self) -> Intent {
         Intent {
             yaw: self.yaw,
             pitch: self.pitch,
@@ -725,6 +734,12 @@ impl Rival {
     /// The same spot again, or after some shots another one, mostly close by. Now and then it is
     /// the player's catapult instead of the house.
     fn pick_target(&mut self, scene: &Scene) -> Option<Vec3> {
+        if let Some(spot) = self.painted(scene) {
+            if self.house_practice.spot != spot {
+                self.house_practice = Practice { spot, shots: 0 };
+            }
+            return Some(spot);
+        }
         let old = self.house_practice;
         let machines = foe_machines(scene, self.owner.other());
         let nearest = |away: f32| {
@@ -749,6 +764,16 @@ impl Rival {
         };
         self.house_practice = Practice { spot, shots: 0 };
         Some(spot)
+    }
+
+    /// The part of the other house that their own side has just painted.
+    pub(crate) fn painted(&self, scene: &Scene) -> Option<Vec3> {
+        let paint = scene.tools.paint(self.owner).filter(|p| p.is_fresh())?;
+        let far = |target: &Vec3| target.distance(paint.at);
+        let targets = scene.targets.iter().copied();
+        targets
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .filter(|target| far(target) < AROUND)
     }
 
     /// Where the courier rings for them.
@@ -1309,7 +1334,7 @@ impl Rival {
         left.abs() <= most && up.abs() <= most
     }
 
-    fn turn_to(&mut self, target: Vec3) {
+    pub(crate) fn turn_to(&mut self, target: Vec3) {
         let d = target - self.at;
         if d.on_ground().length() > 0.05 {
             self.turn(libm::atan2f(d.x, -d.z), 0.0);
@@ -1385,8 +1410,9 @@ fn pause(item: Item) -> f32 {
 /// How to aim a tool. `None` for a machine that aims by itself, and for a tool that the neighbour
 /// has not learnt yet.
 pub(crate) fn weapon(item: Item) -> Option<Weapon> {
-    const KNOWN: [Weapon; 4] = [
+    const KNOWN: [Weapon; 5] = [
         Weapon::Gnomes,
+        Weapon::PaintBalloon,
         Weapon::BowlingBall,
         Weapon::Slingshot,
         Weapon::Hose,

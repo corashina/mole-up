@@ -417,6 +417,37 @@ pub fn dust_bag(rng: &mut Rng) -> Vec<f32> {
     b
 }
 
+/// A balloon full of paint: the rubber snaps, and then it is very wet. "Pock-sploosh".
+pub fn paint(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(0.6);
+    puff(
+        &mut b,
+        rng,
+        0.0,
+        Biquad::high_pass(2400.0, 0.7),
+        0.0003,
+        0.014,
+        1.3,
+    );
+    thump(&mut b, 0.0, 1150.0, 300.0, 0.06, 1.3);
+    // The slap, whose colour sinks as the paint spreads.
+    let mut slap = Biquad::band_pass(1800.0, 0.7);
+    for (i, s) in b.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        if i % 32 == 0 {
+            slap.set_band_pass(480.0 + 1500.0 * (-t * 16.0).exp(), 0.7);
+        }
+        *s += slap.tick(rng.noise()) * hit(t - 0.018, 0.006, 0.2) * 1.9;
+    }
+    bubble(&mut b, 0.03, rng.range(210.0, 260.0), 0.13, 0.9);
+    for _ in 0..11 {
+        let k = rng.unit();
+        let hz = rng.range(480.0, 1500.0);
+        bubble(&mut b, 0.07 + 0.42 * k, hz, 0.04, 0.5 * (1.1 - k));
+    }
+    b
+}
+
 /// Pickle juice eats a wall: a fine fizz with small bubbles in it. Played slower, it is gas that
 /// leaks out. Loops.
 pub fn acid_fizzes(rng: &mut Rng) -> Vec<f32> {

@@ -2,6 +2,7 @@
 
 pub mod animals;
 pub mod blasts;
+pub mod defence;
 pub mod fight;
 pub mod garden;
 pub mod house;

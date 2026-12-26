@@ -1,74 +1,65 @@
-//! The settings: a few pages, with their names at the left.
+//! The settings, all on one page: what is heard, seen and played at the left, the keys at the right.
 
 use super::build::{Control, Controls, add, add_text};
 use super::menus::{Content, Drawn, panel, scroller, top_row};
-use super::{pictures, shop};
 use crate::controls::GameAction;
 use crate::screens::{Command, Question};
-use crate::settings::{Page, Slider, Toggle};
+use crate::settings::{Slider, Toggle};
 use crate::text::{self, button, heading};
+use wasm_bindgen::JsValue;
 use web_sys::Element;
 
 pub(super) fn draw(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn {
     let page = panel(parent, "board settings", heading::SETTINGS)?;
     top_row(&page, heading::SETTINGS, "", content, controls)?;
-    let body = scroller(&page, "pages")?;
-    let rail = add(&body, "div", "rail")?;
-    let first = controls.list.len();
-    for one in Page::ALL {
-        let tab = shop::tab(&rail, text::page(one), one == content.page)?;
-        pictures::icon(&tab, "icon", pictures::page(one))?;
-        controls.attach(&tab, Control::Press(Command::OpenPage(one)))?;
-    }
-    let open = Page::ALL.iter().position(|one| *one == content.page);
-    controls.choice(first, open.unwrap_or(0));
-    controls.first = first + open.unwrap_or(0);
+    let body = scroller(&page, "sheets")?;
+    controls.first = controls.list.len();
 
-    let sheet = add(&body, "div", "sheet")?;
-    add_text(&sheet, "h2", "", text::page(content.page))?;
-    match content.page {
-        Page::Sound => {
-            for one in [
-                Slider::MasterVolume,
-                Slider::MusicVolume,
-                Slider::EffectsVolume,
-            ] {
-                slider(&sheet, one, content, controls)?;
-            }
-            toggle(&sheet, Toggle::Captions, content, controls)
-        }
-        Page::Comfort => {
-            slider(&sheet, Slider::MouseSensitivity, content, controls)?;
-            slider(&sheet, Slider::TextSize, content, controls)?;
-            for one in [
-                Toggle::InvertLook,
-                Toggle::ReduceShake,
-                Toggle::ReduceFlashing,
-            ] {
-                toggle(&sheet, one, content, controls)?;
-            }
-            Ok(())
-        }
-        Page::Keys => {
-            let keys = add(&sheet, "div", "keys")?;
-            for action in GameAction::ALL {
-                key(&keys, action, content, controls)?;
-            }
-            add_text(&sheet, "p", "small", heading::CONTROLS_NOTE)?;
-            let reset = Command::ResetControls;
-            controls.button(&sheet, "sign small", button::RESET_CONTROLS, reset)?;
-            Ok(())
-        }
-        Page::Game => {
-            toggle(&sheet, Toggle::Hints, content, controls)?;
-            // Not during a fight, which still has to add its coins.
-            if !content.in_house {
-                let ask = Command::Ask(Question::ResetProgress);
-                controls.button(&sheet, "sign small", button::RESET_PROGRESS, ask)?;
-            }
-            Ok(())
-        }
+    let left = add(&body, "div", "column")?;
+    let sound = sheet(&left, heading::SOUND)?;
+    for one in [
+        Slider::MasterVolume,
+        Slider::MusicVolume,
+        Slider::EffectsVolume,
+    ] {
+        slider(&sound, one, content, controls)?;
     }
+    toggle(&sound, Toggle::Captions, content, controls)?;
+
+    let comfort = sheet(&left, heading::COMFORT)?;
+    slider(&comfort, Slider::MouseSensitivity, content, controls)?;
+    slider(&comfort, Slider::TextSize, content, controls)?;
+    for one in [
+        Toggle::InvertLook,
+        Toggle::ReduceShake,
+        Toggle::ReduceFlashing,
+    ] {
+        toggle(&comfort, one, content, controls)?;
+    }
+
+    let game = sheet(&left, heading::GAME)?;
+    toggle(&game, Toggle::Hints, content, controls)?;
+    // Not during a fight, which still has to add its coins.
+    if !content.in_house {
+        let ask = Command::Ask(Question::ResetProgress);
+        controls.button(&game, "sign small", button::RESET_PROGRESS, ask)?;
+    }
+
+    let right = sheet(&body, heading::KEYS)?;
+    let keys = add(&right, "div", "keys")?;
+    for action in GameAction::ALL {
+        key(&keys, action, content, controls)?;
+    }
+    add_text(&right, "p", "small", heading::CONTROLS_NOTE)?;
+    let reset = Command::ResetControls;
+    controls.button(&right, "sign small", button::RESET_CONTROLS, reset)?;
+    Ok(())
+}
+
+fn sheet(parent: &Element, title: &str) -> Result<Element, JsValue> {
+    let sheet = add(parent, "div", "sheet")?;
+    add_text(&sheet, "h2", "", title)?;
+    Ok(sheet)
 }
 
 fn slider(parent: &Element, slider: Slider, content: &Content, controls: &mut Controls) -> Drawn {

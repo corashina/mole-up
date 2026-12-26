@@ -3,14 +3,14 @@
 //! `#lost` and `#building` show the screens around a fight.
 
 use wars_core::Relative;
-use wars_tools::Item;
+use wars_tools::{Cue, Item};
 use wars_ui::controls::GameAction;
 use wars_ui::family::{FamilyView, Member, Order, Task};
 use wars_ui::fight::{
     Aim, FightView, HouseView, Named, Prompt, Refusal, Threat, Tool, ToolState, ToolView,
 };
 use wars_ui::guide::{Height, Tip, Way, Word};
-use wars_ui::screens::Ending;
+use wars_ui::screens::{Ending, Pick};
 
 const FRIDGE: Named = Named {
     name: "fridge",
@@ -46,6 +46,12 @@ const fn house(destroyed: f32, cracking: u8) -> HouseView {
     }
 }
 
+const BLOCKER: &[ToolView] = &[
+    ROCKS,
+    held(tool(Tool::Item(Item::Trampoline), ToolState::Ready)),
+    PHONE,
+    CATAPULT,
+];
 const FULL: &[ToolView] = &[
     held(ROCKS),
     ToolView {
@@ -67,8 +73,6 @@ const FULL: &[ToolView] = &[
     },
     tool(Tool::Item(Item::Laser), ToolState::Off),
     tool(Tool::Item(Item::Washer), ToolState::Broken),
-    tool(Tool::Item(Item::Mattress), ToolState::Ready),
-    tool(Tool::Item(Item::Mirror), ToolState::Ready),
 ];
 
 const fn family(grandpa: Task, son: Task, order: Option<Order>) -> FamilyView {
@@ -86,6 +90,17 @@ const fn family(grandpa: Task, son: Task, order: Option<Order>) -> FamilyView {
     }
 }
 
+/// Everything, as in free play.
+const EVERYTHING: [ToolView; Item::ALL.len() + 1] = {
+    let mut all = [held(ROCKS); Item::ALL.len() + 1];
+    let mut at = 0;
+    while at < Item::ALL.len() {
+        all[at + 1] = tool(Tool::Item(Item::ALL[at]), ToolState::Ready);
+        at += 1;
+    }
+    all
+};
+
 /// How the fight ended, their share and then your share that fell, for the names of a result.
 pub fn result(name: &str) -> Option<(Ending, f32, f32)> {
     match name {
@@ -101,6 +116,9 @@ pub struct Sample {
     pub view: FightView<'static>,
     pub refusal: Option<Refusal>,
     pub tip: Option<Tip>,
+    /// Coins for a block, and whether the player has paint in the eyes.
+    pub praise: Option<u32>,
+    pub painted: bool,
 }
 
 impl Sample {
@@ -146,6 +164,14 @@ impl Sample {
         };
         let mut refusal = None;
         let mut tip = None;
+        let mut praise = None;
+        let mut painted = false;
+        let blocks = |close, perfect| FightView {
+            tools: BLOCKER,
+            cue: Some(Cue { close, perfect }),
+            threats: [Some(piano), None, None],
+            ..middle
+        };
         let view = match name {
             "start" => {
                 tip = Some(Tip {
@@ -220,6 +246,38 @@ impl Sample {
                 threats: [Some(stone), None, None],
                 ..middle
             },
+            // The ring closes, the right moment is there, and what a block pays.
+            "ring" => blocks(0.55, false),
+            "now" => blocks(1.0, true),
+            "praise" => {
+                praise = Some(25);
+                FightView {
+                    tools: BLOCKER,
+                    ..middle
+                }
+            }
+            "painted" => {
+                painted = true;
+                middle
+            }
+            // An arrow leads to a machine that the player chose.
+            "lead" => {
+                tip = Some(Tip {
+                    title: "Catapult",
+                    words: &[
+                        Word::Say("Walk up to it and press"),
+                        Word::Key(GameAction::Interact),
+                        Word::Say("to load it. Then it fires by itself."),
+                    ],
+                    way: Some(way(40, 9)),
+                    brief: false,
+                    done: false,
+                });
+                FightView {
+                    leads_to: Some(Pick::Tool(Tool::Item(Item::Catapult))),
+                    ..middle
+                }
+            }
             "repair" => FightView {
                 yours: house(0.44, 1),
                 planks: Some(1),
@@ -243,7 +301,7 @@ impl Sample {
                 coins: 1284,
                 ..middle
             },
-            // A player who has bought a lot: ten tools and both shields.
+            // A player who has bought a lot.
             "full" => FightView {
                 tools: FULL,
                 carried: [3, 6, 2],
@@ -252,6 +310,10 @@ impl Sample {
                     Task::Waits,
                     Some(Order::Attack(Tool::Rocks)),
                 ),
+                ..middle
+            },
+            "free" => FightView {
+                tools: &EVERYTHING,
                 ..middle
             },
             "family" => FightView {
@@ -281,6 +343,12 @@ impl Sample {
             }
             _ => return None,
         };
-        Some(Self { view, refusal, tip })
+        Some(Self {
+            view,
+            refusal,
+            tip,
+            praise,
+            painted,
+        })
     }
 }

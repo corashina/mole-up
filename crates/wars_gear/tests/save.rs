@@ -139,6 +139,7 @@ fn released_saves_still_load() {
         r#"{"version":1,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}}}}"#,
         r#"{"version":2,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"plane":2},"at_home":["plane"]}}"#,
         r#"{"version":3,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"catapult":1},"at_home":[]}}"#,
+        r#"{"version":4,"data":{"money":620,"houses":{"brick_cottage":{"completed":true,"best_collapse_percent":83}},"tools":{"catapult":1},"at_home":["mirror"]}}"#,
     ];
     for text in released {
         let mut store = MemoryStore::default();
@@ -151,6 +152,23 @@ fn released_saves_still_load() {
         // Everybody had one before version 3. Since then it is for sale.
         assert_eq!(progress.tools.get("catapult"), Some(&1));
     }
+}
+
+/// They needed no place until version 3.
+#[test]
+fn shields_never_push_out_a_tool_of_an_old_save() {
+    let nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    let tools = nine.map(|id| format!(r#""{id}":1,"#)).concat();
+    let text = format!(
+        r#"{{"version":3,"data":{{"tools":{{{tools}"x":1,"son":1,"mattress":1,"mirror":2}},"at_home":["x"]}}}}"#
+    );
+    let mut store = MemoryStore::default();
+    put(&mut store, KEY, &text);
+    let Ok(Loaded::Latest(progress)) = load::<Progress>(&store) else {
+        panic!("does not load");
+    };
+    let home: Vec<_> = progress.at_home.iter().map(String::as_str).collect();
+    assert_eq!(home, ["mirror", "x"], "one place was free");
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

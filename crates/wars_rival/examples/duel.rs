@@ -1,13 +1,14 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools>]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools> | +<tools>]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
 //! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
 //! `grandpa` or `son` only that one. `with:catapult,gnomes` gives the player exactly these tools.
+//! `+trampoline,paint_balloon` gives both sides these tools too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,8 +17,8 @@ use wars_levels::{Campaign, House, PartKind, Plot};
 use wars_rival::{Character, Command, Foe, Rival, Scene, Yard};
 use wars_sim::{Burst, Event as Seen, Missile, MissileKind, RoomStatus, Sim, Strike, Whirl};
 use wars_tools::{
-    BurstKind, Event, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tool, Tools, Vec3, Wall,
-    Way, World,
+    BurstKind, Event, Flyer, Item, Job, JobKind, Kit, Load, Moment, Order, STEP, Tool, Tools, Vec3,
+    Wall, Way, World,
 };
 
 const WIN: f32 = 0.7;
@@ -59,6 +60,18 @@ impl World for Houses<'_> {
         let (at, out) = self.0.wooden_wall(side, near)?;
         Some(Wall { at, out })
     }
+
+    fn flying(&self) -> Vec<Flyer> {
+        let flying = self.0.flying().iter().filter(|one| one.lies.is_none());
+        let flying = flying.map(|one| Flyer {
+            id: one.id,
+            load: load(one.missile.kind),
+            owner: one.missile.owner,
+            at: one.missile.at,
+            velocity: one.missile.velocity,
+        });
+        flying.collect()
+    }
 }
 
 fn kind(load: Load) -> MissileKind {
@@ -76,6 +89,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Rocket => MissileKind::Rocket,
         Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
+        Load::Balloon => MissileKind::Balloon,
         Load::Hailstone => MissileKind::Hailstone,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
@@ -96,6 +110,7 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Rocket => Load::Rocket,
         MissileKind::Mower => Load::Mower,
         MissileKind::TennisBall => Load::TennisBall,
+        MissileKind::Balloon => Load::Balloon,
         MissileKind::Hailstone => Load::Hailstone,
         MissileKind::Furniture(parcel) => Load::Furniture(parcel),
     }
@@ -143,6 +158,8 @@ struct Count {
     propped: u32,
     knocked: u32,
     rooms: u32,
+    /// Blocks, the perfect ones first, and the coins for them.
+    blocks: [u32; 3],
 }
 
 fn name(load: Load) -> &'static str {
@@ -158,6 +175,7 @@ fn name(load: Load) -> &'static str {
         Load::Rocket => "rockets",
         Load::Mower => "mowers",
         Load::TennisBall => "tennis balls",
+        Load::Balloon => "paint",
         Load::Hailstone => "hailstones",
         Load::Furniture(_) => "furniture",
     }
@@ -270,7 +288,7 @@ fn fight(
                 foe: at[foe.index()],
                 damage: sim.damage_share(owner),
                 foe_damage: sim.damage_share(foe),
-                coins: coins[owner.index()] as u32,
+                coins: coins[owner.index()] as u32 + tools.block_coins(owner),
                 targets: &spots[foe.index()],
                 tools: &tools,
             };
@@ -280,7 +298,7 @@ fn fight(
             foe: at[1],
             damage: sim.damage_share(Owner::You),
             foe_damage: sim.damage_share(Owner::Neighbour),
-            coins: coins[0] as u32,
+            coins: coins[0] as u32 + tools.block_coins(Owner::You),
             targets: &spots[1],
             tools: &tools,
         };
@@ -321,6 +339,11 @@ fn fight(
                         velocity,
                     });
                 }
+                Order::Return {
+                    id,
+                    owner,
+                    velocity,
+                } => sim.send_back(id, owner, velocity),
                 Order::Patch { owner, job } => {
                     counts[owner.index()].patched += u32::from(sim.patch(job as usize));
                     work.retain(|j| j.kind != JobKind::Hole || j.id != job);
@@ -441,6 +464,17 @@ fn fight(
             }
         }
         for seen in tools.events() {
+            if let Event::Blocked {
+                owner,
+                coins,
+                perfect,
+                ..
+            } = *seen
+            {
+                let blocks = &mut counts[owner.index()].blocks;
+                blocks[usize::from(!perfect)] += 1;
+                blocks[2] += coins;
+            }
             if let Event::Used {
                 owner,
                 item,
@@ -480,6 +514,7 @@ fn fight(
                         last_hit[owner.other().index()] = name(load(kind));
                     }
                 }
+                Seen::BlownBack { id, owner, .. } => tools.blown_back(owner, id),
                 Seen::Burst { kind, at, .. } => {
                     tools.went_off(kind, at);
                 }
@@ -525,7 +560,7 @@ fn fight(
 }
 
 /// What a player can have bought when they have beaten so many neighbours: of all that is in the
-/// shop and that the prizes pay for, the ten tools and two shields that they like best.
+/// shop and that the prizes pay for, the ten tools that they like best.
 fn bought(campaign: &Campaign, beaten: usize, family: &[Relative]) -> (Kit, Vec<Relative>) {
     let player = Character::average();
     let goods = campaign.stock.goods.iter().filter(|one| {
@@ -604,7 +639,11 @@ fn measure(
         Some(ids) => Kit::new(ids.split(',').filter_map(Item::from_id)),
         None => yours,
     };
-    let kits = [yours, Kit::new(brings)];
+    // Such as "+trampoline,net": both sides have these tools too.
+    let more = how.and_then(|how| how.strip_prefix('+')).unwrap_or("");
+    let more: Vec<_> = more.split(',').filter_map(Item::from_id).collect();
+    let with_more = |kit: Kit| Kit::new(kit.items().chain(more.iter().copied()));
+    let kits = [yours, Kit::new(brings)].map(with_more);
     if how == Some("here") {
         houses[1] = houses[0];
     }
@@ -660,11 +699,15 @@ fn measure(
             print!(" {shots:.0} {what} at {each:.2}% each,");
         }
         println!(
-            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times",
+            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times, \
+             {:.1} perfect and {:.1} near blocks for {:.0} coins",
             mean(&|c| c.patched as f32),
             mean(&|c| c.propped as f32),
             mean(&|c| c.rooms as f32),
             mean(&|c| c.knocked as f32),
+            mean(&|c| c.blocks[0] as f32),
+            mean(&|c| c.blocks[1] as f32),
+            mean(&|c| c.blocks[2] as f32),
         );
     }
 }
