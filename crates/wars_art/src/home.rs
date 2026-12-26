@@ -20,6 +20,8 @@ pub struct Home {
     pub grounds: Grounds,
     pub things: Vec<Thing>,
     pub light: Light,
+    /// How old the outside looks: 0 is new, 1 has moss at its foot and streaks under its roof.
+    pub age: f32,
 }
 
 impl Home {

@@ -28,6 +28,7 @@ pub fn brick_cottage(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.55;
     let w = s.wing("cottage");
     let roof = tiles(p::ROOF_PLUM);
     let dormer = Style {

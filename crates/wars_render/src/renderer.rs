@@ -17,13 +17,14 @@ use crate::build::Build;
 use crate::cast::Cast;
 use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
 use crate::finish::{Air, Finish};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, YARD, ball_seen, floats};
+use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, TURF, YARD, ball_seen, floats};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
+use crate::sward::Meadow;
 use crate::tools::{
     Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
 };
@@ -161,6 +162,8 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
+    /// Grass, leaves and small parts of the houses near the eye, for a PC that has even more.
+    pub fine: bool,
     /// Storms over one house each. Keep the same order from frame to frame.
     pub storms: &'a [Storm],
 }
@@ -182,6 +185,7 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
+            fine: false,
             storms: &[],
         }
     }
@@ -308,6 +312,10 @@ pub struct Renderer {
     detailed: bool,
     props: Props,
     ground: Ground,
+    /// Blades of grass near the eye.
+    meadow: Meadow,
+    /// How far everything small near the eye has grown, from 0 to 1.
+    grown: f32,
     houses: Vec<House>,
     /// The next house, until it is ready.
     building: Option<Build>,
@@ -343,6 +351,8 @@ impl Renderer {
         Ok(Self {
             fixed: Fixed::new(&gl)?,
             ground: Ground::new(&gl)?,
+            meadow: Meadow::new(&gl)?,
+            grown: 0.0,
             solid: solid.finish(&gl)?,
             sky: sky.finish(&gl)?,
             gl,
@@ -375,6 +385,7 @@ impl Renderer {
     /// Starts a level: removes the old soil, house and garden. Call it before the setters below.
     pub fn set_level(&mut self, level: Level) {
         self.ground.clear();
+        self.meadow.clear();
         if let Some(garden) = self.garden.take() {
             garden.model.free(&self.gl);
             garden.shadow.free(&self.gl);
@@ -412,6 +423,7 @@ impl Renderer {
     /// most of the time. Only the soil has to be set again.
     pub fn restart(&mut self) {
         self.ground.clear();
+        self.meadow.restart();
         self.props.reset();
         self.garden_settled = false;
         self.cast = Cast::default();
@@ -437,6 +449,7 @@ impl Renderer {
     ) -> Result<(), String> {
         self.shadows.changed = true;
         self.props.soil(chunk, vertices, indices);
+        self.meadow.soil(chunk, vertices);
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
@@ -490,6 +503,9 @@ impl Renderer {
                 .map(|s| (s.middle, Vec2::from(s.house) * 0.5));
             let shade = yard::bake(self.half, &mesh, &houses);
             self.fixed.set_yard(gl, &shade);
+            if let Some(turf) = &self.turf {
+                self.meadow.plant(self.half, turf, &mesh, &houses);
+            }
             self.garden_due = Some((mesh, baker));
             return Ok(true);
         }
@@ -620,6 +636,9 @@ impl Renderer {
             self.draw_shadows(&people, &tools, frame.dt);
         }
         let rich = frame.rich && self.ready();
+        // What is small grows and shrinks slowly enough that nobody sees a jump.
+        let goal = f32::from(u8::from(frame.fine && self.ready()));
+        self.grown += (goal - self.grown).clamp(-frame.dt, frame.dt);
         self.fixed.detail.sharpen(&self.gl, frame.rich);
         if let Some(later) = &mut self.later {
             if rich {
@@ -666,7 +685,7 @@ impl Renderer {
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
         // Both every time, so no short cut.
-        self.detailed = self.fixed.detail.make(gl, 2) & self.fixed.sheet.make(gl, 64);
+        self.detailed = self.fixed.detail.make(gl, 1) & self.fixed.sheet.make(gl, 64);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
@@ -845,6 +864,7 @@ impl Renderer {
                 ("u_detail", 3),
                 ("u_yard", YARD as i32),
                 ("u_sheet", SHEET as i32),
+                ("u_turf", TURF as i32),
             ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
@@ -867,8 +887,15 @@ impl Renderer {
             p.set(
                 gl,
                 "u_near",
-                &[if frame.rich { 5.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                &[
+                    if frame.rich { 5.0 } else { 0.0 },
+                    if frame.fine { 2.2 } else { 0.0 },
+                    0.0,
+                    0.0,
+                ],
             );
+            p.set(gl, "u_grow", &[0.0; 4]);
+            p.set(gl, "u_house", &[0.0; 4]);
             p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
         };
 
@@ -892,6 +919,9 @@ impl Renderer {
                     .skin
                     .seen(house.tight && !house.ajar && !inside, !inside);
                 house.poses.bind(gl);
+                let (w, d) = site.house;
+                let old = [w * 0.5, d * 0.5, site.home.age, 0.0];
+                later.piece.set(gl, "u_house", &old);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
                     ball_seen(&camera, on_plot, radius)
@@ -903,6 +933,7 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
+                later.piece.set(gl, "u_house", &[0.0; 4]);
                 let wind = [air[2], 1.0, half.x, half.y];
                 later.piece.set(gl, "u_wind", &wind);
                 for range in garden.zones.seen(&camera, eye) {
@@ -915,6 +946,8 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
+        self.stats
+            .add(self.meadow.draw(gl, &self.solid, &camera, eye, self.grown));
         let mut seen: Vec<_> = people
             .iter()
             .filter(|p| p.seen(&camera))

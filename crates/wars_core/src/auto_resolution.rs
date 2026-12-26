@@ -1,5 +1,8 @@
-/// Shares of the full width and height to draw at, best first. Only the first one has the extras.
-const SCALES: [f32; 6] = [1.0, 1.0, 0.85, 0.7, 0.6, 0.5];
+/// Shares of the full width and height to draw at, best first. The first has small shapes near the
+/// player and the extras, and the second only the extras.
+const SCALES: [f32; 7] = [1.0, 1.0, 1.0, 0.85, 0.7, 0.6, 0.5];
+/// The first is not tried again once it was too much this often.
+const TRIES: u32 = 2;
 /// Frames are judged by their average over this many seconds.
 const WINDOW: f64 = 0.5;
 /// A little slower than 60 FPS, so normal unevenness does not count as slow.
@@ -29,6 +32,8 @@ pub struct AutoResolution {
     retry_after: f64,
     resting: f64,
     just_raised: bool,
+    /// How often the first level was too much.
+    too_much: u32,
 }
 
 impl Default for AutoResolution {
@@ -42,6 +47,7 @@ impl Default for AutoResolution {
             retry_after: FIRST_RETRY,
             resting: 0.0,
             just_raised: false,
+            too_much: 0,
         }
     }
 }
@@ -57,7 +63,23 @@ impl AutoResolution {
     /// picture gets less sharp.
     #[must_use]
     pub fn extras(&self) -> bool {
+        self.level <= 1
+    }
+
+    /// Whether there is time for grass, leaves and small parts of the houses near the player. They
+    /// go first.
+    #[must_use]
+    pub fn shapes(&self) -> bool {
         self.level == 0
+    }
+
+    /// Lets the small shapes try again, because another fight may cost less.
+    pub fn new_fight(&mut self) {
+        self.too_much = 0;
+    }
+
+    fn best(&self) -> usize {
+        usize::from(self.too_much >= TRIES)
     }
 
     /// Adds the time since the last frame. `simulation` is the part of it that the
@@ -86,7 +108,7 @@ impl AutoResolution {
             self.slow_at_full = None;
             self.just_raised = false;
             self.smooth_for += window;
-            if self.level > 0 && self.smooth_for >= self.retry_after {
+            if self.level > self.best() && self.smooth_for >= self.retry_after {
                 self.level -= 1;
                 self.smooth_for = 0.0;
                 self.just_raised = true;
@@ -96,6 +118,7 @@ impl AutoResolution {
 
     fn lower(&mut self, average: f64) {
         self.smooth_for = 0.0;
+        self.too_much += u32::from(self.level == 0);
         if self.just_raised {
             // The sharper picture was too much. Wait longer before the next try.
             self.just_raised = false;
@@ -107,7 +130,7 @@ impl AutoResolution {
         if self.level + 1 < SCALES.len() {
             self.level += 1;
         } else if average > before * (1.0 - WORTHWHILE) {
-            self.level = 0;
+            self.level = self.best();
             self.slow_at_full = None;
             self.resting = GIVE_UP;
         }
@@ -135,6 +158,24 @@ mod tests {
         play(&mut auto, 5.0, 0.030, 0.004);
         // 30 ms at full size is 21.7 ms at 0.85 and 14.7 ms at 0.7.
         assert_eq!(auto.scale(), 0.7);
+    }
+
+    #[test]
+    fn small_shapes_stay_away_once_they_were_too_much_twice() {
+        let mut auto = AutoResolution::default();
+        let mut times = 0;
+        for _ in 0..600 {
+            // Only the shapes are too much.
+            let gpu = if auto.shapes() { 0.025 } else { 0.012 };
+            let before = auto.shapes();
+            play(&mut auto, 0.5, gpu, 0.004);
+            times += u32::from(auto.shapes() && !before);
+            assert!(auto.extras() && auto.scale() == 1.0);
+        }
+        assert!(!auto.shapes() && times <= 2, "{times}");
+        auto.new_fight();
+        play(&mut auto, 200.0, 0.012, 0.004);
+        assert!(auto.shapes());
     }
 
     #[test]

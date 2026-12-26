@@ -21,6 +21,7 @@ pub mod mesh;
 pub mod palette;
 pub mod shader;
 pub mod soil;
+pub mod sward;
 pub mod texture;
 pub mod things;
 pub mod tools;

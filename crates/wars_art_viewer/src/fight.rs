@@ -32,6 +32,7 @@ const NEIGHBOUR: Vector = Vector::new(0.8, 0.0, -3.6);
 pub struct Fight {
     /// With light in the air and a glow.
     pub rich: bool,
+    pub fine: bool,
     pub sky: Sky,
     renderer: Renderer,
     sim: Sim,
@@ -116,6 +117,7 @@ impl Fight {
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
             rich: true,
+            fine: true,
             sky: Sky::default(),
             materials: sim.materials().map(level::material).collect(),
             renderer,
@@ -532,6 +534,7 @@ impl Fight {
             animals: if scene.name == "animals" { &herd } else { &[] },
             marks: &self.marks(),
             rich: self.rich,
+            fine: self.fine,
             hands: scene.inside.then_some(Hands {
                 hold,
                 ..Hands::default()

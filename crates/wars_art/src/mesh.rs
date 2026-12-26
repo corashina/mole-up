@@ -81,7 +81,7 @@ pub enum Grain {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
     pub pos: [f32; 3],
-    /// XYZ normal; W is unused.
+    /// XYZ normal. W is 0, or says how the vertex grows out of the model near the eye, see [`Grow`].
     pub normal: [i8; 4],
     /// sRGB colour; A is ambient occlusion (255 = open).
     pub color: [u8; 4],
@@ -114,7 +114,54 @@ impl Vertex {
 
     pub(crate) fn set_normal(&mut self, n: Vec3) {
         let n = (n.normalize_or(Vec3::Y) * 127.0).round();
-        self.normal = [n.x as i8, n.y as i8, n.z as i8, 0];
+        self.normal = [n.x as i8, n.y as i8, n.z as i8, self.normal[3]];
+    }
+
+    /// From afar the vertex lies `depth` metres back along `way`, inside the model or its ground.
+    /// It holds whole centimetres up to [`Grow::DEEPEST`].
+    pub fn grow(&mut self, way: Grow, depth: f32) {
+        let steps = (depth * 100.0).round().clamp(0.0, Grow::STEPS as f32) as i32;
+        let code = way as i32 * Grow::STEPS + steps;
+        self.normal[3] = match steps {
+            0 => 0,
+            _ if code > 127 => (127 - code) as i8,
+            _ => code as i8,
+        };
+    }
+}
+
+/// Which way a vertex comes out as the eye gets nearer. So small shapes appear without a jump.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grow {
+    /// Along its own normal.
+    Out = 0,
+    Right = 1,
+    Left = 2,
+    Up = 3,
+    Down = 4,
+    Front = 5,
+    Back = 6,
+}
+
+impl Grow {
+    /// Centimetres that fit in a vertex.
+    pub const STEPS: i32 = 36;
+    /// In metres.
+    pub const DEEPEST: f32 = Self::STEPS as f32 / 100.0;
+
+    /// The way that is closest to a direction.
+    pub fn towards(d: Vec3) -> Self {
+        let a = d.abs();
+        if a.y >= a.x && a.y >= a.z {
+            if d.y > 0.0 { Self::Up } else { Self::Down }
+        } else if a.x >= a.z {
+            if d.x > 0.0 { Self::Right } else { Self::Left }
+        } else if d.z > 0.0 {
+            Self::Front
+        } else {
+            Self::Back
+        }
     }
 }
 

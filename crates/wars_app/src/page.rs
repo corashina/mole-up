@@ -328,6 +328,7 @@ impl Page {
 
     /// Goes on with the fight that got ready ahead, or begins a new one.
     fn begin(&mut self, number: usize) -> Loading {
+        self.resolution.new_fight();
         let same = |of: usize| of == number;
         if let Some((_, ahead)) = self.ahead.take_if(|(of, _)| same(*of)) {
             return ahead;
@@ -462,6 +463,7 @@ impl Page {
             sway: feel.sway(self.menus.settings().reduce_shake),
             hands: hands.hands(fight, intent.tool),
             rich: self.resolution.extras(),
+            fine: self.resolution.shapes(),
             calm: self.menus.settings().reduce_flashing,
         };
         report(self.view.frame(fight, &moment));

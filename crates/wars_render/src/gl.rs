@@ -12,6 +12,8 @@ use wars_art::{detail, texture, yard};
 
 /// Texture slot for the shade of the lawn.
 pub const YARD: u32 = 4;
+/// Texture slot for the colour and height of the grass.
+pub const TURF: u32 = 9;
 /// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
 pub const SHEET: u32 = 7;
 
@@ -170,11 +172,17 @@ impl Model {
 
     /// Draws a rigid model several times, each at its own matrix in `u_joints`.
     pub fn draw_copies(&self, gl: &glow::Context, copies: usize) {
+        self.draw_first_copies(gl, self.triangles(), copies);
+    }
+
+    /// The same with only the first triangles.
+    pub fn draw_first_copies(&self, gl: &glow::Context, triangles: u32, copies: usize) {
+        let count = self.count.min(triangles as i32 * 3);
         // SAFETY: the bound buffer holds `count` indices of four bytes.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
             let kind = glow::UNSIGNED_INT;
-            gl.draw_elements_instanced(glow::TRIANGLES, self.count, kind, 0, copies as i32);
+            gl.draw_elements_instanced(glow::TRIANGLES, count, kind, 0, copies as i32);
         }
     }
 

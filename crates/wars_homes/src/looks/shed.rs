@@ -35,6 +35,7 @@ pub fn garden_shed(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.85;
     let w = s.wing("shed");
     let rust = boards(p::ROOF_BRICK);
     let style = Style {
