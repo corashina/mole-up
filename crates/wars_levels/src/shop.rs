@@ -18,8 +18,6 @@ pub struct Neighbour {
     pub brings: Vec<String>,
     /// A hint at their weak point.
     pub hint: String,
-    /// What they shout over the fence before the first rock flies.
-    pub quarrel: String,
 }
 
 /// Everything the shop sells.
@@ -175,9 +173,6 @@ pub(crate) fn shop_problems(campaign: &Campaign) -> Vec<String> {
         }
         if one.hint.chars().count() > 60 {
             found.push(format!("{}: the hint is too long", one.house));
-        }
-        if !(1..=50).contains(&one.quarrel.chars().count()) {
-            found.push(format!("{}: the quarrel is empty or too long", one.house));
         }
     }
     found

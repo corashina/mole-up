@@ -63,8 +63,6 @@ pub struct State {
     pub command: Option<Command>,
     /// There is nothing to do about the command now.
     pub idle: bool,
-    /// They hold back until the fight begins.
-    pub holds_fire: bool,
 }
 
 pub struct Family {
@@ -107,19 +105,6 @@ impl Family {
                 rival,
                 since_throw: f32::INFINITY,
             });
-        }
-    }
-
-    /// Orders to attack wait until [`Self::end_peace`]. Without that nobody holds back.
-    pub(crate) fn keep_peace(&mut self) {
-        for one in &mut self.members {
-            one.rival.keep_peace();
-        }
-    }
-
-    pub(crate) fn end_peace(&mut self) {
-        for one in &mut self.members {
-            one.rival.end_peace(0.0);
         }
     }
 
@@ -265,7 +250,6 @@ impl Family {
             down: one.rival.view().doing == wars_rival::Doing::Down,
             command: one.rival.command(),
             idle: one.rival.is_idle(),
-            holds_fire: one.rival.keeps_peace(),
         })
     }
 

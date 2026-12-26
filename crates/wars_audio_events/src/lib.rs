@@ -96,12 +96,6 @@ impl SoundLink {
         }
     }
 
-    /// The neighbour speaks up only after so many seconds, and laughs the next time they dance.
-    pub fn greets_in(&mut self, seconds: f32) {
-        self.greets = seconds;
-        self.own_line = true;
-    }
-
     /// Reports everything that happened in the last step. Call it after each step, also when one
     /// frame runs several, because the next step clears the events. `rival_feet` is where the
     /// neighbour stands. Leave the tools out as soon as somebody has won: they rest then, and what

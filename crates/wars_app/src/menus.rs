@@ -14,7 +14,7 @@ use wars_ui::{GameAction, Settings, UiAction};
 use wasm_bindgen::JsValue;
 use web_sys::HtmlElement;
 
-use crate::{Controls, Display, Fight, Helper, Playing, career, display};
+use crate::{Controls, Display, Fight, Helper, Playing, career};
 
 /// The player sees the end of the fight for this many seconds before the result covers it.
 const SEE_THE_END: f32 = 4.0;
@@ -22,9 +22,8 @@ const SEE_THE_END: f32 = 4.0;
 /// What the page has to do because of the menus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Build this house afresh. `house` is its place in the campaign. A `scene` comes first, unless
-    /// the player has just seen it.
-    Start { house: usize, scene: bool },
+    /// Build this house afresh. Holds its place in the campaign.
+    Start(usize),
     /// Forget the fight.
     Leave,
     /// Take over the settings.
@@ -152,24 +151,11 @@ impl Menus {
         Relative::ALL.into_iter().filter(pressed)
     }
 
-    /// Whether the player presses anything that ends the scene before a fight.
-    pub fn wants_on(&self) -> bool {
-        let keys = [GameAction::Interact, GameAction::Jump, GameAction::Use];
-        // Every key has to be asked, or the others are still pressed later.
-        let pressed = keys.map(|key| self.ui.take_pressed(key));
-        pressed.contains(&true)
-    }
-
     /// Forgets the keys that were pressed while a fight was built.
     pub fn forget_presses(&self) {
         for action in GameAction::ALL {
             self.ui.take_pressed(action);
         }
-    }
-
-    /// Forgets also the keys that are still down.
-    pub fn forget_input(&self) {
-        self.ui.forget_input();
     }
 
     /// The house whose neighbour the player looks at before a fight, as its place in the campaign.
@@ -195,11 +181,11 @@ impl Menus {
             }
             UiAction::StartHouse(id) => {
                 let number = self.campaign.houses.iter().position(|h| h.id == id)?;
-                Some(self.start(number, true))
+                Some(self.start(number))
             }
             UiAction::RestartHouse => {
                 let number = self.house?;
-                Some(self.start(number, false))
+                Some(self.start(number))
             }
             UiAction::LeaveHouse => {
                 self.house = None;
@@ -240,13 +226,10 @@ impl Menus {
         }
     }
 
-    fn start(&mut self, number: usize, scene: bool) -> Request {
+    fn start(&mut self, number: usize) -> Request {
         self.house = Some(number);
         self.finished = false;
-        Request::Start {
-            house: number,
-            scene,
-        }
+        Request::Start(number)
     }
 
     /// Shows how the fight is going. Touches the page only where a visible value changed.
@@ -261,9 +244,6 @@ impl Menus {
         let fight = &playing.fight;
         let display = Display::new(fight, &intent);
         self.ui.update_fight(&display.view());
-        let who = self.house.map(|number| self.house(number));
-        let who = who.and_then(|house| self.campaign.neighbour(&house.id));
-        self.ui.show_opening(display::before_fight(playing, who));
         // Whoever pauses now sees the result at once. The pause menu would let them leave without it.
         if let Some((winner, seconds)) = fight.winner()
             && !self.finished

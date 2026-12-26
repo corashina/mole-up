@@ -108,7 +108,6 @@ pub fn state(state: &CellState) -> String {
             Readiness::Broken => "Broken. Repair it first",
             Readiness::Empty => "Empty",
             Readiness::Off => "Switched off",
-            Readiness::Stowed => "In the shed. Carry it out first",
             Readiness::OnItsWay(seconds) => return format!("On its way, {seconds} s"),
             Readiness::Ready if *too_expensive => "Not enough coins",
             Readiness::Ready if *in_use => "In use",
