@@ -3,7 +3,7 @@
 use crate::scenes::ARMS;
 use glam::{Quat, Vec3};
 use wars_art::tools::{arms, garden};
-use wars_render::{Thing, ThingKind};
+use wars_render::{Carried, Kind, Thing, ThingKind, held_at};
 
 fn thing(kind: ThingKind, x: f32, y: f32, z: f32, turn: Quat) -> Thing {
     Thing {
@@ -227,4 +227,66 @@ pub fn toys(clock: f32) -> Vec<Thing> {
             Quat::from_rotation_z(clock * 2.0),
         ),
     ]
+}
+
+/// The cardboard house whole and torn, a rug that rolls out, and a net with something in it.
+pub fn guard(clock: f32) -> Vec<Thing> {
+    let still = Quat::IDENTITY;
+    let turn = |a: f32| Quat::from_rotation_y(a);
+    let long = (0.5 + (clock * 1.3).sin()).clamp(0.02, 1.0);
+    let hoop = Vec3::new(1.5, 0.95, -1.2);
+    let mut all = vec![
+        thing(ThingKind::CardboardHouse, -1.1, 0.0, 2.2, turn(0.12)),
+        thing(ThingKind::CardboardTorn, 2.6, 0.0, 2.9, turn(-0.15)),
+        thing(ThingKind::Rug, -1.0, 0.0, -0.9, turn(0.25)),
+        Thing {
+            stretch: long,
+            ..thing(ThingKind::Rug, 4.2, 0.0, 0.0, turn(-0.4))
+        },
+        thing(ThingKind::RugRolled, 0.7, 0.14, 0.1, turn(0.5)),
+        thing(ThingKind::CardboardFolded, 2.6, 0.48, 0.2, turn(-0.4)),
+        thing(ThingKind::ButterflyNet, hoop.x, hoop.y, hoop.z, turn(-1.1)),
+        thing(ThingKind::ButterflyNet, 0.1, 0.9, -1.5, turn(0.9)),
+        thing(ThingKind::CaughtBees, 0.1, 0.68, -1.5, turn(clock)),
+    ];
+    for (n, kind) in [ThingKind::Potato, ThingKind::Rock].into_iter().enumerate() {
+        let aside = (n as f32 - 0.5) * 0.16;
+        all.push(thing(kind, hoop.x + aside, hoop.y - 0.24, hoop.z, still));
+    }
+    all.push(between(
+        ThingKind::Cord,
+        Vec3::new(-1.35, 0.03, -2.35),
+        Vec3::new(-1.6, 0.8, -3.2),
+    ));
+    all
+}
+
+/// What somebody has in both hands who stands at `feet` and looks along +Z.
+pub fn carried(kind: Kind, what: Carried, feet: Vec3) -> Vec<Thing> {
+    let Some((at, turn)) = held_at(kind, what) else {
+        return Vec::new();
+    };
+    let place = |kind, at: Vec3, turn: Quat| Thing {
+        kind,
+        position: (feet + at).to_array(),
+        rotation: turn.to_array(),
+        stretch: 1.0,
+    };
+    match what {
+        Carried::Net => vec![place(ThingKind::ButterflyNet, at, turn)],
+        Carried::Rug => vec![place(ThingKind::RugRolled, at, turn)],
+        Carried::Cardboard => vec![place(ThingKind::CardboardFolded, at, turn)],
+        Carried::Cord => {
+            let end = Vec3::new(0.0, 0.03, 1.3);
+            let way = at - end;
+            let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize());
+            vec![
+                place(ThingKind::Rug, Vec3::Z * 2.8, Quat::IDENTITY),
+                Thing {
+                    stretch: way.length(),
+                    ..place(ThingKind::Cord, end, turn)
+                },
+            ]
+        }
+    }
 }

@@ -94,8 +94,33 @@ pub enum Action {
     Hide,
     /// Dances after a good hit.
     Gloat,
+    /// Holds something for both hands in front of the body. [`held_at`] says where it is.
+    Carry {
+        what: Carried,
+        runs: bool,
+    },
     /// Topples over, lies there and gets up. Plays once, in [`FALL_SECONDS`].
     Fall,
+}
+
+/// Something for both hands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carried {
+    /// [`crate::tools::guard::net`]
+    Net,
+    /// [`crate::tools::guard::rug_rolled`]
+    Rug,
+    /// The end of [`crate::tools::guard::cord`]
+    Cord,
+    /// [`crate::tools::guard::cardboard_folded`]
+    Cardboard,
+}
+
+/// Where the thing that somebody carries has its origin, from their feet, and how it turns. They face
+/// +Z. `None` for animals.
+pub fn held_at(kind: Kind, what: Carried) -> Option<(Vec3, Quat)> {
+    let (at, turn) = fight::carried(motion::rig(kind)?, what);
+    Some((at, rig::euler(turn)))
 }
 
 /// What somebody holds in the right hand. The models are in [`crate::tools`].
@@ -275,14 +300,14 @@ pub fn build(kind: Kind) -> Character {
 
 fn turns(kind: Kind, action: Action, t: f32) -> [Turn; MAX_JOINTS] {
     use Action::{
-        Aim, Alert, Dazed, Fall, Gloat, Hide, Idle, Operate, Panic, Phone, Repair, Run, Strike,
-        Throw, WindUp, Work,
+        Aim, Alert, Carry, Dazed, Fall, Gloat, Hide, Idle, Operate, Panic, Phone, Repair, Run,
+        Strike, Throw, WindUp, Work,
     };
     let action = match (kind, action) {
         // The dog cannot fight. It does what comes closest.
         (Kind::Dog, Run) => Panic,
         (Kind::Dog, Aim | Hide) => Alert,
-        (Kind::Dog, Throw | Phone | Repair | Operate) => Work,
+        (Kind::Dog, Throw | Phone | Repair | Operate | Carry { .. }) => Work,
         (Kind::Dog, Gloat) => Idle,
         (Kind::Dog, Fall) => Dazed,
         (Kind::Dog, a) => a,

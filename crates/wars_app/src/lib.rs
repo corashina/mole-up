@@ -25,6 +25,7 @@
 
 mod animals;
 mod blasts;
+mod both_hands;
 pub mod career;
 mod carried;
 mod controls;

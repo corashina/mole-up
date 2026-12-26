@@ -312,6 +312,45 @@ const TOOLS: &[(&str, Icon)] = &[
             ("n", "M14 21c0-3 2-5 5-7"),
         ],
     ),
+    // The bag is deep enough for a gnome.
+    (
+        "butterfly_net",
+        &[
+            ("light", "M2 41 14 15l6 3L8 44z"),
+            ("p", "M15 14c1 13 6 30 17 31 9 0 13-17 14-31-5-7-26-7-31 0z"),
+            ("n", "M18 24l20 16M27 20l16 13M43 24 24 40M34 20 20 32"),
+            (
+                "glass",
+                "M31 3c10 0 16 4 16 9s-6 9-16 9-17-4-17-9 7-9 17-9zM31 8c-7 0-11 2-11 4s4 4 11 4 10-2 10-4-3-4-10-4z",
+            ),
+        ],
+    ),
+    // Half rolled out, with a gem in the middle and its fringe in front.
+    (
+        "rug",
+        &[
+            ("n", "M4 40v6M11 41v6M18 41v6M25 41v6M32 41v6M39 40v6"),
+            ("a", "M8 14h31l5 26H2z"),
+            ("y", "M24 17l10 10-11 10-10-10z"),
+            ("glass", "M24 22l5 5-6 5-5-5z"),
+            ("a", "M6 5l34-2c5 0 6 11 0 12L6 17C1 16 1 6 6 5z"),
+            ("p", "M6 5c5 0 5 12 0 12S1 5 6 5z"),
+            ("n", "M15 5v11M33 4v11"),
+        ],
+    ),
+    // A house that needs a stick to stand.
+    (
+        "cardboard_house",
+        &[
+            ("n", "M38 22l8 24M46 46H34"),
+            ("light", "M6 21h32v25H6z"),
+            ("p", "M9 23l26-1v20l-26 1z"),
+            ("a", "M2 23 9 5l27-1 6 18z"),
+            ("n", "M10 12l28-1M20 5l-2 7M29 12l2 10M14 13l-2 9"),
+            ("s", "M18 29l8-1 1 15h-9z"),
+            ("glass", "M10 27l6-1v7l-5 1zM29 26l5 1v6h-5z"),
+        ],
+    ),
     // Bald, with tufts beside the ears, and a beard that hides the rest.
     (
         "grandpa",

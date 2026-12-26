@@ -10,6 +10,7 @@ pub mod catapult;
 pub mod cyclone;
 pub mod drops;
 pub mod garden;
+pub mod guard;
 pub mod hands;
 pub mod house;
 pub mod phone;
@@ -174,6 +175,14 @@ mod tests {
             ("spring", toys::spring(), 600),
             ("paint", toys::paint(), 480),
             ("balloon", toys::balloon(), 300),
+            ("butterfly net", guard::net(), 900),
+            ("caught bees", guard::caught_bees(), 900),
+            ("rug", guard::rug(), 400),
+            ("rolled rug", guard::rug_rolled(), 550),
+            ("cord", guard::cord(), 60),
+            ("cardboard house", guard::cardboard_house(), 800),
+            ("torn cardboard", guard::cardboard_torn(), 1_100),
+            ("folded cardboard", guard::cardboard_folded(), 350),
             ("tornado", storm::build(StormKind::Tornado), 1_450),
             ("thundercloud", storm::build(StormKind::Thunder), 1_450),
             ("hail cloud", storm::build(StormKind::Hail), 1_450),

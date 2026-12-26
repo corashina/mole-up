@@ -6,6 +6,7 @@ mod gait;
 mod goat;
 mod mole;
 
+pub(crate) use bees::bee;
 pub use mole::{HILL, hill};
 
 use crate::ao;

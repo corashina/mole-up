@@ -47,7 +47,7 @@ pub const ARMS: Vec3 = Vec3::new(5.5, 0.0, 4.5);
 pub const FAMILY: Vec3 = Vec3::new(4.0, 0.0, 2.4);
 
 /// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
-pub const SCENES: [Scene; 15] = [
+pub const SCENES: [Scene; 16] = [
     around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
     around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
     around("arms", Vec3::new(ARMS.x - 0.7, 0.9, ARMS.z), -2.9, 0.2, 3.3),
@@ -71,6 +71,13 @@ pub const SCENES: [Scene; 15] = [
         -2.85,
         0.24,
         3.2,
+    ),
+    around(
+        "guard",
+        Vec3::new(ARMS.x + 0.6, 0.95, ARMS.z + 0.6),
+        -2.95,
+        0.26,
+        5.4,
     ),
     around(
         "calls",
@@ -104,7 +111,7 @@ pub fn find(name: &str) -> Scene {
 }
 
 /// Every way to hold something.
-pub const HOLDS: [&str; 14] = [
+pub const HOLDS: [&str; 18] = [
     "empty",
     "rock",
     "gnome",
@@ -119,6 +126,10 @@ pub const HOLDS: [&str; 14] = [
     "vacuum",
     "trampoline",
     "balloon",
+    "net",
+    "rug",
+    "cord",
+    "cardboard",
 ];
 
 /// What the hands do, `s` seconds after somebody asked for it.
@@ -153,6 +164,17 @@ pub fn hold(name: &str, s: f32) -> Hold {
         "trampoline" => Hold::Tool {
             kind: ThingKind::Trampoline,
             on: ((s * 1.5).sin() * 2.0 - 1.0).max(0.0),
+        },
+        // Two swings, one after the other.
+        "net" => Hold::Tool {
+            kind: ThingKind::ButterflyNet,
+            on: ((s * 2.0).sin() * 3.0 - 2.0).max(0.0),
+        },
+        "rug" => tool(ThingKind::RugRolled),
+        "cardboard" => tool(ThingKind::CardboardFolded),
+        // To the lawn in front of the eye.
+        "cord" => Hold::Cord {
+            to: [2.1, 0.03, 3.4],
         },
         _ => Hold::Empty,
     }

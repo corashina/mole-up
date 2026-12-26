@@ -93,6 +93,7 @@ The dog cannot fight. It has fewer moves.
 | `Operate` | cranks the catapult |
 | `Repair` | hammers at a wall |
 | `Hide`, `Gloat` | crouches with both hands over the head; dances after a good hit |
+| `Carry` | holds the net, the rug, its cord or the folded cardboard in both hands, also on the run; `held_at` says where it is |
 | `Fall` | topples over and gets up again, 3 s in all |
 
 - A change of action takes 0.15 s. The renderer does this by itself.
@@ -145,7 +146,8 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - `catapult`, `plane` and `hands` have joints, and each hand is a model of its own. Their `pose` function returns the matrices, as for characters.
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
-- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin. `Hold::Cord` is a string in both fists that ends somewhere in the world.
+- `Hand::around` puts a hand around a place, along a direction. Use it for something that lies between both hands, so that the thing moves with them.
 - Your own hands are natural and lightly cartoon: four fingers and a thumb, real proportions, smooth skin, a watch on the left wrist and rolled sleeves. Keep small things off the skin, because the hands are always near the eye.
 - The skin is one closed surface (`tools/hands/skin.rs`): a coarse cage around the bones, smoothed once at load. A corner near a joint follows two bones (`Vertex::follow`). Its rest pose is half bent, because a joint loses thickness when it bends far from there.
 - A `Grip` in `tools/hands.rs` says how far each finger closes. Look at a new one from the front and from the side: no finger may go through the thing.
