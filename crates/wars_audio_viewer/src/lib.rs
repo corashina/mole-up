@@ -263,6 +263,7 @@ fn missile(name: &str) -> Option<Missile> {
         "ball" => Missile::BowlingBall,
         "pan" => Missile::FryingPan,
         "tennis" => Missile::TennisBall,
+        "hail" => Missile::Hailstone,
         "firework" => Missile::Firework,
         "furniture" => Missile::Furniture,
         _ => return None,
@@ -271,6 +272,15 @@ fn missile(name: &str) -> Option<Missile> {
 
 fn sound(name: &str) -> Option<Sound> {
     Sound::ALL.iter().copied().find(|s| s.label() == name)
+}
+
+/// A sound that runs, and its number. The same sound can run a second time as `name/2`.
+fn running(name: &str) -> Option<(Sound, u32)> {
+    let (label, second) = match name.strip_suffix("/2") {
+        Some(label) => (label, 500),
+        None => (name, 0),
+    };
+    sound(label).map(|sound| (sound, sound as u32 + second))
 }
 
 fn line(name: &str) -> Option<Line> {
@@ -353,23 +363,16 @@ fn send(
                 seconds: amount,
             })
         }),
-        "runs" => sound(kind).map(|sound| {
+        "runs" => running(kind).map(|(sound, id)| {
             Event::Fight(Fight::Runs {
-                id: sound as u32,
+                id,
                 sound,
                 at,
                 pitch: amount,
                 level: voice,
             })
         }),
-        "stops" => sound(kind).map(|sound| Event::Fight(Fight::Stops { id: sound as u32 })),
-        // `kind` is "in" or "out", and the place holds rain and wind.
-        "weather" => Some(Event::Weather {
-            rain: at[0],
-            wind: at[1],
-            indoors: kind == "in",
-        }),
-        "thunder" => Some(Event::Thunder),
+        "stops" => running(kind).map(|(_, id)| Event::Fight(Fight::Stops { id })),
         "greets" => Person::ALL
             .get(amount as usize)
             .map(|&who| Event::Fight(Fight::Greets { who, at })),

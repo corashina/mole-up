@@ -28,7 +28,7 @@ const HIGH: f32 = 15.0;
 const HOP: f32 = 1.2;
 /// Where it falls then: this far from the fence, at least so far from the person, and not farther to
 /// the side than this, in metres.
-const LAWN: f32 = 4.3;
+const LAWN: f32 = 3.3;
 const APART: f32 = 3.8;
 const ASIDE: f32 = 7.0;
 /// The springs come down again in this time, in seconds, and go this high for nothing, in metres.
@@ -74,7 +74,7 @@ pub(crate) struct Trampoline {
 }
 
 /// What it could send back from here, the most urgent first.
-fn in_reach<'a>(attacks: &'a [Attack], feet: Vec3) -> impl Iterator<Item = &'a Attack> {
+fn in_reach(attacks: &[Attack], feet: Vec3) -> impl Iterator<Item = &Attack> {
     let near = move |one: &&Attack| (one.lands - feet).with_y(0.0).length() <= REACH;
     attacks.iter().filter(|one| one.is_steep()).filter(near)
 }

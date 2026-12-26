@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 glam = "0.34.4"
 rustc-hash = "2"
+wars_core = { path = "../wars_core" }
 
 [lints]
 workspace = true

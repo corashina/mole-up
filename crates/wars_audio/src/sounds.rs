@@ -393,12 +393,8 @@ sounds! {
     /// An upgrade is bought.
     Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), menu::buy;
 
-    /// Rain. This loud over one house in a storm, and much softer as weather.
+    /// Rain under a cloud over one house.
     Rain = "Rain", endless(-24.0, 16.0, 0), weather::rain;
-    /// Wind.
-    Wind = "Wind", endless(-36.0, 16.0, 0), weather::wind;
-    /// Thunder far away.
-    ThunderFar = "Thunder far away", spec(-31.0, 3, 100.0, 0, 2.0, 0.08), weather::thunder_far;
     /// The dark cloud over a house warns.
     StormRumbles = "Storm rumbles", spec(-15.0, 1, 40.0, 2, 0.5, 0.03), weather::storm_rumbles;
     /// Lightning strikes a house.
@@ -409,6 +405,16 @@ sounds! {
     TornadoLands = "Tornado touches the ground", spec(-14.0, 1, 30.0, 2, 0.5, 0.03), weather::tornado_lands;
     /// A storm goes away, or somebody has blown it away.
     StormGoes = "Storm goes away", spec(-18.0, 1, 26.0, 2, 0.5, 0.03), weather::storm_goes;
+    /// Small hail on a roof, under a cloud over one house.
+    Hail = "Hail", endless(-24.0, 16.0, 0), weather::hail;
+    /// A large hailstone lands. Five come in a second, so they give way like the hail itself.
+    Hailstone = "Hailstone lands", spec(-20.0, 3, 16.0, 0, 0.09, 0.1), weather::hailstone;
+    /// The wind of a cyclone. It is played on two sides at once.
+    Cyclone = "Cyclone", endless(-20.0, 26.0, 2), weather::cyclone;
+    /// A cyclone closes around a house.
+    CycloneLands = "Cyclone closes in", spec(-14.0, 1, 34.0, 2, 0.5, 0.03), weather::cyclone_lands;
+    /// A gust of the cyclone throws people over at the end of its climb.
+    CycloneGust = "Cyclone: a gust", spec(-13.0, 1, 34.0, 2, 0.5, 0.0), weather::cyclone_gust;
 }
 
 /// Loudest a sample may be. Leaves room for pitch changes and resampling to overshoot.
@@ -431,8 +437,15 @@ impl Sound {
         let mut rng = Rng::new(self.seed() ^ u32::from(take));
         let mut buffer = self.generate(&mut rng);
         // Anything below this is only pressure on the speaker, and it eats headroom.
-        Biquad::high_pass(38.0, 0.707).run(&mut buffer);
+        let mut pressure = Biquad::high_pass(38.0, 0.707);
         let spec = self.spec();
+        if spec.looping {
+            // Goes round once before, so that the end fits the start.
+            for s in &buffer {
+                pressure.tick(*s);
+            }
+        }
+        pressure.run(&mut buffer);
         if !spec.looping {
             fade_out(&mut buffer, 0.012);
             trim(&mut buffer);

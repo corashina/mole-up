@@ -81,7 +81,7 @@ impl Timing {
     #[must_use]
     pub fn of(left: f32) -> Self {
         let [last, first] = PERFECT;
-        if left < 0.0 || left > NEAR {
+        if !(0.0..=NEAR).contains(&left) {
             Self::Miss
         } else if (last..=first).contains(&left) {
             Self::Perfect

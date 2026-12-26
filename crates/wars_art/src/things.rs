@@ -4,7 +4,7 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, garden, house, repair, rock, toys};
+use crate::tools::{arms, calls, drops, garden, house, repair, rock, storm, toys};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -137,6 +137,8 @@ things! {
     Cable: ([0.0, 0.5, 0.0], 0.55), calls::cable();
     WreckingBall: ([0.0, 0.0, 0.0], 0.8), calls::wrecking_ball();
     Courier: ([0.0, 0.95, 0.0], 1.4), calls::courier();
+    /// A ball of ice, larger than any real one.
+    Hailstone: ([0.0, 0.0, 0.0], 0.24), storm::hailstone();
 }
 
 impl ThingKind {
@@ -153,6 +155,7 @@ impl ThingKind {
                 | Self::Jet
                 | Self::Splash
                 | Self::Shard
+                | Self::Hailstone
                 | Self::Band
                 | Self::Spring
                 | Self::Paint

@@ -38,6 +38,8 @@ pub enum Missile {
     BowlingBall,
     FryingPan,
     TennisBall,
+    /// A ball of ice from a cloud. Five land within a second.
+    Hailstone,
     Firework,
     /// Somebody's own chair or table, out of the vacuum cleaner or the slingshot.
     Furniture,
@@ -58,6 +60,7 @@ impl Missile {
             Self::BowlingBall => (Sound::BallHits, false),
             Self::FryingPan => (Sound::PanHits, false),
             Self::TennisBall => (Sound::TennisBounces, false),
+            Self::Hailstone => (Sound::Hailstone, false),
             Self::Firework => (Sound::RocketBangs, false),
             Self::Furniture => (Sound::MachineBreaks, false),
         }
@@ -509,6 +512,15 @@ impl Director {
             // A ball only bounces, and a firework bangs wherever it is.
             (Missile::TennisBall | Missile::Firework, _) => self.play_at(sound, at, 1.0, 1.0),
             (Missile::Shard, _) => self.play_at(sound, at, gain, 1.15),
+            // One sound each, because so many come. They make room for a warning, as their cloud does.
+            (Missile::Hailstone, _) => {
+                let (gain, pitch) = if on.is_some() {
+                    (gain, 1.0)
+                } else {
+                    (0.5 * gain, 0.75)
+                };
+                self.play_at(sound, at, gain * (1.0 - self.hush), pitch);
+            }
             (Missile::BowlingBall, None) => self.play_at(Sound::RockLawn, at, 1.0, 0.7),
             (_, None) => self.play_at(sound, at, 0.6 + 0.4 * force, 1.0),
             (_, Some(material)) => {

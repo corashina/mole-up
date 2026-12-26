@@ -99,6 +99,7 @@ pub fn flies(kind: MissileKind) -> ThingKind {
         MissileKind::Mower => ThingKind::Lawnmower,
         MissileKind::TennisBall => ThingKind::TennisBall,
         MissileKind::Balloon => ThingKind::Balloon,
+        MissileKind::Hailstone => ThingKind::Hailstone,
         // Its house draws furniture, so this is never seen.
         MissileKind::Furniture(_) => ThingKind::Stone,
     }

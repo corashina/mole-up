@@ -212,6 +212,14 @@ struct Stone {
     waits: bool,
 }
 
+/// What the tools see of each other in one step.
+struct Around {
+    solids: Vec<(u32, Solid)>,
+    traffic: Vec<Vehicle>,
+    bodies: Vec<Body>,
+    attacks: [Vec<Attack>; 2],
+}
+
 /// All tools of both sides in one fight.
 pub struct Tools {
     kits: [Kit; 2],
@@ -511,25 +519,21 @@ impl Tools {
 
     /// Lets all newer tools do their step.
     fn run_all(&mut self, crew: &[(Who, &Person)], world: &impl World) {
-        let solids: Vec<_> = self.solids().collect();
         let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
-        let traffic: Vec<_> = vehicles.collect();
-        let bodies: Vec<_> = self.bodies().copied().collect();
-        let attacks = Owner::BOTH.map(|owner| self.attacks.against(owner));
+        let around = Around {
+            solids: self.solids().collect(),
+            traffic: vehicles.collect(),
+            bodies: self.bodies().copied().collect(),
+            attacks: Owner::BOTH.map(|owner| self.attacks.against(owner)),
+        };
         for slot in 0..self.slots.len() {
-            let coming = &attacks[self.slots[slot].owner.index()];
-            self.run(slot, crew, world, (&solids, &traffic, &bodies, coming));
+            self.run(slot, crew, world, &around);
         }
     }
 
-    fn run(
-        &mut self,
-        index: usize,
-        crew: &[(Who, &Person)],
-        world: &impl World,
-        (solids, traffic, bodies, attacks): (&[(u32, Solid)], &[Vehicle], &[Body], &[Attack]),
-    ) {
+    fn run(&mut self, index: usize, crew: &[(Who, &Person)], world: &impl World, around: &Around) {
         let user = self.user_of(index, crew);
+        let clouded = self.clouded(index);
         let slot = &mut self.slots[index];
         let owner = slot.owner;
         if slot.used.is_some() && slot.used != user {
@@ -550,9 +554,10 @@ impl Tools {
         let mut cx = Context {
             owner,
             world,
-            solids,
-            traffic,
-            bodies,
+            solids: &around.solids,
+            traffic: &around.traffic,
+            clouded,
+            bodies: &around.bodies,
             body: slot.body.as_mut(),
             pulled: slot.pulled.is_some(),
             tuning: slot.tuning,
@@ -560,7 +565,7 @@ impl Tools {
                 .as_ref()
                 .filter(|plane| plane.close() && plane.left > 0.0)
                 .map(|plane| plane.position(1.0)),
-            attacks,
+            attacks: &around.attacks[owner.index()],
             paint: &mut self.paints[owner.index()],
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
@@ -571,6 +576,13 @@ impl Tools {
             effects: &mut self.effects,
         };
         slot.gadget.step(&input, &mut cx);
+    }
+
+    /// Whether another tool of the same side has a cloud over the other house, where only one fits.
+    fn clouded(&self, index: usize) -> bool {
+        let owner = self.slots[index].owner;
+        let mut others = self.slots.iter().enumerate();
+        others.any(|(i, slot)| i != index && slot.owner == owner && slot.gadget.storm().is_some())
     }
 
     /// Who uses a tool now. There is only one of each, so somebody who fires keeps it until they let
@@ -999,6 +1011,18 @@ impl Tools {
                 Readiness::OnItsWay(lands)
             } else {
                 Readiness::Ready
+            };
+        }
+        if item.storm().is_some()
+            && let Some(other) = Item::ALL.iter().copied().find(|other| {
+                let slot = self.slot(owner, *other).filter(|_| *other != item);
+                slot.is_some_and(|slot| slot.gadget.storm().is_some())
+            })
+        {
+            // Only one cloud fits over a house.
+            return match self.readiness(owner, other) {
+                Readiness::Waiting(left) => Readiness::Waiting(left),
+                _ => Readiness::Waiting(1.0),
             };
         }
         match self.slot(owner, item) {

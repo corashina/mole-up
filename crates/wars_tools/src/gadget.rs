@@ -95,12 +95,16 @@ pub trait Gadget: Debug + Send + Sync {
 ///
 /// [`Tools`]: crate::Tools
 pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn Gadget>> {
+    if let Some(kind) = item.storm() {
+        return Some(Box::new(WeatherService::new(kind, item)));
+    }
     match item {
         Item::Catapult | Item::Plane => None,
+        // See above.
+        Item::Storm | Item::Thundercloud | Item::Hail | Item::Cyclone => None,
         Item::Crane => Some(Box::new(Line::<Crane>::default())),
         Item::WaterTruck => Some(Box::new(Line::<WaterTruck>::default())),
         Item::Pizza => Some(Box::new(Line::<Pizza>::default())),
-        Item::Storm => Some(Box::new(WeatherService::default())),
         Item::Gnomes
         | Item::BowlingBall
         | Item::PaintBalloon
@@ -157,6 +161,8 @@ pub struct Context<'a> {
     pub solids: &'a [(u32, Solid)],
     /// Every truck and crane of both sides, as it was before this step.
     pub(crate) traffic: &'a [Vehicle],
+    /// Another cloud of this side is over the other house already.
+    pub(crate) clouded: bool,
     /// The machines and shields in both gardens, without the catapults, as they were before this
     /// step.
     pub bodies: &'a [Body],

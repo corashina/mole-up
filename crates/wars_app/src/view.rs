@@ -356,7 +356,7 @@ impl View {
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
             .map(|owner| carried::catapult(fight.tools().catapult(owner)))
             .collect();
-        let storms: Vec<Storm> = fight.sky().storms().iter().map(storm).collect();
+        let storms: Vec<Storm> = fight.tools().storms().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: eye.to_array(),
@@ -377,7 +377,6 @@ impl View {
             marks: &marks,
             hands: hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
-            air: fight.sky().air(),
             storms: &storms,
         })
     }
@@ -473,14 +472,15 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     .collect()
 }
 
-fn storm(storm: &wars_tools::Storm) -> Storm {
+fn storm(storm: wars_tools::Storm) -> Storm {
     let place = |(at, much): (Vector, f32)| (at.to_array(), much);
     Storm {
+        kind: storm.kind,
         at: storm.at.to_array(),
         cloud: storm.cloud,
-        rain: storm.rain,
+        falls: storm.falls,
         bolt: storm.bolt.map(place),
-        tornado: storm.tornado.map(place),
+        wind: storm.wind.map(place),
     }
 }
 

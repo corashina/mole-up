@@ -9,6 +9,7 @@ use wars_art::things::{self, ThingKind};
 use wars_art::tools::hands::{self, Hand, Hold};
 use wars_art::tools::{catapult, drops, phone, plane, repair, storm};
 use wars_art::{ao, coarse};
+use wars_core::StormKind;
 
 use crate::cast::Cast;
 use crate::gl::{Model, Program, floats};
@@ -144,31 +145,32 @@ pub enum Shape {
     Phone,
     Plank,
     Hammer,
-    Storm,
+    Storm(StormKind),
 }
 
 impl Shape {
-    const TOOLS: [Self; 7] = [
+    const TOOLS: [Self; 6] = [
         Self::Catapult,
         Self::Plane,
         Self::Hands,
         Self::Phone,
         Self::Plank,
         Self::Hammer,
-        Self::Storm,
     ];
 
     fn all() -> impl Iterator<Item = Self> {
         let things = ThingKind::ALL.iter().copied().map(Self::Thing);
         let animals = AnimalKind::ALL.into_iter().map(Self::Animal);
-        Self::TOOLS.into_iter().chain(things).chain(animals)
+        let storms = StormKind::ALL.into_iter().map(Self::Storm);
+        let tools = Self::TOOLS.into_iter();
+        tools.chain(things).chain(animals).chain(storms)
     }
 
     /// Whether it has no moving parts, so that one call can draw many of them.
     fn is_rigid(self) -> bool {
         match self {
             Self::Thing(_) | Self::Phone | Self::Plank | Self::Hammer => true,
-            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hands | Self::Storm => false,
+            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hands | Self::Storm(_) => false,
         }
     }
 
@@ -183,7 +185,7 @@ impl Shape {
             Self::Plank => repair::plank(),
             Self::Hammer => repair::hammer(),
             // Its parts overlap in the model, and shade would leave blots.
-            Self::Storm => return storm::build(),
+            Self::Storm(kind) => return storm::build(kind),
         };
         ao::bake(&mut mesh, 0.1, 0.8, 0.7);
         mesh
@@ -320,7 +322,13 @@ impl Shed {
             shape,
             model: Model::new(gl, &mesh)?,
             coarse: Model::new(gl, &copy(1.0))?,
-            rough: Model::new(gl, &copy(2.0))?,
+            rough: Model::new(
+                gl,
+                &match shape {
+                    Shape::Storm(kind) => storm::shade(kind),
+                    _ => copy(2.0),
+                },
+            )?,
         });
         Ok(mesh.triangle_count())
     }
@@ -345,8 +353,7 @@ impl Shed {
     }
 
     pub fn shadow(&self, shape: Shape) -> Option<&Model> {
-        // The clouds of a storm have taken the sun already.
-        if shape == Shape::Storm || matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
+        if matches!(shape, Shape::Thing(kind) if !kind.throws_shadow()) {
             return None;
         }
         self.find(shape).map(|s| &s.rough)
