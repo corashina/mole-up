@@ -23,6 +23,7 @@ const MOST: usize = 30_000;
 /// Shapes stay so far below the faces of the piece that hides them.
 const BELOW: f32 = 0.012;
 
+/// All of it for one house.
 #[derive(Default)]
 pub struct Torn {
     /// Its indices are all shapes, also hidden ones.
@@ -30,6 +31,17 @@ pub struct Torn {
     edges: Vec<Edge>,
     /// Whether each edge shows now.
     open: Vec<bool>,
+    work: Option<Box<Work>>,
+}
+
+/// What is still to do.
+struct Work {
+    pieces: Vec<Piece>,
+    standing: Vec<Standing>,
+    openings: Openings,
+    rng: Rng,
+    /// The next piece.
+    next: usize,
 }
 
 /// What sticks out of `piece` into the piece `beside` it.
@@ -52,65 +64,101 @@ struct Side {
 }
 
 impl Torn {
-    pub fn new(pieces: &[Piece], home: &Home) -> Self {
-        let standing = Standing::all(pieces);
-        let crowd = Crowd::new(&standing);
-        let openings = Openings::find(pieces);
-        let mut rng = Rng::new(1213);
-        let mut torn = Self::default();
-        let mut found = Vec::new();
-        if home.coats.is_empty() {
-            return torn;
+    /// For a house of these pieces. [`Self::step`] does the work.
+    pub fn new(pieces: Vec<Piece>) -> Self {
+        let work = Work {
+            standing: Standing::all(&pieces),
+            openings: Openings::find(&pieces),
+            pieces,
+            rng: Rng::new(1213),
+            next: 0,
+        };
+        Self {
+            work: Some(Box::new(work)),
+            ..Self::default()
         }
-        for (number, piece) in pieces.iter().enumerate() {
+    }
+
+    /// Goes through the next `count` pieces. Returns whether it was at work.
+    pub fn step(&mut self, home: &Home, count: usize) -> bool {
+        let Some(mut work) = self.work.take() else {
+            return false;
+        };
+        let end = (work.next + count).min(work.pieces.len());
+        self.tear(&mut work, end, home);
+        if end < work.pieces.len() {
+            work.next = end;
+            self.work = Some(work);
+        }
+        true
+    }
+
+    /// Whether [`Self::mesh`] is complete.
+    pub fn done(&self) -> bool {
+        self.work.is_none()
+    }
+
+    fn tear(&mut self, work: &mut Work, end: usize, home: &Home) {
+        let Work {
+            pieces,
+            standing,
+            openings,
+            rng,
+            next,
+        } = work;
+        let crowd = Crowd::new(standing);
+        let start = self.mesh.vertices.len();
+        let mut found = Vec::new();
+        for (number, piece) in pieces.iter().enumerate().take(end).skip(*next) {
             if openings.of(number).is_some() {
                 continue;
             }
             let coat = dress::coat(&home.coats, piece.position.into());
             for side in sides(piece) {
-                let first = torn.mesh.vertices.len();
+                let first = self.mesh.vertices.len();
                 let beside = |p: Vec3| {
                     let i = crowd.at(p).filter(|&i| i != number)?;
                     openings.of(i).is_none().then_some(i)
                 };
-                let m = &mut torn.mesh;
+                let m = &mut self.mesh;
                 match piece.material {
-                    PieceMaterial::Brick => {
-                        bricks(m, &side, home, coat, beside, &mut rng, &mut found)
-                    }
+                    PieceMaterial::Brick => bricks(m, &side, home, coat, beside, rng, &mut found),
                     PieceMaterial::Wood | PieceMaterial::RoofTile => {
                         if piece.kind == PieceKind::Wall {
-                            boards(m, &side, home, coat, beside, &mut rng, &mut found);
+                            boards(m, &side, home, coat, beside, rng, &mut found);
                         }
-                        splinters(m, &side, piece.kind, coat, beside, &mut rng, &mut found);
+                        splinters(m, &side, piece.kind, coat, beside, rng, &mut found);
                     }
                     _ => {}
                 }
-                dress::set_number(&mut torn.mesh, first, number);
+                dress::set_number(&mut self.mesh, first, number);
             }
             // All that sticks into one neighbour belongs together.
             found.sort_by_key(|(beside, _)| *beside);
             for group in found.chunk_by(|a, b| a.0 == b.0) {
-                let from = torn.mesh.indices.len();
+                let from = self.mesh.indices.len();
                 for (_, shape) in group {
-                    torn.mesh.indices.extend(shape);
+                    self.mesh.indices.extend(shape);
                 }
-                torn.edges.push(Edge {
+                self.edges.push(Edge {
                     piece: number,
                     beside: group[0].0,
-                    indices: from..torn.mesh.indices.len(),
+                    indices: from..self.mesh.indices.len(),
                 });
             }
             found.clear();
         }
-        for v in &mut torn.mesh.vertices {
+        // Only the new ones bend.
+        let mut new = Mesh::new();
+        new.vertices = self.mesh.vertices.split_off(start);
+        for v in &mut new.vertices {
             v.color[3] = 215;
         }
         if let Some(crook) = &home.crook {
-            crook.bend(&mut torn.mesh);
+            crook.bend(&mut new);
         }
-        torn.open = vec![false; torn.edges.len()];
-        torn
+        self.mesh.vertices.append(&mut new.vertices);
+        self.open.resize(self.edges.len(), false);
     }
 
     /// The indices to draw while the pieces are at these places, if they are others than the last

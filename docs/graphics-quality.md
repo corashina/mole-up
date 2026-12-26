@@ -2,14 +2,15 @@
 
 What makes the picture richer, what each part costs, and how to measure a new one. How the parts look and where they are: [Light and air](../crates/wars_art/ART_DIRECTION.md#light-and-air).
 
-## Two levels
+## Three levels
 
 | Level | Who gets it | What it holds |
 |---|---|---|
 | Plain | Every PC | Everything in the one solid shader and the sky: colour, haze, traced daylight, contact shade, clouds, stars, wind, reflections |
 | Rich | PCs that keep up | Plain, and god rays, window shafts, glow, a darker rim, dark corners, soft shadow edges, fine grain and sharper floors at a slant |
+| Shapes | PCs with time to spare | Rich, and small shapes near the player: standing grass, loose leaves, parts of windows, doors and roofs, torn edges |
 
-`AutoResolution` starts at rich. When frames take too long, its first step leaves out the rich part and keeps the full resolution. Only later steps make the picture less sharp. There is no setting for it.
+`AutoResolution` starts at shapes. When frames take too long, its first step leaves out the small shapes and its second the rich part. Both keep the full resolution. Only later steps make the picture less sharp. Shapes that were too much twice are not tried again before the next fight. There is no setting for it.
 
 ## Cost
 
@@ -58,6 +59,33 @@ New light starts to fade in about 2 seconds after a wall breaks, and about 3.5 s
 - **The outermost blocks of the picture stay open**, so the shader needs no test for the edge of the plot.
 - **Hands use the front tenth of the depth** instead of a cleared one, or the corners would lose the world behind them.
 
+## Surfaces and small shapes
+
+Added on 2026-12-26 for the brick cottage and the garden shed. Surfaces are at every level: 512 texels where there were 256, uneven shine, dirt, streaks and new cracks.
+
+Compared with the version before it, over 5 views, measured as above:
+
+| | Change |
+|---|---|
+| Drawing at the plain level | 1.0% less |
+| Drawing at the rich level | 1.8% less |
+| Shapes instead of rich | 5.3% more |
+| Draw calls | 2 to 4 more |
+| A first fight that starts at once | ready after 1,049 ms instead of 897 |
+| Memory for the surfaces | about 22 MB instead of 6 |
+
+| Most with shapes, 9 places in 16 directions | Triangles | Draw calls | Limit |
+|---|---|---|---|
+| Both houses whole | 129,973 | 55 | 250,000 |
+| Both houses fallen | 201,358 | 74 | 250,000 |
+
+One view next to the fallen brick cottage had 219,621 triangles.
+
+- **A house gets small shapes only if its `Home` has an `age`.** The other eight have none yet.
+- **Grass and leaves stand in rings around the player** and fade in before they are close (`sward.rs`, `foliage.rs`).
+- **Parts of a house belong to zones** (`fine.rs`). Zones next to each other share a draw call.
+- **Torn edges are made after the fight has begun**, 90 pieces in a frame, and only at the top level. They took 70 ms of loading before.
+
 ## Storms
 
 The sky and the light never change during a fight. `Frame::storms` adds what somebody ordered by phone, over one house. It shows at both levels.
@@ -91,7 +119,7 @@ The sky and the light never change during a fight. `Frame::storms` adds what som
 
 1. Build the viewer before and after the change with `cargo xtask web wars_art_viewer`, and keep both folders.
 2. Open both in one Chromium. Set `window.PAUSED = true` before the page loads, so that only your calls draw.
-3. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`.
+3. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`. `viewer.fine(true)` adds the small shapes.
 4. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
 5. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
 6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.

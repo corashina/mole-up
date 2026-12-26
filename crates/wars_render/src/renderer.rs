@@ -255,7 +255,7 @@ struct House {
     /// The small shapes near the eye.
     fine: Zones,
     /// Loose bricks and splinters where it broke.
-    torn: (Model, Torn),
+    torn: (Option<Model>, Torn),
     /// For the light. `looked` holds where each piece was when the light last changed for it, and
     /// `broke` whether one has moved on since.
     solid: Solid,
@@ -691,6 +691,13 @@ impl Renderer {
         // What is small grows and shrinks slowly enough that nobody sees a jump.
         let goal = f32::from(u8::from(frame.fine && self.ready()));
         self.grown += (goal - self.grown).clamp(-frame.dt, frame.dt);
+        if self.grown > 0.0 && self.ready() {
+            for (house, site) in self.houses.iter_mut().zip(&self.sites) {
+                if house.prepare_tears(&self.gl, &site.home)? {
+                    break;
+                }
+            }
+        }
         self.fixed.detail.sharpen(&self.gl, frame.rich);
         if let Some(later) = &mut self.later {
             if rich {
@@ -732,7 +739,9 @@ impl Renderer {
         self.building = None;
         for house in self.houses.drain(..) {
             house.model.free(&self.gl);
-            house.torn.0.free(&self.gl);
+            if let Some(torn) = house.torn.0 {
+                torn.free(&self.gl);
+            }
             house.poses.free(&self.gl);
         }
     }
@@ -1017,8 +1026,11 @@ impl Renderer {
                         house.model.draw_range(gl, range);
                     }
                     later.piece.set(gl, "u_grow", &[0.0; 4]);
-                    if house.open && house.torn.0.triangles() > 0 {
-                        count(&mut self.stats, &house.torn.0).draw(gl);
+                    if house.open
+                        && let Some(torn) = &house.torn.0
+                        && torn.triangles() > 0
+                    {
+                        count(&mut self.stats, torn).draw(gl);
                     }
                 }
             }
@@ -1257,14 +1269,9 @@ impl House {
                 },
             ball: (middle, radius),
             fine,
-            mut torn,
             ..
         } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
-        let mut torn_model = Model::new(gl, &torn.mesh)?;
-        torn_model.set_indices(gl, &[]);
-        // They are on the graphics card now.
-        torn.mesh.vertices = Vec::new();
         let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
         let furniture = home.bodies().map(|body| {
             let drawn = bend(body.middle);
@@ -1279,7 +1286,7 @@ impl House {
             model: Model::new(gl, &mesh)?,
             skin,
             fine,
-            torn: (torn_model, torn),
+            torn: (None, Torn::default()),
             solid: Solid::new(&pieces),
             looked: places.clone(),
             broke: false,
@@ -1332,7 +1339,40 @@ impl House {
             .collect();
         let (own, furniture) = standing.split_at(pieces.len());
         house.move_to(gl, own, furniture);
+        if home.age > 0.0 {
+            house.torn.1 = Torn::new(pieces);
+        }
         Ok(house)
+    }
+
+    /// Shows what sticks out of the pieces whose neighbours are gone.
+    fn tear(&mut self, gl: &glow::Context) {
+        let rest = |i: usize| self.rest[i].at;
+        if self.open
+            && let Some(model) = &mut self.torn.0
+            && let Some(indices) = self.torn.1.shown(&self.places, rest)
+        {
+            model.set_indices(gl, &indices);
+        }
+    }
+
+    /// Makes a part of what [`Self::tear`] shows. Returns whether there was anything left to do.
+    fn prepare_tears(&mut self, gl: &glow::Context, home: &Home) -> Result<bool, String> {
+        /// So many pieces take about 5 ms.
+        const PIECES: usize = 90;
+        let torn = &mut self.torn.1;
+        if !torn.step(home, PIECES) {
+            return Ok(false);
+        }
+        if torn.done() {
+            let mut model = Model::new(gl, &torn.mesh)?;
+            model.set_indices(gl, &[]);
+            // They are on the graphics card now.
+            torn.mesh.vertices = Vec::new();
+            self.torn.0 = Some(model);
+            self.tear(gl);
+        }
+        Ok(true)
     }
 
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
@@ -1398,12 +1438,7 @@ impl House {
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.lamps.iter_mut().for_each(|l| l.follow(moved));
             self.shelter.follow(moved);
-            let rest = |i: usize| self.rest[i].at;
-            if self.open
-                && let Some(indices) = self.torn.1.shown(&self.places, rest)
-            {
-                self.torn.0.set_indices(gl, &indices);
-            }
+            self.tear(gl);
             self.poses.write(gl, &self.texels);
         }
         if moved {
