@@ -17,8 +17,6 @@ pub const HAND: &str = "Hand";
 pub const CALLS: &str = "Calls";
 /// On a machine that nobody has switched on.
 pub const OFF: &str = "Off";
-/// On a machine that nobody has carried to the front garden yet.
-pub const STOWED: &str = "In shed";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
 /// What the player has in both arms.
@@ -64,7 +62,6 @@ pub fn tool_state(values: ToolValues) -> String {
         Readiness::OnItsWay(_) => "on its way",
         Readiness::Empty => "empty",
         Readiness::Off => "switched off",
-        Readiness::Stowed => "in the shed",
         Readiness::Ready if values.too_expensive => "not enough coins",
         Readiness::Ready => "ready",
     };
@@ -156,13 +153,6 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::SwitchOn(item) => {
             return format!("Switch on the {}", item.name().to_lowercase()).into();
         }
-        Prompt::CarryOut(item) => {
-            return format!("Carry the {}", item.name().to_lowercase()).into();
-        }
-        Prompt::SetUp => "Set it up here",
-        Prompt::NoRoom => "Too close to something else",
-        Prompt::TurnAround => "Point it at their house",
-        Prompt::TooFarBack => "Put it down. It works in the front garden",
         Prompt::LetGo => "Step away",
         Prompt::PutDown => "Put it down here",
         Prompt::Repair => "Hold to repair",
@@ -270,7 +260,5 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::NothingForFamily => {
             "Nothing to do there. Look at their house, or at your own things."
         }
-        Refusal::NoRoomThere => "It needs more room. Try a step to the side.",
-        Refusal::FacesAway => "Turn it towards their house first.",
     }
 }

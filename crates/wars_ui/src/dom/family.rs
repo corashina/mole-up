@@ -100,7 +100,6 @@ impl Row {
         let state = match now.task {
             Task::Waits => "waits",
             Task::Down => "down",
-            Task::Ready => "ready",
             Task::Does(_) => "does",
             Task::Done(_) => "done",
         };

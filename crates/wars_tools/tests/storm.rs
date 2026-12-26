@@ -78,8 +78,8 @@ fn a_leaf_blower_blows_every_cloud_away() {
         (Item::Storm, 4.0, 0.8),
         (Item::Thundercloud, 4.0, 6.0),
         (Item::Hail, 4.0, 6.0),
-        // In the calm middle.
-        (Item::Cyclone, 0.0, 1.4),
+        // Between the front wall and the ring, where it is calm.
+        (Item::Cyclone, 1.6, 1.4),
     ] {
         let mut fight = Fight::new(&[item, Item::LeafBlower]);
         fight.call(YOU, item, Vec3::new(0.0, 0.0, -7.5));
@@ -92,8 +92,14 @@ fn a_leaf_blower_blows_every_cloud_away() {
                 break;
             };
             let at = storm.wind.map_or(storm.at, |(at, _)| at);
-            fight.people[1].eye = at + Vec3::new(0.0, 1.6, beside);
-            let to = if beside > 0.0 { at } else { at + Vec3::Z * 4.0 };
+            // They stay in the garden.
+            let z = (at.z + beside).max(-7.0);
+            fight.people[1].eye = Vec3::new(at.x, 1.6, z);
+            let to = if item == Item::Cyclone {
+                at + Vec3::Z * 6.0
+            } else {
+                at
+            };
             fight.look(THEM, to + Vec3::Y * up);
             fight.people[1].intent.fire = true;
             fight.run(STEP);
@@ -120,8 +126,8 @@ fn wind_throws_people_over_but_not_in_the_calm_middle_or_under_a_roof() {
     };
     assert!(knocked(Item::Storm, mark) > 0);
     assert_eq!(knocked(Item::Storm, Vec3::new(-9.0, 0.0, -4.0)), 0);
-    assert_eq!(knocked(Item::Cyclone, mark), 0, "the eye is calm");
-    let ring = Vec3::new(4.2, 0.0, -5.5);
+    assert_eq!(knocked(Item::Cyclone, mark), 0, "it is calm at the door");
+    let ring = Vec3::new(3.5, 0.0, -5.5);
     assert_eq!(knocked(Item::Cyclone, ring), 2, "once with each gust");
 }
 

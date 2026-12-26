@@ -14,7 +14,6 @@ use crate::{
     gadget, over,
     repair::{Progress, Work},
     scramble,
-    setup::Waiting,
     supply::Stock,
 };
 
@@ -131,34 +130,31 @@ impl Yard {
 
 /// One of the newer tools, with its machine if it has one.
 #[derive(Debug)]
-pub(crate) struct Slot {
-    pub(crate) owner: Owner,
-    pub(crate) item: Item,
+struct Slot {
+    owner: Owner,
+    item: Item,
     tuning: Tuning,
     gadget: Box<dyn Gadget>,
-    pub(crate) body: Option<Body>,
+    body: Option<Body>,
     /// Where the machine stands, while something pulls it away.
     pulled: Option<Vec3>,
     /// Who uses it now.
     used: Option<Who>,
 }
 
-/// From the eye to a machine in the shed. Whoever walks past along the wall can take it.
-const LIFT_REACH: f32 = 2.9;
-
 /// What one person is doing.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Hands {
+struct Hands {
     /// The machine that this person holds on to.
     holds: Option<Item>,
     /// What is in both arms.
-    pub(crate) hauls: Option<Haul>,
+    hauls: Option<Haul>,
     /// The fire button threw that, and is still down.
     spent: bool,
     /// Seconds for which something else keeps the hands busy.
     tied: f32,
     /// Seconds for which the fire button has filled the power.
-    pub(crate) filled: Option<f32>,
+    filled: Option<f32>,
     /// Seconds until the next rock can be thrown.
     pause: f32,
     tool: Tool,
@@ -208,17 +204,15 @@ struct Stone {
 /// All tools of both sides in one fight.
 pub struct Tools {
     kits: [Kit; 2],
-    pub(crate) yards: [Yard; 2],
-    /// Machines that nobody has carried to the front garden yet.
-    pub(crate) waiting: [Waiting; 2],
+    yards: [Yard; 2],
     /// By [`Who::index`].
-    pub(crate) hands: [Hands; Who::ALL.len()],
-    pub(crate) catapults: [Catapult; 2],
+    hands: [Hands; Who::ALL.len()],
+    catapults: [Catapult; 2],
     planes: [Option<Plane>; 2],
     /// Planes that have done their work and fly away.
     leaving: Vec<Plane>,
     stones: Vec<Stone>,
-    pub(crate) slots: Vec<Slot>,
+    slots: Vec<Slot>,
     effects: Vec<Effect>,
     /// Where the whole machines of both sides stand now.
     places: [Vec<Vec3>; 2],
@@ -236,7 +230,7 @@ pub struct Tools {
     seed: u32,
     next_id: u32,
     orders: Vec<Order>,
-    pub(crate) events: Vec<Event>,
+    events: Vec<Event>,
 }
 
 impl Tools {
@@ -288,7 +282,6 @@ impl Tools {
             clouds: Clouds::default(),
             kits,
             yards,
-            waiting: Default::default(),
             hands: [Hands {
                 planks: MOST_PLANKS,
                 ..Hands::default()
@@ -697,8 +690,7 @@ impl Tools {
     fn harm_if(&mut self, harm: u32, reaches: impl Fn(Owner, Item, Vec3) -> bool) {
         for i in 0..self.catapults.len() {
             let machine = &mut self.catapults[i];
-            let there = self.kits[machine.owner.index()].has(Item::Catapult)
-                && !self.waiting[machine.owner.index()].has(Item::Catapult);
+            let there = self.kits[machine.owner.index()].has(Item::Catapult);
             let near = there && reaches(machine.owner, Item::Catapult, machine.middle());
             if !near || machine.state == CatapultState::Broken {
                 continue;
@@ -719,8 +711,7 @@ impl Tools {
             let slot = &mut self.slots[i];
             let Some(body) = &mut slot.body else { continue };
             let near = reaches(slot.owner, slot.item, body.middle());
-            let waits = self.waiting[slot.owner.index()].has(slot.item);
-            if !near || waits || body.away || body.broken() {
+            if !near || body.away || body.broken() {
                 continue;
             }
             body.health = body.health.saturating_sub(harm);
@@ -865,9 +856,6 @@ impl Tools {
     /// What an item is doing, for the display.
     #[must_use]
     pub fn readiness(&self, owner: Owner, item: Item) -> Readiness {
-        if self.waits(owner, item) {
-            return Readiness::Stowed;
-        }
         if item == Item::Catapult {
             let machine = self.catapult(owner);
             return match machine.state {
@@ -942,8 +930,7 @@ impl Tools {
             (free && slot.owner == owner && !body.away && !body.broken())
                 .then(|| (slot.item, body.middle()))
         });
-        let all = catapult.into_iter().chain(others);
-        all.filter(move |(item, _)| !self.waits(owner, *item))
+        catapult.into_iter().chain(others)
     }
 
     /// Where the middles of the machines of this person are that stand there and work.
@@ -1097,7 +1084,7 @@ impl Tools {
     }
 
     /// Nobody needs to know why somebody who helps did not do something.
-    pub(crate) fn refuse(&mut self, who: Who, why: Refusal) {
+    fn refuse(&mut self, who: Who, why: Refusal) {
         if who.is_main() {
             let owner = who.side();
             self.events.push(Event::Refused { owner, why });
@@ -1337,11 +1324,6 @@ impl Tools {
             .holdable(owner)
             .filter(|(item, _)| !self.is_held(owner, *item))
             .filter_map(|(item, at)| Some((within(at, HOLD_REACH)?, self.use_of(owner, item)?)));
-        let lift = self
-            .liftable(owner)
-            // Those who help leave the machines to their boss.
-            .filter(|_| who.is_main())
-            .filter_map(|(item, at)| Some((within(at, LIFT_REACH)?, Use::Carry(item))));
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(who) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
@@ -1357,7 +1339,6 @@ impl Tools {
             _ => 3,
         };
         jobs.chain(hold)
-            .chain(lift)
             .chain(pile)
             .chain(self.offer_thing(owner, person, world))
             .min_by(|(a, x), (b, y)| turn(x).cmp(&turn(y)).then(a.total_cmp(b)))
@@ -1390,13 +1371,12 @@ impl Tools {
                     self.events.push(Event::TookHold { owner, item });
                 }
                 Some(Use::LetGo(_)) => self.let_go(who),
-                Some(Use::Carry(item)) => self.take(who, person, Cargo::Machine(item), world),
                 Some(Use::Load(item)) => self.load(who, item),
                 Some(Use::SwitchOn(item)) => self.switch_on(owner, item),
                 Some(Use::Take(thing)) => self.take(who, person, Cargo::Thing(thing), world),
                 Some(Use::Put(item)) => self.put_in(who, item),
-                Some(Use::PutDown | Use::SetUp(..)) => {
-                    self.put_down(who, person, world);
+                Some(Use::PutDown) => {
+                    self.put_down(who, person);
                 }
                 Some(Use::TakePlanks) => {
                     self.hands[i].planks = MOST_PLANKS;

@@ -267,24 +267,3 @@ fn a_new_order_works_at_once_and_a_fall_does_not_make_them_forget() {
     assert!(!shots.is_empty());
     assert!(shots.iter().all(|way| way.x > 0.0), "at the new place");
 }
-
-#[test]
-fn before_the_fight_they_gather_but_neither_attack_nor_start_a_machine() {
-    let mut garden = Garden::new(Character::son(), &[Item::Catapult]);
-    garden.helper.keep_peace();
-    garden.attack(Tool::Rocks, TARGETS[0]);
-    garden.run(10.0);
-    assert!(garden.shots(Load::Rock).is_empty());
-    garden.helper.ask(Command::Machines);
-    garden.run(40.0);
-    assert!(garden.tools.carries(GRANDPA, Supply::Stones) > 0);
-    assert!(garden.shots(Load::Stone).is_empty());
-
-    garden.attack(Tool::Rocks, TARGETS[0]);
-    garden.helper.end_peace(0.0);
-    garden.run(10.0);
-    assert!(
-        !garden.shots(Load::Rock).is_empty(),
-        "the order still counts"
-    );
-}

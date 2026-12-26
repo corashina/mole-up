@@ -68,11 +68,6 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
     let tools = fight.tools();
     let lying = tools.lying(Owner::You).iter();
     let lying: Vec<String> = lying.map(|one| place(one.at.to_array())).collect();
-    let shed = tools.stowed(Owner::You);
-    let shed: Vec<String> = shed
-        .filter_map(|item| tools.place(Owner::You, item))
-        .map(|at| place(at.to_array()))
-        .collect();
     // What the player could take, with its name and place.
     let things = sim.furniture().enumerate().filter_map(|(object, one)| {
         let at = sim.furniture_pose(object).translation;
@@ -81,9 +76,7 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
     });
     let things: Vec<String> = things.collect();
     let haul = tools.hauls(Owner::You).map(|haul| {
-        let Cargo::Thing(thing) = haul.cargo else {
-            return r#""machine""#.to_owned();
-        };
+        let Cargo::Thing(thing) = haul.cargo;
         let known = sim.furniture().nth(thing.object.into());
         format!(r#""{}""#, known.map_or("thing", |one| one.name))
     });
@@ -103,10 +96,6 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
         .collect();
     vec![
         ("family", format!("[{}]", family.join(","))),
-        ("opening", playing.in_scene().to_string()),
-        ("truce", fight.truce().is_some().to_string()),
-        ("shed", format!("[{}]", shed.join(","))),
-        ("moves", tools.moves(Owner::You).is_some().to_string()),
         ("lying", format!("[{}]", lying.join(","))),
         ("carried", carried.iter().sum::<u32>().to_string()),
         ("stones", tools.catapult(Owner::You).loads.to_string()),

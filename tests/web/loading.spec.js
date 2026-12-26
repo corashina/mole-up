@@ -36,7 +36,7 @@ async function loadTime(page) {
 
 test("the largest houses load quickly, and faster the second time", async ({ page }) => {
   await watchClicks(page);
-  await startFight(page, { house: "Grand mansion", won: BEFORE_THE_MANSION, atOnce: true, from: "back" });
+  await startFight(page, { house: "Grand mansion", won: BEFORE_THE_MANSION, atOnce: true });
   const first = await loadTime(page);
   report("the mansion loads in", first, budgets.largestHouseMs, "ms");
   expect(first).toBeLessThan(budgets.largestHouseMs);

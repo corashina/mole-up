@@ -16,9 +16,7 @@ use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
-use crate::carried::Overhead;
 use crate::family::{Shown, body};
-use crate::opening::Shot;
 use crate::things::{flies, thing};
 use crate::tumble::{self, Sight, Tumble};
 use crate::{Fight, Helper, animals, carried, neighbours, obstacles::solid};
@@ -49,8 +47,6 @@ pub struct Moment {
     /// Seconds in the world since the last picture.
     pub seconds: f32,
     pub sway: Sway,
-    /// Where the camera is, if it is not in your eyes.
-    pub camera: Option<Shot>,
     pub hands: Option<Hands>,
     /// Whether there is time for light in the air and a glow.
     pub rich: bool,
@@ -279,10 +275,6 @@ impl View {
         self.things.extend(things(fight, blend));
         self.parts.clear();
         fight.tools().show(&mut self.parts);
-        let overhead = Overhead::new(fight, moment.look[0], blend);
-        if let Some(overhead) = overhead {
-            overhead.parts(&mut self.parts);
-        }
         let own = Sight {
             eye: moment.eye(sim.person().eye_between(blend)),
             look: [
@@ -290,14 +282,7 @@ impl View {
                 moment.look[1] + moment.sway.pitch,
             ],
         };
-        // The scene before a fight has a camera of its own.
-        let Sight { eye, look } = match moment.camera {
-            Some(shot) => Sight {
-                eye: shot.eye,
-                look: shot.look,
-            },
-            None => self.tumble.sight(sim, own, blend, moment.seconds),
-        };
+        let Sight { eye, look } = self.tumble.sight(sim, own, blend, moment.seconds);
         let them = Shown {
             who: Who::Neighbour,
             kind: self.neighbour,
@@ -338,14 +323,11 @@ impl View {
             .collect();
         let planes = fight.tools().planes().map(|one| plane(one, blend));
         let planes: Vec<Plane> = planes.collect();
-        let mut catapults: Vec<Catapult> = Owner::BOTH
+        let catapults: Vec<Catapult> = Owner::BOTH
             .into_iter()
             .filter(|owner| fight.tools().kit(*owner).has(Item::Catapult))
             .map(|owner| carried::catapult(fight.tools().catapult(owner)))
             .collect();
-        if let (Some(overhead), Some(yours)) = (overhead, catapults.first_mut()) {
-            overhead.catapult(yours);
-        }
         let storms: Vec<Storm> = fight.tools().storms().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
@@ -481,10 +463,7 @@ fn person(one: Shown, fight: &Fight, blend: f32) -> Person {
         seen,
         since_throw,
     } = one;
-    let carries = who == Who::Neighbour && fight.tools().moves(Owner::Neighbour).is_some();
     let action = match seen.doing {
-        // Both arms up, under the machine.
-        _ if carries => Action::Panic,
         Doing::Standing => Action::Idle,
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,

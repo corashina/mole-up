@@ -3,8 +3,6 @@
 //! that this measures.
 //! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son]
 //!
-//! Both sides begin behind their houses with their machines in the shed, as in the game.
-//!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
@@ -23,8 +21,6 @@ use wars_tools::{
 };
 
 const WIN: f32 = 0.7;
-/// As in the game: nobody attacks for so many seconds, and longer for each machine in the shed.
-const PEACE: [f32; 2] = [20.0, 14.0];
 const COINS_FOR_A_HOUSE: f32 = 700.0;
 /// What a player still has of these coins after a win, when they phoned once or twice.
 const KEPT: u32 = 350;
@@ -219,9 +215,6 @@ fn fight(
     let mut sim = Sim::new(houses, &campaign.rules);
     let on_side = |owner: Owner, x: f32, z: f32| Vec3::new(x * owner.sign(), 0.0, z * owner.sign());
     let mut tools = Tools::with_kits(Owner::BOTH.map(wars_tools::Yard::new), kits, seed as u32);
-    let stalls = |owner: Owner| plot.stalls(owner, houses[owner.index()]);
-    tools.stow(Owner::BOTH.map(|owner| stalls(owner).map(Vec3::from_array)));
-    let peace = PEACE[0] + PEACE[1] * tools.stowed(Owner::You).count() as f32;
     for owner in Owner::BOTH {
         tools.stare(owner, people[owner.index()].machines_stare);
     }
@@ -239,22 +232,14 @@ fn fight(
     };
     let mut rivals = Owner::BOTH.map(|owner| {
         let who = people[owner.index()].clone();
-        let mut rival = Rival::new(owner, who, yard(owner), seed * 2 + owner.index() as u64);
-        let [x, z] = plot.back(owner);
-        rival.move_to(Vec3::new(x, 0.0, z), None);
-        rival.keep_peace();
-        rival.end_peace(peace);
-        rival
+        Rival::new(owner, who, yard(owner), seed * 2 + owner.index() as u64)
     });
     let helpers = family.iter().enumerate().map(|(number, who)| {
         let who = match who {
             Relative::Grandpa => Character::grandpa(),
             Relative::Son => Character::son(),
         };
-        // They wait in the front garden already.
-        let mut helper = Rival::helper(number, who, yard(Owner::You), seed + 1 + number as u64);
-        helper.end_peace(peace);
-        helper
+        Rival::helper(number, who, yard(Owner::You), seed + 1 + number as u64)
     });
     let mut helpers: Vec<_> = helpers.collect();
 

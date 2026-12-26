@@ -1,16 +1,4 @@
-import {
-  FIRST,
-  checkFrameWork,
-  drawNothing,
-  expect,
-  look,
-  skipScene,
-  startTiming,
-  state,
-  steadyFrames,
-  test,
-  toFrontGarden,
-} from "./fixtures.js";
+import { FIRST, checkFrameWork, drawNothing, expect, look, startTiming, state, steadyFrames, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
@@ -27,8 +15,6 @@ test("a tornado by phone walks over the neighbour's house", async ({ page }) => 
   await button(page, FIRST).click();
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false, drawn: true });
-  await skipScene(page);
-  await toFrontGarden(page);
 
   await page.mouse.click(400, 300, { button: "right" });
   await button(page, /^Tornado by phone/).press("Enter");

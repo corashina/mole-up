@@ -233,7 +233,7 @@ fn nothing_that_breaks_houses_is_ever_wasted() {
         (Item::Moles, 0.05),
         (Item::WaterTruck, 0.05),
         (Item::Storm, 0.03),
-        (Item::Cyclone, 0.03),
+        (Item::Cyclone, 0.01),
         (Item::Thundercloud, 0.01),
         (Item::Hail, 0.01),
         (Item::Crane, 0.005),

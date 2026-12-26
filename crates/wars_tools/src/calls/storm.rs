@@ -56,7 +56,7 @@ const fn plan(kind: StormKind) -> Plan {
             lasts: 9.0,
             radius: KNOCKS,
             deep: [4.0, 19.0],
-            withstands: 2.5,
+            withstands: 2.0,
         },
         StormKind::Thunder => Plan {
             gathers: 6.0,
@@ -79,7 +79,7 @@ const fn plan(kind: StormKind) -> Plan {
             begins: 14.0,
             lasts: 14.0,
             radius: StormKind::RING[1],
-            deep: [7.5, 17.0],
+            deep: [9.0, 17.0],
             withstands: 3.5,
         },
     }
@@ -112,9 +112,9 @@ const SOAKS_EVERY: f32 = 1.0;
 
 /// Ice falls within this distance of the marked place, in metres, this often, in seconds, and this
 /// fast, in metres per second.
-const WIDELY: f32 = 4.2;
+const WIDELY: f32 = 3.6;
 const HAILS_EVERY: f32 = 0.2;
-const FALLS: f32 = 20.0;
+const FALLS: f32 = 26.0;
 /// It ends early enough for the last ones to land.
 const LAST_ONES: f32 = 1.0;
 
@@ -138,9 +138,11 @@ const AROUND: f32 = 3.0;
 const LIFTS: f32 = 5.0;
 /// Seconds between two pieces that it tears out, and with how many joules.
 const TEARS_EVERY: f32 = 0.6;
-const TEARS: f32 = 15_000.0;
+const TEARS: f32 = 21_000.0;
 /// Wind feels for walls at these heights, one after the other, in metres.
 const HEIGHTS: [f32; 5] = [2.2, 4.6, 1.2, 5.8, 3.4];
+/// It leaves alone what is lower than this, in metres.
+const LOWEST: f32 = 0.8;
 /// A leaf blower pushes it at this speed in metres per second.
 const PUSHED: f32 = 2.6;
 
@@ -148,8 +150,8 @@ const PUSHED: f32 = 2.6;
 
 /// The same as for the tornado.
 const WHIRLS: f32 = 6.5;
-const PULLS_EVERY: f32 = 0.45;
-const PULLS: f32 = 8000.0;
+const PULLS_EVERY: f32 = 0.5;
+const PULLS: f32 = 8500.0;
 /// People in the open fall over with each gust. In between is time to get up and find a place.
 const GUSTS_EVERY: f32 = 6.0;
 /// The eye drifts so many metres to both sides.
@@ -447,9 +449,12 @@ fn around(share: f32) -> Vec3 {
     Vec3::new(libm::cosf(turn), 0.0, libm::sinf(turn))
 }
 
-/// Wind goes from one place to another, finds the first wall there, and tears at it sideways.
+/// Wind goes from one place to another, finds the first wall there, and tears at it sideways. In a
+/// room without a wall on the way it takes the roof or the floor above.
 fn tear(from: Vec3, to: Vec3, energy: f32, cx: &mut Context) {
-    let Some(at) = cx.world.ray(from, to) else {
+    let above = (from + to) / 2.0;
+    let roof = |cx: &Context| cx.world.ray(above.with_y(SKY), above.with_y(LOWEST));
+    let Some(at) = cx.world.ray(from, to).or_else(|| roof(cx)) else {
         return;
     };
     let along = (to - from).normalize_or(Vec3::X).cross(-Vec3::Y);

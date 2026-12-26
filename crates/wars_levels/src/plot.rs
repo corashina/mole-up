@@ -78,22 +78,4 @@ impl Plot {
         // A little to the side, so that nothing in front of the door is in the way.
         [owner.sign() * 2.5, owner.sign() * self.garden / 2.0]
     }
-
-    /// Where the machines of one side wait in the shed behind `house`, the widest place first.
-    #[must_use]
-    pub fn stalls(&self, owner: Owner, house: &House) -> [[f32; 3]; 6] {
-        let stalls = house.shed().stalls();
-        stalls.map(|[x, z]| self.place(owner, [x, 0.0, z]))
-    }
-
-    /// Where a person stands before a fight: behind the house, across from the shed.
-    #[must_use]
-    pub fn back(&self, owner: Owner) -> [f32; 2] {
-        /// From the edge of the plot, in metres. The fence takes the first part of it.
-        const FROM_EDGE: f32 = 1.7;
-        [
-            owner.sign() * 3.6,
-            owner.sign() * (self.half[1] - FROM_EDGE),
-        ]
-    }
 }
