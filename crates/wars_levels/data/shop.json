@@ -82,7 +82,7 @@
       "about": "Big balls of ice batter the roof, the garden and everybody who stands outside, for 12 seconds.",
       "how": "Look at a wall or roof over the fence and click. The ice falls 9 seconds later.",
       "improvements": [{ "price": 300, "call_price": 0.75 }] },
-    { "id": "storm", "name": "Tornado by phone", "kind": "call", "price": 700, "after": 7,
+    { "id": "storm", "name": "Tornado", "kind": "call", "price": 700, "after": 7,
       "about": "Walks through the house from one side to the other and tears out walls. A leaf blower can blow it away.",
       "how": "Look at a wall or roof over the fence and click. The tornado comes 13 seconds later.",
       "improvements": [{ "price": 450, "call_price": 0.75 }] },

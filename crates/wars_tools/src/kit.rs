@@ -331,7 +331,7 @@ impl Item {
             Self::Dog => "Dog",
             Self::Goats => "Goats",
             Self::Bees => "Bees",
-            Self::Storm => "Tornado by phone",
+            Self::Storm => "Tornado",
             Self::Thundercloud => "Thundercloud",
             Self::Hail => "Hail cloud",
             Self::Cyclone => "Cyclone",
