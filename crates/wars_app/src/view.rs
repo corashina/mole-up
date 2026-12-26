@@ -346,7 +346,7 @@ impl View {
         if let (Some(overhead), Some(yours)) = (overhead, catapults.first_mut()) {
             overhead.catapult(yours);
         }
-        let storms: Vec<Storm> = fight.sky().storms().iter().map(storm).collect();
+        let storms: Vec<Storm> = fight.tools().storms().map(storm).collect();
         self.renderer.frame(&Frame {
             size: moment.size,
             eye: eye.to_array(),
@@ -367,7 +367,6 @@ impl View {
             marks: &marks,
             hands: moment.hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
-            air: fight.sky().air(),
             storms: &storms,
         })
     }
@@ -463,7 +462,7 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
     .collect()
 }
 
-fn storm(storm: &wars_tools::Storm) -> Storm {
+fn storm(storm: wars_tools::Storm) -> Storm {
     let place = |(at, much): (Vector, f32)| (at.to_array(), much);
     Storm {
         at: storm.at.to_array(),

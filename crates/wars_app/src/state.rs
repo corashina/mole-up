@@ -1,6 +1,6 @@
 //! What the game says about itself, for tests and bug reports. Reading it never changes the game.
 
-use wars_core::{Owner, Weather};
+use wars_core::Owner;
 use wars_tools::{Cargo, Item, Supply};
 use wasm_bindgen::prelude::*;
 
@@ -25,21 +25,6 @@ pub fn game_state() -> String {
         .map(|(name, value)| format!(r#""{name}":{value}"#))
         .collect();
     format!("{{{}}}", fields.join(","))
-}
-
-/// Changes the weather of the fight at once: `sunny`, `cloudy`, `windy`, `rain`, `fog`, `snow` or
-/// `thunder`. For tests and pictures. Returns whether there is a fight and such a weather.
-#[wasm_bindgen]
-#[must_use]
-pub fn choose_weather(id: &str) -> bool {
-    let weather = Weather::from_id(id);
-    with_page(|page| {
-        let playing = page.playing.as_mut()?;
-        playing.fight.sky_mut().choose(weather?);
-        Some(())
-    })
-    .flatten()
-    .is_some()
 }
 
 /// A name and its value as JSON.
@@ -145,8 +130,6 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
         ("pieces", sim.pieces().len().to_string()),
         ("moving", sim.moving_bodies().to_string()),
         ("winner", winner.to_owned()),
-        ("weather", format!(r#""{}""#, fight.sky().weather().id())),
-        ("clouds", format!("{:.3}", fight.sky().air().clouds)),
-        ("storms", fight.sky().storms().len().to_string()),
+        ("storms", tools.storms().count().to_string()),
     ]
 }

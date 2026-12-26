@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use wars_audio::{Command, Director, LoopId, Sound, Voice};
 use wars_audio_events::{SoundLink, ear};
-use wars_core::{Air, Owner, Parcel};
+use wars_core::{Owner, Parcel};
 use wars_rival::Event as Did;
 use wars_sim::{Board, Burst, Furniture, Missile, MissileKind, STEP, Sim, Strike, Vector};
 use wars_tools::{
@@ -65,9 +65,6 @@ struct Fight {
     voices: HashMap<Sound, Voice>,
     rumble: f32,
     collapsing: bool,
-    air: Air,
-    /// Thunder far away in the next step.
-    thunder: bool,
     /// Somebody has won, so the tools rest.
     over: bool,
 }
@@ -112,8 +109,6 @@ impl Fight {
             voices: HashMap::new(),
             rumble: 0.0,
             collapsing: false,
-            air: Air::default(),
-            thunder: false,
             over: false,
         }
     }
@@ -207,8 +202,6 @@ impl Fight {
             &mut self.director,
         );
         self.did.clear();
-        let thunder = std::mem::take(&mut self.thunder);
-        self.link.weather(self.air, thunder, &mut self.director);
         let scene = self.link.scene(&self.sim);
         self.collapsing |= scene.collapsing;
         let ear = ear(self.sim.person().eye(), 0.0);
@@ -534,11 +527,6 @@ fn every_moment_of_a_storm_is_heard_once_at_its_place() {
 #[test]
 fn two_storms_stay_within_the_limits_and_end_with_the_fight() {
     let mut fight = Fight::with(0, Kit::new([Item::Storm]));
-    fight.air = Air {
-        rain: 1.0,
-        wind: 1.0,
-        ..Air::default()
-    };
     fight.phone(
         Owner::You,
         Item::Storm,
@@ -551,8 +539,8 @@ fn two_storms_stay_within_the_limits_and_end_with_the_fight() {
         fight.step();
         most = most.max(fight.running.len());
     }
-    // Rain and wind for all, and rain and a tornado for each side.
-    assert_eq!(most, 6);
+    // Rain and a tornado for each side.
+    assert_eq!(most, 4);
     assert_eq!(fight.count(&[Sound::Lightning], 0.0, 99.0), 6);
     for &(at, ..) in &fight.plays {
         let together = fight

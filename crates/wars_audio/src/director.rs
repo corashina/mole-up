@@ -11,7 +11,6 @@ use crate::music::{
 use crate::sounds::Sound;
 
 mod fight;
-mod weather;
 
 pub use fight::{BigTool, Fight, Ground, Line, Missile, Person, Side};
 
@@ -80,11 +79,6 @@ pub enum Event {
     Ui(Ui),
     /// Something in the fight between the two neighbours.
     Fight(Fight),
-    /// How hard it rains and how strong the wind is, 0 to 1, and whether the player is under a
-    /// roof. Report it as often as you like. It stays like this until the next report.
-    Weather { rain: f32, wind: f32, indoors: bool },
-    /// Thunder rolls far away. Nobody is in danger.
-    Thunder,
 }
 
 /// Where the player listens from.
@@ -248,7 +242,8 @@ pub struct Director {
     duck: (f64, f32),
     duck_sent: f32,
     fight: fight::Mood,
-    weather: weather::Weather,
+    /// How much a storm holds back for something that matters more, from 0 to 1.
+    hush: f32,
     music: Music,
 }
 
@@ -288,7 +283,7 @@ impl Director {
             duck: (0.0, 0.0),
             duck_sent: 0.0,
             fight: fight::Mood::default(),
-            weather: weather::Weather::default(),
+            hush: 0.0,
             music: Music {
                 seed,
                 tracker: MoodTracker::new(),
@@ -359,12 +354,6 @@ impl Director {
                 }
             }
             Event::Fight(event) => self.fight(event),
-            Event::Weather {
-                rain,
-                wind,
-                indoors,
-            } => self.weather(rain, wind, indoors),
-            Event::Thunder => self.thunder(),
         }
     }
 
@@ -394,10 +383,10 @@ impl Director {
         if !scene.menu {
             self.creaks(scene);
         }
+        self.steer_hush(dt);
         self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
-        self.steer_weather(dt, scene.menu);
         self.run_music(dt, scene);
         commands.append(&mut self.out);
     }
@@ -593,6 +582,13 @@ impl Director {
         }
     }
 
+    /// Quick to make room and slow to come back, as the music.
+    fn steer_hush(&mut self, dt: f32) {
+        let hush = 1.0 - db(self.duck_sent);
+        let seconds = if hush > self.hush { 0.04 } else { 0.6 };
+        self.hush += (hush - self.hush) * (1.0 - (-dt / seconds).exp());
+    }
+
     fn steer_loops(&mut self, dt: f32) {
         for i in 0..self.loops.len() {
             let Running {
@@ -608,7 +604,7 @@ impl Director {
             voice.rate = pitch;
             // A storm goes on for so long that warnings need room in it.
             if matches!(sound, Sound::Rain | Sound::Tornado) {
-                voice.gain *= self.weather.room();
+                voice.gain *= 1.0 - self.hush;
             }
             // Only a plane is fast enough for its pitch to change.
             if sound == Sound::Plane {
@@ -658,7 +654,7 @@ impl Director {
             }
         }
         self.rumble = 0.0;
-        self.stop_weather();
+        self.hush = 0.0;
     }
 
     // ------------------------------------------------------------------------------------- music

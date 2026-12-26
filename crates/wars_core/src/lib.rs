@@ -8,7 +8,6 @@ mod burst;
 mod fixed_step;
 mod parcel;
 mod relative;
-mod weather;
 mod world;
 
 pub use arm::Arm;
@@ -17,5 +16,4 @@ pub use burst::{Blast, BurstKind};
 pub use fixed_step::FixedStep;
 pub use parcel::Parcel;
 pub use relative::Relative;
-pub use weather::{Air, Climate, Weather};
 pub use world::{GRAVITY, Owner, Who};

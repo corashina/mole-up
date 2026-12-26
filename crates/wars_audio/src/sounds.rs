@@ -375,12 +375,8 @@ sounds! {
     /// An upgrade is bought.
     Buy = "Buy", spec(-22.0, 1, 1.0, 2, 0.2, 0.0), menu::buy;
 
-    /// Rain. This loud over one house in a storm, and much softer as weather.
+    /// Rain under a cloud over one house.
     Rain = "Rain", endless(-24.0, 16.0, 0), weather::rain;
-    /// Wind.
-    Wind = "Wind", endless(-36.0, 16.0, 0), weather::wind;
-    /// Thunder far away.
-    ThunderFar = "Thunder far away", spec(-31.0, 3, 100.0, 0, 2.0, 0.08), weather::thunder_far;
     /// The dark cloud over a house warns.
     StormRumbles = "Storm rumbles", spec(-15.0, 1, 40.0, 2, 0.5, 0.03), weather::storm_rumbles;
     /// Lightning strikes a house.

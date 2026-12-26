@@ -106,11 +106,6 @@ impl Viewer {
         self.fight.rich = on;
     }
 
-    /// Chooses the weather by its name. Any other name gives the plain light of the house.
-    pub fn weather(&mut self, id: &str) {
-        self.fight.sky.choose(id);
-    }
-
     /// Shows a storm as it is some seconds after the call: over the neighbour's house, or over
     /// yours. Below 0 it ends.
     pub fn storm(&mut self, yours: bool, age: f32) {
