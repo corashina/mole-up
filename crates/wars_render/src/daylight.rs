@@ -9,14 +9,17 @@ use wars_art::palette::Rgb;
 use crate::dress::{Piece, PieceMaterial};
 use crate::gl::Volume;
 
-/// Work for one frame of a fight, in cells that rays pass. Less than a millisecond, and half of it
-/// on a PC that is short of time.
-const FRAME: usize = 200_000;
-const SLOW_FRAME: usize = FRAME / 2;
+/// Work for a second of a fight, in cells that rays pass. At 60 frames that is less than a
+/// millisecond in each, and half of it on a PC that is short of time. Longer frames do more, or the
+/// light would be late.
+const SECOND: f32 = 12_000_000.0;
+const SLOW_SECOND: f32 = SECOND * 0.5;
+/// The longest frame that counts, in seconds.
+const LONG: f32 = 0.06;
 /// The same while a fight loads.
 const LOAD: usize = 1_500_000;
-/// Triangles of a house that go into the copy at once.
-const TRIANGLES: usize = 1200;
+/// Triangles of a house that go into the copy in a second.
+const TRIANGLES: f32 = 72_000.0;
 /// Seconds from the first move of a piece to the first look, so that something has changed by then.
 const WAIT: f32 = 0.25;
 /// Seconds in which new light fades in.
@@ -206,6 +209,7 @@ impl Days {
         for due in self.due.iter_mut().flatten() {
             *due -= dt;
         }
+        let second = if quick { SECOND } else { SLOW_SECOND };
         match self.stage {
             Stage::Rest => {
                 let waits = |i: &usize| self.due[*i].is_some_and(|due| due <= 0.0);
@@ -227,9 +231,9 @@ impl Days {
                     self.look();
                 }
             }
-            Stage::Build { .. } => self.build(houses, TRIANGLES),
+            Stage::Build { .. } => self.build(houses, (TRIANGLES * dt.min(LONG)) as usize),
             Stage::Trace => {
-                if !self.light.trace(if quick { FRAME } else { SLOW_FRAME }) {
+                if !self.light.trace((second * dt.min(LONG)) as usize) {
                     self.stage = Stage::Fade(0.0);
                 }
             }

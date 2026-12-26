@@ -1,6 +1,6 @@
 # Traced light and deeper shadows
 
-Status: waiting for Tomasz's approval. Nothing here is built yet. Trial code and pictures are in the shared project files, folder `shadows`.
+Status: approved by Tomasz on 2026-12-26 and built. Tomasz tries it before the merge. What it costs is in `docs/graphics-quality.md`. The shadow map stays at 1024. Trial code and pictures are in the shared project files, folder `shadows`.
 
 ## What and why
 

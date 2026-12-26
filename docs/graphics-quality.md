@@ -6,8 +6,8 @@ What makes the picture richer, what each part costs, and how to measure a new on
 
 | Level | Who gets it | What it holds |
 |---|---|---|
-| Plain | Every PC | Everything in the one solid shader and the sky: colour, haze, bounce light, contact shade, clouds, stars, wind, reflections |
-| Rich | PCs that keep up | Plain, and god rays, window shafts, glow, a darker rim, fine grain and sharper floors at a slant |
+| Plain | Every PC | Everything in the one solid shader and the sky: colour, haze, traced daylight, contact shade, clouds, stars, wind, reflections |
+| Rich | PCs that keep up | Plain, and god rays, window shafts, glow, a darker rim, dark corners, soft shadow edges, fine grain and sharper floors at a slant |
 
 `AutoResolution` starts at rich. When frames take too long, its first step leaves out the rich part and keeps the full resolution. Only later steps make the picture less sharp. There is no setting for it.
 
@@ -30,6 +30,33 @@ Milliseconds for one picture of 1280 x 720, drawn by the processor in Chromium (
 | Draw calls, both houses fallen | 67 | 71 | 100 |
 
 The triangles are from 9 places in 16 directions each, with the brick cottage and the garden shed. Clouds are painted on the sky now, so their models are gone.
+
+## Traced daylight and shadows
+
+Added on 2026-12-26. The numbers of the table above are older, so compare only within this one. Milliseconds for one picture, measured the same way, the middle of 3 rounds.
+
+| View | Plain before | Plain | Rich before | Rich |
+|---|---|---|---|---|
+| Both houses from above | 192 | 210 | 244 | 301 |
+| Street, from the garden | 160 | 176 | 203 | 248 |
+| Room upstairs | 230 | 258 | 283 | 354 |
+| Room | 268 | 302 | 328 | 416 |
+| House, close | 223 | 246 | 275 | 344 |
+
+That is 11% more at the plain level and 25% at the rich one. The corners add 2 draw calls.
+
+| Work of the processor | Before | After |
+|---|---|---|
+| Getting a fight ready | 251 ms | 492 ms |
+| A frame while a house falls, middle | 0.5 ms | 1.1 ms |
+| A frame while both fall, 95% of frames | 4.0 ms | 4.9 ms |
+
+New light starts to fade in about 2 seconds after a wall breaks, and about 3.5 seconds at the plain level, which gets half of the time for it. The work follows the time and not the number of frames, so a slow PC does not get its light later still.
+
+- **Rays go through a grid of 25 cm cells** and stop after 10 m. Only the way to the sun has no limit.
+- **Only the house that broke is traced again**, with 2.5 m around it.
+- **The outermost blocks of the picture stay open**, so the shader needs no test for the edge of the plot.
+- **Hands use the front tenth of the depth** instead of a cleared one, or the corners would lose the world behind them.
 
 ## Weather
 
@@ -62,7 +89,7 @@ A warning on the ground shows through fog, and fog hides what flies less than it
 
 - **Clouds and cracks come from one texture** (`Sheet` in `texture.rs`, made at load). Computing them for each pixel cost much more.
 - **The shade on the lawn is baked at load** (`yard.rs`) and read only on flat ground.
-- **Distance is kept in the alpha of the picture.** So the finishing pass needs no second depth picture.
+- **Distance is kept in the alpha of the picture** for rays and rim. It is too coarse for the dark corners, which read a copy of the real depth.
 - **Rays and glow are drawn at a quarter of the width and height** and blurred there.
 - **Grain and sharper floors belong to rich.** They read the detail texture more often.
 
