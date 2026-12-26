@@ -157,7 +157,7 @@ const VACUUM: Vec3 = v(0.180, -0.365, -0.500);
 
 /// A trampoline is this much smaller in the hands, or it would hide the garden. It leans towards the
 /// eye, so that one sees the mat.
-const FLAT: f32 = 0.60;
+const SMALLER: f32 = 0.60;
 const LEANS: f32 = 0.20;
 
 /// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead.
@@ -168,7 +168,7 @@ pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
         let (_, eye, _) = eye.to_scale_rotation_translation();
         let turn = eye * Quat::from_rotation_x(LEANS);
         let middle = (left + right) * 0.5 + eye * v(0.0, 0.0, -0.05);
-        return Mat4::from_scale_rotation_translation(Vec3::splat(FLAT), turn, middle);
+        return Mat4::from_scale_rotation_translation(Vec3::splat(SMALLER), turn, middle);
     }
     if kind == ThingKind::Vacuum {
         // The model starts at the eye, and only follows how the hand moves.
@@ -362,16 +362,8 @@ impl Hand {
                 kind: ThingKind::Trampoline,
                 on,
             } => {
-                let holds = Self::new(
-                    v(0.330, -0.395, -0.500),
-                    (0.15, 0.30, 2.75),
-                    [0.85, 0.85, 0.35, 1.05, 1.05, 0.6],
-                );
-                let lets_go = Self::new(
-                    v(0.340, -0.270, -0.480),
-                    (0.95, 0.10, 2.95),
-                    [0.12, 0.18, 0.0, 0.20, 0.25, 0.1],
-                );
+                let holds = Self::new(v(0.330, -0.395, -0.500), (0.15, 0.30, 2.75), FIST);
+                let lets_go = Self::new(v(0.340, -0.270, -0.480), (0.95, 0.10, 2.95), OPEN);
                 holds.mix(&lets_go, on)
             }
             Hold::Tool { kind, on } => {
