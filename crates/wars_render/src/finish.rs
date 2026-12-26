@@ -14,7 +14,7 @@ const SCENE: u32 = 5;
 const SOFT: u32 = 6;
 /// For the depth of the picture, and then for the dark corners. The solid shaders read something
 /// else there, and bind it again.
-const DEPTH: u32 = 4;
+const DEPTH_SLOT: u32 = 4;
 
 /// Where the light in the air comes from, for one picture.
 pub struct Air<'a> {
@@ -162,17 +162,21 @@ impl Finish {
             draw(Some(canvas.soft[to].target), small);
         }
 
-        self.corners.bind(gl, &[("u_depth", DEPTH as i32)]);
+        self.corners.bind(gl, &[("u_depth", DEPTH_SLOT as i32)]);
         self.corners.set(gl, "u_lens", &air.lens);
-        read(DEPTH, canvas.depth);
+        read(DEPTH_SLOT, canvas.depth);
         draw(Some(canvas.corners[0].target), half);
         self.smooth.bind(gl, &[("u_scene", SCENE as i32)]);
         read(SCENE, canvas.corners[0].texture);
         draw(Some(canvas.corners[1].target), half);
 
-        let slots = [("u_scene", 5), ("u_small", 6), ("u_corners", DEPTH as i32)];
+        let slots = [
+            ("u_scene", 5),
+            ("u_small", 6),
+            ("u_corners", DEPTH_SLOT as i32),
+        ];
         self.join.bind(gl, &slots);
-        read(DEPTH, canvas.corners[1].texture);
+        read(DEPTH_SLOT, canvas.corners[1].texture);
         self.join.set(gl, "u_beam", &[beam.x, beam.y, beam.z, 0.55]);
         read(SOFT, canvas.soft[0].texture);
         read(SCENE, canvas.scene.texture);
@@ -279,7 +283,7 @@ impl Canvas {
         let depth = unsafe {
             use glow::*;
             let depth = gl.create_texture()?;
-            gl.active_texture(TEXTURE0 + DEPTH);
+            gl.active_texture(TEXTURE0 + DEPTH_SLOT);
             gl.bind_texture(TEXTURE_2D, Some(depth));
             let (w, h) = (size.0 as i32, size.1 as i32);
             // The same format as that of the picture, or the copy is refused.
