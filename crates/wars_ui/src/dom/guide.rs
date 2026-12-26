@@ -33,7 +33,7 @@ struct Line {
 
 impl GuideCards {
     /// Puts the card into one place of the display, and the lines for sounds into another.
-    pub fn new(hints: &Element, messages: &Element) -> Result<Self, JsValue> {
+    pub fn new(hints: &Element, sounds: &Element) -> Result<Self, JsValue> {
         let card = add_html(hints, "div", "panel tip")?;
         card.set_hidden(true);
         let way = add(&card, "div", "way")?;
@@ -48,7 +48,7 @@ impl GuideCards {
         let title = add(&says, "b", "")?;
         let words = add_html(&says, "p", "")?;
 
-        let captions = add(messages, "div", "captions")?;
+        let captions = add(sounds, "div", "captions")?;
         let line = || Line::new(&captions);
         Ok(Self {
             shown: None,

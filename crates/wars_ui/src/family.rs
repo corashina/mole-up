@@ -48,3 +48,11 @@ pub struct FamilyView {
     /// What the player would ask for now, or nothing if there is nothing to do there.
     pub order: Option<Order>,
 }
+
+impl FamilyView {
+    /// Whether anybody is free to do what the player asks for.
+    pub fn waits(&self) -> bool {
+        let mut all = self.members.iter().flatten();
+        all.any(|one| matches!(one.task, Task::Waits | Task::Done(_)))
+    }
+}

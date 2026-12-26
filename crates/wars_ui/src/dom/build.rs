@@ -1,6 +1,6 @@
 //! Small helpers for building elements. Text only ever goes in as text.
 
-use super::arsenal::Strip;
+use super::arsenal::About;
 use crate::navigation::Choice;
 use crate::screens::{Command, Screen};
 use crate::settings::Slider;
@@ -25,12 +25,12 @@ pub(super) struct Controls {
     pub list: Vec<(HtmlElement, Control)>,
     /// The one to focus when the screen opens.
     pub first: usize,
-    /// Rows of controls where one is chosen, such as the shelves of the shop.
+    /// Rows of controls where one is chosen, such as the goods of the shop.
     pub choices: Vec<Choice>,
     /// The screen that they are on.
     pub screen: Screen,
     /// Explains the tool that has the focus.
-    pub strip: Option<Strip>,
+    pub about: Option<About>,
 }
 
 impl Controls {

@@ -93,7 +93,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. All tools are of one kind: each has only a small sign for attack, defence or support **[T]**. In a fight they have the keys 1 to 0 in one order, and rocks have Q **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
+You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. All tools are of one kind: each has only a small sign for attack, defence or support **[T]**. In a fight they have the keys 1 to 0 in one order, and rocks have Q **[T]**. You choose them on the screen "Get ready": what comes along stands in one row at the bottom, in the order of the keys, and one tool stands close up beside the neighbour **[T]**. The right mouse button explains the same row during a fight, and the fight waits **[C]**.
 Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
 
 **The more advanced and expensive a tool is, the more it does by itself [T].**

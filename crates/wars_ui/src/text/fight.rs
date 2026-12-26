@@ -5,29 +5,15 @@ use std::borrow::Cow;
 use wars_tools::{Item, Supply, Way};
 
 use crate::fight::{
-    Condition, HouseValues, Named, PhoneLine, PhoneValues, Prompt, Readiness, Refusal,
-    ThreatValues, Tool, ToolValues,
+    HouseValues, Line, Named, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool, ToolValues,
 };
 
-/// Over the machines and shields.
-pub const GARDEN: &str = "Garden";
-/// Over the tools that the hand throws or holds.
-pub const HAND: &str = "Hand";
-/// Over those who come when the player calls them.
-pub const CALLS: &str = "Calls";
 /// On a machine that nobody has switched on.
 pub const OFF: &str = "Off";
 /// The coins, for screen readers.
 pub const COINS: &str = "Coins";
-/// What the player has in both arms.
-pub fn haul(Named { name, kilograms }: Named) -> String {
-    format!("{name}, {kilograms} kg")
-}
-
 /// The planks, for screen readers.
 pub const PLANKS: &str = "Planks";
-/// Next to the key that opens the arsenal.
-pub const ALL_TOOLS: &str = "All tools";
 /// Things for the machines that the player carries, for screen readers.
 pub fn supply(supply: Supply) -> &'static str {
     match supply {
@@ -37,13 +23,16 @@ pub fn supply(supply: Supply) -> &'static str {
     }
 }
 
+/// For a block at the right moment. The coins stand beside it.
+pub const PERFECT: &str = "Perfect!";
+
 /// What is in a machine.
 pub fn ammo([loads, most]: [u8; 2]) -> String {
     format!("{loads}/{most}")
 }
 
 /// Before what the player has to do when an attack comes.
-const RUN: &str = "Get away from here!";
+const RUN: &str = "Get away!";
 
 /// Name of a tool.
 pub fn tool(tool: Tool) -> &'static str {
@@ -71,18 +60,18 @@ pub fn tool_state(values: ToolValues) -> String {
     }
 }
 
-/// How much of a house has fallen.
-pub fn destroyed(house: HouseValues) -> String {
-    format!("{}% down", house.destroyed_percent)
+/// How much of a house is left.
+pub fn left(percent: u8) -> String {
+    format!("{percent}%")
 }
 
-/// News about a house, or nothing.
-pub fn condition(condition: Condition) -> String {
-    match condition {
-        Condition::Quiet | Condition::Lost => String::new(),
-        Condition::Trouble => "Nearly gone".to_owned(),
-        Condition::Cracking(1) => "Room cracking".to_owned(),
-        Condition::Cracking(rooms) => format!("{rooms} rooms cracking"),
+/// A house on the display, for screen readers.
+pub fn house(name: &str, house: HouseValues) -> String {
+    let left = left(house.left_percent);
+    match house.cracking {
+        0 => format!("{name}: {left} left"),
+        1 => format!("{name}: {left} left, a room is cracking"),
+        rooms => format!("{name}: {left} left, {rooms} rooms are cracking"),
     }
 }
 
@@ -95,16 +84,17 @@ pub fn coins_change(change: i64) -> String {
     }
 }
 
-/// Coins for a call.
-pub fn price(coins: u32) -> String {
-    match coins {
-        0 => "Free".to_owned(),
-        _ => coins.to_string(),
+/// The line above the row.
+pub fn line(line: Line) -> String {
+    match line {
+        Line::Down(seconds) => format!("Up again in {seconds}"),
+        Line::Refused(why) => refusal(why).to_owned(),
+        Line::Call(item, line) => phone(item, line),
     }
 }
 
 /// What to do with the phone in the hand.
-pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
+fn phone(item: Item, line: PhoneLine) -> String {
     match line {
         PhoneLine::CoinsMissing(coins) => format!("{coins} coins short"),
         PhoneLine::PointAtTheirSide => "Look over the fence".to_owned(),
@@ -139,8 +129,8 @@ pub fn phone(PhoneValues { item, line, .. }: PhoneValues) -> String {
     }
 }
 
-/// What the use key does here.
-pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
+/// What the use key does here. `haul` is what the player has in both arms.
+pub fn prompt(prompt: Prompt, haul: Option<Named>) -> Cow<'static, str> {
     let words = match prompt {
         Prompt::HoldMachine(item) => {
             let verb = match item.way() {
@@ -160,12 +150,15 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
         Prompt::Take(thing) => {
-            return format!("Take the {}", haul(thing)).into();
+            return format!("Take the {}, {} kg", thing.name, thing.kilograms).into();
         }
         Prompt::PutInto(item) => {
             return format!("Put it in the {}", item.name().to_lowercase()).into();
         }
-        Prompt::DropOrThrow => "Put it down, or click to throw it",
+        Prompt::DropOrThrow => {
+            let it = haul.map_or("it".to_owned(), |thing| format!("the {}", thing.name));
+            return format!("Put {it} down, or click to throw it").into();
+        }
         Prompt::OpenDoor => "Open the door",
         Prompt::CloseDoor => "Close the door",
     };
@@ -229,13 +222,8 @@ pub fn threat_advice(threat: ThreatValues) -> Option<&'static str> {
     Some(advice)
 }
 
-/// While the player lies on the ground.
-pub fn down(seconds: u8) -> String {
-    format!("Up again in {seconds}")
-}
-
 /// Why nothing happened.
-pub fn refusal(refusal: Refusal) -> &'static str {
+fn refusal(refusal: Refusal) -> &'static str {
     match refusal {
         Refusal::NotEnoughCoins => "Not enough coins. Damage to their house earns more.",
         Refusal::StillLoading => "Still loading.",

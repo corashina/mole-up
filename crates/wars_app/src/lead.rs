@@ -1,5 +1,5 @@
-//! Leads the player to a machine or to the planks in their garden, after they chose it in the
-//! arsenal. It knows nothing about the browser.
+//! Leads the player to a machine or to the planks in their garden, after they chose it among
+//! all tools. It knows nothing about the browser.
 
 use wars_core::Owner;
 use wars_tools::{Control, Item, MOST_PLANKS, STEP, Supply, Tool, Tools, Vec3, Way as Kind};
@@ -55,7 +55,7 @@ pub struct Lead {
 }
 
 impl Lead {
-    /// The player chose this in the arsenal. Returns what they get in the hand at once.
+    /// The player chose this among all tools. Returns what they get in the hand at once.
     pub fn choose(&mut self, pick: Pick) -> Option<Tool> {
         let (goal, tool) = match pick {
             Pick::Tool(Tool::Item(item)) if item.held().is_none() => {
@@ -66,6 +66,15 @@ impl Lead {
         };
         self.goal = goal.map(|goal| (goal, PATIENCE));
         tool
+    }
+
+    /// What the arrow leads to.
+    #[must_use]
+    pub fn goal(&self) -> Option<Pick> {
+        self.goal.map(|(goal, _)| match goal {
+            Goal::Stands(item) => Pick::Tool(Tool::Item(item)),
+            Goal::Planks => Pick::Planks,
+        })
     }
 
     /// Lets one step pass, and forgets the goal once the player has it.

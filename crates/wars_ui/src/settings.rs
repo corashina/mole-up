@@ -85,22 +85,6 @@ impl Slider {
     }
 }
 
-/// A page of the settings.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Page {
-    #[default]
-    Sound,
-    Comfort,
-    Keys,
-    Game,
-}
-
-impl Page {
-    /// Every page, in the order on the screen.
-    pub const ALL: [Self; 4] = [Self::Sound, Self::Comfort, Self::Keys, Self::Game];
-}
-
 /// A setting that is on or off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "each names a field of `Settings`")]
