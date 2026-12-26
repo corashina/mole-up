@@ -6,11 +6,6 @@ use wars_tools::{Item, Tool};
 use super::fight::tool;
 use crate::family::{Order, Task};
 
-/// Over the family.
-pub const TITLE: &str = "Family";
-/// Instead of an order, while the player looks at nothing that they could do something about.
-pub const LOOK: &str = "Look at a target";
-
 /// What the player calls them.
 pub fn name(who: Relative) -> &'static str {
     match who {
@@ -26,6 +21,16 @@ pub fn order(order: Order) -> String {
         Order::Pester => "Attack the neighbour".to_owned(),
         Order::Machines => "Load the machines".to_owned(),
         Order::Repair => "Repair".to_owned(),
+    }
+}
+
+/// The same in one word, for the stylesheet.
+pub fn state(task: Task) -> &'static str {
+    match task {
+        Task::Waits => "waits",
+        Task::Down => "down",
+        Task::Does(_) => "does",
+        Task::Done(_) => "done",
     }
 }
 

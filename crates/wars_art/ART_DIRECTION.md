@@ -142,11 +142,13 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - Whoever aims a machine looks at its back. Put dials, levers and hoses there.
 - Water, wind and beams are one metre long along +Y, to be stretched. They throw no shadow.
 - Tools are home-made. Show what each part was before: bicycle wheels, a washtub, bed springs.
-- `catapult`, `plane` and `hands` have joints. Their `pose` function returns the matrices, as for characters.
+- `catapult`, `plane` and `hands` have joints, and each hand is a model of its own. Their `pose` function returns the matrices, as for characters.
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
-- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
-- The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin.
+- Your own hands are natural and lightly cartoon: four fingers and a thumb, real proportions, smooth skin, a watch on the left wrist and rolled sleeves. Keep small things off the skin, because the hands are always near the eye.
+- The skin is one closed surface (`tools/hands/skin.rs`): a coarse cage around the bones, smoothed once at load. A corner near a joint follows two bones (`Vertex::follow`). Its rest pose is half bent, because a joint loses thickness when it bends far from there.
+- A `Grip` in `tools/hands.rs` says how far each finger closes. Look at a new one from the front and from the side: no finger may go through the thing.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
 - Each storm is one model with joints (`tools/storm.rs`, `tools/cyclone.rs`). One must tell the four kinds apart from the other garden by outline and by value: funnel, black heap, pale heap with icicles, spiral with a hole. They must stand out from a bright sky and from the night.
 - The test `models_stay_small` has a triangle limit for each tool.

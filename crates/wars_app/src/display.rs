@@ -2,7 +2,7 @@
 
 use wars_core::Owner;
 use wars_rival::Command;
-use wars_sim::Sim;
+use wars_sim::{Sim, Who};
 use wars_tools::{
     Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool,
     Use,
@@ -72,6 +72,8 @@ impl Display {
                 threats,
                 family: family(fight, intent),
                 down_s: sim.down(you),
+                cue: tools.cue(you),
+                leads_to: None,
             },
         }
     }
@@ -220,6 +222,33 @@ fn threat_view(threat: &Coming, you: [f32; 3], yaw: f32) -> Threat {
         on_you: (at[0] - you[0]).hypot(at[2] - you[2]) < threat.radius,
         seconds: threat.left,
     }
+}
+
+/// Coins for a block at the right moment.
+#[must_use]
+pub fn praise(events: &[wars_tools::Event]) -> Option<u32> {
+    events.iter().find_map(|event| match *event {
+        wars_tools::Event::Blocked {
+            owner: Owner::You,
+            coins,
+            perfect: true,
+            ..
+        } => Some(coins),
+        _ => None,
+    })
+}
+
+/// How long the player has paint in the eyes, if somebody has just hit them with it.
+#[must_use]
+pub fn paint(events: &[wars_tools::Event]) -> Option<f32> {
+    events.iter().find_map(|event| match *event {
+        wars_tools::Event::Painted {
+            who: Who::You,
+            seconds,
+            ..
+        } => Some(seconds),
+        _ => None,
+    })
 }
 
 /// Why the player's last press did nothing, if that is news.

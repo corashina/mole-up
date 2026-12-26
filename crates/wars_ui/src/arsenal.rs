@@ -1,108 +1,48 @@
-//! The arsenal: one cell for each tool that the player has, in the same three places as on the
-//! display of the fight. The player opens it before a fight to choose what comes along, and during a
-//! fight to take something else. What the player does not have yet is only in the shop.
+//! Everything that the player has, one [`Cell`] for each thing. Before a fight the player chooses
+//! what comes along, and during a fight they read what each thing does. What the player does not have
+//! yet is only in the shop.
 
 use crate::controls::GameAction;
-use crate::fight::{Place, Readiness, ToolValues};
+use crate::family::{FamilyView, Task};
+use crate::fight::ToolValues;
 use crate::screens::{Command, Pick};
 use crate::text::{self, arsenal as words};
 use wars_gear::{Progress, Shop};
-use wars_levels::{Goods, GoodsKind};
+use wars_levels::{Goods, GoodsKind, Role};
 use wars_tools::{Item, Tool};
 
-/// A kind of tool. Each one has its own colour, and its own shelf in the shop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it all")]
-pub enum Group {
-    Hand,
-    Machines,
-    Phone,
-    Animals,
-    Defence,
-    Family,
-}
-
-impl Group {
-    /// Every group, in the order on the screen.
-    pub const ALL: [Self; 6] = [
-        Self::Hand,
-        Self::Machines,
-        Self::Phone,
-        Self::Animals,
-        Self::Defence,
-        Self::Family,
-    ];
-
-    /// Its name in the stylesheet.
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Hand => "hand",
-            Self::Machines => "machines",
-            Self::Phone => "phone",
-            Self::Animals => "animals",
-            Self::Defence => "defence",
-            Self::Family => "family",
-        }
-    }
-
-    /// Where its tools stand during a fight.
-    pub fn place(self) -> Place {
-        match self {
-            Self::Hand => Place::Hand,
-            Self::Phone | Self::Animals | Self::Family => Place::Call,
-            Self::Machines | Self::Defence => Place::Garden,
-        }
-    }
-}
-
-impl From<GoodsKind> for Group {
-    fn from(kind: GoodsKind) -> Self {
-        match kind {
-            GoodsKind::Hand => Self::Hand,
-            GoodsKind::Machine => Self::Machines,
-            GoodsKind::Call => Self::Phone,
-            GoodsKind::Animal => Self::Animals,
-            GoodsKind::Shield => Self::Defence,
-            GoodsKind::Family => Self::Family,
-        }
-    }
-}
-
-/// What the player can do with a tool now.
+/// What the player can do with a thing now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CellState {
     /// Before a fight: it comes along.
     Comes,
     /// It could come along.
     Stays,
-    /// Something else has to stay at home first.
-    NoRoom,
+    /// Every place is taken, so something else has to stay at home first.
+    NoPlace,
+    /// The same, because the garden has no room for one more machine.
+    NoGarden,
     /// It comes along without a place.
     Always,
     /// During a fight: how it is doing.
-    Fight {
-        /// Whether it is ready.
-        readiness: Readiness,
-        /// Whether the player has it in the hand.
-        in_use: bool,
-        /// Whether the player lacks the coins for a call.
-        too_expensive: bool,
-        /// What is in a machine that the player loads, and how much fits.
-        ammo: Option<[u8; 2]>,
-    },
+    Fight(ToolValues),
     /// The planks, and how many the player carries.
     Planks(u8),
+    /// One of the family, and what they do now.
+    Helps(Task),
 }
 
-/// One tool in the arsenal.
+/// One thing of the player.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
-    /// The group it belongs to.
-    pub group: Group,
-    /// Id of the tool and of its picture.
+    /// Id of the thing and of its picture.
     pub id: String,
     /// Its name.
     pub name: String,
+    /// What it is for. Rocks and planks are always there and have no sign.
+    pub role: Option<Role>,
+    /// How it is used. `None` for rocks and planks.
+    pub kind: Option<GoodsKind>,
     /// What it does.
     pub about: String,
     /// How the player uses it. It can name keys, see [`words::with_keys`].
@@ -111,127 +51,177 @@ pub struct Cell {
     pub state: CellState,
     /// The key that chooses it in a fight.
     pub key: Option<GameAction>,
-    /// Coins for each use, or 0.
-    pub price: u32,
 }
 
 impl Cell {
     fn of(goods: &Goods, state: CellState) -> Self {
         Self {
-            group: goods.kind.into(),
             id: goods.id.clone(),
             name: goods.name.clone(),
+            role: Some(goods.role),
+            kind: Some(goods.kind),
             about: goods.about.clone(),
             how: goods.how.clone(),
             state,
             key: None,
-            price: 0,
         }
     }
 
     fn rocks(state: CellState) -> Self {
         Self {
-            group: Group::Hand,
             id: "rocks".to_owned(),
             name: text::ROCKS.to_owned(),
+            role: None,
+            kind: None,
             about: words::ROCKS_ABOUT.to_owned(),
             how: words::ROCKS_HOW.to_owned(),
             state,
             key: Some(GameAction::Rocks),
-            price: 0,
         }
     }
 
     fn planks(state: CellState) -> Self {
         Self {
-            group: Group::Defence,
             id: PLANKS.to_owned(),
             name: text::fight::PLANKS.to_owned(),
+            role: None,
+            kind: None,
             about: words::PLANKS_ABOUT.to_owned(),
             how: words::PLANKS_HOW.to_owned(),
             state,
             key: None,
-            price: 0,
         }
     }
 
     /// What choosing it does, or `None` if the player can't choose it now.
     pub fn command(&self) -> Option<Command> {
-        match self.state {
+        match &self.state {
             CellState::Comes | CellState::Stays => Some(Command::Pack(self.id.clone())),
-            CellState::NoRoom | CellState::Always => None,
-            CellState::Fight { .. } => {
-                let tool = Item::from_id(&self.id).map_or(Tool::Rocks, Tool::Item);
-                Some(Command::Take(Pick::Tool(tool)))
+            CellState::NoPlace | CellState::NoGarden | CellState::Always | CellState::Helps(_) => {
+                None
             }
+            CellState::Fight(values) => Some(Command::Take(Pick::Tool(values.tool))),
             CellState::Planks(_) => Some(Command::Take(Pick::Planks)),
         }
     }
 
     /// Whether it is in the hand now.
     pub fn in_use(&self) -> bool {
-        matches!(self.state, CellState::Fight { in_use: true, .. })
+        matches!(&self.state, CellState::Fight(values) if values.in_use)
     }
 }
 
 /// Id of the picture of the planks, which are no tool.
 pub const PLANKS: &str = "planks";
 
-/// Everything that the player has, before a fight.
-pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Vec<Cell> {
-    let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
-    let mut keys = GameAction::TOOLS.into_iter();
-
-    let state = |goods: &Goods| {
-        if !shop.needs_place(goods) {
-            CellState::Always
-        } else if packed.contains(&goods.id.as_str()) {
-            CellState::Comes
-        } else if shop.has_room(progress, goods) {
-            CellState::Stays
-        } else {
-            CellState::NoRoom
-        }
-    };
-    let owned = shop.offers(progress).filter(|offer| offer.level > 0);
-    let goods = owned.map(|offer| {
-        let cell = Cell::of(offer.goods, state(offer.goods));
-        // The family have keys of their own.
-        let comes = matches!(cell.state, CellState::Comes | CellState::Always);
-        let in_row = comes && offer.goods.kind != GoodsKind::Family;
-        Cell {
-            // The fight hands out the keys in this order too.
-            key: if in_row { keys.next() } else { None },
-            ..cell
-        }
-    });
-    std::iter::once(Cell::rocks(CellState::Always))
-        .chain(goods)
-        .chain([Cell::planks(CellState::Always)])
-        .collect()
+/// The things of the player, by where they stand on the screen.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Arsenal {
+    /// The row, in the order of the keys. Before a fight without the rocks, which nobody packs.
+    pub row: Vec<Cell>,
+    /// Only in free play: what comes along without a key.
+    pub others: Vec<Cell>,
+    /// Before a fight: what stays at home.
+    pub home: Vec<Cell>,
+    /// Everybody of the family who comes along.
+    pub family: Vec<Cell>,
+    /// During a fight.
+    pub planks: Option<Cell>,
 }
 
-/// What the player has with them in a fight.
-pub fn in_a_fight(shop: &Shop, tools: &[ToolValues], planks: Option<u8>) -> Vec<Cell> {
-    let cells = tools.iter().filter_map(|tool| {
-        let state = CellState::Fight {
-            readiness: tool.readiness,
-            in_use: tool.in_use,
-            too_expensive: tool.too_expensive,
-            ammo: tool.ammo,
+impl Arsenal {
+    /// Before a fight.
+    pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Self {
+        let packed: Vec<&Goods> = shop.packed(progress).collect();
+        let state = |goods: &Goods| {
+            if !shop.needs_place(goods) {
+                CellState::Always
+            } else if packed.iter().any(|one| one.id == goods.id) {
+                CellState::Comes
+            } else if shop.has_room(progress, goods) {
+                CellState::Stays
+            } else if packed.len() < shop.places()
+                || packed.iter().all(|one| one.kind == GoodsKind::Machine)
+            {
+                CellState::NoGarden
+            } else {
+                CellState::NoPlace
+            }
         };
-        let cell = match tool.tool {
-            Tool::Rocks => Cell::rocks(state),
-            Tool::Item(item) => Cell::of(shop.goods(item.id())?, state),
+        let mut arsenal = Self::default();
+        // The fight hands out the keys in this order too.
+        let mut keys = GameAction::TOOLS.into_iter();
+        for offer in shop.offers(progress).filter(|offer| offer.level > 0) {
+            let mut cell = Cell::of(offer.goods, state(offer.goods));
+            let list = if offer.goods.kind == GoodsKind::Family {
+                &mut arsenal.family
+            } else if !matches!(cell.state, CellState::Comes | CellState::Always) {
+                &mut arsenal.home
+            } else {
+                cell.key = keys.next();
+                match cell.key {
+                    Some(_) => &mut arsenal.row,
+                    None => &mut arsenal.others,
+                }
+            };
+            list.push(cell);
+        }
+        arsenal
+    }
+
+    /// During a fight.
+    pub fn in_a_fight(
+        shop: &Shop,
+        tools: &[ToolValues],
+        planks: Option<u8>,
+        family: FamilyView,
+    ) -> Self {
+        let cell = |tool: &ToolValues| {
+            let state = CellState::Fight(*tool);
+            let cell = match tool.tool {
+                Tool::Rocks => Cell::rocks(state),
+                Tool::Item(item) => Cell::of(shop.goods(item.id())?, state),
+            };
+            Some(Cell {
+                key: tool.key,
+                ..cell
+            })
         };
-        Some(Cell {
-            key: tool.key,
-            price: tool.price,
-            ..cell
-        })
-    });
-    let planks = planks.map(|count| Cell::planks(CellState::Planks(count)));
-    cells.chain(planks).collect()
+        let cells = tools.iter().filter_map(cell);
+        let (row, others) = cells.partition(|cell| cell.key.is_some());
+        let members = family.members.into_iter().flatten();
+        let family = members.filter_map(|one| {
+            let goods = shop.goods(one.who.id())?;
+            Some(Cell {
+                key: Some(GameAction::ask(one.who)),
+                ..Cell::of(goods, CellState::Helps(one.task))
+            })
+        });
+        Self {
+            row,
+            others,
+            home: Vec::new(),
+            family: family.collect(),
+            planks: planks.map(|count| Cell::planks(CellState::Planks(count))),
+        }
+    }
+
+    /// Everything before a fight that the player can look at closely, in the order on the screen.
+    pub fn before(&self) -> impl Iterator<Item = &Cell> {
+        self.others
+            .iter()
+            .chain(&self.home)
+            .chain(&self.row)
+            .chain(&self.family)
+    }
+}
+
+/// What a tool is for. Rocks have no sign.
+pub fn role(shop: &Shop, tool: Tool) -> Option<Role> {
+    match tool {
+        Tool::Rocks => None,
+        Tool::Item(item) => Some(shop.goods(Item::id(item))?.role),
+    }
 }
 
 #[cfg(test)]
@@ -242,6 +232,13 @@ mod tests {
     fn shop() -> Shop {
         let campaign = wars_levels::campaign().unwrap();
         Shop::new(&campaign, |id| Item::from_id(id).is_some())
+    }
+
+    fn everything(shop: &Shop) -> Progress {
+        Progress {
+            tools: shop.best().collect(),
+            ..Progress::default()
+        }
     }
 
     #[test]
@@ -258,28 +255,43 @@ mod tests {
             ..FightView::default()
         };
         let values: Vec<_> = arsenal(&view).collect();
-        let cells = in_a_fight(&shop, &values, Some(2));
-        let ids: Vec<_> = cells.iter().map(|cell| cell.id.as_str()).collect();
-        assert_eq!(ids, ["rocks", "catapult", PLANKS]);
+        let arsenal = Arsenal::in_a_fight(&shop, &values, Some(2), view.family);
+        let ids: Vec<_> = arsenal.row.iter().map(|cell| cell.id.as_str()).collect();
+        assert_eq!(ids, ["rocks", "catapult"]);
         assert_eq!(
-            cells[1].command(),
+            arsenal.row[1].command(),
             Some(Command::Take(Pick::Tool(Tool::Item(Item::Catapult))))
         );
-        assert_eq!(cells[2].command(), Some(Command::Take(Pick::Planks)));
+        let planks = arsenal.planks.unwrap();
+        assert_eq!(planks.command(), Some(Command::Take(Pick::Planks)));
     }
 
     #[test]
-    fn every_tool_says_what_it_does_and_how() {
-        let shop = shop();
-        let everything = Progress {
-            tools: shop.best().collect(),
-            ..Progress::default()
-        };
-        let cells = before_a_fight(&shop, &everything);
-        assert_eq!(cells.len(), Item::ALL.len() + 2);
-        for cell in cells {
-            assert!(!cell.about.is_empty(), "{}", cell.id);
-            assert!(!cell.how.is_empty(), "{}", cell.id);
+    fn every_tool_is_there_once_and_says_what_it_does_and_how() {
+        for shop in [shop(), shop().for_free_play()] {
+            let arsenal = Arsenal::before_a_fight(&shop, &everything(&shop));
+            assert_eq!(arsenal.row.len(), GameAction::TOOLS.len());
+            assert_eq!(arsenal.before().count(), Item::ALL.len());
+            for cell in arsenal.before() {
+                assert!(!cell.about.is_empty(), "{}", cell.id);
+                assert!(!cell.how.is_empty(), "{}", cell.id);
+            }
         }
+    }
+
+    #[test]
+    fn says_why_a_tool_has_to_stay() {
+        let shop = shop();
+        let state = |shop: &Shop, id: &str| {
+            let arsenal = Arsenal::before_a_fight(shop, &everything(shop));
+            let mut home = arsenal.home.into_iter();
+            home.find(|cell| cell.id == id).unwrap().state
+        };
+        assert_eq!(state(&shop, "goats"), CellState::NoPlace);
+        assert_eq!(
+            state(&shop.for_free_play(), "magnet"),
+            CellState::NoGarden,
+            "free play counts only machines"
+        );
     }
 }

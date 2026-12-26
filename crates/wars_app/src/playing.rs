@@ -23,6 +23,8 @@ pub struct Playing {
     pub lead: Lead,
     sound: SoundLink,
     refusal: Option<Refusal>,
+    praise: Option<u32>,
+    paint: Option<f32>,
 }
 
 impl Playing {
@@ -47,6 +49,8 @@ impl Playing {
             guide: Guide::new(&sim, lessons),
             sound,
             refusal: None,
+            praise: None,
+            paint: None,
             fight: Fight::new(sim, houses, rules, kits, seed),
         }
     }
@@ -61,6 +65,8 @@ impl Playing {
         self.lead.step(fight.tools());
         let used = fight.tool_events();
         self.refusal = display::refusal(used).or(self.refusal);
+        self.praise = display::praise(used).or(self.praise);
+        self.paint = display::paint(used).or(self.paint);
         self.guide.step(
             fight.sim(),
             fight.tools(),
@@ -117,13 +123,23 @@ impl Playing {
         self.refusal.take()
     }
 
+    /// Coins for a block at the right moment, once.
+    pub fn take_praise(&mut self) -> Option<u32> {
+        self.praise.take()
+    }
+
+    /// How long the player has paint in the eyes, once after each hit.
+    pub fn take_paint(&mut self) -> Option<f32> {
+        self.paint.take()
+    }
+
     /// What the guide shows to a player who looks along `yaw`.
     #[must_use]
     pub fn help(&self, yaw: f32) -> GuideView {
         self.guide.view(self.fight.sim(), yaw)
     }
 
-    /// The way to what the player chose in the arsenal.
+    /// The way to what the player chose among all tools.
     #[must_use]
     pub fn way(&self, yaw: f32) -> Option<Tip> {
         let eye = self.fight.sim().person().eye();

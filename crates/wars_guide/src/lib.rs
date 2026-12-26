@@ -74,6 +74,11 @@ impl Guide {
         self.facts.note(Deed::AskedFamily);
     }
 
+    /// The player looks at the window that explains the tools.
+    pub fn tools_opened(&mut self) {
+        self.facts.note(Deed::OpenedTools);
+    }
+
     /// Follows one step of the fight. Call it after the tools and the simulation have taken theirs.
     /// `events` is what the tools did in it, `coins` is what the player owns, and `yaw` is the
     /// direction of the view.
