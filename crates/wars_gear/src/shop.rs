@@ -153,8 +153,17 @@ impl Shop {
         self.goods.iter().find(|one| one.id == id)
     }
 
+    /// Whether the player has nothing yet but could buy something, so the shop comes before the
+    /// fight.
+    #[must_use]
+    pub fn first_choice(&self, progress: &Progress) -> bool {
+        let mut offers = self.offers(progress);
+        offers.clone().all(|offer| offer.level == 0)
+            && offers.any(|offer| matches!(offer.state, OfferState::ForSale { .. }))
+    }
+
     /// Everything on the shelves, also what is not for sale yet.
-    pub fn offers<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = Offer<'a>> {
+    pub fn offers<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = Offer<'a>> + Clone {
         self.goods.iter().map(|goods| self.offer(goods, progress))
     }
 

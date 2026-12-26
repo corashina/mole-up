@@ -26,8 +26,8 @@ impl Player {
         let campaign = wars_levels::campaign().expect("the data loads");
         Self {
             shop: Shop::new(&campaign, known),
+            progress: Progress::new(campaign.stock.start_coins),
             campaign,
-            progress: Progress::default(),
             calls,
         }
     }
@@ -78,6 +78,19 @@ impl Player {
             self.shop.buy(&mut self.progress, id).expect("for sale");
         }
     }
+}
+
+#[test]
+fn a_new_player_chooses_between_first_tools() {
+    let mut player = Player::new(ALL_TOOLS, 0);
+    assert!(player.shop.first_choice(&player.progress));
+    let found = player.affordable();
+    let all: u32 = found.iter().map(|(price, _)| price).sum();
+    assert!(found.len() >= 6, "{found:?}");
+    assert!(all > 2 * player.progress.money, "nobody gets everything");
+    player.spend_all(false);
+    assert!(player.progress.tools.len() >= 2, "more than one tool");
+    assert!(!player.shop.first_choice(&player.progress));
 }
 
 #[test]
