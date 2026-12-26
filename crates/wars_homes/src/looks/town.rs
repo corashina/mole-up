@@ -25,7 +25,6 @@ pub fn town_house(house: &House) -> Home {
         house,
         crook(house, (0.022, 0.0), 0.007, 0.022, 0.2),
         grounds,
-        sky::TOWN,
     );
     s.coat(
         "house",

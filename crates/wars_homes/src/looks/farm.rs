@@ -26,7 +26,6 @@ pub fn farmhouse(house: &House) -> Home {
         house,
         crook(house, (0.02, 0.012), 0.006, 0.014, 0.42),
         grounds,
-        sky::FARM,
     );
     let tin = tiles(p::METAL.mix(p::ROOF_BRICK, 0.25));
     s.patch(

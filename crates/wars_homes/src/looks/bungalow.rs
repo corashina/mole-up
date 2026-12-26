@@ -21,12 +21,7 @@ pub fn bungalow(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let mut s = Site::new(
-        house,
-        crook(house, (0.02, 0.0), 0.006, 0.03, 0.16),
-        grounds,
-        sky::BUNGALOW,
-    );
+    let mut s = Site::new(house, crook(house, (0.02, 0.0), 0.006, 0.03, 0.16), grounds);
     let coral = p::WALL_CORAL.shade(0.92);
     // White boards around the garage. The wall beside it keeps the mint of the hall.
     s.patch(

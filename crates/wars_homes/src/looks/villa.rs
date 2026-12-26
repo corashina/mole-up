@@ -18,7 +18,6 @@ pub fn garden_villa(house: &House) -> Home {
         house,
         crook(house, (-0.018, 0.008), -0.008, 0.02, 0.3),
         grounds,
-        sky::VILLA,
     );
     s.coat(
         "villa",

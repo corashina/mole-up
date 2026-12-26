@@ -43,6 +43,7 @@ struct Preview {
     /// The tools of free play, where every house is open.
     free: Progress,
     free_houses: Vec<HouseCard>,
+    sky: Option<String>,
     mode: Mode,
     canvas: draw::Canvas,
     world: Option<World>,
@@ -105,7 +106,7 @@ pub fn start() -> Result<(), JsValue> {
     for house in &mut free_houses {
         house.locked = false;
     }
-    ui.show_free_play(&free, free_houses.clone());
+    ui.show_free_play(&free, free_houses.clone(), None);
 
     let hash = window.location().hash()?;
     let name = hash.trim_start_matches('#');
@@ -116,6 +117,7 @@ pub fn start() -> Result<(), JsValue> {
         houses,
         free,
         free_houses,
+        sky: None,
         mode: Mode::default(),
         canvas,
         world: None,
@@ -144,6 +146,11 @@ pub fn start() -> Result<(), JsValue> {
 }
 
 impl Preview {
+    fn show_free_play(&self) {
+        let (houses, sky) = (self.free_houses.clone(), self.sky.clone());
+        self.ui.show_free_play(&self.free, houses, sky);
+    }
+
     fn frame(&mut self, now_ms: f64) -> Result<(), JsValue> {
         let passed_s = ((now_ms - self.last_ms) / 1000.0) as f32;
         self.last_ms = now_ms;
@@ -167,7 +174,11 @@ impl Preview {
                 UiAction::Pack(id) if self.mode == Mode::Free => {
                     let shop = self.shop.clone().for_free_play();
                     let _ = shop.pack(&mut self.free, &id);
-                    self.ui.show_free_play(&self.free, self.free_houses.clone());
+                    self.show_free_play();
+                }
+                UiAction::ChooseSky(sky) => {
+                    self.sky = sky;
+                    self.show_free_play();
                 }
                 UiAction::Pack(id) => {
                     let _ = self.shop.pack(&mut self.progress, &id);

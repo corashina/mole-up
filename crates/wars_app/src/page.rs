@@ -53,8 +53,8 @@ pub(crate) struct Page {
     /// Set until the fight can be seen.
     pub loading: Option<Loading>,
     /// The fight that the player looks at in a menu gets ready before they start it. With its
-    /// place in the campaign.
-    pub ahead: Option<(usize, Loading)>,
+    /// place in the campaign, and that of the house whose sky it has.
+    pub ahead: Option<([usize; 2], Loading)>,
     /// The last fight that the player left, for the same reason.
     pub left: Option<(usize, Sim)>,
     pub speaker: Speaker,
@@ -328,13 +328,14 @@ impl Page {
 
     /// Goes on with the fight that got ready ahead, or begins a new one.
     fn begin(&mut self, number: usize) -> Loading {
-        let same = |of: usize| of == number;
-        if let Some((_, ahead)) = self.ahead.take_if(|(of, _)| same(*of)) {
+        let sky = self.menus.sky(number);
+        if let Some((_, ahead)) = self.ahead.take_if(|(of, _)| *of == [number, sky]) {
             return ahead;
         }
         self.ahead = None;
-        let old = self.left.take().filter(|(of, _)| same(*of));
-        Loading::new(old.map(|(_, sim)| sim))
+        let old = self.left.take().filter(|(of, _)| *of == number);
+        let sky = &self.menus.house(sky).id;
+        Loading::new(sky, old.map(|(_, sim)| sim))
     }
 
     /// Builds as much of the fight as fits into this frame.
@@ -353,7 +354,7 @@ impl Page {
     fn load_ahead(&mut self, number: usize) {
         let mut ahead = self.begin(number);
         self.load_for(&mut ahead, number, LOAD_AHEAD_MS);
-        self.ahead = Some((number, ahead));
+        self.ahead = Some(([number, self.menus.sky(number)], ahead));
     }
 
     fn load_for(

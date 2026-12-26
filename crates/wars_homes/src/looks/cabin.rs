@@ -25,7 +25,6 @@ pub fn holiday_cabin(house: &House) -> Home {
         house,
         crook(house, (-0.035, 0.012), -0.014, 0.02, 0.24),
         grounds,
-        sky::CABIN,
     );
     let log = p::WALL_HONEY.shade(0.85);
     s.coat(

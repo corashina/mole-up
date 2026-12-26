@@ -236,6 +236,7 @@ mod tests {
             for item in Item::ALL {
                 let free = FreePlay {
                     along: Some([item.id().to_owned()].into()),
+                    ..FreePlay::default()
                 };
                 let player = free.player(&shop);
                 let [yours, theirs] = kits(&campaign, &shop, &player, house, Mode::Free);

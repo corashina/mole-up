@@ -61,8 +61,7 @@ impl Menus {
         let progress = progress.unwrap_or_else(|| Progress::new(campaign.stock.start_coins));
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
         let free: FreePlay = load_quietly();
-        ui.show_free_play(&free.player(&free_shop), career::free_cards(&campaign));
-        Ok(Self {
+        let menus = Self {
             ui,
             campaign,
             shop,
@@ -73,7 +72,9 @@ impl Menus {
             lessons: load_quietly(),
             house: None,
             finished: false,
-        })
+        };
+        menus.free_changed();
+        Ok(menus)
     }
 
     pub fn house(&self, number: usize) -> &House {
@@ -104,6 +105,16 @@ impl Menus {
     /// Yours and then the neighbour's.
     pub fn houses(&self, number: usize) -> [&House; 2] {
         self.campaign.pair(number)
+    }
+
+    /// The house whose sky is over the fight at this place, as its own place in the campaign.
+    pub fn sky(&self, number: usize) -> usize {
+        let chosen = match self.mode {
+            Mode::Street => None,
+            Mode::Free => self.free.sky.as_ref(),
+        };
+        let place = |id: &String| self.campaign.houses.iter().position(|h| h.id == *id);
+        chosen.and_then(place).unwrap_or(number)
     }
 
     /// Covers the picture while this house is built. `None` shows the picture again.
@@ -204,9 +215,14 @@ impl Menus {
                 if self.free_shop.pack(&mut player, &id).is_ok() {
                     self.free.remember(&self.free_shop, &player);
                     self.ui.save(&self.free);
-                    let cards = career::free_cards(&self.campaign);
-                    self.ui.show_free_play(&player, cards);
+                    self.free_changed();
                 }
+                None
+            }
+            UiAction::ChooseSky(sky) => {
+                self.free.sky = sky;
+                self.ui.save(&self.free);
+                self.free_changed();
                 None
             }
             UiAction::Pack(id) => {
@@ -303,6 +319,13 @@ impl Menus {
         report.news = news.map(|one| one.name.clone()).collect();
         self.progress_changed();
         self.ui.show_result(report);
+    }
+
+    fn free_changed(&self) {
+        let player = self.free.player(&self.free_shop);
+        let cards = career::free_cards(&self.campaign);
+        self.ui
+            .show_free_play(&player, cards, self.free.sky.clone());
     }
 
     fn progress_changed(&self) {

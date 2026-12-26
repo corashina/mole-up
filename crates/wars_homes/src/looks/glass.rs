@@ -22,12 +22,7 @@ pub fn glass_villa(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let mut s = Site::new(
-        house,
-        crook(house, (0.0, 0.03), 0.0, 0.03, 0.0),
-        grounds,
-        sky::GLASS,
-    );
+    let mut s = Site::new(house, crook(house, (0.0, 0.03), 0.0, 0.03, 0.0), grounds);
     s.coat(
         "villa",
         Coat {

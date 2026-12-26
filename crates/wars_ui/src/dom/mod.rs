@@ -183,18 +183,20 @@ impl Ui {
             state.content.street = Player {
                 progress: progress.clone(),
                 houses,
+                sky: None,
             };
             state.draw(false)
         });
     }
 
-    /// Shows the tools and houses of free play. Call it at the start and whenever the player packs
-    /// other tools there.
-    pub fn show_free_play(&self, progress: &Progress, houses: Vec<HouseCard>) {
+    /// Shows the tools, houses and sky of free play. Call it at the start and whenever the player
+    /// packs other tools or chooses another sky there.
+    pub fn show_free_play(&self, progress: &Progress, houses: Vec<HouseCard>, sky: Option<String>) {
         self.with(|state| {
             state.content.free = Player {
                 progress: progress.clone(),
                 houses,
+                sky,
             };
             state.draw(false)
         });

@@ -38,15 +38,19 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await expect(button(page, "Shop")).toHaveCount(0);
   await button(page, /^Catapult/).click();
   await button(page, /^Laser/).click();
+  const sky = button(page, "Northern lights");
+  await sky.click();
+  await expect(sky).toHaveAttribute("aria-current", "true");
   // The game acts on a click in its next frame, so a reload must not come before that.
   await expect(button(page, /^Laser/)).toHaveAttribute("aria-pressed", "true");
 
-  // The choice is still there after a reload.
+  // Both choices are still there after a reload.
   await page.reload();
   await button(page, "Free play").click();
   await button(page, "Grand mansion").click();
   await expect(button(page, /^Laser/)).toHaveAttribute("aria-pressed", "true");
   await expect(button(page, /^Catapult/)).toHaveAttribute("aria-pressed", "false");
+  await expect(sky).toHaveAttribute("aria-current", "true");
 
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });

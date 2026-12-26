@@ -15,7 +15,6 @@ pub fn garden_shed(house: &House) -> Home {
         house,
         crook(house, (0.035, 0.012), 0.014, 0.025, 0.2),
         grounds,
-        sky::SHED,
     );
     s.coat(
         "shed",

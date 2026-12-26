@@ -84,8 +84,8 @@ pub struct View {
     furniture: Vec<Body>,
     /// What else is in your way in your house and garden.
     solids: Vec<Solid>,
-    /// The two houses whose models the renderer has, by their ids.
-    houses: Option<[String; 2]>,
+    /// The two houses whose models the renderer has, and the one whose sky it has, by their ids.
+    houses: Option<[String; 3]>,
     /// The looks of the houses, until the renderer has all of them.
     homes_due: Option<Vec<Home>>,
     /// Houses that the renderer does not have yet.
@@ -122,10 +122,11 @@ impl View {
         })
     }
 
-    /// Starts to show a new fight between yours and the neighbour's house. [`View::plan_next`] and
-    /// then [`View::load_next`] do the work.
-    pub fn load(&mut self, houses: [&House; 2]) {
-        let ids = houses.map(|house| house.id.clone());
+    /// Starts to show a new fight between yours and the neighbour's house, under the sky of the
+    /// house with the id `sky`. [`View::plan_next`] and then [`View::load_next`] do the work.
+    pub fn load(&mut self, houses: [&House; 2], sky: &str) {
+        let [yours, theirs] = houses.map(|house| house.id.clone());
+        let ids = [yours, theirs, sky.to_owned()];
         self.places.clear();
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
         self.tumble = Tumble::default();
@@ -163,6 +164,9 @@ impl View {
             .iter()
             .map(solid)
             .collect();
+        if let (Some(home), Some([.., sky])) = (homes.last_mut(), &self.houses) {
+            home.sky = wars_homes::sky(sky);
+        }
         let mut homes = homes.into_iter();
         self.renderer.set_level(Level {
             half: (x, z),

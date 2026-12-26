@@ -22,12 +22,7 @@ pub fn grand_mansion(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let mut s = Site::new(
-        house,
-        crook(house, (0.0, 0.012), 0.0, 0.012, 0.25),
-        grounds,
-        sky::MANSION,
-    );
+    let mut s = Site::new(house, crook(house, (0.0, 0.012), 0.0, 0.012, 0.25), grounds);
     let (stone, rose) = (p::PATH_STONE.mix(p::CLOUD, 0.3), p::WALL_ROSE);
     let slate = tiles(p::ROOF_SLATE.shade(0.85));
     let sides = Coat {

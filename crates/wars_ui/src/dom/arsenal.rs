@@ -1,7 +1,7 @@
 //! The arsenal: what stands in the garden, what the hand holds and what the player calls, side by
 //! side as on the display of the fight. A strip below explains the tool under the mouse or the focus. One screen shows it before a fight, and another one lays it over the fight.
 
-use super::build::{Control, Controls, add, add_text};
+use super::build::{Control, Controls, add, add_text, mark_chosen};
 use super::menus::{Content, Drawn, panel, scroller, top_row};
 use super::pictures::{self, Icon};
 use crate::arsenal::{self, Cell, CellState, Group};
@@ -113,6 +113,9 @@ pub(super) fn meet(
         add_text(&line, "span", "", &text::favourite(name))?;
     }
 
+    if content.is_free() {
+        skies(&camp, &house.id, content, controls)?;
+    }
     let (progress, shop) = (content.progress(), content.shop());
     let head = add(&camp, "div", "along")?;
     add_text(&head, "h2", "", words::ALONG)?;
@@ -148,6 +151,30 @@ pub(super) fn meet(
         controls.button(&bottom, "sign main", button::FIGHT, start)?;
     }
     Ok(())
+}
+
+/// The choice of the sky over the fight, in free play.
+fn skies(parent: &Element, house: &str, content: &Content, controls: &mut Controls) -> Drawn {
+    let row = add(parent, "div", "along")?;
+    add_text(&row, "h2", "", words::SKY)?;
+    let all = add(&row, "div", "slots skies")?;
+    let chosen = content.player().sky.as_deref();
+    let first = controls.list.len();
+    let usual = Command::ChooseSky(None);
+    let usual = controls.button(&all, "usual", words::USUAL_SKY, usual)?;
+    mark_chosen(&usual, chosen.is_none())?;
+    for (id, name) in words::SKIES {
+        let choose = Command::ChooseSky(Some(id.to_owned()));
+        let sky = controls.button(&all, "sky", "", choose)?;
+        sky.set_attribute("data-sky", id)?;
+        sky.set_attribute("aria-label", name)?;
+        sky.set_attribute("title", name)?;
+        mark_chosen(&sky, chosen == Some(id))?;
+    }
+    let place = words::SKIES.iter().position(|(id, _)| chosen == Some(id));
+    controls.choice(first, place.map_or(0, |place| place + 1));
+    let name = words::sky(chosen.unwrap_or(house));
+    add_text(&row, "p", "taken", name)?.set_attribute("role", "status")
 }
 
 /// During a fight: everything that the player has with them.

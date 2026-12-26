@@ -35,11 +35,11 @@ struct Site<'a> {
 }
 
 impl<'a> Site<'a> {
-    fn new(house: &'a House, crook: Crook, grounds: Grounds, sky: Sky) -> Self {
+    fn new(house: &'a House, crook: Crook, grounds: Grounds) -> Self {
         let home = Home {
             crook: Some(crook),
             grounds,
-            sky,
+            sky: sky(&house.id),
             ..Home::default()
         };
         Self { house, home }
@@ -158,6 +158,24 @@ const BOARDS: Material = Material::Boards;
 const PLAIN: Material = Material::Paint;
 const BRICKS: Material = Material::Bricks;
 const TILES: Material = Material::Tiles;
+
+/// The sky over the house with this id. Free play can put it over any other house.
+#[must_use]
+pub fn sky(house: &str) -> Sky {
+    match house {
+        "garden_shed" => sky::SHED,
+        "holiday_cabin" => sky::CABIN,
+        "brick_cottage" => sky::COTTAGE,
+        "bungalow" => sky::BUNGALOW,
+        "beach_house" => sky::BEACH,
+        "garden_villa" => sky::VILLA,
+        "town_house" => sky::TOWN,
+        "farmhouse" => sky::FARM,
+        "glass_villa" => sky::GLASS,
+        "grand_mansion" => sky::MANSION,
+        _ => Sky::default(),
+    }
+}
 
 /// The look of a level. A house without a look of its own gets the plain one.
 #[must_use]

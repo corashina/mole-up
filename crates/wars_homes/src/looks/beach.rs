@@ -23,12 +23,7 @@ pub fn beach_house(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let mut s = Site::new(
-        house,
-        crook(house, (0.03, 0.02), 0.014, 0.02, 0.2),
-        grounds,
-        sky::BEACH,
-    );
+    let mut s = Site::new(house, crook(house, (0.03, 0.02), 0.014, 0.02, 0.2), grounds);
     let sea = boards(p::ROOF_SEA);
     s.coat(
         "house",
