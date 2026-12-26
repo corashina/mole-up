@@ -1,8 +1,8 @@
 {
   "id": "grand_mansion",
   "name": "Grand mansion",
-  "payout": 2200,
-  "toughness": 1.8,
+  "payout": 2990,
+  "toughness": 2.7,
   "blocks": [
     { "id": "mansion", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "z",

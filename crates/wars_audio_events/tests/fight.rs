@@ -512,9 +512,9 @@ fn each_storm_is_heard_when_it_happens_and_is_quiet_at_the_end() {
     let weather: [Weather; 4] = [
         (
             Item::Storm,
-            &[(TornadoLands, &[13.0]), (StormGoes, &[22.0])],
+            &[(TornadoLands, &[13.0]), (StormGoes, &[25.0])],
             Tornado,
-            [11.0, 23.2],
+            [11.0, 26.2],
         ),
         (
             Item::Thundercloud,

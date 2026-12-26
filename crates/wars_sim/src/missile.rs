@@ -116,7 +116,7 @@ impl MissileKind {
             Self::Shard => 1.6,
             Self::BowlingBall => 28.0,
             Self::FlowerPot => 13.0,
-            Self::FryingPan => 7.0,
+            Self::FryingPan => 10.0,
             Self::Rocket => 1.5,
             Self::Mower => 100.0,
             Self::TennisBall => 0.06,

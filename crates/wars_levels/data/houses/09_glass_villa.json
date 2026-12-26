@@ -1,8 +1,8 @@
 {
   "id": "glass_villa",
   "name": "Glass villa",
-  "payout": 1950,
-  "toughness": 1.4,
+  "payout": 2630,
+  "toughness": 1.6,
   "blocks": [
     { "id": "villa", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "concrete", "floors": "concrete", "span": "z",
