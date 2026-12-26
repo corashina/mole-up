@@ -12,6 +12,9 @@ use crate::gl::{Pending, Program};
 /// Texture slot for the picture that a step reads, and then for the small copy.
 const SCENE: u32 = 5;
 const SOFT: u32 = 6;
+/// For the depth of the picture, and then for the dark corners. The solid shaders read something
+/// else there, and bind it again.
+const DEPTH_SLOT: u32 = 4;
 
 /// Where the light in the air comes from, for one picture.
 pub struct Air<'a> {
@@ -23,10 +26,15 @@ pub struct Air<'a> {
     pub inside: bool,
     /// 0 in daylight, 1 deep in the soil.
     pub under: f32,
+    /// Width and height of the picture one metre from the eye, and the nearest and farthest
+    /// distance that it holds.
+    pub lens: [f32; 4],
 }
 
 pub struct Finish {
     air: Program,
+    corners: Program,
+    smooth: Program,
     blur: Program,
     join: Program,
     /// Made for the first picture that needs it, and again after a change of size.
@@ -35,18 +43,22 @@ pub struct Finish {
 
 impl Finish {
     /// Starts to compile what [`Self::new`] needs, in that order.
-    pub fn start(gl: &glow::Context) -> Result<[Pending; 3], String> {
+    pub fn start(gl: &glow::Context) -> Result<[Pending; 5], String> {
         let start = |fragment: &str| Program::start(gl, finish::VERTEX, fragment);
         Ok([
             start(&finish::air_fragment())?,
+            start(finish::CORNERS_FRAGMENT)?,
+            start(finish::SMOOTH_FRAGMENT)?,
             start(finish::BLUR_FRAGMENT)?,
             start(finish::JOIN_FRAGMENT)?,
         ])
     }
 
-    pub fn new([air, blur, join]: [Program; 3]) -> Self {
+    pub fn new([air, corners, smooth, blur, join]: [Program; 5]) -> Self {
         Self {
             air,
+            corners,
+            smooth,
             blur,
             join,
             canvas: None,
@@ -81,7 +93,7 @@ impl Finish {
     pub fn end(&self, gl: &glow::Context, empty: glow::VertexArray, air: &Air) -> u32 {
         let Some(canvas) = &self.canvas else { return 0 };
         let (w, h) = canvas.size;
-        let small = small(canvas.size);
+        let (small, half) = (part(canvas.size, SMALL), part(canvas.size, 2));
         let sun = Vec3::from(air.mood.sun);
         let day = 1.0 - air.under;
         // The light in the air has the colour of the sun and never more than its strength.
@@ -108,6 +120,7 @@ impl Finish {
             let (iw, ih) = (w as i32, h as i32);
             let (bits, filter) = (glow::COLOR_BUFFER_BIT, glow::NEAREST);
             gl.blit_framebuffer(0, 0, iw, ih, 0, 0, iw, ih, bits, filter);
+            gl.blit_framebuffer(0, 0, iw, ih, 0, 0, iw, ih, glow::DEPTH_BUFFER_BIT, filter);
             // Nobody reads these again, and some graphics cards would write them to memory.
             let done = [glow::COLOR_ATTACHMENT0, glow::DEPTH_ATTACHMENT];
             gl.invalidate_framebuffer(glow::READ_FRAMEBUFFER, &done);
@@ -149,12 +162,26 @@ impl Finish {
             draw(Some(canvas.soft[to].target), small);
         }
 
-        self.join.bind(gl, &[("u_scene", 5), ("u_small", 6)]);
+        self.corners.bind(gl, &[("u_depth", DEPTH_SLOT as i32)]);
+        self.corners.set(gl, "u_lens", &air.lens);
+        read(DEPTH_SLOT, canvas.depth);
+        draw(Some(canvas.corners[0].target), half);
+        self.smooth.bind(gl, &[("u_scene", SCENE as i32)]);
+        read(SCENE, canvas.corners[0].texture);
+        draw(Some(canvas.corners[1].target), half);
+
+        let slots = [
+            ("u_scene", 5),
+            ("u_small", 6),
+            ("u_corners", DEPTH_SLOT as i32),
+        ];
+        self.join.bind(gl, &slots);
+        read(DEPTH_SLOT, canvas.corners[1].texture);
         self.join.set(gl, "u_beam", &[beam.x, beam.y, beam.z, 0.55]);
         read(SOFT, canvas.soft[0].texture);
         read(SCENE, canvas.scene.texture);
         draw(None, canvas.size);
-        4
+        6
     }
 }
 
@@ -171,8 +198,9 @@ fn sun_at(air: &Air, shape: f32, strength: f32) -> [f32; 4] {
     [x * 0.5 + 0.5, y * 0.5 + 0.5, share, shape]
 }
 
-fn small((w, h): (u32, u32)) -> (u32, u32) {
-    (w.div_ceil(SMALL).max(1), h.div_ceil(SMALL).max(1))
+/// A size divided by a whole number.
+fn part((w, h): (u32, u32), by: u32) -> (u32, u32) {
+    (w.div_ceil(by).max(1), h.div_ceil(by).max(1))
 }
 
 /// A texture that can be drawn into.
@@ -222,6 +250,9 @@ struct Canvas {
     sharp: glow::Framebuffer,
     buffers: [glow::Renderbuffer; 2],
     scene: Sheet,
+    /// Belongs to the target of `scene`.
+    depth: glow::Texture,
+    corners: [Sheet; 2],
     soft: [Sheet; 2],
 }
 
@@ -233,7 +264,7 @@ impl Canvas {
             let samples = gl.get_parameter_i32(MAX_SAMPLES).min(4);
             let sharp = gl.create_framebuffer()?;
             gl.bind_framebuffer(FRAMEBUFFER, Some(sharp));
-            let part = |format, place| -> Result<Renderbuffer, String> {
+            let buffer = |format, place| -> Result<Renderbuffer, String> {
                 let buffer = gl.create_renderbuffer()?;
                 gl.bind_renderbuffer(RENDERBUFFER, Some(buffer));
                 let (w, h) = (size.0 as i32, size.1 as i32);
@@ -242,17 +273,41 @@ impl Canvas {
                 Ok(buffer)
             };
             let buffers = [
-                part(RGBA8, COLOR_ATTACHMENT0)?,
-                part(DEPTH_COMPONENT24, DEPTH_ATTACHMENT)?,
+                buffer(RGBA8, COLOR_ATTACHMENT0)?,
+                buffer(DEPTH_COMPONENT24, DEPTH_ATTACHMENT)?,
             ];
             (sharp, buffers)
         };
-        let small = small(size);
+        let scene = Sheet::new(gl, size)?;
+        // SAFETY: the target came from this context.
+        let depth = unsafe {
+            use glow::*;
+            let depth = gl.create_texture()?;
+            gl.active_texture(TEXTURE0 + DEPTH_SLOT);
+            gl.bind_texture(TEXTURE_2D, Some(depth));
+            let (w, h) = (size.0 as i32, size.1 as i32);
+            // The same format as that of the picture, or the copy is refused.
+            gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, w, h);
+            for key in [TEXTURE_MIN_FILTER, TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, NEAREST as i32);
+            }
+            for key in [TEXTURE_WRAP_S, TEXTURE_WRAP_T] {
+                gl.tex_parameter_i32(TEXTURE_2D, key, CLAMP_TO_EDGE as i32);
+            }
+            gl.bind_framebuffer(FRAMEBUFFER, Some(scene.target));
+            let own = Some(depth);
+            gl.framebuffer_texture_2d(FRAMEBUFFER, DEPTH_ATTACHMENT, TEXTURE_2D, own, 0);
+            gl.bind_framebuffer(FRAMEBUFFER, None);
+            depth
+        };
+        let (small, half) = (part(size, SMALL), part(size, 2));
         Ok(Self {
             size,
             sharp,
             buffers,
-            scene: Sheet::new(gl, size)?,
+            scene,
+            depth,
+            corners: [Sheet::new(gl, half)?, Sheet::new(gl, half)?],
             soft: [Sheet::new(gl, small)?, Sheet::new(gl, small)?],
         })
     }
@@ -264,8 +319,10 @@ impl Canvas {
             for buffer in self.buffers {
                 gl.delete_renderbuffer(buffer);
             }
+            gl.delete_texture(self.depth);
         }
         self.scene.free(gl);
-        self.soft.into_iter().for_each(|s| s.free(gl));
+        let sheets = self.soft.into_iter().chain(self.corners);
+        sheets.for_each(|s| s.free(gl));
     }
 }
