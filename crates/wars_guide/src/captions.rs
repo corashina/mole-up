@@ -3,7 +3,7 @@
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
 use wars_sim::{BurstKind, Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
-use wars_tools::{Event, Item, Moment};
+use wars_tools::{Event, Moment, StormKind};
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
@@ -72,6 +72,7 @@ impl Captions {
                     MissileKind::Rock => "A rock hits your house",
                     MissileKind::Potato => "A potato hits your house",
                     MissileKind::TennisBall => "A tennis ball bounces off your house",
+                    MissileKind::Hailstone => "Hail batters your house",
                     MissileKind::Furniture(_) => "Furniture flies into your house",
                     MissileKind::Stone | MissileKind::Piano | MissileKind::Bathtub => {
                         "A crash in your house"
@@ -129,15 +130,18 @@ impl Captions {
             } => self.say("A plane hums", at, 2),
             Event::Used {
                 owner: THEM,
-                item: Item::Storm,
+                item,
                 moment,
                 at,
-            } => self.say(
-                match moment {
-                    Moment::Warns => "Thunder rumbles over your house",
-                    Moment::Fires => "Lightning strikes your house",
-                    Moment::Works => "A tornado roars",
-                    Moment::Stopped | Moment::Ends => "The storm moves away",
+            } if let Some(kind) = item.storm() => self.say(
+                match (kind, moment) {
+                    (_, Moment::Warns) => "A dark cloud rumbles over your house",
+                    (StormKind::Thunder, Moment::Fires) => "Lightning strikes",
+                    (_, Moment::Fires) => "A gust howls",
+                    (StormKind::Tornado, Moment::Works) => "A tornado roars",
+                    (StormKind::Cyclone, Moment::Works) => "A cyclone roars",
+                    (_, Moment::Works) => "Hail begins to fall",
+                    (_, Moment::Stopped | Moment::Ends) => "The cloud moves away",
                     _ => return,
                 },
                 at,

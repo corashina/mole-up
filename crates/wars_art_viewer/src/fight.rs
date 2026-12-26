@@ -291,7 +291,7 @@ impl Fight {
         if tears {
             *clock = 0.0;
         }
-        for (foot, there) in self.sky.storms().iter().filter_map(|s| s.tornado) {
+        for (foot, there) in self.sky.storms().iter().filter_map(|s| s.wind) {
             if there < 1.0 {
                 continue;
             }
@@ -334,6 +334,7 @@ impl Fight {
                 kind: match f.missile.kind {
                     MissileKind::Rock | MissileKind::TennisBall => ThingKind::Rock,
                     MissileKind::Stone | MissileKind::Furniture(_) => ThingKind::Stone,
+                    MissileKind::Hailstone => ThingKind::Hailstone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
                     MissileKind::Potato => ThingKind::Potato,

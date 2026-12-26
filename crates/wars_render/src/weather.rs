@@ -7,6 +7,7 @@ use glow::HasContext;
 use wars_art::home::Home;
 use wars_art::tools::storm;
 use wars_art::weather::{DROPS, ROOFS};
+use wars_core::StormKind;
 
 use crate::dress::{Piece, PieceKind};
 use crate::gl::Program;
@@ -15,16 +16,17 @@ use crate::tools::{Drawn, Shape};
 /// A storm over one house.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Storm {
+    pub kind: StormKind,
     /// The lawn below the middle of the cloud.
     pub at: [f32; 3],
     /// How far the cloud has gathered, from 0 to 1.
     pub cloud: f32,
-    /// How hard it rains below it, from 0 to 1.
-    pub rain: f32,
+    /// How hard it rains or hails below it, from 0 to 1.
+    pub falls: f32,
     /// Where the last bolt struck, and the seconds since then.
     pub bolt: Option<([f32; 3], f32)>,
-    /// Where the foot of the tornado is, and how much of it there is, from 0 to 1.
-    pub tornado: Option<([f32; 3], f32)>,
+    /// The foot of a tornado or the eye of a cyclone, and how much of it there is, from 0 to 1.
+    pub wind: Option<([f32; 3], f32)>,
 }
 
 impl Storm {
@@ -35,7 +37,7 @@ impl Storm {
             at: self.at.into(),
             cloud: self.cloud,
             bolt: self.bolt.map(place),
-            tornado: self.tornado.map(place),
+            tornado: self.wind.map(place),
         };
         Drawn {
             shape: Shape::Storm,
@@ -172,8 +174,8 @@ pub struct Fall<'a> {
 fn counts(storms: &[Storm]) -> [u32; STORMS] {
     let mut end = 0;
     std::array::from_fn(|i| {
-        let rain = storms.get(i).map_or(0.0, |s| s.rain.clamp(0.0, 1.0));
-        end += (DROPS as f32 * rain).round() as u32;
+        let falls = storms.get(i).map_or(0.0, |s| s.falls.clamp(0.0, 1.0));
+        end += (DROPS as f32 * falls).round() as u32;
         end
     })
 }
@@ -222,10 +224,11 @@ mod tests {
 
     const STORM: Storm = Storm {
         at: [0.0, 0.0, -12.0],
+        kind: StormKind::Thunder,
         cloud: 1.0,
-        rain: 1.0,
+        falls: 1.0,
         bolt: None,
-        tornado: None,
+        wind: None,
     };
 
     #[test]

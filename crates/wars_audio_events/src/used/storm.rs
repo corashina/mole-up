@@ -3,7 +3,7 @@
 use wars_audio::Sound;
 use wars_core::Owner;
 use wars_sim::Vector;
-use wars_tools::{Item, Moment, Readiness};
+use wars_tools::{Item, Moment, Readiness, StormKind};
 
 use super::{Cx, Hum, Running, Used, announces, makes};
 
@@ -15,12 +15,12 @@ const WAIST: f32 = 1.5;
 
 /// The call itself is heard like every other one, see `calls`.
 pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
-    if item != Item::Storm {
+    let Some(kind) = item.storm() else {
         return;
-    }
+    };
     let sound = match moment {
         Moment::Warns => Sound::StormRumbles,
-        Moment::Fires => Sound::Lightning,
+        Moment::Fires if kind == StormKind::Thunder => Sound::Lightning,
         Moment::Works => Sound::TornadoLands,
         // Somebody has earned the brighter one.
         Moment::Stopped => return cx.tell(makes(Sound::StormGoes, at, 1.2)),
@@ -43,16 +43,16 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
 pub fn hums(used: &mut Used, cx: &Cx) {
     for storm in cx.tools.storms() {
         let owner = Owner::of_side(storm.at.z).other();
-        if storm.rain > 0.0 {
+        if storm.falls > 0.0 {
             used.now.push(Running {
                 id: Hum::Downpour.id(owner),
                 sound: Sound::Rain,
                 at: storm.at + Vector::Y * ROOF,
                 pitch: 0.9,
-                level: storm.rain,
+                level: storm.falls,
             });
         }
-        if let Some((foot, there)) = storm.tornado {
+        if let Some((foot, there)) = storm.wind {
             used.now.push(Running {
                 id: Hum::Tornado.id(owner),
                 sound: Sound::Tornado,

@@ -167,6 +167,7 @@ mod tests {
             ("washer", house::washer(), 1_600),
             ("magnet", house::magnet(), 1_900),
             ("storm", storm::build(), 1_200),
+            ("hailstone", storm::hailstone(), 100),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

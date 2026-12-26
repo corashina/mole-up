@@ -465,11 +465,12 @@ fn pieces(sim: &Sim, owner: Owner) -> Vec<Piece> {
 fn storm(storm: wars_tools::Storm) -> Storm {
     let place = |(at, much): (Vector, f32)| (at.to_array(), much);
     Storm {
+        kind: storm.kind,
         at: storm.at.to_array(),
         cloud: storm.cloud,
-        rain: storm.rain,
+        falls: storm.falls,
         bolt: storm.bolt.map(place),
-        tornado: storm.tornado.map(place),
+        wind: storm.wind.map(place),
     }
 }
 

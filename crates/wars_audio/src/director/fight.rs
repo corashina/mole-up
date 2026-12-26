@@ -38,6 +38,8 @@ pub enum Missile {
     BowlingBall,
     FryingPan,
     TennisBall,
+    /// A ball of ice from a cloud. Five land within a second.
+    Hailstone,
     Firework,
     /// Somebody's own chair or table, out of the vacuum cleaner or the slingshot.
     Furniture,
@@ -58,6 +60,7 @@ impl Missile {
             Self::BowlingBall => (Sound::BallHits, false),
             Self::FryingPan => (Sound::PanHits, false),
             Self::TennisBall => (Sound::TennisBounces, false),
+            Self::Hailstone => (Sound::RoofTile, false),
             Self::Firework => (Sound::RocketBangs, false),
             Self::Furniture => (Sound::MachineBreaks, false),
         }

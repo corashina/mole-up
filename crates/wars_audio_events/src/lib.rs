@@ -370,6 +370,7 @@ fn missile(kind: MissileKind) -> Missile {
         MissileKind::Potato => Missile::Potato,
         MissileKind::Stone => Missile::Boulder,
         MissileKind::TennisBall => Missile::TennisBall,
+        MissileKind::Hailstone => Missile::Hailstone,
         MissileKind::Furniture(_) => Missile::Furniture,
         MissileKind::Piano => Missile::Piano,
         MissileKind::Bathtub => Missile::Bathtub,

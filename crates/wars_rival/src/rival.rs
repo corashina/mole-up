@@ -812,8 +812,8 @@ impl Rival {
                 let walls = scene.targets.iter().filter(|t| (1.0..5.0).contains(&t.y));
                 walls.map(|t| (t.distance(corner), *t)).collect()
             }
-            // The tornado walks past the whole front, so it matters only how deep it goes.
-            Item::Storm => {
+            // Wind and ice reach the whole house, so the middle of it is best.
+            _ if item.storm().is_some() => {
                 let middle = |t: &Vec3| Vec3::new(t.x, 0.0, 0.0).length();
                 scene.targets.iter().map(|t| (middle(t), *t)).collect()
             }

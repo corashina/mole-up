@@ -63,7 +63,8 @@ fn use_once(house: usize, item: Item, target: Vec3) -> Outcome {
     fight.fire(YOU, hold);
     fight.run(match item {
         Item::Moles => 45.0,
-        Item::Goats | Item::Crane | Item::Storm => 40.0,
+        Item::Goats | Item::Crane => 40.0,
+        _ if item.storm().is_some() => 40.0,
         Item::WaterTruck | Item::Plane => 25.0,
         _ => 15.0,
     });
@@ -232,6 +233,9 @@ fn nothing_that_breaks_houses_is_ever_wasted() {
         (Item::Moles, 0.05),
         (Item::WaterTruck, 0.05),
         (Item::Storm, 0.03),
+        (Item::Cyclone, 0.03),
+        (Item::Thundercloud, 0.01),
+        (Item::Hail, 0.01),
         (Item::Crane, 0.005),
         (Item::Plane, 0.005),
         (Item::FryingPan, 0.001),

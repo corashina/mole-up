@@ -315,6 +315,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Shard => MissileKind::Shard,
         Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
+        Load::Hailstone => MissileKind::Hailstone,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }

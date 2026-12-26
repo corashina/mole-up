@@ -2,7 +2,7 @@
 //! but nobody has to call them.
 
 use glam::Vec3;
-use wars_core::Owner;
+use wars_core::{Owner, StormKind};
 use wars_render::Storm;
 use wars_sim::STEP;
 
@@ -58,11 +58,12 @@ fn storm(side: f32, age: f32) -> Storm {
         + Vec3::X * 6.6 * (2.0 * share - 1.0)
         + Vec3::Z * 1.1 * ((share * 2.0 - 1.0) * std::f32::consts::PI * 1.5).sin();
     Storm {
+        kind: StormKind::Tornado,
         at: middle.to_array(),
         cloud: grows(0.0, RAINS).min(1.0 - grows(to, ENDS - to)),
-        rain: grows(RAINS, 1.5).min(1.0 - grows(to, 2.5)),
+        falls: grows(RAINS, 1.5).min(1.0 - grows(to, 2.5)),
         bolt: bolt.filter(|(_, since)| *since < 0.3),
-        tornado: (funnel > 0.0).then(|| (foot.to_array(), funnel)),
+        wind: (funnel > 0.0).then(|| (foot.to_array(), funnel)),
     }
 }
 
@@ -78,7 +79,7 @@ mod tests {
         for _ in 0..(ENDS / STEP) as u32 + 2 {
             for storm in sky.storms() {
                 bolts += u32::from(storm.bolt.is_some());
-                turns += u32::from(storm.tornado.is_some_and(|t| t.1 == 1.0));
+                turns += u32::from(storm.wind.is_some_and(|t| t.1 == 1.0));
                 assert!(storm.at[2] < 0.0);
             }
             sky.step();

@@ -13,7 +13,7 @@
 use std::f32::consts::{PI, TAU};
 
 use wars_core::Owner;
-pub use wars_core::{BurstKind, Parcel, Who};
+pub use wars_core::{BurstKind, Parcel, StormKind, Who};
 
 pub mod aim;
 mod animals;

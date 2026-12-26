@@ -215,6 +215,23 @@ fn foot(m: &mut Mesh) {
     }
 }
 
+/// A lump of ice, for a hail cloud. The origin is the middle.
+pub fn hailstone() -> Mesh {
+    let mut m = Mesh::new();
+    let ice = p::CLOUD.mix(p::PIPE_WATER, 0.25);
+    let start = m.vertices.len();
+    let shiny = Surface::new(ice, crate::Material::Shiny);
+    m.ball(Vec3::ZERO, Vec3::splat(0.17), Quat::IDENTITY, 4, shiny);
+    // Lumps, so that one sees it turn.
+    m.bend_from(start, |at| {
+        let k = 1.0
+            + 0.14 * (at.x * 31.0).sin() * (at.z * 27.0 + 1.0).cos()
+            + 0.08 * (at.y * 40.0).sin();
+        at * k
+    });
+    m
+}
+
 /// One moment of a storm. All places are on the plot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Moment {
