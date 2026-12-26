@@ -1,5 +1,5 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
-//! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
+//! Shows how long fights take and who wins. The quick tests in `tests/rules/fight.rs` use the damage
 //! that this measures.
 //! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools> | +<tools>]
 //!

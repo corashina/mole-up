@@ -2,6 +2,7 @@
   "downloadKB": 3000,
   "firstFrameMs": 3000,
   "largestHouseMs": 3000,
+  "nextHouseMs": 300,
   "frameWorkP95Ms": 8,
   "frameWorkMaxMs": 33,
   "drawCalls": 100

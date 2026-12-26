@@ -53,8 +53,8 @@ pub(crate) struct Page {
     pub house: usize,
     /// Set until the fight can be seen.
     pub loading: Option<Loading>,
-    /// The fight that the player looks at in a menu gets ready before they start it. With its
-    /// place in the campaign, and that of the house whose sky it has.
+    /// The fight that the player looks at in a menu, or will most likely pick, gets ready before they
+    /// start it. With its place in the campaign, and that of the house whose sky it has.
     pub ahead: Option<([usize; 2], Loading)>,
     /// The last fight that the player left, for the same reason.
     pub left: Option<(usize, Sim)>,
@@ -212,7 +212,7 @@ impl Page {
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();
-        } else if let Some(number) = self.menus.looks_at() {
+        } else if let Some(number) = self.menus.looks_at().or_else(|| self.likely_next()) {
             self.load_ahead(number);
         } else if !self.menus.is_paused() {
             if let Some(playing) = &mut self.playing
@@ -354,7 +354,20 @@ impl Page {
         self.loading = Some(loading);
     }
 
-    /// Gets a fight ready while the player looks at the neighbour in a menu.
+    /// The fight that the player most likely wants, while a menu hides the picture and they have
+    /// not said so. The one they looked at stays ready until they look at another.
+    fn likely_next(&self) -> Option<usize> {
+        if self.playing.is_some() {
+            return None;
+        }
+        match &self.ahead {
+            Some(([number, _], _)) => Some(*number),
+            // The first picture and the shaders come first.
+            None => self.menus.next_house().filter(|_| self.view.ready()),
+        }
+    }
+
+    /// Gets a fight ready while the player is in a menu.
     fn load_ahead(&mut self, number: usize) {
         let mut ahead = self.begin(number);
         self.load_for(&mut ahead, number, LOAD_AHEAD_MS);

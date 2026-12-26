@@ -1,6 +1,6 @@
 //! Bad weather by phone, on two real houses.
 
-mod common;
+use crate::common;
 
 use common::{Fight, THEM, YOU};
 use wars_tools::{Event, Item, Moment, Order, Readiness, Refusal, STEP, Storm, Tool, Vec3};

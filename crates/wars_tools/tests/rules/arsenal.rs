@@ -1,6 +1,6 @@
 //! Every tool against every house: what one use of it does, wherever a player may aim.
 
-mod common;
+use crate::common;
 
 use std::sync::{
     Mutex,
@@ -146,7 +146,7 @@ fn each<T: Sync>(jobs: &[T], work: impl Fn(&T) + Sync) {
 }
 
 /// Prints the damage of one use in percent, the rooms that fell and the hits, for the balance:
-/// `ITEM=moles,crane cargo test -p wars_tools --test arsenal table -- --ignored --nocapture`
+/// `ITEM=moles,crane cargo test -p wars_tools --test rules arsenal::table -- --ignored --nocapture`
 #[test]
 #[ignore = "takes four minutes and only prints"]
 fn table() {
@@ -184,7 +184,7 @@ fn table() {
 
 /// Prints how much of a house every machine that fires by itself breaks in a minute, at places of
 /// its own choice. The more it costs, the more it should break:
-/// `cargo test --release -p wars_tools --test arsenal minute -- --ignored --nocapture`
+/// `cargo test --release -p wars_tools --test rules arsenal::minute -- --ignored --nocapture`
 #[test]
 #[ignore = "takes a minute and only prints"]
 fn minute() {
