@@ -43,8 +43,6 @@ test("the game draws the garden and keeps running", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 180 });
   await startFight(page, { draw: true });
   await page.waitForFunction(() => window.gameState().drawn);
-  // Each fight has a weather of its own, and the sky is not always blue.
-  await page.evaluate(() => window.chooseWeather("sunny"));
   await runs(page, 5);
   const [red, green, blue, alpha] = await pixel(page);
   expect(alpha, "the canvas was drawn").toBe(255);
