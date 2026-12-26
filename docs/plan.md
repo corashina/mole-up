@@ -44,17 +44,15 @@ You and your neighbour can't stand each other. Destroy their house before they d
 
 ## 2. One fight, start to finish
 
-1. **Look.** A short scene shows why the war begins **[T]**: the street, a word from the neighbour, and a rock through your window. Space, E or a click skips it **[C]**. Then you stand behind your house, at the back of the garden **[T]**.
-2. **Set up.** Your machines wait in an open shed there. You carry them to the front garden one by one, and put them down where they aim at the other house **[T]**. The neighbour does the same.
+1. **Look.** You stand in your garden. You see both houses and the neighbour behind the fence.
+2. **Set up.** You place machines in your garden. The neighbour does the same.
 3. **Attack.** You throw, aim and phone. Damage earns coins at once.
 4. **Defend.** You hear a warning, step aside, repair the house or place a shield.
 5. **Break.** Rooms crack, creak and fall one after the other.
 6. **End.** The house that loses 70% first has lost. You watch the last fall, then you get your coins.
 
 Rules that follow from this **[C]**
-- The battle begins when you attack, or when everything of yours stands in the front garden. Whoever waits has 20 seconds, and 14 more for each machine. Until then the neighbour does not attack.
-- People carry a machine over their head and walk at three quarters of their usual speed. Whoever falls over drops it. A machine works, and can break, once it stands in the front garden.
-- After "start again" there is no scene.
+- The neighbour does not attack in the first 10 seconds.
 - "Destroyed" counts fallen parts by weight, for each house separately. Repairs don't lower the number.
 - If both houses pass 70% in the same fall, you win.
 - After a knock-down of 3 seconds, a person can't be knocked over again for 3 seconds.

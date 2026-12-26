@@ -11,7 +11,6 @@
 //! `tests/fight.rs` plays whole fights and shows how everything fits together.
 
 mod animals;
-mod carry;
 mod character;
 mod math;
 mod mind;

@@ -34,7 +34,6 @@ pub fn task(task: Task) -> &'static str {
     match task {
         Task::Waits => "Waits for you",
         Task::Down => "Knocked over",
-        Task::Ready => "Ready to attack",
         Task::Does(Order::Attack(Tool::Rocks)) => "Throws rocks",
         Task::Does(Order::Attack(Tool::Item(Item::Slingshot))) => "Shoots",
         Task::Does(Order::Attack(with)) if with.marks() => "Makes the call",

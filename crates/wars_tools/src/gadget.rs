@@ -345,8 +345,6 @@ impl Body {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Readiness {
     Ready,
-    /// Nobody has carried it to the front garden yet. [`Tools`](crate::Tools) says this by itself.
-    Stowed,
     /// There is nothing in it to shoot. See [`crate::Supply`].
     Empty,
     /// Nobody has switched it on.

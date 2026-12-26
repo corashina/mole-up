@@ -19,11 +19,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Stuck => facts.stuck,
         Lesson::Prop => facts.cracking.is_some(),
         // Walking goes first. Whoever throws from where they stand still hears about the rest.
-        Lesson::Walk => true,
-        Lesson::Fetch => facts.in_shed.is_some() && !facts.carries_machine,
-        Lesson::SetUp => facts.carries_machine,
-        Lesson::Front => facts.behind_house && !facts.carries_machine,
-        Lesson::Throw => !facts.behind_house,
+        Lesson::Walk | Lesson::Throw => true,
         Lesson::Damage => can_throw,
         Lesson::Fix => can_throw && facts.catapult_broken,
         Lesson::Planks => can_throw && facts.hole.is_some() && facts.planks > 0,
@@ -58,9 +54,6 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Stuck => facts.just(Deed::WentHome),
         Lesson::Prop => facts.just(Deed::Propped),
         Lesson::Walk => facts.turned > TURNED && facts.walked > WALKED,
-        Lesson::Fetch => facts.carries_machine,
-        Lesson::SetUp => facts.just(Deed::SetUp),
-        Lesson::Front => !facts.behind_house && facts.walked > 0.0,
         Lesson::Throw => facts.just(Deed::HitHouse),
         Lesson::Fix => facts.just(Deed::Fixed),
         Lesson::Planks => facts.just(Deed::Nailed),
@@ -84,7 +77,6 @@ pub fn needs_no_card(lesson: Lesson, facts: &Facts) -> bool {
 pub fn still_wanted(lesson: Lesson, facts: &Facts) -> bool {
     match lesson {
         Lesson::Stuck => facts.stuck,
-        Lesson::SetUp => facts.carries_machine,
         Lesson::Prop => facts.cracking.is_some(),
         Lesson::Fix => facts.catapult_broken,
         Lesson::Planks => facts.hole.is_some() && facts.planks > 0,
@@ -112,8 +104,6 @@ pub fn can_wait(lesson: Lesson) -> bool {
     matches!(
         lesson,
         Lesson::Walk
-            | Lesson::Fetch
-            | Lesson::Front
             | Lesson::Fix
             | Lesson::Planks
             | Lesson::Pile
@@ -127,9 +117,6 @@ pub fn can_wait(lesson: Lesson) -> bool {
 /// Where the arrow of a card points, if it has one.
 pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
     match lesson {
-        Lesson::Fetch => facts.in_shed,
-        Lesson::SetUp => facts.its_place,
-        Lesson::Front => Some(facts.front),
         Lesson::Throw | Lesson::Phone | Lesson::Ask => Some(facts.their_house),
         Lesson::Load | Lesson::Fix => Some(facts.catapult),
         Lesson::Stones => facts.stone,

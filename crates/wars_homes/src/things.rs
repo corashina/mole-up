@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use glam::Vec3;
 use wars_art::garden::hedge;
 use wars_art::house::kit::{blossom, noise};
-use wars_art::mesh::{Material, Mesh, Surface};
+use wars_art::mesh::Mesh;
 use wars_art::palette::{self as p, Rgb};
 
 use crate::furniture::{bale, wheel};
@@ -1398,65 +1398,4 @@ pub fn driveway(w: f32, d: f32) -> Mesh {
         }
     }
     s.done()
-}
-
-/// An open shed for the machines, `size` along x and z, with its open side to the front. `roof` is
-/// the colour of the house.
-pub fn tool_shed([w, d]: [f32; 2], roof: Rgb) -> Mesh {
-    let (x, z) = (w * 0.5, d * 0.5);
-    let planks = Surface::new(p::WOOD_LIGHT.mix(p::PAPER, 0.25), Material::Boards);
-    let beam = pole(p::WOOD_DARK);
-    let (back, front) = (1.95, 2.35);
-    let mut s = Shape::new().slab(v(0.0, back * 0.5, 0.05 - z), v(w, back, 0.08), planks);
-    for side in [-1.0, 1.0] {
-        // Low sides, so that you see from behind the house what waits inside.
-        s = s
-            .slab(
-                v(side * (x - 0.05), 0.55, -0.1),
-                v(0.07, 1.1, d - 0.3),
-                planks,
-            )
-            .stick(
-                v(side * (x - 0.07), -0.1, z - 0.1),
-                v(side * (x - 0.07), front - 0.05, z - 0.1),
-                0.13,
-                1.0,
-                beam,
-            );
-    }
-    // The roof falls to the back and reaches over the posts.
-    s.stick(
-        v(0.1 - x, front - 0.1, z - 0.1),
-        v(x - 0.1, front - 0.1, z - 0.1),
-        0.14,
-        1.0,
-        beam,
-    )
-    .then(|s| {
-        let (low, high) = (v(0.0, back, -z), v(0.0, front, z));
-        let along = v(x + 0.12, 0.0, 0.0);
-        let up = Vec3::Y * 0.09;
-        let top = [high - along, high + along, low + along, low - along];
-        let t = top.map(|p| p + up);
-        let r = Surface::new(roof, Material::Tiles);
-        let edge = paint(roof.mix(p::INK, 0.25));
-        s.panel(t, r)
-            .panel([top[3], top[2], top[1], top[0]], planks)
-            .panel([top[0], top[1], t[1], t[0]], edge)
-            .panel([top[1], top[2], t[2], t[1]], edge)
-            .panel([top[2], top[3], t[3], t[2]], edge)
-            .panel([top[3], top[0], t[0], t[3]], edge)
-    })
-    // A sign, so that nobody walks past it.
-    .slab(
-        v(0.0, front - 0.12, z + 0.02),
-        v(1.3, 0.34, 0.05),
-        paint(p::TRIM_CREAM),
-    )
-    .slab(
-        v(0.0, front - 0.12, z + 0.05),
-        v(0.9, 0.06, 0.02),
-        paint(p::DOOR_RED),
-    )
-    .done()
 }

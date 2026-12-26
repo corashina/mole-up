@@ -23,7 +23,7 @@ pub fn solid(of: &wars_homes::Solid) -> Solid {
 /// Your machines and shields. You walk through the one that you hold, or you could not get behind it.
 pub fn machines(tools: &Tools) -> impl Iterator<Item = Solid> + '_ {
     let you = Owner::You;
-    let held = tools.holds(you).or(tools.moves(you));
+    let held = tools.holds(you);
     let catapult =
         (tools.kit(you).has(Item::Catapult) && held != Some(Item::Catapult)).then(|| {
             let catapult = tools.catapult(you);

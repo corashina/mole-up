@@ -19,7 +19,7 @@ use wars_art::house::Crook;
 use wars_art::mesh::{Grain, Material, Mesh, Surface};
 use wars_art::palette::{self as p, Rgb};
 use wars_art::shader::Mood;
-use wars_levels::{Axis, House, Shed};
+use wars_levels::{Axis, House};
 
 use crate::furniture::*;
 use crate::rooms::{Den, railing};
@@ -192,20 +192,7 @@ pub fn home(house: &House) -> Home {
         "grand_mansion" => mansion::grand_mansion(house),
         _ => Home::default(),
     };
-    let shed = house.shed();
-    home.things.push(Thing {
-        mesh: tool_shed(
-            Shed::SIZE,
-            home.coats.first().map_or(p::ROOF_SEA, |c| c.roof.0),
-        ),
-        at: shed.middle,
-        yaw: 0.0,
-    });
     let clear = &mut home.grounds.clear;
-    // Nothing grows between the shed and the house, where people carry their machines out.
-    let [west, back, east, _] = house.outline();
-    let [x0, z0, x1, _] = shed.footprint();
-    clear.push([x0.min(west), z0, x1.max(east), back]);
     clear.extend(house.footprints());
     for t in &home.things {
         let (lo, hi) = t.mesh.bounds().unwrap_or_default();
