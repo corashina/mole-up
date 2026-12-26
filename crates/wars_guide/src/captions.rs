@@ -139,7 +139,7 @@ impl Captions {
                     (StormKind::Thunder, Moment::Fires) => "Lightning strikes",
                     (_, Moment::Fires) => "A gust howls",
                     (StormKind::Tornado, Moment::Works) => "A tornado roars",
-                    (StormKind::Cyclone, Moment::Works) => "A cyclone roars",
+                    (StormKind::Cyclone, Moment::Works) => "A cyclone roars. Find a roof!",
                     (_, Moment::Works) => "Hail begins to fall",
                     (_, Moment::Stopped | Moment::Ends) => "The cloud moves away",
                     _ => return,
