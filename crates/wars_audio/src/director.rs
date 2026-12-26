@@ -603,7 +603,10 @@ impl Director {
             let mut voice = self.place(sound, at, level);
             voice.rate = pitch;
             // A storm goes on for so long that warnings need room in it.
-            if matches!(sound, Sound::Rain | Sound::Tornado) {
+            if matches!(
+                sound,
+                Sound::Rain | Sound::Hail | Sound::Tornado | Sound::Cyclone
+            ) {
                 voice.gain *= 1.0 - self.hush;
             }
             // Only a plane is fast enough for its pitch to change.

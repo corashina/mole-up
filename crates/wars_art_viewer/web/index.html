@@ -41,7 +41,7 @@ import init, { Viewer } from "./wars_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
   const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "Everybody", family: "Your family", hands: "Your hands", garden: "Your garden", room: "Your room", storm: "Storms" };
-  const skies = { theirs: "Storm over theirs", yours: "Storm over yours" };
+  const skies = { tornado: "Tornado", thunder: "Thundercloud", hail: "Hail cloud", cyclone: "Cyclone", over: "Over your house", ahead: "Skip 5 s", clear: "Clear sky" };
   const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", corner: "Dig under a corner", both: "Dig under both houses", rebuild: "Rebuild" };
   const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", blast: "Blow up", alert: "Fists up", point: "Point" };
   const holds = { rock: "Rock", gnome: "Gnome", ball: "Bowling ball", pan: "Frying pan", hose: "Hose", blower: "Leaf blower", vacuum: "Vacuum cleaner", phone: "Phone", plank: "Plank", hammer: "Hammer" };
@@ -67,8 +67,19 @@ import init, { Viewer } from "./wars_art_viewer.js";
       history.replaceState(null, "", "#" + key);
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, () => show(k))]);
-    const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds, ...skies }).map(([k, l]) => [k, button($("acts"), l, () => act(k))]);
-    const act = (k) => k === "rebuild" ? v.rebuild() : k in skies ? v.storm(k === "yours", 0) : v.act(k);
+    const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds, ...skies }).map(([k, l]) => [k, button($("acts"), l, (b) => act(k, b))]);
+    // The kind of the last storm, when it was called, and over whose house.
+    let storm = null, yours = false;
+    const sky = (k, b) => {
+      const now = performance.now() / 1000;
+      if (k === "over") b.setAttribute("aria-pressed", yours = !yours);
+      if (k === "over" && storm) v.storm(!yours, storm.kind, -1);
+      if (k === "clear") { v.storm(false, "", -1); v.storm(true, "", -1); storm = null; }
+      if (k === "ahead" && storm) storm.at -= 5;
+      if (!["over", "ahead", "clear"].includes(k)) storm = { kind: k, at: now };
+      if (storm) v.storm(yours, storm.kind, now - storm.at);
+    };
+    const act = (k, b) => k === "rebuild" ? v.rebuild() : k in skies ? sky(k, b) : v.act(k);
     const who = people.map((l, i) => button($("people"), l, () => invite(i)));
     const invite = (i) => {
       v.invite(i);

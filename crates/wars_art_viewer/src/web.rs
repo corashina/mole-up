@@ -117,10 +117,11 @@ impl Viewer {
     }
 
     /// Shows a storm as it is some seconds after the call: over the neighbour's house, or over
-    /// yours. Below 0 it ends.
-    pub fn storm(&mut self, yours: bool, age: f32) {
+    /// yours. The kinds are "tornado", "thunder", "hail" and "cyclone". Below 0 it ends.
+    pub fn storm(&mut self, yours: bool, kind: &str, age: f32) {
         let over = if yours { Owner::You } else { Owner::Neighbour };
-        self.fight.sky.storm(over, (age >= 0.0).then_some(age));
+        let storm = (crate::sky::find(kind), age);
+        self.fight.sky.storm(over, (age >= 0.0).then_some(storm));
     }
 
     /// Triangles and draw calls of the last frame.

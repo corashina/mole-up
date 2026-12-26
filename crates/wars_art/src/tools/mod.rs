@@ -7,6 +7,7 @@
 pub mod arms;
 pub mod calls;
 pub mod catapult;
+pub mod cyclone;
 pub mod drops;
 pub mod garden;
 pub mod hands;
@@ -108,6 +109,7 @@ fn nail(m: &mut Mesh, at: Vec3, out: Vec3) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wars_core::StormKind;
 
     /// Everything here is on screen together with two houses, two gardens and two people.
     #[test]
@@ -166,7 +168,11 @@ mod tests {
             ("vacuum", house::vacuum(), 1_400),
             ("washer", house::washer(), 1_600),
             ("magnet", house::magnet(), 1_900),
-            ("storm", storm::build(), 1_200),
+            ("tornado", storm::build(StormKind::Tornado), 1_450),
+            ("thundercloud", storm::build(StormKind::Thunder), 1_450),
+            ("hail cloud", storm::build(StormKind::Hail), 1_450),
+            ("cyclone", storm::build(StormKind::Cyclone), 1_450),
+            ("hailstone", storm::hailstone(), 100),
         ];
         for (name, mesh, most) in all {
             let n = mesh.triangle_count();

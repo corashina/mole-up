@@ -1,4 +1,4 @@
-use wars_core::Parcel;
+use wars_core::{Parcel, StormKind};
 
 use crate::{Supply, Tool};
 
@@ -87,8 +87,11 @@ pub enum Item {
     Dog,
     Goats,
     Bees,
-    /// Rain, lightning and a tornado over the other house.
+    /// Bad weather over the other house. See `calls/storm.rs`. This one is the tornado.
     Storm,
+    Thundercloud,
+    Hail,
+    Cyclone,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -122,6 +125,9 @@ impl Item {
         Self::Goats,
         Self::Bees,
         Self::Storm,
+        Self::Thundercloud,
+        Self::Hail,
+        Self::Cyclone,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -131,7 +137,14 @@ impl Item {
         match self {
             Self::Catapult | Self::TennisMachine | Self::Washer | Self::Magnet => Way::Machine,
             Self::Vacuum => Way::Hand,
-            Self::Plane | Self::Crane | Self::WaterTruck | Self::Pizza | Self::Storm => Way::Phone,
+            Self::Plane
+            | Self::Crane
+            | Self::WaterTruck
+            | Self::Pizza
+            | Self::Storm
+            | Self::Thundercloud
+            | Self::Hail
+            | Self::Cyclone => Way::Phone,
             Self::Slingshot | Self::Fireworks | Self::Lawnmower | Self::Cannon | Self::Laser => {
                 Way::Machine
             }
@@ -234,6 +247,9 @@ impl Item {
             Self::Goats => "goats",
             Self::Bees => "bees",
             Self::Storm => "storm",
+            Self::Thundercloud => "thundercloud",
+            Self::Hail => "hail",
+            Self::Cyclone => "cyclone",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -263,7 +279,8 @@ impl Item {
             | Self::Vacuum => 0,
             Self::Mattress => 5,
             Self::Mirror => 1,
-            Self::Moles | Self::Dog | Self::Goats | Self::Bees | Self::Storm => 0,
+            Self::Moles | Self::Dog | Self::Goats | Self::Bees => 0,
+            Self::Storm | Self::Thundercloud | Self::Hail | Self::Cyclone => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -278,6 +295,9 @@ impl Item {
             Self::WaterTruck => 240,
             Self::Pizza => 40,
             Self::Storm => 220,
+            Self::Thundercloud => 120,
+            Self::Hail => 150,
+            Self::Cyclone => 300,
             _ => 0,
         }
     }
@@ -311,9 +331,24 @@ impl Item {
             Self::Dog => "Dog",
             Self::Goats => "Goats",
             Self::Bees => "Bees",
-            Self::Storm => "Storm by phone",
+            Self::Storm => "Tornado by phone",
+            Self::Thundercloud => "Thundercloud",
+            Self::Hail => "Hail cloud",
+            Self::Cyclone => "Cyclone",
             #[cfg(test)]
             Self::Crank => "Crank",
+        }
+    }
+
+    /// The weather that it brings, if it is a call to the weather service.
+    #[must_use]
+    pub fn storm(self) -> Option<StormKind> {
+        match self {
+            Self::Storm => Some(StormKind::Tornado),
+            Self::Thundercloud => Some(StormKind::Thunder),
+            Self::Hail => Some(StormKind::Hail),
+            Self::Cyclone => Some(StormKind::Cyclone),
+            _ => None,
         }
     }
 

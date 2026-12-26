@@ -31,7 +31,7 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 13] = [
+const LOADS: [(Load, MissileKind); 14] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
@@ -45,6 +45,7 @@ const LOADS: [(Load, MissileKind); 13] = [
     (Load::Rocket, MissileKind::Rocket),
     (Load::Mower, MissileKind::Mower),
     (Load::TennisBall, MissileKind::TennisBall),
+    (Load::Hailstone, MissileKind::Hailstone),
 ];
 
 fn kind(load: Load) -> MissileKind {

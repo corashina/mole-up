@@ -2,11 +2,12 @@
 //! [`wars_art::tools::storm`] have the shaders and the model.
 #![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec3, Vec4};
 use glow::HasContext;
 use wars_art::home::Home;
 use wars_art::tools::storm;
-use wars_art::weather::{DROPS, ROOFS};
+use wars_art::weather::{ROOFS, drops, motion};
+use wars_core::StormKind;
 
 use crate::dress::{Piece, PieceKind};
 use crate::gl::Program;
@@ -15,16 +16,17 @@ use crate::tools::{Drawn, Shape};
 /// A storm over one house.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Storm {
+    pub kind: StormKind,
     /// The lawn below the middle of the cloud.
     pub at: [f32; 3],
     /// How far the cloud has gathered, from 0 to 1.
     pub cloud: f32,
-    /// How hard it rains below it, from 0 to 1.
-    pub rain: f32,
+    /// How hard it rains or hails below it, from 0 to 1.
+    pub falls: f32,
     /// Where the last bolt struck, and the seconds since then.
     pub bolt: Option<([f32; 3], f32)>,
-    /// Where the foot of the tornado is, and how much of it there is, from 0 to 1.
-    pub tornado: Option<([f32; 3], f32)>,
+    /// The foot of a tornado or the eye of a cyclone, and how much of it there is, from 0 to 1.
+    pub wind: Option<([f32; 3], f32)>,
 }
 
 impl Storm {
@@ -35,11 +37,11 @@ impl Storm {
             at: self.at.into(),
             cloud: self.cloud,
             bolt: self.bolt.map(place),
-            tornado: self.tornado.map(place),
+            wind: self.wind.map(place),
         };
         Drawn {
-            shape: Shape::Storm,
-            joints: storm::pose(&moment, clock),
+            shape: Shape::Storm(self.kind),
+            joints: storm::pose(self.kind, &moment, clock),
             // Its heaps come from farther away.
             ball: (
                 moment.at + Vec3::Y * storm::MIDDLE,
@@ -49,10 +51,36 @@ impl Storm {
     }
 }
 
+/// The same storm as a flat sheet that throws its shadow straight below it, wherever the sun is. The
+/// true shadow of something so high would fall far behind the house. `view` is the sun's.
+pub fn shade(storm: &Drawn, view: &Mat4) -> Drawn {
+    // Depth in the map grows along the sun's rays.
+    let depth = view.row(2);
+    let ray = depth.truncate().normalize_or(Vec3::NEG_Y);
+    // First flat onto the lawn, and then along the rays to just behind the eye of the map, where
+    // nothing can be in front of it.
+    let steep = depth.truncate().dot(ray);
+    let near = -0.97 - depth.w;
+    let column = |along: Vec3| (along - ray * depth.truncate().dot(along) / steep).extend(0.0);
+    let flat = Mat4::from_cols(
+        column(Vec3::X),
+        Vec4::ZERO,
+        column(Vec3::Z),
+        (ray * near / steep).extend(1.0),
+    );
+    Drawn {
+        shape: storm.shape,
+        joints: storm.joints.map(|joint| flat * joint),
+        ball: storm.ball,
+    }
+}
+
 /// Storms that one picture can have.
 const STORMS: usize = 2;
-/// Radius of the thick rain under a storm, and the height that it falls from, in metres.
+/// Radius of the thick rain under a storm in metres.
 const COLUMN: f32 = 5.6;
+/// The same for the wind of a tornado: from its calm middle to its end.
+const FUNNEL: [f32; 2] = [0.8, 2.4];
 /// The rooms of a house as a few boxes, and how much of a roof each still has.
 #[derive(Debug, Default)]
 pub struct Shelter {
@@ -172,13 +200,15 @@ pub struct Fall<'a> {
 fn counts(storms: &[Storm]) -> [u32; STORMS] {
     let mut end = 0;
     std::array::from_fn(|i| {
-        let rain = storms.get(i).map_or(0.0, |s| s.rain.clamp(0.0, 1.0));
-        end += (DROPS as f32 * rain).round() as u32;
+        end += storms.get(i).map_or(0, |s| {
+            let much = s.wind.map_or(s.falls, |(_, there)| there);
+            (drops(s.kind) as f32 * much.clamp(0.0, 1.0)).round() as u32
+        });
         end
     })
 }
 
-/// Draws the rain over the finished picture. Returns the number of drops, which are one
+/// Draws rain, ice and wind over the finished picture. Returns the number of drops, which are one
 /// triangle each. `empty` is a vertex array without buffers.
 pub fn fall(gl: &glow::Context, p: &Program, empty: glow::VertexArray, now: &Fall) -> u32 {
     let ends = counts(now.storms);
@@ -186,15 +216,23 @@ pub fn fall(gl: &glow::Context, p: &Program, empty: glow::VertexArray, now: &Fal
     if all == 0 {
         return 0;
     }
-    let mut storms = [0.0; 16];
-    for (column, storm) in storms.chunks_mut(4).zip(now.storms.iter().take(STORMS)) {
-        column.copy_from_slice(&[storm.at[0], storm.at[2], COLUMN, storm::BASE + 0.8]);
+    let mut storms = [[0.0; 4]; 4];
+    for (i, storm) in now.storms.iter().take(STORMS).enumerate() {
+        let ([calm, wide], high) = match storm.kind {
+            StormKind::Tornado => (FUNNEL, storm::BASE * 0.7),
+            // Above the roof, one sees the hole in the cloud through it.
+            StormKind::Cyclone => (StormKind::RING, storm::BASE * 0.7),
+            StormKind::Thunder | StormKind::Hail => ([0.0, COLUMN], storm::BASE + 0.8),
+        };
+        let [x, _, z] = storm.wind.map_or(storm.at, |(at, _)| at);
+        storms[i] = [x, z, wide, high];
+        storms[STORMS + i] = [motion(storm.kind), calm, 0.0, 0.0];
     }
     p.bind(gl, &[]);
     p.set(gl, "u_view_proj", &now.camera.to_cols_array());
     p.set(gl, "u_eye", &now.eye.extend(now.clock).to_array());
     p.set(gl, "u_ends", &[ends[0] as f32, 0.0, 0.0, 0.0]);
-    p.set(gl, "u_storms", &storms);
+    p.set(gl, "u_storms", storms.as_flattened());
     p.set(gl, "u_roofs", now.roofs.as_flattened());
     p.set(gl, "u_light", &now.light.to_array());
     // SAFETY: the vertex shader needs no buffers.
@@ -222,18 +260,49 @@ mod tests {
 
     const STORM: Storm = Storm {
         at: [0.0, 0.0, -12.0],
+        kind: StormKind::Thunder,
         cloud: 1.0,
-        rain: 1.0,
+        falls: 1.0,
         bolt: None,
-        tornado: None,
+        wind: None,
     };
 
     #[test]
-    fn two_storms_stay_within_its_share_of_the_picture() {
-        let drops = counts(&[STORM, STORM])[1];
-        let all = drops as usize + 2 * storm::build().triangle_count();
-        println!("{drops} drops, {all} triangles with two storms");
-        assert!(all <= 3_000, "{all}");
+    fn two_storms_stay_within_their_share_of_the_picture() {
+        let cost = StormKind::ALL.map(|kind| {
+            let drops = counts(&[Storm { kind, ..STORM }])[1];
+            let model = storm::build(kind);
+            let shade = storm::shade(kind).triangle_count();
+            let all = drops as usize + model.triangle_count();
+            println!(
+                "{kind:?}: {all} triangles, {drops} of them drops, and {shade} for its shadow"
+            );
+            assert!(shade <= 400, "{shade}");
+            all
+        });
+        // Two of the most expensive kind.
+        let most = 2 * cost.into_iter().max().unwrap();
+        assert!(most <= 3_000, "{most}");
+    }
+
+    #[test]
+    fn a_cloud_shades_what_is_right_below_it() {
+        let sun = Vec3::new(-0.52, 0.62, 0.59).normalize();
+        let view =
+            glam::camera::rh::proj::opengl::orthographic(-20.0, 20.0, -20.0, 20.0, -20.0, 20.0)
+                * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -sun, Vec3::Z);
+        let mut storm = STORM.drawn(0.0);
+        storm.joints[0] = Mat4::from_translation(Vec3::new(2.0, 15.0, -9.0));
+        let shade = view
+            * shade(&storm, &view).joints[0]
+                .transform_point3(Vec3::ZERO)
+                .extend(1.0);
+        let lawn = view * Vec4::new(2.0, 0.0, -9.0, 1.0);
+        assert!(
+            (shade - lawn).truncate().truncate().length() < 1e-4,
+            "{shade} {lawn}"
+        );
+        assert!(shade.z > -1.0 && shade.z < lawn.z, "{shade} {lawn}");
     }
 
     fn room(min: [f32; 3], max: [f32; 3]) -> Room {

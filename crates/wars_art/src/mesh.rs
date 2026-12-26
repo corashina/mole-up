@@ -112,7 +112,7 @@ impl Vertex {
         self.pos = to.to_array();
     }
 
-    fn set_normal(&mut self, n: Vec3) {
+    pub(crate) fn set_normal(&mut self, n: Vec3) {
         let n = (n.normalize_or(Vec3::Y) * 127.0).round();
         self.normal = [n.x as i8, n.y as i8, n.z as i8, 0];
     }

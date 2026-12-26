@@ -3,7 +3,7 @@
 use wars_art::palette::{self, Rgb};
 use wars_render::{Burst, Soil};
 use wars_sim::{Event, Sim, Vector, Who};
-use wars_tools::{Cloud as Lingering, Event as Used, Item, Moment};
+use wars_tools::{Cloud as Lingering, Event as Used, Item, Moment, StormKind};
 
 use crate::{animals, blasts};
 
@@ -157,13 +157,12 @@ fn of_tool(event: &Used) -> Option<Cloud> {
             ..
         } => (Burst::Crash(0.02), at),
         Used::Used {
-            item: Item::Storm,
-            moment,
-            at,
-            ..
-        } => match moment {
-            Moment::Fires => (Burst::Sparks, at),
-            Moment::Works | Moment::Stopped => (Burst::Crash(0.5), at),
+            item, moment, at, ..
+        } if let Some(kind) = item.storm() => match (kind, moment) {
+            (StormKind::Thunder, Moment::Fires) => (Burst::Sparks, at),
+            (StormKind::Tornado | StormKind::Cyclone, Moment::Works | Moment::Stopped) => {
+                (Burst::Crash(0.5), at)
+            }
             _ => return None,
         },
         Used::MachineHit { at, .. } | Used::MachineBroke { at, .. } | Used::Nailed { at, .. } => {

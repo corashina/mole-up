@@ -35,13 +35,22 @@ The triangles are from 9 places in 16 directions each, with the brick cottage an
 
 The sky and the light never change during a fight. `Frame::storms` adds what somebody ordered by phone, over one house. It shows at both levels.
 
-| Effect | Where | Cost |
-|---|---|---|
-| Rain under a cloud | `wars_art/src/weather.rs`, all from the number of the drop and the time | 110 triangles for each storm, 1 draw call |
-| No rain in a room with a roof | `roof` in the same shader, up to 8 boxes for each vertex | none that shows |
-| Cloud, bolt and tornado | `wars_art/src/tools/storm.rs`, no shadow | 1,190 triangles and 1 draw call for each storm |
+| Storm | How to tell it | Model | What moves below it |
+|---|---|---|---|
+| Tornado | rings that open up to a flat cloud | 1,368 triangles | 70 streaks of wind |
+| Thundercloud | high, nearly black, with a bolt | 1,293 | 110 streaks of rain |
+| Hail cloud | pale and icy, with icicles | 1,248 | 240 grains that jump on the lawn |
+| Cyclone | a flat spiral with a hole | 1,104 | 210 streaks of wind, none in the calm middle |
 
-A test in `wars_render/src/weather.rs` keeps two storms below 3,000 triangles.
+| Part | Where | Cost |
+|---|---|---|
+| Clouds, bolt and tornado | `wars_art/src/tools/storm.rs`, `cyclone.rs` | 1 draw call for each storm |
+| Rain, ice and wind | `wars_art/src/weather.rs`, all from the number of the drop and the time | 1 triangle for each drop, 1 draw call for all storms |
+| No rain in a room with a roof | `roof` in the same shader, up to 8 boxes for each vertex | none that shows |
+| Shadow on the house below | `shade` in `wars_render/src/weather.rs` | up to 352 triangles in 1 draw call into the shadow map for each storm |
+
+- The shadow falls straight down, whatever the sun does. With the sun of most houses the true one would miss the house by far. The hole of a cyclone leaves a spot of sun, so one sees where it is calm.
+- A test in `wars_render/src/weather.rs` keeps any two storms below 3,000 triangles.
 
 ## What kept it cheap
 
@@ -59,5 +68,5 @@ A test in `wars_render/src/weather.rs` keeps two storms below 3,000 triangles.
 4. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
 5. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
 6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
-7. Use `viewer.storm(false, 18)` for a storm over the neighbour's house 18 seconds after the call. `viewer.storm(false, -1)` ends it.
+7. Use `viewer.storm(false, "hail", 14)` for a hail cloud over the neighbour's house 14 seconds after the call. The other kinds are "tornado", "thunder" and "cyclone", and `true` takes your house. An age of -1 ends it.
 8. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.

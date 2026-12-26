@@ -1,4 +1,4 @@
-//! Bad weather that somebody orders by phone: rain, thunder and a tornado.
+//! Bad weather that somebody orders by phone: a thundercloud, hail, a tornado and a cyclone.
 
 use super::fight::{bubble, mode, whoosh};
 use super::loops::{add, air, turning};
@@ -50,6 +50,58 @@ pub fn rain(rng: &mut Rng) -> Vec<f32> {
     for _ in 0..60 {
         let (at, hz) = (rng.range(0.0, LENGTH - 0.05), rng.range(600.0, 1500.0));
         bubble(&mut b, at, hz, 0.03, rng.range(0.04, 0.14));
+    }
+    b
+}
+
+/// Small hail on a roof: "tk-tktk-tok-tk". Hard taps that one can almost count, with nothing between
+/// them, while rain is one soft hiss. Loops.
+pub fn hail(rng: &mut Rng) -> Vec<f32> {
+    const LENGTH: f32 = 2.4;
+    let mut b = silence(LENGTH);
+    // They stay away from the end, so that none is cut in half.
+    for _ in 0..115 {
+        let (at, hz) = (rng.range(0.0, LENGTH - 0.05), rng.range(480.0, 1250.0));
+        let gain = rng.range(0.25, 0.7);
+        let knock = [
+            mode(hz, 0.035, 1.0),
+            mode(hz * 2.6, 0.02, 0.6),
+            mode(hz * 4.3, 0.012, 0.35),
+        ];
+        strike(&mut b, at, &knock, gain);
+        let click = Biquad::band_pass(rng.range(2200.0, 3800.0), 0.9);
+        puff(&mut b, rng, at, click, 0.0003, 0.006, gain * 1.2);
+    }
+    // Some hit the gutter.
+    for _ in 0..12 {
+        let (at, hz) = (rng.range(0.0, LENGTH - 0.12), rng.range(1500.0, 2300.0));
+        let tin = [mode(hz, 0.09, 1.0), mode(hz * 1.52, 0.06, 0.5)];
+        strike(&mut b, at, &tin, rng.range(0.1, 0.2));
+    }
+    // Two at the same moment are no louder than one.
+    b.iter_mut().for_each(|s| *s = soft(*s * 1.6));
+    b
+}
+
+/// A ball of ice as big as a head lands: "TOK-krrsh". The roof is hollow, and the ice cracks.
+pub fn hailstone(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(0.32);
+    let hz = rng.range(520.0, 680.0);
+    let knock = [
+        mode(hz, 0.06, 1.0),
+        mode(hz * 2.2, 0.04, 0.6),
+        mode(hz * 3.7, 0.025, 0.35),
+    ];
+    strike(&mut b, 0.0, &knock, 0.9);
+    thump(&mut b, 0.0, 260.0, 105.0, 0.13, 0.9);
+    let crack = Biquad::band_pass(2600.0, 0.7);
+    puff(&mut b, rng, 0.0, crack, 0.0005, 0.03, 0.9);
+    // Splinters jump away, high and short, and later ones are smaller.
+    for i in 0..7 {
+        let at = 0.02 + 0.026 * i as f32 + rng.range(0.0, 0.02);
+        let hz = rng.range(2300.0, 4200.0);
+        let ice = [mode(hz, 0.035, 1.0), mode(hz * 1.47, 0.025, 0.5)];
+        strike(&mut b, at, &ice, 0.24 * 0.8_f32.powi(i));
     }
     b
 }
@@ -172,6 +224,92 @@ pub fn tornado_lands(rng: &mut Rng) -> Vec<f32> {
     let dust = Biquad::low_pass(1100.0, 0.7);
     puff(&mut b, rng, 0.24, dust, 0.01, 0.75, 1.6);
     fade_out(&mut b, 0.15);
+    b
+}
+
+/// A cyclone: a wide, deep wind that comes in slow waves, "hoooOOOooom". A tornado turns ten times
+/// as fast. Played twice at different speeds, the waves never come together. Loops.
+pub fn cyclone(rng: &mut Rng) -> Vec<f32> {
+    const LENGTH: f32 = 3.2;
+    let wave = |k: f32| 0.5 - 0.5 * (TAU * k).cos();
+    let mut b = swirl(rng, LENGTH, 0.7, |k| {
+        (170.0 * 2.0_f32.powf(wave(k)), 0.9 + 0.5 * wave(k))
+    });
+    // The wind howls around the corners of the house. It is only air, because a clear tone would be
+    // a house that groans.
+    let howl = swirl(rng, LENGTH, 4.5, |k| {
+        let bends = 0.12 * (TAU * 3.0 * k).sin();
+        let hz = 300.0 * 2.0_f32.powf(0.6 * wave(k - 0.12) + bends);
+        (hz, 0.5 + 0.5 * wave(k - 0.12))
+    });
+    add(&mut b, &howl, 1.0);
+    // Darker than any other wind here, and with a hum below it.
+    let mut dark = Biquad::low_pass(620.0, 0.7);
+    let mut wind = b.iter().cycle();
+    turning(LENGTH, |t| {
+        let hum: f32 = [(1.0, 1.0), (2.0, 0.7), (3.0, 0.4)]
+            .iter()
+            .map(|(n, gain)| (n * TAU * 55.0 * t).sin() * gain)
+            .sum();
+        dark.tick(*wind.next().unwrap_or(&0.0)) + hum * (0.08 + 0.04 * wave(t / LENGTH))
+    })
+}
+
+/// The ring of a cyclone closes around a house: "whooOOOM-ooom", a slow push and a softer one.
+pub fn cyclone_lands(rng: &mut Rng) -> Vec<f32> {
+    const LENGTH: f32 = 2.0;
+    let mut b = silence(LENGTH);
+    let mut wind = Biquad::band_pass(130.0, 0.9);
+    for (i, s) in b.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        let push = swell(t, 0.9) + 0.7 * swell(t - 0.65, 1.3);
+        if i % 32 == 0 {
+            wind.set_band_pass(130.0 + 420.0 * push, 0.9);
+        }
+        *s = wind.tick(rng.noise()) * push * 2.0;
+    }
+    Biquad::low_pass(800.0, 0.7).run(&mut b);
+    thump(&mut b, 0.36, 210.0, 52.0, 0.9, 0.9);
+    thump(&mut b, 1.15, 170.0, 46.0, 0.7, 0.5);
+    b.iter_mut().for_each(|s| *s = soft(*s));
+    fade_out(&mut b, 0.3);
+    b
+}
+
+/// Seconds from the start of [`crate::Sound::CycloneGust`] until it throws people over.
+pub const GUST_RISES: f32 = 1.2;
+
+/// A gust of the cyclone: "fweeeEEEE-WHOOMP". It climbs, so that everybody has time to find a roof,
+/// while everything that falls whistles down.
+pub fn cyclone_gust(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(GUST_RISES + 0.7);
+    let mut wind = Biquad::band_pass(400.0, 2.0);
+    for (i, s) in b.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        let k = (t / GUST_RISES).min(1.0);
+        if i % 32 == 0 {
+            wind.set_band_pass(400.0 * 4.5_f32.powf(k), 2.0);
+        }
+        let there = if t < GUST_RISES {
+            (t / 0.08).min(1.0) * (0.35 + 0.65 * k * k)
+        } else {
+            hit(t - GUST_RISES, 0.0, 0.5)
+        };
+        *s = wind.tick(rng.noise()) * there * 1.5;
+    }
+    slide(
+        &mut b,
+        0.0,
+        GUST_RISES,
+        (420.0, 1500.0),
+        &[0.4, 0.14, 0.05],
+        |k| 0.45 + 0.55 * k,
+    );
+    thump(&mut b, GUST_RISES, 300.0, 70.0, 0.5, 1.2);
+    let push = Biquad::low_pass(900.0, 0.7);
+    puff(&mut b, rng, GUST_RISES, push, 0.008, 0.6, 1.8);
+    b.iter_mut().for_each(|s| *s = soft(*s));
+    fade_out(&mut b, 0.2);
     b
 }
 

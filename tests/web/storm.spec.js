@@ -2,7 +2,7 @@ import { FIRST, checkFrameWork, drawNothing, expect, look, startTiming, state, s
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
 
-test("a storm by phone brings a tornado over the neighbour's house", async ({ page }) => {
+test("a tornado by phone walks over the neighbour's house", async ({ page }) => {
   test.setTimeout(150_000);
   await drawNothing(page);
   await steadyFrames(page);
@@ -17,10 +17,10 @@ test("a storm by phone brings a tornado over the neighbour's house", async ({ pa
   await expect.poll(() => state(page)).toMatchObject({ house: true, paused: false, drawn: true });
 
   await page.mouse.click(400, 300, { button: "right" });
-  await button(page, /^Storm by phone/).press("Enter");
+  await button(page, /^Tornado by phone/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
   await look(page, 0, 0.1);
-  await expect(page.locator(".phone")).toContainText("Let the storm walk there");
+  await expect(page.locator(".phone")).toContainText("Let the tornado walk there");
   await startTiming(page);
   await page.mouse.down();
   await expect.poll(async () => (await state(page)).storms).toBe(1);
