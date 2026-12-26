@@ -11,5 +11,6 @@ mod garden;
 mod house;
 mod houses;
 mod storm;
+mod support;
 mod tools;
 mod traffic;

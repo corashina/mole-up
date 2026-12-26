@@ -706,3 +706,44 @@ fn bees_in_the_net_are_quiet_until_they_are_thrown_back() {
     assert_eq!(fight.count(&[Sound::NetThrows], 0.0, 99.0), 1);
     assert!(fight.voices.contains_key(&Sound::Bees));
 }
+
+/// Whoever claps on every beat hears the whole tune, and only the drum says when.
+#[test]
+fn clapping_on_the_beat_plays_a_tune() {
+    let mut fight = Fight::with(0, Kit::new([Item::PartySpeaker]));
+    // Next to the houses, where no wall is in between.
+    for (person, z) in fight.people.iter_mut().zip([4.0, -4.0]) {
+        person.eye = Vector::new(0.0, 1.6, z);
+    }
+    fight.people[0].intent.tool = Tool::Item(Item::PartySpeaker);
+    fight.run(1.0);
+    let click = |fight: &mut Fight| {
+        fight.people[0].intent.fire = true;
+        fight.step();
+        fight.people[0].intent.fire = false;
+    };
+    click(&mut fight);
+    let start = fight.now();
+    for beat in 3..=13 {
+        // Some clicks come a little early and some a little late.
+        let off = if beat % 2 == 0 { 0.1 } else { -0.1 };
+        while fight.now() < start + f64::from(beat) * 0.6 + off {
+            fight.step();
+        }
+        click(&mut fight);
+    }
+    fight.run(1.0);
+    let heard = |sound: Sound| fight.plays.iter().filter(move |play| play.1 == sound);
+    let beats: Vec<f64> = heard(Sound::PartyBeat).map(|play| play.0 - start).collect();
+    // The last click comes before the last beat, so the last chord is there instead of the drum.
+    assert_eq!(beats.len(), 12);
+    for (n, at) in beats.iter().enumerate() {
+        assert!((at - 0.6 * (n + 1) as f64).abs() < 0.02, "beat {n} at {at}");
+    }
+    let tune: Vec<i32> = heard(Sound::PartyNote)
+        .map(|play| (play.2.rate.log2() * 12.0).round() as i32)
+        .collect();
+    assert_eq!(tune, [-3, 0, 2, 5, 2, -3, -2, 2, 0, 4]);
+    assert_eq!(heard(Sound::PartyEnds).count(), 1);
+    assert_eq!(heard(Sound::CueTick).count(), 0);
+}

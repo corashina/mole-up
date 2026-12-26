@@ -36,16 +36,16 @@ fn a_trampoline_sends_a_piano_back_at_the_right_moment() {
     assert!(hit.z < -7.0, "{hit}");
     assert_eq!(fight.sim.damage_share(YOU), 0.0);
     assert!(fight.sim.damage_share(THEM) > 0.0);
-    assert_eq!(fight.tools.block_coins(YOU), 25);
+    assert_eq!(fight.tools.earned(YOU), 25);
 
     let (fight, hit) = falls(MissileKind::Piano, 0.8);
     assert!((2.0..6.5).contains(&hit.z), "{hit}");
     assert_eq!(fight.sim.damage_share(YOU), 0.0);
-    assert_eq!(fight.tools.block_coins(YOU), 12);
+    assert_eq!(fight.tools.earned(YOU), 12);
 
     let (fight, _) = falls(MissileKind::Piano, 1.3);
     assert!(fight.sim.damage_share(YOU) > 0.0);
-    assert_eq!(fight.tools.block_coins(YOU), 0);
+    assert_eq!(fight.tools.earned(YOU), 0);
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn little_gnomes_go_back_together() {
     let (fight, _) = falls(MissileKind::Gnome, 0.3);
     let back = fight.landed.iter().filter(|at| at.z < -5.0).count();
     assert!(back >= 5, "{:?}", fight.landed);
-    assert!(fight.tools.block_coins(YOU) > 0);
+    assert!(fight.tools.earned(YOU) > 0);
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn a_net_catches_a_rock_and_throws_it_back() {
     fight.run(1.0);
     assert_eq!(fight.tools.caught(YOU), 1);
     assert!(fight.sim.flying().is_empty() && fight.landed.is_empty());
-    assert_eq!(fight.tools.block_coins(YOU), 2);
+    assert_eq!(fight.tools.earned(YOU), 2);
     fight.fire(YOU, 1.0);
     fight.run(3.0);
     assert_eq!(fight.tools.caught(YOU), 0);
@@ -195,13 +195,13 @@ fn a_rug_sends_a_mower_back_against_its_owner() {
     fight.run(12.0);
     assert_eq!(fight.sim.damage_share(YOU), 0.0);
     assert!(fight.sim.damage_share(THEM) > 0.0);
-    assert_eq!(fight.tools.block_coins(YOU), 10);
+    assert_eq!(fight.tools.earned(YOU), 10);
 
     let mut fight = mower_on_the_rug(true);
     fight.run(12.0);
     assert_eq!(fight.sim.damage_share(YOU), 0.0);
     assert_eq!(fight.sim.damage_share(THEM), 0.0);
-    assert_eq!(fight.tools.block_coins(YOU), 5);
+    assert_eq!(fight.tools.earned(YOU), 5);
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn a_bowling_ball_flies_back_from_the_rug() {
         "{:?}",
         fight.landed
     );
-    assert_eq!(fight.tools.block_coins(YOU), 10);
+    assert_eq!(fight.tools.earned(YOU), 10);
 }
 
 #[test]
@@ -261,5 +261,5 @@ fn a_cardboard_house_draws_shots_and_falls_apart() {
         fight.run(5.0);
     }
     assert!(fight.tools.decoy(YOU).is_none(), "{front} still stands");
-    assert_eq!(fight.tools.block_coins(YOU), 6);
+    assert_eq!(fight.tools.earned(YOU), 6);
 }

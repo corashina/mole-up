@@ -134,6 +134,7 @@ impl Character {
             likes: &[
                 ("dog", 0.95),
                 ("tennis_machine", 0.85),
+                ("remote_car", 0.6),
                 ("catapult", 0.7),
                 ("plane", 0.6),
             ],
@@ -165,6 +166,7 @@ impl Character {
                 ("hose", 0.8),
                 ("catapult", 0.9),
                 ("plane", 0.95),
+                ("barbecue", 0.6),
             ],
             cunning: 0.6,
             alertness: 0.85,
@@ -221,6 +223,7 @@ impl Character {
                 ("pizza", 0.6),
                 ("catapult", 0.8),
                 ("plane", 0.75),
+                ("party_speaker", 0.7),
             ],
             cunning: 0.45,
             call_pause: 95.0,

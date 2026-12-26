@@ -51,6 +51,8 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         // These wait until somebody wants to know.
         Lesson::Catch => facts.chosen == Some(Item::ButterflyNet),
         Lesson::Pull => facts.chosen == Some(Item::Rug),
+        Lesson::Cook => facts.chosen == Some(Item::Barbecue),
+        Lesson::Party => facts.chosen == Some(Item::PartySpeaker),
     }
 }
 
@@ -76,7 +78,9 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         | Lesson::Chores
         | Lesson::Block
         | Lesson::Catch
-        | Lesson::Pull => false,
+        | Lesson::Pull
+        | Lesson::Cook
+        | Lesson::Party => false,
     }
 }
 
@@ -147,6 +151,8 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         | Lesson::Block
         | Lesson::Catch
         | Lesson::Pull
+        | Lesson::Cook
+        | Lesson::Party
         | Lesson::Tools => None,
     }
 }

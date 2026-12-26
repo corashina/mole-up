@@ -212,3 +212,31 @@ fn a_leaf_blower_saves_you_from_a_rock() {
     }
     assert!(saved >= 1, "no rock went back");
 }
+
+#[test]
+fn nobody_walks_off_when_the_car_stops() {
+    let mut garden = Garden::new(Item::RemoteCar);
+    garden.intent.tool = Item::RemoteCar.held().expect("it has a remote control");
+    let click = |garden: &mut Garden| {
+        garden.intent.fire = true;
+        garden.wait(0.1);
+        garden.intent.fire = false;
+        garden.wait(0.1);
+    };
+    garden.wait(0.1);
+    let start = garden.fight.sim().person().feet;
+    let walked = |garden: &Garden| garden.fight.sim().person().feet.distance(start);
+    click(&mut garden);
+    garden.intent.forward = 1.0;
+    garden.wait(0.5);
+    // The second click stops the car, and the key is still down.
+    click(&mut garden);
+    garden.wait(0.5);
+    assert!(!garden.fight.tools().drives(YOU));
+    assert!(walked(&garden) < 0.1, "{}", walked(&garden));
+    garden.intent.forward = 0.0;
+    garden.wait(0.1);
+    garden.intent.forward = 1.0;
+    garden.wait(0.5);
+    assert!(walked(&garden) > 0.5, "{}", walked(&garden));
+}

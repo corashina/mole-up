@@ -9,7 +9,7 @@ use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
-use wars_art::palette::Rgb;
+use wars_art::palette::{self, Rgb};
 use wars_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
 use wars_art::sky::Sky;
 use wars_art::weather::{FALL_FRAGMENT, fall_vertex};
@@ -47,6 +47,10 @@ const FIELD_OF_VIEW: f32 = 1.2;
 const GLASS: f32 = 0.22;
 /// Metres from which on the haze begins, and how much the sun colours it.
 const HAZE: [f32; 2] = [9.0, 0.16];
+/// The eye in smoke: the density per metre of the haze around it, and how much of the sky is gone.
+const SMOKE: [f32; 2] = [0.17, 0.85];
+/// The shader begins with the haze so many metres later.
+const LATE: f32 = 6.0;
 const NEAR: f32 = 0.06;
 const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
@@ -167,6 +171,8 @@ pub struct Frame<'a> {
     pub rich: bool,
     /// How much time there is for painting clouds, from 0 to 1.
     pub clouds: f32,
+    /// How deep the eye is in thick smoke, from 0 to 1. One still sees dimly out. It costs nothing.
+    pub smoke: f32,
     /// Storms over one house each. Keep the same order from frame to frame.
     pub storms: &'a [Storm],
 }
@@ -189,6 +195,7 @@ impl Default for Frame<'_> {
             hands: None,
             rich: false,
             clouds: 1.0,
+            smoke: 0.0,
             storms: &[],
         }
     }
@@ -908,8 +915,21 @@ impl Renderer {
         let under = under(eye);
         let (garden, tunnel) = (self.mood, Mood::tunnel());
         let sky = [self.sky.air.top, self.sky.air.away].map(Rgb::linear);
+        let smoke = frame.smoke.clamp(0.0, 1.0) * (1.0 - under);
+        let grey = palette::HAIR_GREY.linear();
+        // At night it is as dim as what is around it.
+        let grey = grey.map(|c| c * (1.0 - 0.75 * self.sky.daylight.dark));
+        let thick = |[r, g, b, density]: [f32; 4]| {
+            let k = |from: f32, to: f32| from + (to - from) * smoke;
+            [
+                k(r, grey[0]),
+                k(g, grey[1]),
+                k(b, grey[2]),
+                k(density, SMOKE[0]),
+            ]
+        };
         let mood = Mood {
-            fog: garden.mix(tunnel, under).fog,
+            fog: thick(garden.mix(tunnel, under).fog),
             lamp: garden.mix(tunnel, under.max(0.25)).lamp,
             ..garden
         };
@@ -917,9 +937,15 @@ impl Renderer {
         let dark = self.sky.daylight.dark;
         self.painter.show(gl);
         let [toward, side] = self.sky.haze();
+        let toward = {
+            let [r, g, b, _] = thick([toward[0], toward[1], toward[2], 0.0]);
+            [r, g, b, toward[3]]
+        };
         let half = self.half;
         // What is near stays clear in daylight. A tunnel is dim from the eye on.
-        let [hazy, glow] = HAZE.map(|k| k * (1.0 - under));
+        let [hazy, glow] = HAZE.map(|k| k * (1.0 - under) * (1.0 - smoke));
+        // Smoke begins right at the eye, and the shader adds this to where it begins.
+        let hazy = hazy - LATE * smoke;
         let air = [hazy, glow, self.time, dark];
         let roofs = weather::roofs(self.houses.iter().map(|h| &h.shelter));
         let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
@@ -1045,7 +1071,8 @@ impl Renderer {
             self.solid.set(gl, "u_marks", &marks);
         }
 
-        if self.painter.begin(gl, &camera) {
+        let veil = [grey[0], grey[1], grey[2], SMOKE[1] * smoke];
+        if self.painter.begin(gl, &camera, veil) {
             self.fixed.draw_sky(gl);
             self.stats.draws += 1;
         }

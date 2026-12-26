@@ -1,11 +1,16 @@
 //! Turns what the tools show into models of the renderer.
 
-use wars_render::{Thing, ThingKind};
+use wars_render::{GRILL_SIDE, Thing, ThingKind};
 use wars_sim::{MissileKind, Sim, Vector};
 use wars_tools::{Model, Part};
 
 /// Each [`Model`] gets a line here, with its `ThingKind`.
 pub fn thing(part: &Part) -> Thing {
+    let mut position = part.at.to_array();
+    if part.model == Model::Grill {
+        // It turns about its feet, and lies on the edge of its kettle.
+        position[1] += GRILL_SIDE * part.roll.sin().abs();
+    }
     Thing {
         kind: match part.model {
             Model::Planks => ThingKind::Planks,
@@ -59,8 +64,17 @@ pub fn thing(part: &Part) -> Thing {
             Model::CardboardHouse => ThingKind::CardboardHouse,
             Model::CardboardTorn => ThingKind::CardboardTorn,
             Model::CardboardFolded => ThingKind::CardboardFolded,
+            Model::Grill => ThingKind::Grill,
+            Model::GrillFolded => ThingKind::GrillFolded,
+            Model::SausagePale => ThingKind::SausagePale,
+            Model::SausageGolden => ThingKind::SausageGolden,
+            Model::SausageBlack => ThingKind::SausageBlack,
+            Model::ToyCar => ThingKind::ToyCar,
+            Model::RemoteControl => ThingKind::RemoteControl,
+            Model::Plank => ThingKind::Plank,
+            Model::PartySpeaker => ThingKind::PartySpeaker,
         },
-        position: part.at.to_array(),
+        position,
         rotation: turned([part.yaw, part.pitch, part.roll]),
         stretch: part.stretch,
     }

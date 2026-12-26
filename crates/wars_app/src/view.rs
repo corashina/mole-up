@@ -14,7 +14,7 @@ use wars_render::{
 };
 use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, STEP, Sim, SoilMesh, Solid, Vector};
-use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
+use wars_tools::{CloudKind, Item, Load, Model, Part, Plane as Called, Threat, Tools, Weapon};
 
 use crate::family::{Shown, body};
 use crate::things::{flies, laid, thing};
@@ -33,6 +33,8 @@ const TOO_CLOSE: f32 = 0.6;
 const TALLEST: f32 = 2.0;
 /// Seconds for which the neighbour's arm follows a rock.
 const THROW: f32 = 0.6;
+/// Smoke around your eye gets thin when it has so many seconds left.
+const THINS: f32 = 0.8;
 
 /// What a picture needs to know besides the fight.
 #[derive(Clone, Copy, Debug)]
@@ -96,6 +98,8 @@ pub struct View {
     tumble: Tumble,
     /// Number of limp bodies in the last picture.
     limp: usize,
+    /// How deep your eye is in smoke, from 0 to 1.
+    smoke: f32,
 }
 
 impl View {
@@ -119,6 +123,7 @@ impl View {
             neighbour: Kind::Homeowner,
             tumble: Tumble::default(),
             limp: 0,
+            smoke: 0.0,
         })
     }
 
@@ -289,6 +294,8 @@ impl View {
             ],
         };
         let Sight { eye, look } = self.tumble.sight(sim, own, blend, moment.seconds);
+        let around = smoke_at(fight.tools(), eye);
+        self.smoke += (around - self.smoke) * (1.0 - (-4.0 * moment.seconds).exp());
         let them = Shown {
             who: Who::Neighbour,
             kind: self.neighbour,
@@ -399,6 +406,7 @@ impl View {
             hands: hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
             clouds: moment.clouds,
+            smoke: self.smoke,
             storms: &storms,
         })
     }
@@ -536,7 +544,9 @@ fn person(one: Shown, fight: &Fight, blend: f32) -> Person {
         Doing::Down => Action::Idle,
     };
     let throws = since_throw < THROW && matches!(action, Action::Aim | Action::Idle);
-    let (action, seconds) = if throws {
+    let (action, seconds) = if let Some(song) = fight.dances(who) {
+        (Action::Dance, song)
+    } else if throws {
         (Action::Throw, since_throw)
     } else if seen.doing == Doing::Resting {
         (action, nap(seen.seconds))
@@ -564,6 +574,14 @@ fn nap(seconds: f32) -> f32 {
     } else {
         LIES + (seconds - LIES) % WIGGLE
     }
+}
+
+/// How deep a place is in smoke, from 0 at its edge to 1.
+fn smoke_at(tools: &Tools, at: Vector) -> f32 {
+    let smokes = tools.clouds().iter();
+    let smokes = smokes.filter(|cloud| cloud.kind == CloudKind::Smoke && cloud.left > THINS);
+    let depth = smokes.map(|cloud| 1.0 - cloud.at.distance(at) / cloud.reach());
+    (depth.fold(0.0, f32::max) * 2.5).min(1.0)
 }
 
 /// Everything stiff that flies or stands on the plot for the fight.

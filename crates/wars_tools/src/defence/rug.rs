@@ -238,7 +238,7 @@ impl Gadget for Rug {
         self.lies.filter(|one| !one.pulled).map(|one| one.at)
     }
 
-    fn take_up(&mut self) {
+    fn use_key(&mut self) {
         self.lies = None;
     }
 

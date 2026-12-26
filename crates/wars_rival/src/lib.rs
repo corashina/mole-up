@@ -20,6 +20,7 @@ mod orders;
 mod rival;
 mod roster;
 mod scene;
+mod support;
 
 pub use character::Character;
 pub use nav::NavGrid;

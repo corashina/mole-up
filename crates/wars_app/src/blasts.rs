@@ -549,6 +549,30 @@ pub fn haze(kind: CloudKind) -> (&'static [Spray], u32) {
             ],
             16,
         ),
+        // From a black sausage. It hides whoever stands in it, so it is thicker than all the others.
+        CloudKind::Smoke => (
+            &[
+                Spray {
+                    colors: &[WHITE, palette::HAIR_GREY],
+                    size: [1.0, 1.5],
+                    out: 0.15,
+                    life: 3.2,
+                    cover: 0.97,
+                    ..WISP
+                },
+                // Large puffs show only from outside. These pass by an eye in the middle, see also
+                // `Frame::smoke`.
+                Spray {
+                    colors: &[palette::HAIR_GREY, WHITE],
+                    size: [0.4, 0.7],
+                    out: 0.15,
+                    life: 2.0,
+                    cover: 0.9,
+                    ..WISP
+                },
+            ],
+            15,
+        ),
         CloudKind::Embers => (
             &[
                 Spray {
@@ -586,12 +610,13 @@ pub fn haze(kind: CloudKind) -> (&'static [Spray], u32) {
 mod tests {
     use super::*;
 
-    const CLOUDS: [CloudKind; 5] = [
+    const CLOUDS: [CloudKind; 6] = [
         CloudKind::Stink,
         CloudKind::Pollen,
         CloudKind::Acid,
         CloudKind::Foam,
         CloudKind::Embers,
+        CloudKind::Smoke,
     ];
 
     fn sprays(kind: BurstKind) -> &'static [Spray] {

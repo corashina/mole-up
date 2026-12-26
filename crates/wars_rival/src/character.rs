@@ -165,4 +165,7 @@ const PLAYER: &[(&str, f32)] = &[
     ("butterfly_net", 0.5),
     ("rug", 0.5),
     ("cardboard_house", 0.4),
+    ("barbecue", 0.45),
+    ("remote_car", 0.45),
+    ("party_speaker", 0.5),
 ];

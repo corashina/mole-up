@@ -32,6 +32,8 @@ pub enum CloudKind {
     Foam,
     /// What a laser leaves behind. It eats walls slowly.
     Embers,
+    /// From a burnt sausage. Nobody can aim at whoever stands in it.
+    Smoke,
 }
 
 /// How a kind of cloud works.
@@ -51,6 +53,7 @@ impl CloudKind {
             Self::Acid => [1.2, 6.0, 0.45],
             Self::Foam => [2.8, 8.0, 0.0],
             Self::Embers => [0.9, 10.0, 0.22],
+            Self::Smoke => [2.4, 10.0, 0.0],
         };
         Nature {
             reach,
@@ -131,6 +134,12 @@ impl Clouds {
             at,
             left: seconds,
         });
+    }
+
+    /// Whether nobody can see this person.
+    pub fn hides(&self, person: &Person) -> bool {
+        let mut smoke = self.all.iter().filter(|one| one.kind == CloudKind::Smoke);
+        smoke.any(|cloud| cloud.holds(person))
     }
 
     /// Lets one step pass.

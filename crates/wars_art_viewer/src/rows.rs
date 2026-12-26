@@ -1,9 +1,10 @@
 //! Tools in a row on the lawn, for a close look.
 
-use crate::scenes::ARMS;
+use crate::scenes::{ARMS, hop};
 use glam::{Quat, Vec3};
+use std::f32::consts::{FRAC_PI_2, PI};
 use wars_art::tools::{arms, garden};
-use wars_render::{Carried, Kind, Thing, ThingKind, held_at};
+use wars_render::{Carried, GRILL_SIDE, Kind, Thing, ThingKind, held_at};
 
 fn thing(kind: ThingKind, x: f32, y: f32, z: f32, turn: Quat) -> Thing {
     Thing {
@@ -261,8 +262,50 @@ pub fn guard(clock: f32) -> Vec<Thing> {
     all
 }
 
+/// The barbecue with sausages of every kind, a car with its load, and what one carries.
+pub fn support(clock: f32) -> Vec<Thing> {
+    let turn = |a: f32| Quat::from_rotation_y(a);
+    let grate = 0.85;
+    let mut all = vec![
+        thing(ThingKind::GrillFolded, -2.2, 0.28, 0.5, turn(0.3)),
+        // One that fell over, and a car on its back.
+        thing(
+            ThingKind::Grill,
+            3.6,
+            GRILL_SIDE,
+            0.6,
+            turn(0.4) * Quat::from_rotation_z(-FRAC_PI_2),
+        ),
+        thing(
+            ThingKind::ToyCar,
+            2.0,
+            0.4,
+            -0.9,
+            turn(0.9) * Quat::from_rotation_z(PI),
+        ),
+        thing(ThingKind::ToyCar, -0.5, 0.0, -1.0, turn(0.9)),
+        thing(ThingKind::Plank, -0.38, 0.42, -0.9, turn(0.9)),
+        thing(ThingKind::RemoteControl, -1.5, 0.06, -0.9, turn(-0.4)),
+        Thing {
+            stretch: hop(clock),
+            ..thing(ThingKind::PartySpeaker, 0.7, 0.0, -0.9, turn(-0.2))
+        },
+    ];
+    let kinds = [
+        ThingKind::SausagePale,
+        ThingKind::SausageGolden,
+        ThingKind::SausageBlack,
+    ];
+    for (n, kind) in kinds.into_iter().enumerate() {
+        let x = n as f32 * 1.35 - 1.0;
+        all.push(thing(ThingKind::Grill, x, 0.0, 0.6, turn(0.2)));
+        all.push(thing(kind, x, grate, 0.6, turn(0.2)));
+    }
+    all
+}
+
 /// What somebody has in both hands who stands at `feet` and looks along +Z.
-pub fn carried(kind: Kind, what: Carried, feet: Vec3) -> Vec<Thing> {
+pub fn carried(kind: Kind, what: Carried, feet: Vec3, since: f32) -> Vec<Thing> {
     let Some((at, turn)) = held_at(kind, what) else {
         return Vec::new();
     };
@@ -276,6 +319,12 @@ pub fn carried(kind: Kind, what: Carried, feet: Vec3) -> Vec<Thing> {
         Carried::Net => vec![place(ThingKind::ButterflyNet, at, turn)],
         Carried::Rug => vec![place(ThingKind::RugRolled, at, turn)],
         Carried::Cardboard => vec![place(ThingKind::CardboardFolded, at, turn)],
+        Carried::Grill => vec![place(ThingKind::GrillFolded, at, turn)],
+        Carried::Remote => vec![place(ThingKind::RemoteControl, at, turn)],
+        Carried::Speaker => vec![Thing {
+            stretch: hop(since),
+            ..place(ThingKind::PartySpeaker, at, turn)
+        }],
         Carried::Cord => {
             let end = Vec3::new(0.0, 0.03, 1.3);
             let way = at - end;

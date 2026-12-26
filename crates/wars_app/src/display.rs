@@ -5,12 +5,12 @@ use wars_rival::Command;
 use wars_sim::{Sim, Who};
 use wars_tools::{
     Cargo, Item, JobKind, Parcel, Readiness, Refusal as Refused, Supply, Threat as Coming, Tool,
-    Use,
+    Tools, Use,
 };
 use wars_ui::family::{FamilyView, MOST, Member, Order, Task};
 use wars_ui::fight::{
-    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Named, Prompt, Refusal, Threat, ToolState,
-    ToolView,
+    Aim, FightView, HouseView, MAX_ARSENAL, MAX_THREATS, Mood, Named, Prompt, Refusal, Threat,
+    ToolState, ToolView,
 };
 use wars_ui::guide::Way;
 
@@ -74,6 +74,7 @@ impl Display {
                 down_s: sim.down(you),
                 cue: tools.cue(you),
                 leads_to: None,
+                mood: mood(tools),
             },
         }
     }
@@ -85,6 +86,19 @@ impl Display {
             ..self.view
         }
     }
+}
+
+/// What support tools do to the player now.
+fn mood(tools: &Tools) -> Option<Mood> {
+    let you = Owner::You;
+    if tools.dances(you) {
+        return Some(Mood::Dances);
+    }
+    if tools.hidden(you) {
+        return Some(Mood::Hidden);
+    }
+    let quick = tools.fed(you);
+    (quick > 0.0).then_some(Mood::Quick(quick))
 }
 
 /// Everything that the player has with them, and how many things that are.
@@ -172,6 +186,7 @@ fn prompt(sim: &Sim, offer: Use) -> Prompt {
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
         Use::TakeUp(item) => Prompt::TakeUp(item),
+        Use::Cook(does) => Prompt::Cook(does),
         Use::Take(thing) => Prompt::Take(named(sim, thing)),
         Use::Put(item) => Prompt::PutInto(item),
         Use::PutDown => Prompt::DropOrThrow,
@@ -274,6 +289,8 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::AnimalsRest => Refusal::AnimalsRest,
             Refused::NoWood => Refusal::NoWood,
             Refused::NoRoom => Refusal::NoRoom,
+            Refused::Raw => Refusal::Raw,
+            Refused::NotHeard => Refusal::NotHeard,
         }),
         _ => None,
     })

@@ -73,6 +73,13 @@ pub struct Lying {
     thrown: Option<f32>,
 }
 
+impl Lying {
+    /// A stone that is still rolling hits people. It is not theirs yet.
+    fn rests(&self) -> bool {
+        self.thrown.is_none_or(|since| since > BOUNCES.0)
+    }
+}
+
 /// What lies in one garden.
 #[derive(Clone, Debug)]
 pub(crate) struct Stock {
@@ -154,15 +161,39 @@ impl Stock {
     /// Takes one thing beside the person off the lawn. Returns what it was.
     pub fn pick_up(&mut self, feet: Vec3) -> Option<Lying> {
         let near = |one: &Lying| one.at.with_y(0.0).distance(feet.with_y(0.0)) < PICK_UP;
-        // A stone that is still rolling hits people. It is not theirs yet.
-        let rests = |one: &Lying| one.thrown.is_none_or(|since| since > BOUNCES.0);
-        let place = self.lying.iter().position(|one| near(one) && rests(one))?;
+        let place = self.lying.iter().position(|one| near(one) && one.rests())?;
         let one = self.lying.swap_remove(place);
         let left = &mut self.next[one.supply.index()];
         if over(*left) {
             *left = one.supply.turns_up();
         }
         Some(one)
+    }
+
+    /// Everything that lies still.
+    pub fn at_rest(&self) -> impl Iterator<Item = &Lying> {
+        self.lying.iter().filter(|one| one.rests())
+    }
+
+    /// The car of the other side takes this away.
+    pub fn grab(&mut self, supply: Supply, at: Vec3) {
+        let place = self.lying.iter();
+        let place = place
+            .enumerate()
+            .filter(|(_, one)| one.supply == supply)
+            .min_by(|a, b| a.1.at.distance(at).total_cmp(&b.1.at.distance(at)));
+        if let Some((n, _)) = place {
+            self.lying.swap_remove(n);
+        }
+    }
+
+    /// The car of somebody leaves this here. It lies beside what turns up by itself.
+    pub fn put(&mut self, supply: Supply, at: Vec3) {
+        self.lying.push(Lying {
+            supply,
+            at: at.with_y(0.0),
+            thrown: Some(BOUNCES.0 + STEP),
+        });
     }
 
     /// Something of the other side came down here. Their stones stay.

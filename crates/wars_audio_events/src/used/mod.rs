@@ -9,6 +9,7 @@ mod defence;
 mod garden;
 mod house;
 mod storm;
+mod support;
 
 use wars_audio::{BigTool, Director, Fight, Sound};
 use wars_core::Owner;
@@ -43,6 +44,8 @@ pub enum Hum {
     Bees,
     Acid,
     Gas,
+    Grill,
+    Car,
     /// What falls from a cloud.
     Downpour,
     Wind,
@@ -99,6 +102,8 @@ pub struct Used {
     last: Vec<Last>,
     /// Where things were in the last step, and how fast they went, by [`Hum`] and side.
     places: [[Option<(Vector, f32)>; 2]; HUMS],
+    /// Seconds since the party speaker of each side began to play.
+    songs: [f32; 2],
     /// How far a cyclone has turned, from 0 to 1.
     turn: f32,
     /// What the tools show. Kept only so that no step needs new memory.
@@ -147,6 +152,9 @@ impl Used {
         for last in &mut self.last {
             last.since += STEP;
         }
+        for song in &mut self.songs {
+            *song += STEP;
+        }
         for event in cx.tools.events() {
             arms::shields(event, cx);
             if let Event::Used {
@@ -170,6 +178,7 @@ impl Used {
                 house::moment(owner, item, moment, at, cx);
                 animals::moment(owner, item, moment, at, cx);
                 storm::moment(owner, item, moment, at, cx);
+                support::moment(self, owner, item, moment, at, cx);
                 match (item, moment) {
                     (Item::Lawnmower, Moment::Fires) => self.starts(Hum::Mower, owner, at),
                     (Item::FryingPan, Moment::Fires) => self.starts(Hum::Pan, owner, at),
@@ -191,6 +200,7 @@ impl Used {
             house::hums(self, owner, cx);
             animals::hums(self, &there, owner);
             clouds::hums(self, owner, cx);
+            support::hums(self, owner, cx);
         }
         storm::hums(self, cx);
     }

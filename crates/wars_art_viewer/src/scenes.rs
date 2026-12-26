@@ -1,6 +1,8 @@
 //! Where the camera stands, and what the hands do in front of it.
 
 use glam::Vec3;
+use std::f32::consts::PI;
+use wars_art::characters::BEAT_SECONDS;
 use wars_render::{Hold, ThingKind};
 
 /// A place to look from.
@@ -47,7 +49,7 @@ pub const ARMS: Vec3 = Vec3::new(5.5, 0.0, 4.5);
 pub const FAMILY: Vec3 = Vec3::new(4.0, 0.0, 2.4);
 
 /// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
-pub const SCENES: [Scene; 16] = [
+pub const SCENES: [Scene; 17] = [
     around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
     around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
     around("arms", Vec3::new(ARMS.x - 0.7, 0.9, ARMS.z), -2.9, 0.2, 3.3),
@@ -78,6 +80,13 @@ pub const SCENES: [Scene; 16] = [
         -2.95,
         0.26,
         5.4,
+    ),
+    around(
+        "support",
+        Vec3::new(ARMS.x - 0.1, 0.65, ARMS.z),
+        -2.85,
+        0.26,
+        3.4,
     ),
     around(
         "calls",
@@ -111,7 +120,7 @@ pub fn find(name: &str) -> Scene {
 }
 
 /// Every way to hold something.
-pub const HOLDS: [&str; 18] = [
+pub const HOLDS: [&str; 21] = [
     "empty",
     "rock",
     "gnome",
@@ -130,7 +139,16 @@ pub const HOLDS: [&str; 18] = [
     "rug",
     "cord",
     "cardboard",
+    "grill",
+    "remote",
+    "speaker",
 ];
+
+/// How high the party speaker is while it plays. It jumps on every beat.
+pub fn hop(s: f32) -> f32 {
+    let share = (s / BEAT_SECONDS).fract();
+    1.0 + 0.12 * ((share * 2.0).min(1.0) * PI).sin()
+}
 
 /// What the hands do, `s` seconds after somebody asked for it.
 pub fn hold(name: &str, s: f32) -> Hold {
@@ -172,6 +190,12 @@ pub fn hold(name: &str, s: f32) -> Hold {
         },
         "rug" => tool(ThingKind::RugRolled),
         "cardboard" => tool(ThingKind::CardboardFolded),
+        "grill" => tool(ThingKind::GrillFolded),
+        "remote" => tool(ThingKind::RemoteControl),
+        "speaker" => Hold::Tool {
+            kind: ThingKind::PartySpeaker,
+            on: hop(s) - 1.0,
+        },
         // To the lawn in front of the eye.
         "cord" => Hold::Cord {
             to: [2.1, 0.03, 3.4],

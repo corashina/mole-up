@@ -38,6 +38,7 @@ mod phone;
 mod repair;
 mod solid;
 mod supply;
+mod support;
 mod tools;
 
 pub use aim::{Aim, Weapon};
@@ -49,7 +50,7 @@ pub use calls::Storm;
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use clouds::{Cloud, CloudKind};
 pub use event::{Event, Moment, Order, Refusal, Threat};
-pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
+pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness, Sent};
 pub use glam::Vec3;
 pub use haul::{Cargo, Haul, Pile, in_arms};
 pub use intent::{Intent, Person, Tool};
@@ -63,6 +64,7 @@ pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
 pub use solid::Solid;
 pub use supply::{Lying, MOST_CARRIED, Supply};
+pub use support::{Cooking, Goods};
 pub use tools::{Tools, Wall, World, Yard};
 
 /// Length of one step in seconds.

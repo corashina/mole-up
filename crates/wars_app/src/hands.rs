@@ -3,7 +3,8 @@
 use std::f32::consts::PI;
 
 use wars_core::{Owner, Who};
-use wars_render::{Hands, Hold, ThingKind};
+use wars_feel::Sway;
+use wars_render::{BEAT_SECONDS, Hands, Hold, ThingKind};
 use wars_sim::{STEP, Vector};
 use wars_tools::{Event, Item, JobKind, Moment, Readiness, Tool, Use};
 
@@ -20,6 +21,9 @@ const BLOW: f32 = 0.4;
 /// Metres in two steps, and speed of a full walk in metres per second.
 const DOUBLE_STEP: f32 = 1.3;
 const WALK: f32 = 4.0;
+/// While you dance, your eye goes this far to the side and up, in metres. It never turns, which would
+/// make people sick.
+const DANCES: [f32; 2] = [0.030, 0.012];
 
 /// What is thrown lies on the palm.
 fn palm(tool: Tool, pull: f32) -> Hold {
@@ -42,6 +46,9 @@ pub struct Follow {
     walked: f32,
     walk: f32,
     before: Option<Vector>,
+    /// How much you dance, from 0 to 1, and the beats of the music so far.
+    groove: f32,
+    beats: f32,
     /// The hose, the leaf blower or the vacuum cleaner while it works.
     runs: Option<Item>,
 }
@@ -97,6 +104,26 @@ impl Follow {
         // More than a walk is a way back to the garden.
         self.walked += metres.min(0.2);
         self.walk += ((speed / WALK).min(1.0) - self.walk) * 0.15;
+        let song = fight.dances(Owner::You);
+        self.groove += (f32::from(song.is_some()) - self.groove) * 0.08;
+        self.beats += STEP / BEAT_SECONDS;
+        if let Some(seconds) = song {
+            self.beats = seconds / BEAT_SECONDS;
+            // One hand goes down on every beat.
+            let off = (0.5 * self.beats - self.walked / DOUBLE_STEP + 0.5).rem_euclid(1.0) - 0.5;
+            self.walked += off * 0.2 * DOUBLE_STEP;
+        }
+    }
+
+    /// How your view moves while you dance: to one side on every beat, and then to the other.
+    #[must_use]
+    pub fn sway(&self) -> Sway {
+        let turn = PI * self.beats;
+        Sway {
+            right: DANCES[0] * self.groove * turn.cos(),
+            up: -DANCES[1] * self.groove * turn.cos().powi(2),
+            ..Sway::default()
+        }
     }
 
     /// The hands with `tool` in them. None while you sit on the ground.
@@ -126,7 +153,7 @@ impl Follow {
             && let Some(kind) = both_hands::kind(item)
         {
             let away = tools.lies(you, item).is_some() || waits(tool);
-            if item == Item::CardboardHouse && away {
+            if matches!(item, Item::CardboardHouse | Item::Barbecue) && away {
                 Hold::Empty
             } else {
                 // The view knows how far a net has swung, and whether the rug lies on the lawn.
@@ -164,7 +191,7 @@ impl Follow {
         (fight.sim().down(you) <= 0.0).then_some(Hands {
             hold,
             stride: self.walked / DOUBLE_STEP,
-            walk: self.walk,
+            walk: self.walk.max(self.groove),
         })
     }
 }
