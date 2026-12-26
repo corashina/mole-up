@@ -637,6 +637,13 @@ impl Tools {
         self.slot(owner, item)?.gadget.out()
     }
 
+    /// Where a sausage of this person cooks, and how close it is to golden.
+    #[must_use]
+    pub fn cooks(&self, owner: Owner) -> Option<(Vec3, Cue)> {
+        let gadget = &self.slot(owner, Item::Barbecue)?.gadget;
+        Some((gadget.lies()?, gadget.cue()?))
+    }
+
     /// Whether music makes this person dance.
     #[must_use]
     pub fn dances(&self, who: impl Into<Who>) -> bool {
