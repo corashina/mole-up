@@ -36,6 +36,30 @@ pub fn first_choice(coins: u32) -> String {
     format!("You have {coins} coins for your first tools. Rocks are always free.")
 }
 
+/// Heading of the choice of the sky.
+pub const SKY: &str = "Sky";
+/// Leaves each house its own sky.
+pub const USUAL_SKY: &str = "As usual";
+/// The houses whose skies can be chosen, and what each sky is called.
+pub const SKIES: [(&str, &str); 10] = [
+    ("garden_shed", "Fresh morning"),
+    ("holiday_cabin", "Golden evening"),
+    ("brick_cottage", "Rainbow"),
+    ("bungalow", "Hot noon"),
+    ("beach_house", "Pink sunset"),
+    ("garden_villa", "Peach sunrise"),
+    ("town_house", "Blue dusk"),
+    ("farmhouse", "Red and gold"),
+    ("glass_villa", "Northern lights"),
+    ("grand_mansion", "Moonlit night"),
+];
+
+/// The name of the sky over the house with this id.
+pub fn sky(house: &str) -> &'static str {
+    let named = SKIES.iter().find(|(id, _)| *id == house);
+    named.map_or("", |(_, name)| name)
+}
+
 /// What rocks do.
 pub const ROCKS_ABOUT: &str = "Knock a hole where they hit. They also break machines and shoo animals away. You never run out.";
 /// How to throw them.

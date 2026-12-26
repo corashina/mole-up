@@ -1,14 +1,20 @@
 //! What your own hands do in the picture.
 
+use std::f32::consts::PI;
+
 use wars_core::{Owner, Who};
 use wars_render::{Hands, Hold, ThingKind};
 use wars_sim::{STEP, Vector};
 use wars_tools::{Event, Item, JobKind, Moment, Readiness, Tool, Use};
 
-use crate::Fight;
+use crate::{Fight, both_hands};
 
 /// The hand is empty for this many seconds after a throw.
 const THROW: f32 = 0.4;
+/// A throw out of the net takes this many seconds, and is this share of a swing. Before it, the net
+/// goes back by the second share.
+const FLICK: f32 = 0.28;
+const FLICKS: [f32; 2] = [0.32, 0.12];
 /// Seconds between two blows of the hammer.
 const BLOW: f32 = 0.4;
 /// Metres in two steps, and speed of a full walk in metres per second.
@@ -51,7 +57,11 @@ impl Follow {
             Event::Used {
                 owner,
                 item:
-                    item @ (Item::Gnomes | Item::BowlingBall | Item::FryingPan | Item::PaintBalloon),
+                    item @ (Item::Gnomes
+                    | Item::BowlingBall
+                    | Item::FryingPan
+                    | Item::PaintBalloon
+                    | Item::ButterflyNet),
                 moment: Moment::Fires,
                 ..
             } => owner == Owner::You && yours(item),
@@ -111,6 +121,23 @@ impl Follow {
             Hold::Tool {
                 kind: ThingKind::Trampoline,
                 on: 0.0,
+            }
+        } else if let Tool::Item(item) = tool
+            && let Some(kind) = both_hands::kind(item)
+        {
+            let away = tools.lies(you, item).is_some() || waits(tool);
+            if item == Item::CardboardHouse && away {
+                Hold::Empty
+            } else {
+                // The view knows how far a net has swung, and whether the rug lies on the lawn.
+                let on = if item != Item::ButterflyNet {
+                    0.0
+                } else if self.thrown < FLICK {
+                    FLICKS[0] * (self.thrown / FLICK * PI).sin()
+                } else {
+                    -FLICKS[1] * tools.power(you).unwrap_or(0.0)
+                };
+                Hold::Tool { kind, on }
             }
         } else if let Tool::Item(item @ (Item::Hose | Item::LeafBlower | Item::Vacuum)) = tool {
             Hold::Tool {

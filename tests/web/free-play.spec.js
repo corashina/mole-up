@@ -32,7 +32,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
   const machines = page.locator(".tile[aria-pressed]");
-  await expect(page.locator(".tile")).toHaveCount(33);
+  await expect(page.locator(".tile")).toHaveCount(36);
   await expect(machines).toHaveCount(9);
   await expect(page.locator(".tile[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);
@@ -41,21 +41,25 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Catapult: Leave at home").click();
   await packed("laser").click();
   await button(page, "Laser: Take along").click();
+  const sky = button(page, "Northern lights");
+  await sky.click();
+  await expect(sky).toHaveAttribute("aria-current", "true");
   // The game acts on a click in its next frame, so a reload must not come before that.
   await expect(packed("laser")).toHaveAttribute("aria-pressed", "true");
 
-  // The choice is still there after a reload.
+  // Both choices are still there after a reload.
   await page.reload();
   await button(page, "Free play").click();
   await button(page, "Grand mansion").click();
   await expect(packed("laser")).toHaveAttribute("aria-pressed", "true");
   await expect(packed("catapult")).toHaveAttribute("aria-pressed", "false");
+  await expect(sky).toHaveAttribute("aria-current", "true");
 
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
   const tools = page.locator(".tools-window").locator(".place, .tile, .member, .stock");
-  await expect(tools).toHaveCount(31);
+  await expect(tools).toHaveCount(34);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });

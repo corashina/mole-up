@@ -195,6 +195,7 @@ impl Fight {
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
                 Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                Order::Take { id } => self.sim.take(id),
                 Order::Return {
                     id,
                     owner,
@@ -675,4 +676,33 @@ fn the_right_moment_to_click_can_be_heard() {
     assert_eq!(fight.count(&[Sound::BoingBig], 0.0, 99.0), 1);
     assert_eq!(fight.count(&[Sound::Coin], 0.0, 99.0), 3);
     assert!(!fight.voices.contains_key(&Sound::CueRises));
+}
+
+#[test]
+fn bees_in_the_net_are_quiet_until_they_are_thrown_back() {
+    let mut fight = Fight::with(0, Kit::new([Item::ButterflyNet, Item::Bees]));
+    let me = Vector::new(0.0, 1.6, 5.4);
+    fight.phone(Owner::Neighbour, Item::Bees, me);
+    fight.people[0].eye = me;
+    fight.people[0].intent.tool = Tool::Item(Item::ButterflyNet);
+    let click = |fight: &mut Fight| {
+        fight.people[0].intent.fire = true;
+        fight.step();
+        fight.people[0].intent.fire = false;
+    };
+    while !fight.tools.cue(Owner::You).is_some_and(|cue| cue.perfect) {
+        fight.step();
+        assert!(fight.now() < 20.0, "they never came");
+    }
+    assert!(fight.voices.contains_key(&Sound::Bees));
+    click(&mut fight);
+    fight.run(1.0);
+    assert_eq!(fight.count(&[Sound::NetSwings], 0.0, 99.0), 1);
+    assert_eq!(fight.count(&[Sound::NetCatches], 0.0, 99.0), 1);
+    assert!(!fight.voices.contains_key(&Sound::Bees));
+
+    click(&mut fight);
+    fight.run(0.2);
+    assert_eq!(fight.count(&[Sound::NetThrows], 0.0, 99.0), 1);
+    assert!(fight.voices.contains_key(&Sound::Bees));
 }

@@ -2,7 +2,7 @@
 
 use crate::common;
 
-use common::{Plot, tools, yard};
+use common::{Plot, house, tools, yard};
 use wars_core::Owner;
 use wars_rival::{Character, Doing, Foe, Rival, Scene};
 use wars_tools::{
@@ -320,4 +320,80 @@ fn whoever_has_good_timing_sends_a_piano_back() {
         }
         assert_eq!(returns, blocks, "{timing:?}");
     }
+}
+
+/// A rock of the player that flies at the neighbour for as long as nobody takes it.
+struct Thrown(f32);
+
+impl World for Thrown {
+    fn ray(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        Plot.ray(from, to)
+    }
+
+    fn flying(&self) -> Vec<Flyer> {
+        let start = Vec3::new(0.0, 1.6, 4.0);
+        let velocity = Vec3::new(0.5, 6.0, -7.0);
+        let seconds = self.0;
+        let fall = Vec3::Y * 9.81 * seconds;
+        let rock = Flyer {
+            id: 7,
+            load: Load::Rock,
+            owner: Owner::You,
+            at: start + velocity * seconds - fall * seconds / 2.0,
+            velocity: velocity - fall,
+        };
+        (rock.at.y > 0.2).then_some(rock).into_iter().collect()
+    }
+}
+
+#[test]
+fn whoever_has_good_timing_catches_a_rock_and_pulls_the_rug_away() {
+    for (timing, helps) in [((1.0, 0.0), true), ((0.0, 0.0), false)] {
+        let who = Character {
+            timing,
+            alertness: 1.0,
+            reaction: 0.3,
+            likes: &[("butterfly_net", 1.0), ("rug", 1.0)],
+            ..Character::homeowner()
+        };
+        let (mut caught, mut thrown) = (0, 0);
+        for seed in 0..10 {
+            let mut garden = Garden::with(who.clone(), seed);
+            garden.tools = common::tools_with(1, Kit::new([Item::ButterflyNet]));
+            garden.run(2.0);
+            for step in 0..120 {
+                garden.step(&Thrown(step as f32 * STEP));
+                let take = Order::Take { id: 7 };
+                if garden.orders.contains(&take) {
+                    caught += garden.tools.caught(ME);
+                    break;
+                }
+            }
+
+            let mut garden = Garden::with(who.clone(), seed);
+            let kit = Kit::new([Item::Rug, Item::Lawnmower]);
+            garden.tools = common::tools_with(seed as u32, kit);
+            garden.tools.make_ready(Owner::You, Item::Lawnmower);
+            for _ in 0..1200 {
+                garden.step(&Plot);
+            }
+            thrown += u32::from(garden.tools.block_coins(ME) == 10);
+        }
+        assert_eq!(caught > 5, helps, "{timing:?}: {caught} caught");
+        // Half of the mowers come along the edge of the garden, too far away to run to.
+        assert_eq!(thrown > 3, helps, "{timing:?}: {thrown} thrown back");
+    }
+}
+
+#[test]
+fn a_cardboard_house_goes_up_on_the_lawn() {
+    let who = Character {
+        likes: &[("cardboard_house", 1.0)],
+        ..Character::homeowner()
+    };
+    let mut garden = Garden::with(who, 3);
+    garden.tools = common::tools_with(1, Kit::new([Item::CardboardHouse]));
+    garden.run(40.0);
+    let decoy = garden.tools.decoy(ME).expect("it stands on the lawn");
+    assert!(decoy.z < -1.0 && decoy.z > house(ME).1.z, "{decoy}");
 }

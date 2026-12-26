@@ -22,21 +22,7 @@ pub fn grand_mansion(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let moon = light(
-        v(-0.5, 0.62, 0.62),
-        (hex(0xC9D6FF), 1.05),
-        (hex(0x7F8BE8), 0.82),
-        (hex(0x5F6296), 0.56),
-        hex(0x1E2A66),
-        hex(0x7C86C8),
-        0.006,
-    );
-    let mut s = Site::new(
-        house,
-        crook(house, (0.0, 0.012), 0.0, 0.012, 0.25),
-        grounds,
-        moon,
-    );
+    let mut s = Site::new(house, crook(house, (0.0, 0.012), 0.0, 0.012, 0.25), grounds);
     let (stone, rose) = (p::PATH_STONE.mix(p::CLOUD, 0.3), p::WALL_ROSE);
     let slate = tiles(p::ROOF_SLATE.shade(0.85));
     let sides = Coat {

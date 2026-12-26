@@ -1,6 +1,6 @@
 # One family of tools, with more defence and support
 
-Status: approved by Tomasz on 26 December 2026. Step 1 of section 9 is built in the same pull request.
+Status: approved by Tomasz on 26 December 2026. Steps 1 and 2 of section 9 are built.
 
 Marks, as in [docs/plan.md](../../plan.md):
 - **[T]** Tomasz decided or agreed to it.
@@ -136,6 +136,7 @@ Three need timing, and one is quiet **[T]**. The tools themselves are **[T]**, t
 - **Perfect.** It tumbles back over the fence. The lawnmower and the washing machine then work against their owner. The bowling ball flies back and rolls on. Dog and goats run home, and what the dog carried stays with you.
 - **Near.** It falls over and stops there. A machine goes home and starts its wait again.
 - **After a pull** the rug is rolled up in your arms and rests for 15 s. E picks up a rug that lies on the lawn.
+- **Computer neighbour.** A ball is over the lawn in less than a second. So the pensioner runs with the rug when somebody only swings the ball, and you can fool them.
 - **How the other side beats it.** Everything that flies.
 
 ### 4.4 Cardboard house: quiet

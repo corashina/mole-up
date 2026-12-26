@@ -339,6 +339,7 @@ fn fight(
                         velocity,
                     });
                 }
+                Order::Take { id } => sim.take(id),
                 Order::Return {
                     id,
                     owner,

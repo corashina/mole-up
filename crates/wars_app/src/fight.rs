@@ -50,7 +50,7 @@ const LOADS: [(Load, MissileKind); 15] = [
     (Load::Hailstone, MissileKind::Hailstone),
 ];
 
-fn kind(load: Load) -> MissileKind {
+pub(crate) fn kind(load: Load) -> MissileKind {
     if let Load::Furniture(parcel) = load {
         return MissileKind::Furniture(parcel);
     }
@@ -465,6 +465,7 @@ impl Fight {
                     self.purses[from.index()].spent += coins;
                     self.purses[from.other().index()].given += coins;
                 }
+                Order::Take { id } => self.sim.take(id),
                 Order::Return {
                     id,
                     owner,

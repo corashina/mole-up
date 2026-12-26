@@ -10,6 +10,8 @@ use wars_tools::Kit;
 use crate::{Helper, Playing, View};
 
 pub struct Loading {
+    /// The house whose sky is over the fight.
+    sky: String,
     stage: Stage,
     /// Set once the player wants to fight.
     start: Option<Start>,
@@ -50,11 +52,13 @@ pub enum Progress {
 }
 
 impl Loading {
-    /// `old` is the last fight at the same houses, if there is one. That saves some work.
+    /// `sky` is the id of the house whose sky is over the fight. `old` is the last fight at the same
+    /// houses, if there is one. That saves some work.
     #[must_use]
-    pub fn new(old: Option<Sim>) -> Self {
+    pub fn new(sky: &str, old: Option<Sim>) -> Self {
         let builder = old.map_or_else(SimBuilder::default, SimBuilder::again);
         Self {
+            sky: sky.to_owned(),
             stage: Stage::Build(Box::new(builder)),
             start: None,
             sign_due: false,
@@ -88,7 +92,7 @@ impl Loading {
                 Some(sim) => (Stage::Built(Box::new(sim)), Progress::More),
             },
             (Stage::Built(sim), Some(view)) => {
-                view.load(houses);
+                view.load(houses, &self.sky);
                 (Stage::Plan(sim), Progress::More)
             }
             (Stage::Plan(mut sim), Some(view)) => {

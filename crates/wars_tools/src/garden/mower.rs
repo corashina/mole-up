@@ -9,8 +9,8 @@ use wars_core::{BurstKind, Owner};
 
 use super::{Wait, touches};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness,
-    STEP, Threat, intent::direction, over,
+    Body, Context, Effect, Fate, Gadget, Input, Item, Load, Model, Moment, Mover, Moving, Order,
+    Part, Reach, Readiness, STEP, Threat, ahead, intent::direction, mover::Toss, over,
 };
 
 /// Animals this close run from it, in metres.
@@ -44,6 +44,8 @@ const AHEAD: f32 = 40.0;
 const LOOKS: u32 = 10;
 /// People who are farther away from its goal than this are safe, in metres.
 const WIDE: f32 = 1.3;
+/// It lies on its side for this long after somebody pulled the lawn away, in seconds.
+const LIES: f32 = 2.5;
 /// A person who hits it with a rock comes this close, in metres.
 const HIT: f32 = 0.9;
 
@@ -65,6 +67,10 @@ struct Drive {
     goal: Option<Vec3>,
     /// It has already knocked this person over.
     bumped: Option<Owner>,
+    /// A rug has thrown it over the fence.
+    toss: Option<Toss>,
+    /// Seconds for which it still lies on its side, after which it goes home.
+    lies: Option<f32>,
 }
 
 #[derive(Debug, Default)]
@@ -88,6 +94,8 @@ impl Drive {
             id,
             goal: None,
             bumped: None,
+            toss: None,
+            lies: None,
         }
     }
 
@@ -95,6 +103,20 @@ impl Drive {
     fn go_on(&mut self, input: &Input, cx: &mut Context) -> bool {
         self.age += STEP;
         self.steps += 1;
+        if let Some(left) = &mut self.lies {
+            *left -= STEP;
+            return !over(*left);
+        }
+        if let Some(toss) = &mut self.toss {
+            if toss.pass() {
+                // It starts its way anew, against its owner.
+                *self = Self::new(self.side.other(), toss.at(), self.yaw, self.id);
+                self.yaw = ahead(self.side);
+            } else {
+                self.at = toss.at() + Vec3::Y * FRONT;
+            }
+            return true;
+        }
         if self.backs > 0.0 {
             self.backs -= STEP;
             let back = self.at - direction(self.yaw, 0.0) * BACKWARDS * STEP;
@@ -129,6 +151,10 @@ impl Drive {
         });
         let nose = ahead * (HALF + self.speed * STEP);
         let wall = cx.world.ray(self.at, self.at + nose);
+        let wall = wall.or_else(|| {
+            let what = (self.id, Load::Mower);
+            cx.runs_into(self.side.other(), what, [self.at, self.at + nose])
+        });
         if let Some(at) = wall.or_else(|| self.machine(ahead, cx)) {
             cx.orders.push(Order::Strike {
                 load: Load::Mower,
@@ -158,6 +184,11 @@ impl Drive {
         met.next()
     }
 
+    /// Whether it is on its wheels.
+    fn drives(&self) -> bool {
+        self.toss.is_none() && self.lies.is_none()
+    }
+
     /// Seconds until it reaches a place.
     fn seconds_to(&self, goal: Vec3) -> f32 {
         let missing = (FASTEST - self.speed).max(0.0);
@@ -172,13 +203,15 @@ impl Gadget for Mower {
         if let Some(drive) = &mut self.drive
             && !drive.go_on(input, cx)
         {
-            let (at, owner) = (drive.at, drive.side);
+            let (at, owner, fell) = (drive.at, drive.side, drive.lies.is_some());
             self.drive = None;
-            cx.orders.push(Order::Burst {
-                kind: BurstKind::Backfire,
-                owner,
-                at: at + Vec3::Y * 0.4,
-            });
+            if !fell {
+                cx.orders.push(Order::Burst {
+                    kind: BurstKind::Backfire,
+                    owner,
+                    at: at + Vec3::Y * 0.4,
+                });
+            }
             self.wait.begin(LOAD * cx.tuning.wait);
             cx.happens(Item::Lawnmower, Moment::Stopped, at);
         }
@@ -217,7 +250,7 @@ impl Gadget for Mower {
 
     fn landed(&mut self, load: Load, at: Vec3) {
         let Some(drive) = &mut self.drive else { return };
-        let turns = !matches!(load, Load::Mower | Load::Shard);
+        let turns = !matches!(load, Load::Mower | Load::Shard) && drive.drives();
         if turns && drive.age > 0.5 && drive.at.distance(at) < load.reach().max(HIT) {
             // It starts its way anew, against the other side.
             let (side, id) = (drive.side.other(), drive.id);
@@ -227,6 +260,29 @@ impl Gadget for Mower {
 
     fn broke(&mut self) {
         self.cord = None;
+    }
+
+    fn movers(&self, out: &mut Vec<Mover>) {
+        out.extend(self.drive.filter(Drive::drives).map(|drive| Mover {
+            id: drive.id,
+            what: Moving::Thing(Load::Mower),
+            owner: drive.side,
+            at: drive.at,
+            velocity: direction(drive.yaw, 0.0) * drive.speed,
+            runs: true,
+        }));
+    }
+
+    fn meet(&mut self, id: u32, fate: Fate) -> bool {
+        let Some(drive) = self.drive.as_mut().filter(|drive| drive.id == id) else {
+            return false;
+        };
+        drive.goal = None;
+        match fate {
+            Fate::Thrown { to } => drive.toss = Some(Toss::new(drive.at.with_y(0.0), to)),
+            Fate::Down | Fate::Caught => drive.lies = Some(LIES),
+        }
+        true
     }
 
     fn readiness(&self) -> Readiness {
@@ -259,6 +315,13 @@ impl Gadget for Mower {
             // It shakes, and more so after a blow.
             let shakes = if drive.backs > 0.0 { 0.12 } else { 0.03 };
             part.roll = libm::sinf(drive.age * 40.0) * shakes;
+            if drive.lies.is_some() {
+                part.roll = 1.4;
+            }
+            if let Some(toss) = drive.toss {
+                part.at = toss.at();
+                part.pitch = -toss.turn();
+            }
             out.push(part);
         } else if let Some(body) = body.filter(|body| !body.away) {
             let mut part = Part::new(Model::Lawnmower, body.at, body.yaw);

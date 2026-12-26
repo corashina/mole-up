@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use wars_core::{GRAVITY, Owner};
 use wars_tools::{
-    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Load,
+    Aim, CALL_PRICE, Catapult, CatapultState, Event, Intent, Item, Job, JobKind, Kit, Load,
     MOST_CARRIED, MOST_PLANKS, Order, Person, Readiness, Refusal, STEP, Supply, Tool, Tools, Vec3,
     Weapon, World, Yard,
     aim::{self, aim},
@@ -52,10 +52,18 @@ struct Fight {
 
 impl Fight {
     fn new() -> Self {
-        let yards = Owner::BOTH.map(|owner| Yard {
-            catapult: CATAPULT * owner.sign(),
-            planks: PLANKS * owner.sign(),
-            ..Yard::new(owner)
+        Self::with(Kit::default(), |_| {})
+    }
+
+    fn with(kit: Kit, change: impl Fn(&mut Yard)) -> Self {
+        let yards = Owner::BOTH.map(|owner| {
+            let mut yard = Yard {
+                catapult: CATAPULT * owner.sign(),
+                planks: PLANKS * owner.sign(),
+                ..Yard::new(owner)
+            };
+            change(&mut yard);
+            yard
         });
         let person = |z| Person {
             eye: Vec3::new(0.0, 1.6, z),
@@ -63,7 +71,7 @@ impl Fight {
             ..Person::default()
         };
         Self {
-            tools: Tools::new(yards, 7),
+            tools: Tools::with_kits(yards, [kit; 2], 7),
             people: [person(4.0), person(-4.0)],
             jobs: Vec::new(),
             events: Vec::new(),
@@ -204,6 +212,24 @@ fn nobody_carries_more_than_their_arms_can_hold_and_the_garden_fills_again() {
     fight.run(3.0);
     fight.you().down = false;
     assert_eq!(fight.tools.carries(YOU, Supply::Stones), MOST_CARRIED);
+}
+
+#[test]
+fn a_shield_beside_the_catapult_does_not_keep_stones_out() {
+    let mut fight = Fight::with(Kit::new([Item::Catapult, Item::Mattress]), |yard| {
+        yard.shields[0] = yard.catapult + Vec3::X;
+    });
+    while fight.tools.carries(YOU, Supply::Stones) == 0 {
+        fight.run(1.0);
+        let next = fight.tools.lying(YOU).first().map(|one| one.at);
+        fight.walk(next.expect("stones turn up"));
+    }
+    fight.walk(CATAPULT + Vec3::X);
+    fight.press();
+    assert_eq!(fight.tools.carries(YOU, Supply::Stones), 0);
+    // With empty arms the key takes the shield again.
+    fight.press();
+    assert_eq!(fight.tools.holds(YOU), Some(Item::Mattress));
 }
 
 #[test]

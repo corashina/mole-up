@@ -52,6 +52,8 @@ pub enum Order {
         owner: Owner,
         velocity: Vec3,
     },
+    /// Take something that flies out of the air, by the number of its [`crate::Flyer`].
+    Take { id: u32 },
     /// Coins from this person to the other one.
     Give { from: Owner, coins: u32 },
     /// A straight part of a laser's beam, which burns where it ends. It comes in every step.
@@ -262,6 +264,8 @@ pub enum Refusal {
     TooBig(Item),
     /// Nothing more fits into the machine.
     Full(Item),
+    /// Something is in the way where this person wants to put a thing on the lawn.
+    NoRoom,
 }
 
 /// Something large that is about to land.

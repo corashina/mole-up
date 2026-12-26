@@ -10,9 +10,9 @@ use wars_art::palette;
 use wars_core::{GRAVITY, Owner};
 use wars_levels::{House, Plot};
 use wars_render::{
-    Action, Animal, AnimalAction, AnimalKind, Burst, Catapult, Frame, Hands, Hold, JUMP_SECONDS,
-    Kind, Level, Loot, Mark, Person, Piece, PieceMaterial, Place, Plane, Renderer, Site, Soil,
-    Stats, Thing, ThingKind,
+    Action, Animal, AnimalAction, AnimalKind, Burst, Carried, Catapult, Frame, Hands, Hold,
+    JUMP_SECONDS, Kind, Level, Loot, Mark, Person, Piece, PieceMaterial, Place, Plane, Renderer,
+    Site, Soil, Stats, Thing, ThingKind,
 };
 use wars_sim::{
     Doll, Event, Furniture, Intent, Missile, MissileKind, STEP, Sim, SoilMesh, Vector, Whirl,
@@ -33,6 +33,8 @@ pub struct Fight {
     /// With light in the air and a glow.
     pub rich: bool,
     pub fine: bool,
+    /// How many tiles of the sky to paint in a frame. The game paints one.
+    pub clouds: f32,
     pub sky: Sky,
     renderer: Renderer,
     sim: Sim,
@@ -118,6 +120,7 @@ impl Fight {
         let mut fight = Self {
             rich: true,
             fine: true,
+            clouds: 1.0,
             sky: Sky::default(),
             materials: sim.materials().map(level::material).collect(),
             renderer,
@@ -390,6 +393,13 @@ impl Fight {
         if scene.name == "toys" {
             things.extend(rows::toys(self.clock));
         }
+        if scene.name == "guard" {
+            things.extend(rows::guard(self.clock));
+        }
+        if let Action::Carry { what, .. } = self.action.0 {
+            let feet = Vec3::from(NEIGHBOUR.to_array());
+            things.extend(rows::carried(self.who, what, feet));
+        }
         if scene.name == "calls" {
             things.extend(rows::calls(self.clock));
         }
@@ -538,6 +548,7 @@ impl Fight {
             marks: &self.marks(),
             rich: self.rich,
             fine: self.fine,
+            clouds: self.clouds,
             hands: scene.inside.then_some(Hands {
                 hold,
                 ..Hands::default()
@@ -620,6 +631,7 @@ fn beast_action(name: &str) -> Option<AnimalAction> {
 }
 
 fn action(name: &str) -> Option<Action> {
+    let carry = |what| Action::Carry { what, runs: false };
     Some(match name {
         "idle" => Action::Idle,
         "walk" => Action::Walk,
@@ -630,6 +642,14 @@ fn action(name: &str) -> Option<Action> {
         "phone" => Action::Phone,
         "hammer" => Action::Repair,
         "operate" => Action::Operate,
+        "hold net" => carry(Carried::Net),
+        "hold rug" => carry(Carried::Rug),
+        "hold cord" => carry(Carried::Cord),
+        "hold cardboard" => carry(Carried::Cardboard),
+        "run with the net" => Action::Carry {
+            what: Carried::Net,
+            runs: true,
+        },
         "hide" => Action::Hide,
         "gloat" => Action::Gloat,
         "fall" => Action::Fall,

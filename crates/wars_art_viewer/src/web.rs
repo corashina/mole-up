@@ -111,6 +111,11 @@ impl Viewer {
         self.fight.fine = on;
     }
 
+    /// Paints so many tiles of the sky in each frame, to have it ready sooner.
+    pub fn clouds(&mut self, tiles: f32) {
+        self.fight.clouds = tiles;
+    }
+
     /// Shows a storm as it is some seconds after the call: over the neighbour's house, or over
     /// yours. The kinds are "tornado", "thunder", "hail" and "cyclone". Below 0 it ends.
     pub fn storm(&mut self, yours: bool, kind: &str, age: f32) {

@@ -56,6 +56,13 @@ const PRIDE_PAUSE: f32 = 25.0;
 /// that.
 const PICK_UP: f32 = 0.4;
 const NEXT_ONE: f32 = 0.15;
+/// Share of new targets that are a cardboard house, while one stands.
+const FOOLED: f32 = 1.0 / 3.0;
+/// From the fence to where they put up their own cardboard house, how far from the middle of the
+/// plot, and how long until they try again, in metres and seconds.
+const PUTS_UP: f32 = 5.4;
+const MIDDLE: f32 = 2.5;
+const TRIES_AGAIN: f32 = 15.0;
 /// They reach what lies this close to where they stand, in metres.
 const REACH: f32 = 0.9;
 /// They leave a shield where it is for this many seconds.
@@ -196,7 +203,7 @@ pub struct Rival {
     dodging: Option<(u32, Vec3)>,
     pub(crate) noticed: Vec<Noticed>,
     /// Attacks that they have thought about, and the one that they want to stop.
-    pub(crate) weighed: Vec<u32>,
+    pub(crate) weighed: Vec<((bool, u32), Item)>,
     pub(crate) guards: Option<Guard>,
     pub(crate) seen_foe: Option<(Vec3, f32)>,
     pub(crate) house_practice: Practice,
@@ -221,8 +228,9 @@ pub struct Rival {
     last_hits: [f32; 2],
     /// Damage to the player's house and when it was noted.
     pride_mark: (f32, f32),
-    /// The use key was down in the last step.
+    /// The use key was down in the last step, and the fire button.
     acted: bool,
+    pub(crate) pressed: bool,
 }
 
 impl Rival {
@@ -283,6 +291,7 @@ impl Rival {
             last_hits: [f32::NEG_INFINITY; 2],
             pride_mark: (0.0, 0.0),
             acted: false,
+            pressed: false,
         }
     }
 
@@ -363,6 +372,7 @@ impl Rival {
     pub fn step(&mut self, scene: &Scene, world: &impl World) -> Person {
         let intent = self.live(scene, world);
         self.acted = intent.act;
+        self.pressed = intent.fire;
         Person {
             intent,
             eye: self.at + EYES,
@@ -669,6 +679,13 @@ impl Rival {
             Wish::Load(item) | Wish::SwitchOn(item) => {
                 task.stand = self.machine_spot(scene, item)?;
             }
+            Wish::PutUp(item) => {
+                self.rests.retain(|(other, _)| *other != item);
+                self.rests.push((item, now + TRIES_AGAIN));
+                let x = (self.rng.unit() * 2.0 - 1.0) * MIDDLE;
+                let place = Vec3::new(x, 0.0, PUTS_UP * self.owner.sign());
+                task.stand = self.nav.nearest_open_point(place)?;
+            }
             Wish::Use(item) if item.way() == Way::Hand => {
                 task.target = self.pick_target(scene)?;
                 task.stand = self.throwing_spot(weapon(item)?, task.target, world);
@@ -747,11 +764,16 @@ impl Rival {
             let others = scene.targets.iter().copied().filter(|t| far(t) >= away);
             others.min_by(|a, b| far(a).total_cmp(&far(b)))
         };
-        let stands = machines.contains(&old.spot) || nearest(0.0)?.distance(old.spot) < 0.5;
+        let decoy = scene.tools.decoy(self.owner.other());
+        let stands = machines.contains(&old.spot)
+            || decoy == Some(old.spot)
+            || nearest(0.0)?.distance(old.spot) < 0.5;
         if (1..self.who.stubborn).contains(&old.shots) && stands {
             return Some(old.spot);
         }
-        let spot = if !machines.is_empty() && self.rng.unit() < self.who.spite {
+        let spot = if let Some(decoy) = self.fooled(scene) {
+            decoy
+        } else if !machines.is_empty() && self.rng.unit() < self.who.spite {
             let i = (self.rng.unit() * machines.len() as f32) as usize;
             machines[i.min(machines.len() - 1)]
         } else if old.shots > 0 && self.rng.unit() < 0.6 {
@@ -791,6 +813,12 @@ impl Rival {
     ) -> Option<(Vec3, Vec3)> {
         if !item.needs_mark() {
             return Some((self.at, scene.targets.first().copied()?));
+        }
+        if item == Item::Plane
+            && let Some(decoy) = self.fooled(scene)
+            && sees(world, self.at + EYES, decoy)
+        {
+            return Some((self.at, decoy));
         }
         let corner = self.weak_corner(scene.targets)?;
         let out = Vec3::new(corner.x.signum(), 0.0, 0.0) + Vec3::Z * self.owner.sign();
@@ -876,6 +904,24 @@ impl Rival {
         })
     }
 
+    /// Whether they can stand there.
+    pub(crate) fn is_open(&self, at: Vec3) -> bool {
+        self.nav.is_open(at)
+    }
+
+    /// Whether they look at a place, seen from above.
+    pub(crate) fn looks_at(&self, at: Vec3) -> bool {
+        let way = at - self.at;
+        let left = (libm::atan2f(way.x, -way.z) - self.yaw + PI).rem_euclid(TAU) - PI;
+        left.abs() < 0.05
+    }
+
+    /// The cardboard house of the other side, if they take it for the real one now.
+    pub(crate) fn fooled(&mut self, scene: &Scene) -> Option<Vec3> {
+        let decoy = scene.tools.decoy(self.owner.other())?;
+        (self.rng.unit() < FOOLED).then_some(decoy)
+    }
+
     /// The closest place to this one where they can stand.
     pub(crate) fn nav_point(&self, at: Vec3) -> Option<Vec3> {
         self.nav.nearest_open_point(at)
@@ -914,6 +960,13 @@ impl Rival {
             let away = tools.body(owner, item).is_some_and(|body| body.away);
             let works = tools.readiness(owner, item) != Readiness::Broken && !away;
             if like <= 0.0 || !works {
+                continue;
+            }
+            if item == Item::CardboardHouse {
+                let ready = tools.readiness(owner, item) == Readiness::Ready;
+                if ready && tools.lies(owner, item).is_none() && self.rested(item) {
+                    found.push((Wish::PutUp(item), like + 0.3));
+                }
                 continue;
             }
             match item.control() {
@@ -1127,6 +1180,14 @@ impl Rival {
             }
             Wish::Load(item) | Wish::SwitchOn(item) => self.serve(item, task, scene, intent, since),
             Wish::Shield(item) => self.carry_shield(item, task, scene, intent, since),
+            Wish::PutUp(item) => {
+                self.set_doing(Doing::Loading);
+                intent.tool = Tool::Item(item);
+                let ahead = if self.owner.sign() > 0.0 { 0.0 } else { PI };
+                intent.fire = self.turn(ahead, 0.0) && !self.pressed;
+                intent.yaw = self.yaw;
+                scene.tools.lies(self.owner, item).is_none() && since < MOMENT
+            }
             Wish::SaveRoom | Wish::FixMachine | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
                 if !scene.tools.jobs(self.owner).any(|j| same(j, &job)) {

@@ -54,6 +54,16 @@ pub fn in_pot(c: &Catapult, half: f32) -> Vec3 {
     catapult::stone(pulled(c, 1.0), place) + Vec3::Y * (half - catapult::STONE_RESTS)
 }
 
+/// A place in your own net, as it is after `on` of a swing: seen from the middle of its hoop, and then
+/// in the world. `look` is where you look, as in [`crate::Frame`].
+#[must_use]
+pub fn in_net(on: f32, eye: [f32; 3], look: [f32; 2], at: [f32; 3]) -> [f32; 3] {
+    let turn = Quat::from_euler(glam::EulerRot::YXZ, -look[0], look[1], 0.0);
+    let eye = Mat4::from_rotation_translation(turn, eye.into());
+    let place = hands::net_place(on, eye);
+    place.transform_point3(at.into()).to_array()
+}
+
 /// Something stiff that flies or stands in a garden.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Thing {
@@ -393,7 +403,7 @@ impl Shed {
             .iter()
             .map(|t| {
                 let turn = Quat::from_array(t.rotation);
-                let size = Vec3::new(1.0, t.stretch, 1.0);
+                let size = t.kind.stretched(t.stretch);
                 let at = t.position.into();
                 let mut drawn = stiff(
                     t.kind,
@@ -529,12 +539,18 @@ impl Shed {
                 kind: ThingKind::Trampoline,
                 on,
             } if on > 0.0 => None,
-            Hold::Tool { kind, .. } => {
-                Some((Shape::Thing(kind), hands::held_tool(kind, &pair, eye)))
+            Hold::Tool { kind, on } => {
+                Some((Shape::Thing(kind), hands::held_tool(kind, on, &pair, eye)))
             }
             Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
             Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
             Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
+            Hold::Cord { to } => {
+                let cord = Shape::Thing(ThingKind::Cord);
+                let all = hands::held_cord(&pair, eye, to.into());
+                out.extend(all.map(|at| near(cord, [at; MAX_JOINTS])));
+                None
+            }
             _ => None,
         };
         out.extend(held.map(|(shape, at)| near(shape, [at; MAX_JOINTS])));

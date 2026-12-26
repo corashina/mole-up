@@ -2,8 +2,8 @@ use glam::Vec3;
 use wars_core::{BurstKind, Owner};
 
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness, STEP,
-    Solid, Threat, aim::launch, over,
+    Body, Context, Fate, Gadget, Input, Item, Load, Model, Moment, Mover, Moving, Order, Part,
+    Reach, Readiness, STEP, Solid, Threat, ahead, aim::launch, mover::Toss, over,
 };
 
 /// One hop: its seconds, its longest way and its height, in metres.
@@ -24,6 +24,8 @@ const KNOCK: [f32; 2] = [2_500.0, 8_500.0];
 const ASIDE: f32 = 0.9;
 /// Whoever stands this close to where it lands sits down, in metres.
 const LANDS_ON: f32 = 0.9;
+/// It lies on its side for this long after somebody pulled the lawn away, in seconds.
+const LIES: f32 = 2.5;
 /// Seconds until it is back in the garden, and until it can wash again.
 const RETURNS: f32 = 2.0;
 const DRIES: f32 = 95.0;
@@ -35,6 +37,10 @@ enum State {
     Hopping(u32, f32),
     /// Seconds for which it has rattled at the wall.
     Rattling(f32),
+    /// A rug has thrown it over the fence.
+    Thrown(Toss),
+    /// Seconds for which it still lies on its side.
+    Lying(f32),
     /// Seconds until it can go again.
     Drying(f32),
 }
@@ -50,6 +56,8 @@ pub(crate) struct Washer {
     yaw: f32,
     /// It found a wall to go to.
     wall: bool,
+    /// It works against its owner now.
+    turned: bool,
     id: u32,
 }
 
@@ -61,6 +69,7 @@ impl Default for Washer {
             way: Vec3::ZERO,
             yaw: 0.0,
             wall: false,
+            turned: false,
             id: 0,
         }
     }
@@ -68,33 +77,59 @@ impl Default for Washer {
 
 impl Washer {
     fn is_out(&self) -> bool {
-        matches!(self.state, State::Hopping(..) | State::Rattling(_))
+        !matches!(self.state, State::Home | State::Drying(_))
+    }
+
+    /// Its way leads over the fence to the other side.
+    fn fights_for(&self) -> Owner {
+        if self.way.z < 0.0 {
+            Owner::You
+        } else {
+            Owner::Neighbour
+        }
     }
 
     /// Where it is now, on its feet.
     fn place(&self) -> Vec3 {
-        let State::Hopping(_, since) = self.state else {
-            return self.at;
+        let since = match self.state {
+            State::Hopping(_, since) => since,
+            State::Thrown(toss) => return toss.at(),
+            _ => return self.at,
         };
         let share = since / HOP;
         self.at + self.way * share + Vec3::Y * 4.0 * HIGH * share * (1.0 - share)
     }
 
+    /// Whom it fights for.
+    fn side(&self, owner: Owner) -> Owner {
+        if self.turned { owner.other() } else { owner }
+    }
+
     fn start(&mut self, body: &Body, cx: &mut Context) {
-        let ahead = launch(body.yaw, 0.0, 1.0);
-        let from = body.middle();
+        let id = cx.new_id();
+        self.set_out(body.at, body.yaw, id, cx);
+        cx.happens(Item::Washer, Moment::Fires, body.middle());
+    }
+
+    /// Hops off from a place on the lawn.
+    fn set_out(&mut self, at: Vec3, yaw: f32, id: u32, cx: &mut Context) {
+        let ahead = launch(yaw, 0.0, 1.0);
+        let from = at + Vec3::Y * 0.8;
+        let foe = self.side(cx.owner).other();
         let wall = cx.world.ray(from, from + ahead * FAR);
+        let way = [from, wall.unwrap_or(from + ahead * FAR)];
+        let wall = cx.cardboard(foe, way).or(wall);
         let far = wall.map_or(FAR * 0.7, |at| from.distance(at) - HALF.z - 0.1);
         let hops = (far / LONG).ceil().max(1.0);
         *self = Self {
             state: State::Hopping(hops as u32, 0.0),
-            at: body.at,
+            at,
             way: ahead * far / hops,
-            yaw: body.yaw,
-            wall: wall.is_some_and(|at| Owner::of_side(at.z) != body.owner),
-            id: cx.new_id(),
+            yaw,
+            wall: wall.is_some_and(|at| Owner::of_side(at.z) == foe),
+            turned: self.turned,
+            id,
         };
-        cx.happens(Item::Washer, Moment::Fires, from);
     }
 
     fn land(&mut self, input: &Input, cx: &mut Context, left: u32) {
@@ -119,7 +154,8 @@ impl Washer {
         };
     }
 
-    fn end(&self, cx: &mut Context) -> State {
+    fn end(&mut self, cx: &mut Context) -> State {
+        self.turned = false;
         cx.happens(Item::Washer, Moment::Ends, self.at);
         State::Drying(RETURNS + DRIES * cx.tuning.wait)
     }
@@ -131,12 +167,16 @@ impl Washer {
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         let aside = (cx.chance(self.id * 64 + n) % 100) as f32 / 50.0 - 1.0;
         let from = self.at + Vec3::Y * (0.5 + 0.8 * aside.abs()) + right * aside * ASIDE;
-        let Some(at) = cx.world.ray(from, from + ahead * 1.5) else {
+        let end = from + ahead * 1.5;
+        let Some(at) = cx.world.ray(from, end) else {
+            // Cardboard does not last long.
+            let foe = self.side(cx.owner).other();
+            cx.runs_into(foe, (self.id, Load::Mower), [from, end]);
             return;
         };
         let [soft, hard] = KNOCK;
         cx.orders.push(Order::Hit {
-            owner: cx.owner,
+            owner: self.side(cx.owner),
             at,
             direction: ahead,
             energy: soft + (hard - soft) * since / RATTLES,
@@ -173,7 +213,7 @@ impl Gadget for Washer {
                     let ahead = launch(self.yaw, 0.0, HALF.z + 0.3);
                     cx.orders.push(Order::Burst {
                         kind: BurstKind::Foam,
-                        owner: cx.owner,
+                        owner: self.side(cx.owner),
                         at: self.at + ahead + Vec3::Y,
                     });
                     self.end(cx)
@@ -181,6 +221,17 @@ impl Gadget for Washer {
                     State::Rattling(since + STEP)
                 };
             }
+            State::Thrown(mut toss) => {
+                if toss.pass() {
+                    self.turned = !self.turned;
+                    let yaw = ahead(self.side(cx.owner));
+                    self.set_out(toss.at(), yaw, self.id, cx);
+                } else {
+                    self.state = State::Thrown(toss);
+                }
+            }
+            State::Lying(left) if over(left - STEP) => self.state = self.end(cx),
+            State::Lying(left) => self.state = State::Lying(left - STEP),
             State::Drying(left) if over(left - STEP) => self.state = State::Home,
             State::Drying(left) => self.state = State::Drying(left - STEP),
         }
@@ -200,6 +251,7 @@ impl Gadget for Washer {
             State::Home => Readiness::Ready,
             State::Hopping(left, since) => Readiness::OnItsWay(left as f32 * HOP - since),
             State::Rattling(since) => Readiness::OnItsWay((RATTLES - since).max(0.0)),
+            State::Thrown(_) | State::Lying(_) => Readiness::Waiting(1.0),
             State::Drying(left) => Readiness::Waiting((left / DRIES).min(1.0)),
         }
     }
@@ -217,15 +269,39 @@ impl Gadget for Washer {
         });
     }
 
+    fn movers(&self, out: &mut Vec<Mover>) {
+        // Its machine stands on the side of its owner, and so it knows them by its way.
+        let hops = matches!(self.state, State::Hopping(..) | State::Rattling(_));
+        out.extend(hops.then(|| Mover {
+            id: self.id,
+            what: Moving::Washer,
+            owner: self.fights_for(),
+            at: self.place().with_y(0.0),
+            velocity: match self.state {
+                State::Hopping(..) => self.way / HOP,
+                _ => Vec3::ZERO,
+            },
+            runs: true,
+        }));
+    }
+
+    fn meet(&mut self, id: u32, fate: Fate) -> bool {
+        if !self.is_out() || self.id != id {
+            return false;
+        }
+        let at = self.place().with_y(0.0);
+        self.at = at;
+        self.state = match fate {
+            Fate::Thrown { to } => State::Thrown(Toss::new(at, to)),
+            Fate::Down | Fate::Caught => State::Lying(LIES),
+        };
+        true
+    }
+
     fn solid(&self, _body: Option<&Body>) -> Option<Solid> {
         self.is_out().then(|| Solid {
             item: Item::Washer,
-            // Its machine stands where it left, and its way leads over the fence.
-            owner: if self.way.z < 0.0 {
-                Owner::You
-            } else {
-                Owner::Neighbour
-            },
+            owner: self.fights_for(),
             at: self.place() + Vec3::Y * HALF.y,
             half: HALF,
             yaw: self.yaw,
@@ -252,6 +328,8 @@ impl Gadget for Washer {
         let (shake, lean) = match self.state {
             State::Rattling(t) => (libm::sinf(t * 47.0) * 0.12, libm::sinf(t * 31.0) * 0.08),
             State::Hopping(_, since) => (0.0, libm::sinf(since / HOP * 6.3) * 0.2),
+            State::Thrown(toss) => (0.0, -toss.turn()),
+            State::Lying(_) => (1.4, 0.0),
             _ => (0.0, 0.0),
         };
         out.push(Part {

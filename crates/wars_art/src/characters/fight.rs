@@ -3,7 +3,8 @@
 
 use super::motion::{free, key, keys, phase, ready, stand, stroll, wave};
 use super::rig::{Hand, Rig, Stance, euler};
-use super::{Action, Turn};
+use super::{Action, Carried, Turn};
+use crate::tools::guard::{FOLDED, HANDLE, ROLL};
 use glam::{Vec3, vec3};
 use std::f32::consts::PI;
 
@@ -157,6 +158,10 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             s.feet[0].pitch = 0.35 * (-a).max(0.0);
             s.feet[1].pitch = 0.35 * a.max(0.0);
         }
+        Action::Carry { what, runs } => {
+            hold(&mut s, rig, what, runs, t);
+            return Some((s, root));
+        }
         Action::Fall => root = fall(&mut s, rig, t.clamp(0.0, FALL_SECONDS)),
         _ => return None,
     }
@@ -165,6 +170,80 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
         at.z += z;
     }
     Some((s, root))
+}
+
+/// Where somebody has what they carry: its origin from their feet, and its turn. Its front is -Z, and
+/// they look along +Z.
+pub fn carried(rig: &Rig, what: Carried) -> (Vec3, Vec3) {
+    let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
+    let ahead = |k: f32| (k * l).max(rig.belly) + rig.shoulder.z;
+    match what {
+        // Its handle goes across the belly, from the left hip to the front on the right.
+        Carried::Net => {
+            let turn = vec3(0.32, PI - 0.90, 0.0);
+            let right = vec3(-0.55 * x, y - 0.24 * l, ahead(0.62) + 0.12);
+            (right - euler(turn) * Vec3::Z * POLE[0], turn)
+        }
+        Carried::Rug => (
+            vec3(0.0, y - 0.42 * l, ahead(0.45) + 0.75 * ROLL[1]),
+            vec3(0.0, PI, 0.05),
+        ),
+        Carried::Cardboard => (
+            vec3(
+                0.0,
+                (y - 0.55 * l).max(0.5 * FOLDED.y + 0.10),
+                ahead(0.45) + 0.07,
+            ),
+            vec3(-0.06, PI, -0.05),
+        ),
+        Carried::Cord => (vec3(0.06, y - 0.36 * l, ahead(0.85)), Vec3::ZERO),
+    }
+}
+
+/// Where the right and the left hand are on the handle of a net.
+const POLE: [f32; 2] = [HANDLE - 0.42, HANDLE - 0.10];
+
+/// Holds something with both hands. It stays where [`carried`] says, whatever the body does.
+fn hold(s: &mut Stance, rig: &Rig, what: Carried, runs: bool, t: f32) {
+    if runs {
+        run(s, rig, t);
+        s.lean *= 0.4;
+    } else {
+        s.feet[0].at.z = 0.12;
+        s.feet[1].at.z = -0.10;
+        s.shift.y = -0.02 + 0.010 * wave(t, 1.9, 0.0);
+        s.head = vec3(0.0, 0.14 * wave(t, 3.1, 0.0), 0.0);
+        s.lids = 0.15;
+    }
+    let (at, turn) = carried(rig, what);
+    s.tool = (at, turn, false);
+    let hand = |at, grip| Hand::Tool { at, grip };
+    s.elbows = [vec3(1.0, -0.5, -0.2); 2];
+    s.hands = match what {
+        Carried::Net => {
+            // The left shoulder comes forward.
+            s.lean.y -= 0.45;
+            s.head.y += 0.35;
+            [1, 0].map(|i| hand(Vec3::Z * POLE[i], Vec3::NEG_Z))
+        }
+        // From below and from the front, like firewood.
+        Carried::Rug => {
+            s.lean.x -= 0.10;
+            [-1.0, 1.0].map(|side| {
+                let below = vec3(0.20 * side, -0.95 * ROLL[1], -0.30 * ROLL[1]);
+                hand(below, Vec3::X * side)
+            })
+        }
+        Carried::Cardboard => {
+            s.lean.x -= 0.06;
+            [-1.0, 1.0].map(|side| hand(vec3(0.49 * FOLDED.x * side, -0.10, 0.0), Vec3::Y))
+        }
+        Carried::Cord => {
+            s.lean.x -= 0.16;
+            let back = vec3(-0.10, -0.03, -0.24);
+            [Vec3::ZERO, back].map(|at| hand(at, vec3(0.3, -0.4, 1.0)))
+        }
+    };
 }
 
 /// Where the hand holds a rock before a throw.

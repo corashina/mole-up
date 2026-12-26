@@ -223,6 +223,28 @@ sounds! {
     BoingBig = "Trampoline: perfect", spec(-14.0, 2, 26.0, 2, 0.2, 0.03), defence::boing_big;
     /// A trampoline only pushes something into the garden.
     BoingDull = "Trampoline: nearly", spec(-17.0, 1, 20.0, 2, 0.2, 0.05), defence::boing_dull;
+    /// A butterfly net is swung.
+    NetSwings = "Butterfly net: swing", spec(-22.0, 2, 12.0, 1, 0.1, 0.06), defence::net_swings;
+    /// Something small is in the net. Up to three come in half a second.
+    NetCatches = "Butterfly net: caught", spec(-18.0, 2, 16.0, 2, 0.07, 0.1), defence::net_catches;
+    /// The net only knocks something down.
+    NetFlaps = "Butterfly net: nearly", spec(-20.0, 1, 14.0, 1, 0.07, 0.08), defence::net_flaps;
+    /// Something is thrown out of the net.
+    NetThrows = "Butterfly net: throws it back", spec(-20.0, 1, 14.0, 1, 0.1, 0.07), defence::net_throws;
+    /// A rug rolls out over the lawn.
+    RugRolls = "Rug: rolls out", spec(-20.0, 1, 14.0, 1, 0.1, 0.05), defence::rug_rolls;
+    /// The rug is pulled at the right moment, and what was on it flies away.
+    RugFlips = "Rug: perfect", spec(-17.0, 1, 26.0, 2, 0.2, 0.04), defence::rug_flips;
+    /// The rug only makes something fall over.
+    RugTrips = "Rug: nearly", spec(-18.0, 1, 20.0, 2, 0.2, 0.05), defence::rug_trips;
+    /// The rug is pulled with nothing on it.
+    RugCracks = "Rug: nothing on it", spec(-21.0, 1, 14.0, 1, 0.1, 0.06), defence::rug_cracks;
+    /// A cardboard house is put up.
+    CardboardOpens = "Cardboard house: put up", spec(-20.0, 1, 16.0, 1, 0.1, 0.05), defence::cardboard_opens;
+    /// Something hits the cardboard house.
+    CardboardKnock = "Cardboard house: hit", spec(-18.0, 2, 20.0, 1, 0.09, 0.08), defence::cardboard_knock;
+    /// The cardboard house falls apart.
+    CardboardFalls = "Cardboard house: falls apart", spec(-16.0, 1, 24.0, 2, 0.2, 0.04), defence::cardboard_falls;
     /// Paint runs down a wall.
     PaintRuns = "Paint runs down a wall", spec(-21.0, 1, 16.0, 1, 0.3, 0.06), garden::paint_runs;
     /// Somebody has paint in the face.

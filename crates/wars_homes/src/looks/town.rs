@@ -21,20 +21,10 @@ pub fn town_house(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let dusk = light(
-        v(-0.62, 0.52, 0.6),
-        (hex(0xFFB68C), 1.4),
-        (hex(0x979CEE), 0.86),
-        (hex(0x7F7296), 0.5),
-        hex(0x3B4A92),
-        hex(0xF2A48C),
-        0.009,
-    );
     let mut s = Site::new(
         house,
         crook(house, (0.022, 0.0), 0.007, 0.022, 0.2),
         grounds,
-        dusk,
     );
     s.coat(
         "house",

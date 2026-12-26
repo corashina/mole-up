@@ -168,7 +168,11 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. Every o
 | Trampoline | Defence. Shoots up on long springs and sends back what falls from above, even a piano. Then it rests for 45 s after something large, else 20 s |
 | Paint balloon | Support. Breaks nothing. The next shot of each machine goes to the paint, and family attacks it for 20 s. Whoever is hit cannot use their hands for 2 s |
 
-Six more follow: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
+| Butterfly net | Defence. Catches up to three small things that fly, and bees. Then you throw them back |
+| Rug | Defence. You roll it out and pull it away under mowers, washing machines, bowling balls and animals. They tumble back over the fence |
+| Cardboard house | Defence. Needs no timing. One in three shots of machines and new targets of the neighbour goes for it, until it falls apart |
+
+Three more follow: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
 
 ## 6. Money and the shop
 

@@ -39,6 +39,9 @@ pub(super) fn meet(
     let body = add(&page, "div", "with-close-up")?;
     let left = scroller(&body, "camp")?;
     neighbour(&left, house, content)?;
+    if content.is_free() {
+        skies(&left, &house.id, content, controls)?;
+    }
     let first = controls.list.len();
     if !(arsenal.others.is_empty() && arsenal.home.is_empty()) {
         let title = if content.is_free() {
@@ -89,6 +92,29 @@ pub(super) fn meet(
         controls.button(&ways, "sign main", button::FIGHT, start)?;
     }
     Ok(())
+}
+
+/// The choice of the sky over the fight, in free play.
+fn skies(parent: &Element, house: &str, content: &Content, controls: &mut Controls) -> Drawn {
+    let row = add(parent, "div", "skies")?;
+    add_text(&row, "h2", "", words::SKY)?;
+    let chosen = content.player().sky.as_deref();
+    let first = controls.list.len();
+    let usual = Command::ChooseSky(None);
+    let usual = controls.button(&row, "usual", words::USUAL_SKY, usual)?;
+    mark_chosen(&usual, chosen.is_none())?;
+    for (id, name) in words::SKIES {
+        let choose = Command::ChooseSky(Some(id.to_owned()));
+        let sky = controls.button(&row, "sky", "", choose)?;
+        sky.set_attribute("data-sky", id)?;
+        sky.set_attribute("aria-label", name)?;
+        sky.set_attribute("title", name)?;
+        mark_chosen(&sky, chosen == Some(id))?;
+    }
+    let place = words::SKIES.iter().position(|(id, _)| chosen == Some(id));
+    controls.choice(first, place.map_or(0, |place| place + 1));
+    let name = words::sky(chosen.unwrap_or(house));
+    add_text(&row, "p", "", name)?.set_attribute("role", "status")
 }
 
 fn neighbour(parent: &Element, house: &HouseCard, content: &Content) -> Drawn {

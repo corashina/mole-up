@@ -171,6 +171,7 @@ fn prompt(sim: &Sim, offer: Use) -> Prompt {
         Use::LetGo(item) if item.way() == wars_tools::Way::Shield => Prompt::PutDown,
         Use::LetGo(_) => Prompt::LetGo,
         Use::TakePlanks => Prompt::TakePlanks,
+        Use::TakeUp(item) => Prompt::TakeUp(item),
         Use::Take(thing) => Prompt::Take(named(sim, thing)),
         Use::Put(item) => Prompt::PutInto(item),
         Use::PutDown => Prompt::DropOrThrow,
@@ -272,6 +273,7 @@ pub fn refusal(events: &[wars_tools::Event]) -> Option<Refusal> {
             Refused::AnimalsOut => Refusal::AnimalsOut,
             Refused::AnimalsRest => Refusal::AnimalsRest,
             Refused::NoWood => Refusal::NoWood,
+            Refused::NoRoom => Refusal::NoRoom,
         }),
         _ => None,
     })

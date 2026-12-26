@@ -7,7 +7,8 @@
 
 use crate::detail;
 use crate::mesh::Material;
-use crate::palette::{self, Rgb};
+use crate::palette::Rgb;
+use crate::sky;
 use crate::texture;
 use glam::Vec3;
 
@@ -89,7 +90,7 @@ pub const SHADOW_SIZE: u32 = 1024;
 
 /// Ends each picture shader: a little more colour and contrast, and noise too weak to see, without
 /// which a clear sky has stripes.
-const GRADE: &str = "vec3 grade(vec3 c) {
+pub(crate) const GRADE: &str = "vec3 grade(vec3 c) {
     c = max(mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.14), 0.0);
     c = sqrt(min(c, 1.0));
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
@@ -234,6 +235,7 @@ const float GLOSS[{n}] = float[{n}]({gloss});"
     SOLID_FRAGMENT
         .replace("//LAYERS", &code)
         .replace("//GRADE", GRADE)
+        .replace("//PLACE", sky::PLACE)
         .replace(
             "CELLS_PER_METRE",
             &format!("{:.5}", 2.2 / texture::CELLS as f32),
@@ -283,6 +285,7 @@ precision mediump sampler2DArray;
 //LAYERS
 //BRIGHTNESS
 //GRADE
+//PLACE
 in vec3 v_world;
 in vec3 v_local;
 in vec3 v_normal;
@@ -298,8 +301,8 @@ flat in int v_side;
 flat in vec3 v_across;
 flat in vec3 v_up;
 uniform sampler2D u_pattern;
-// Clouds and cracks, see [`crate::texture::Sheet`].
-uniform sampler2D u_sheet;
+// Distance to the next crack, see [`crate::texture::Cracks`].
+uniform sampler2D u_cracks;
 uniform sampler2DArray u_detail;
 uniform sampler2DShadow u_shadow;
 uniform vec3 u_eye;
@@ -315,6 +318,10 @@ uniform vec4 u_deep;
 uniform mat4 u_marks;
 // Haze starts so far away, how much the sun colours it, and seconds.
 uniform vec4 u_air;
+// Haze towards the sun. Then where the sun is along x and z.
+uniform vec4 u_toward;
+uniform vec4 u_sunside;
+uniform sampler2D u_clouds;
 uniform vec3 u_zenith;
 uniform vec3 u_horizon;
 // Baked shade of the lawn: red at things in the garden, green at the houses.
@@ -422,10 +429,10 @@ void main() {
             vec2 q = kind == BOARDS ? p * vec2(0.35, 1.0) : kind == WOOD ? p * vec2(1.0, 0.35) : p;
             float soft_ = fwidth(p.x) + fwidth(p.y);
             float reach = smoothstep(0.88 - 0.31 * v_crack, 0.95 - 0.31 * v_crack, texture(u_pattern, p * 0.33 + 0.6).r * 0.6 + 0.35);
-            float away = texture(u_sheet, q * CELLS_PER_METRE).g * CELL_EDGE_METRES;
+            float away = texture(u_cracks, q * CELLS_PER_METRE).r * CELL_EDGE_METRES;
             float line = smoothstep(width + soft_, width * 0.4, away);
             // The lower side of a crack catches the light.
-            float lip = smoothstep(width * 1.6 + soft_, width * 0.6, texture(u_sheet, (q + vec2(-0.004, 0.009)) * CELLS_PER_METRE).g * CELL_EDGE_METRES);
+            float lip = smoothstep(width * 1.6 + soft_, width * 0.6, texture(u_cracks, (q + vec2(-0.004, 0.009)) * CELLS_PER_METRE).r * CELL_EDGE_METRES);
             base *= 1.0 + 0.45 * reach * lip * (1.0 - line);
             base *= 1.0 - 0.80 * line * reach;
             shiny *= 1.0 - reach * line;
@@ -517,9 +524,9 @@ void main() {
         // Glass, metal and enamel show the sky, its clouds and the meadow.
         if (kind == SHINY) {
             vec3 r = reflect(-v, n);
-            float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
             vec3 seen = mix(u_horizon, u_zenith, smoothstep(0.0, 0.6, r.y));
-            seen += (0.35 * u_sun + 0.2 * u_sky) * smoothstep(0.50, 0.62, cloud) * smoothstep(0.02, 0.2, r.y);
+            vec4 cloud = textureLod(u_clouds, place(r), 0.0);
+            seen = seen * (1.0 - cloud.a) + cloud.rgb * cloud.rgb * 2.0;
             seen = mix(u_ground * 0.45, seen, smoothstep(-0.06, 0.03, r.y));
             float bent = 1.0 - clamp(dot(n, v), 0.0, 1.0);
             float share = (0.26 + 0.60 * bent * bent * bent) * mix(0.4, 1.0, open) * (1.0 - 0.75 * min(v_lamp.w, 1.0)) * (1.0 - deep);
@@ -545,7 +552,8 @@ void main() {
 
     // Haze, brighter towards the sun. What is near stays clear.
     float sunward = max(dot(-v, u_sun_dir), 0.0);
-    vec3 haze = u_fog.rgb + u_sun * u_air.y * sunward * sunward * sunward * sunward;
+    float side = 0.5 - 0.5 * dot(v.xz, u_sunside.xy);
+    vec3 haze = mix(u_fog.rgb, u_toward.rgb, side * side) + u_sun * u_air.y * sunward * sunward * sunward * sunward;
     base = mix(haze, base, exp(-max(dist - u_air.x - 6.0, 0.0) * u_fog.w * HAZE));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
     // The distance is for the light in the air. A canvas ignores it.
@@ -578,62 +586,6 @@ void main() {
     vec4 b = u_inverse_view_proj * vec4(p, 1.0, 1.0);
     v_dir = b.xyz / b.w - a.xyz / a.w;
     gl_Position = vec4(p, 1.0, 1.0);
-}";
-
-/// The sky with painted clouds, and stars at night.
-pub fn sky_fragment() -> String {
-    SKY_FRAGMENT.replace("//GRADE", GRADE)
-}
-
-const SKY_FRAGMENT: &str = "#version 300 es
-precision highp float;
-//GRADE
-in vec3 v_dir;
-// How thick the clouds are, see [`crate::texture::Sheet`].
-uniform sampler2D u_sheet;
-uniform vec3 u_sun_dir;
-uniform vec3 u_top;
-uniform vec3 u_horizon;
-uniform vec3 u_sun;
-// As for solid things. The last number is how dark the night is.
-uniform vec4 u_air;
-out vec4 frag;
-
-void main() {
-    vec3 d = normalize(v_dir);
-    vec3 c = mix(u_horizon, u_top, smoothstep(-0.10, 0.55, d.y));
-    float band = clamp(d.y * 2.6 + 0.25, 0.0, 1.0);
-    float day = min(dot(u_horizon, vec3(0.476)), 1.0);
-    // A pale band, as strong as the daylight allows.
-    c += vec3(0.16, 0.17, 0.15) * band * (1.0 - band) * 4.0 * day;
-    float s = max(dot(d, u_sun_dir), 0.0);
-    c += u_sun * vec3(0.21, 0.165, 0.118) * pow(s, 8.0);
-    if (u_air.w > 0.0 && d.y > 0.0) {
-        vec3 g = d * 90.0;
-        vec3 cell = floor(g);
-        float h = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.5);
-        float r = length(fract(g) - 0.5);
-        float twinkle = 0.7 + 0.3 * sin(u_air.z * 2.0 + h * 900.0);
-        c += u_air.w * vec3(0.9, 0.93, 1.0) * step(0.985, h) * (1.0 - smoothstep(0.0, 0.32, r)) * twinkle * smoothstep(0.05, 0.3, d.y);
-    }
-    // The disc of the sun or moon.
-    vec3 disc = mix(vec3(1.0, 0.93, 0.72), vec3(0.93, 0.95, 1.0), u_air.w);
-    c += disc * (0.10 * pow(s, 90.0) + 0.25 * pow(s, 900.0));
-    c = mix(c, disc, smoothstep(0.9965, 0.9975, s));
-    if (d.y > 0.015) {
-        vec2 p = (d.xz / (d.y + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19;
-        float thick = texture(u_sheet, p).r;
-        // The sun finds a gap.
-        float cover = smoothstep(0.50, 0.585, thick) * (1.0 - 0.85 * smoothstep(0.90, 0.99, s));
-        // Thicker towards the sun means shade on this side.
-        float shade = clamp((texture(u_sheet, p + u_sun_dir.xz * 0.03).r - thick) * 5.0 + 0.42 + (thick - 0.55) * 1.6, 0.0, 1.0);
-        vec3 bright = min(u_sun * 0.42 + c * 0.35 + 0.16 * day, vec3(1.15));
-        vec3 dark = mix(c, u_top * 0.55 + u_horizon * 0.42, 0.75);
-        vec3 body = mix(bright, dark, shade);
-        body += u_sun * 0.25 * pow(s, 6.0) * (1.0 - cover * 0.5);
-        c = mix(c, body, cover * smoothstep(0.015, 0.14, d.y) * 0.94);
-    }
-    frag = vec4(grade(c), 1.0);
 }";
 
 /// Dust, dirt and sparks. Four vertices as a strip, one instance per sprite,
@@ -787,18 +739,6 @@ impl Mood {
             sky: scaled(sky.0, sky.1),
             ground: scaled(ground.0, ground.1),
             fog: fog(haze.0, haze.1),
-            lamp: [0.0, 0.0, 0.0, 1.0],
-        }
-    }
-
-    /// Late golden afternoon: warm sun, cool violet shade.
-    pub fn garden() -> Self {
-        Self {
-            sun_dir: Vec3::new(-0.52, 0.62, 0.59).normalize(),
-            sun: scaled(Rgb::hex(0xFFDFA8), 1.55),
-            sky: scaled(Rgb::hex(0x9FB4F0), 0.62),
-            ground: scaled(Rgb::hex(0xA98A9A), 0.42),
-            fog: fog(palette::SKY_HORIZON.mix(palette::SKY_TOP, 0.12), 0.007),
             lamp: [0.0, 0.0, 0.0, 1.0],
         }
     }

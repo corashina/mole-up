@@ -27,18 +27,18 @@ The pictures come from `wars_art_viewer`: run `cargo xtask web wars_art_viewer`,
 
 Each house must be recognisable from its outline and from its main colour alone. `wars_homes::home` describes the look of a level and `wars_render` draws it.
 
-| House | Outline | Colours | Garden | Light |
+| House | Outline | Colours | Garden | Sky |
 |---|---|---|---|---|
-| Garden shed | crooked box, weather cock | teal, rust red | vegetables, scarecrow | fresh morning |
-| Holiday cabin | gable to the front, log ends, antlers | honey, moss green | pines, picnic table, campfire | golden afternoon |
-| Brick cottage | big chimney, dormers | brick, plum | well, rose arch, beehives | golden afternoon |
-| Bungalow | flat roof line, carport, garage with a star | mint, coral | flamingo, paddling pool, parasol | hot noon |
-| Beach house | balcony on posts, two dormers | sky blue, sea green | sand, palms, boat, sea all around | pink sunset |
-| Garden villa | three dormers, climbing roses, glass room | lilac, slate | clipped hedges, fountain, hedge snail | spring morning |
-| Town house | stepped gable, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | dusk |
-| Farmhouse | thatched house that ends in a red barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | autumn gold |
-| Glass villa | flat slabs, wooden slats, two glass rooms | white, dark metal | long pool, sculpture, light globes | violet twilight |
-| Grand mansion | two towers, balcony, crest | plum brick, grey stone, slate | fountain, statue, lamps | moonlight |
+| Garden shed | crooked box, weather cock | teal, rust red | vegetables, scarecrow | fresh morning, white heaps in deep blue |
+| Holiday cabin | gable to the front, log ends, antlers | honey, moss green | pines, picnic table, campfire | golden evening, sunbeams through gaps |
+| Brick cottage | big chimney, dormers | brick, plum | well, rose arch, beehives | rainbow in front of a shower that leaves |
+| Bungalow | flat roof line, carport, garage with a star | mint, coral | flamingo, paddling pool, parasol | hot noon, one gigantic thunderhead |
+| Beach house | balcony on posts, two dormers | sky blue, sea green | sand, palms, boat, sea all around | pink sunset, clouds lit from below |
+| Garden villa | three dormers, climbing roses, glass room | lilac, slate | clipped hedges, fountain, hedge snail | peach sunrise, hundreds of tiny clouds |
+| Town house | stepped gable, bay windows | navy, plum, cream | iron fence, lamps, tall neighbours | blue dusk, thin moon, first stars |
+| Farmhouse | thatched house that ends in a red barn | cream stone, barn red | hay, tractor, wind pump, pumpkins | long rolls of cloud in red and gold |
+| Glass villa | flat slabs, wooden slats, two glass rooms | white, dark metal | long pool, sculpture, light globes | violet twilight with northern lights |
+| Grand mansion | two towers, balcony, crest | plum brick, grey stone, slate | fountain, statue, lamps | giant moon, silver clouds, Milky Way |
 
 - The simulation knows only straight walls. `Crook` bends the drawn house, and the bend fades out while a piece moves away, so rubble lies where the simulation has it.
 - Roof edges, dormers, towers and furniture are fixed to the nearest piece of the house and fall with it. A new part of a house must do the same.
@@ -93,6 +93,7 @@ The dog cannot fight. It has fewer moves.
 | `Operate` | cranks the catapult |
 | `Repair` | hammers at a wall |
 | `Hide`, `Gloat` | crouches with both hands over the head; dances after a good hit |
+| `Carry` | holds the net, the rug, its cord or the folded cardboard in both hands, also on the run; `held_at` says where it is |
 | `Fall` | topples over and gets up again, 3 s in all |
 
 - A change of action takes 0.15 s. The renderer does this by itself.
@@ -162,7 +163,8 @@ Only PCs with time to spare draw them, so nothing that the player needs may be o
 - `catapult`, `plane` and `hands` have joints, and each hand is a model of its own. Their `pose` function returns the matrices, as for characters.
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
-- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin. `Hold::Cord` is a string in both fists that ends somewhere in the world.
+- `Hand::around` puts a hand around a place, along a direction. Use it for something that lies between both hands, so that the thing moves with them.
 - Your own hands are natural and lightly cartoon: four fingers and a thumb, real proportions, smooth skin, a watch on the left wrist and rolled sleeves. Keep small things off the skin, because the hands are always near the eye.
 - The skin is one closed surface (`tools/hands/skin.rs`): a coarse cage around the bones, smoothed once at load. A corner near a joint follows two bones (`Vertex::follow`). Its rest pose is half bent, because a joint loses thickness when it bends far from there.
 - A `Grip` in `tools/hands.rs` says how far each finger closes. Look at a new one from the front and from the side: no finger may go through the thing.
@@ -191,8 +193,8 @@ Only PCs with time to spare draw them, so nothing that the player needs may be o
 | How bright the world is, for all houses at once | `BRIGHTNESS` in `shader.rs` | yes |
 | Light from the sunny lawn on what is low, sun through leaves and grass | `shader.rs`, solid | yes |
 | Shade on the lawn around houses and things, baked at load. That of a house fades as the house falls | `yard.rs` | yes |
-| Sky and clouds in glass, metal and enamel | `shader.rs`, solid | yes |
-| Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
+| The painted clouds in glass, metal and enamel | `shader.rs`, solid | yes |
+| A sky of its own for each house, with clouds that have depth, see [Skies](#skies) | `sky/`, `wars_render/src/sky.rs` | yes, but the clouds change more slowly |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
 | Tornado, thundercloud, hail cloud and cyclone over one house, only from weapons, each with its shadow on that house. The sky itself never changes in a fight | `weather.rs`, `tools/storm.rs`, `tools/cyclone.rs`, `wars_render/src/weather.rs` | yes |
@@ -203,6 +205,18 @@ Only PCs with time to spare draw them, so nothing that the player needs may be o
 
 - What a slow PC leaves out goes in two steps, first `AutoResolution::shapes` and then `AutoResolution::extras`, before the picture gets less sharp. So nothing that the player needs may depend on it.
 - [What each part costs, and how to measure it](../../docs/graphics-quality.md).
+
+## Skies
+
+![All ten skies](../../docs/art/skies.jpg)
+
+- Each house has one sky, which never changes in a fight. Only the clouds drift. In free play the player can put any sky over any house. No weapon changes the sky.
+- The style is a big animated film: huge sculpted clouds, rich colours, natural wonders larger than life. No alien planets.
+- A sky is one constant in `sky/skies.rs`: colours, sun or moon, clouds, extras and the light that it gives to the garden. `wars_homes::sky` says which house has it.
+- Compose a sky for the place where the player starts. From there the neighbour's house reaches from 32 degrees left to 12 degrees right, so the best part belongs to the right of it.
+- In the evening, at dawn and at night the sun or moon stands ahead and to the right. That puts the front of the house into the shade, so raise the light from sky and ground until the front keeps 60% of its brightness. The light comes from 25 to 40 degrees up, even if the drawn sun is lower. Otherwise shadows cover the whole plot.
+- Clouds are walked through in 3D and painted into a picture of the whole sky, a small part in each frame. Two finished pictures fade into each other while the next one is painted. Sun, moon, stars, northern lights and rainbow must stay sharp, so they are drawn in each frame.
+- Look at a new sky in `wars_art_viewer`, where `viewer.clouds(40)` paints it at once. Then look at a storm in front of it: one must still see it.
 
 ## Light in a house
 
@@ -222,7 +236,7 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 512 x 512 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at half and two at a quarter of the width, and one for the depth. The daylight is a 3D picture with one texel for each half metre of the plot, up to 20 high |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 512 x 512 with close-up detail, one 512 x 512 sheet with cracks, up to four pictures of the clouds with at most 1280 x 1280, one 3D picture of noise for them, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at half and two at a quarter of the width, and one for the depth. The daylight is a 3D picture with one texel for each half metre of the plot, up to 20 high |
 | Sprites | 512 in one draw call: 256 for dust and chips, 256 for blasts and what lingers |
 | Downloaded art files | none |
 

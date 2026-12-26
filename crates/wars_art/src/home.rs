@@ -5,7 +5,7 @@ use crate::garden::Grounds;
 use crate::house::Crook;
 use crate::mesh::{Material, Mesh};
 use crate::palette::{self, Rgb};
-use crate::shader::Mood;
+use crate::sky::Sky;
 use glam::Vec3;
 
 /// Everything that makes a level look like itself. The default is a plain house in a plain garden.
@@ -19,7 +19,8 @@ pub struct Home {
     pub fittings: Vec<Fitting>,
     pub grounds: Grounds,
     pub things: Vec<Thing>,
-    pub light: Light,
+    /// The neighbour's sky is over both houses and gives their light.
+    pub sky: Sky,
     /// How old the outside looks: 0 is new, 1 has moss at its foot and streaks under its roof.
     pub age: f32,
     /// Gutters, the edges of tiles and other small shapes that only fast PCs draw. Nobody runs into
@@ -125,22 +126,4 @@ pub struct Thing {
     pub mesh: Mesh,
     pub at: [f32; 2],
     pub yaw: f32,
-}
-
-/// Time of day.
-#[derive(Clone, Copy, Debug)]
-pub struct Light {
-    pub mood: Mood,
-    pub sky_top: Rgb,
-    pub sky_horizon: Rgb,
-}
-
-impl Default for Light {
-    fn default() -> Self {
-        Self {
-            mood: Mood::garden(),
-            sky_top: palette::SKY_TOP,
-            sky_horizon: palette::SKY_HORIZON,
-        }
-    }
 }

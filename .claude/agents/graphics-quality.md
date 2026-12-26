@@ -5,6 +5,7 @@ color: purple
 skills:
   - shader-dev
   - procedural-texture-generation
+  - sky-and-clouds
   - real-time-lighting
   - game-visuals
   - shader-programming

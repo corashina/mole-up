@@ -38,12 +38,12 @@ pub(crate) fn build(item: Item, owner: Owner) -> Option<Box<dyn Gadget>> {
 
 /// How the fire button fills the power of a throw.
 #[derive(Clone, Copy, Debug, Default)]
-struct Pull(Option<f32>);
+pub(crate) struct Pull(Option<f32>);
 
 impl Pull {
     /// Returns the seconds for which the button was down, when it comes up. `ready` says whether
     /// it may start to fill.
-    fn release(&mut self, input: &Input, ready: bool) -> Option<f32> {
+    pub fn release(&mut self, input: &Input, ready: bool) -> Option<f32> {
         if !input.used {
             self.0 = None;
         }
@@ -57,7 +57,7 @@ impl Pull {
     }
 
     /// From 0 to 1.
-    fn power(&self, full: f32) -> Option<f32> {
+    pub fn power(&self, full: f32) -> Option<f32> {
         self.0.map(|filled| (filled / full).min(1.0))
     }
 }

@@ -13,13 +13,13 @@ use wars_render::{
     Thing, ThingKind,
 };
 use wars_rival::Doing;
-use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
+use wars_sim::{Furniture, MissileKind, Pose, STEP, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
 use crate::family::{Shown, body};
 use crate::things::{flies, laid, thing};
 use crate::tumble::{self, Sight, Tumble};
-use crate::{Fight, Helper, animals, carried, neighbours, obstacles::solid};
+use crate::{Fight, Helper, animals, both_hands, carried, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -52,6 +52,8 @@ pub struct Moment {
     pub rich: bool,
     /// Whether there is time for small shapes near the eye.
     pub fine: bool,
+    /// How much time there is for painting clouds, from 0 to 1.
+    pub clouds: f32,
     /// The player wants no flashes.
     pub calm: bool,
 }
@@ -84,8 +86,8 @@ pub struct View {
     furniture: Vec<Body>,
     /// What else is in your way in your house and garden.
     solids: Vec<Solid>,
-    /// The two houses whose models the renderer has, by their ids.
-    houses: Option<[String; 2]>,
+    /// The two houses whose models the renderer has, and the one whose sky it has, by their ids.
+    houses: Option<[String; 3]>,
     /// The looks of the houses, until the renderer has all of them.
     homes_due: Option<Vec<Home>>,
     /// Houses that the renderer does not have yet.
@@ -122,10 +124,11 @@ impl View {
         })
     }
 
-    /// Starts to show a new fight between yours and the neighbour's house. [`View::plan_next`] and
-    /// then [`View::load_next`] do the work.
-    pub fn load(&mut self, houses: [&House; 2]) {
-        let ids = houses.map(|house| house.id.clone());
+    /// Starts to show a new fight between yours and the neighbour's house, under the sky of the
+    /// house with the id `sky`. [`View::plan_next`] and then [`View::load_next`] do the work.
+    pub fn load(&mut self, houses: [&House; 2], sky: &str) {
+        let [yours, theirs] = houses.map(|house| house.id.clone());
+        let ids = [yours, theirs, sky.to_owned()];
         self.places.clear();
         self.neighbour = neighbours::body(&ids[Owner::Neighbour.index()]);
         self.tumble = Tumble::default();
@@ -163,6 +166,9 @@ impl View {
             .iter()
             .map(solid)
             .collect();
+        if let (Some(home), Some([.., sky])) = (homes.last_mut(), &self.houses) {
+            home.sky = wars_homes::sky(sky);
+        }
         let mut homes = homes.into_iter();
         self.renderer.set_level(Level {
             half: (x, z),
@@ -298,7 +304,21 @@ impl View {
         };
         let family = fight.family().shown(blend).filter(|one| !close(one));
         let everybody = std::iter::once(them).chain(family);
-        let mut people: Vec<_> = everybody.map(|one| person(one, fight, blend)).collect();
+        let runs = |who| {
+            let moved = fight.neighbour(1.0).at - fight.neighbour(0.0).at;
+            who == Who::Neighbour && moved.length() > STEP
+        };
+        let mut people: Vec<_> = everybody
+            .map(|one| {
+                let who = one.who;
+                let mut person = person(one, fight, blend);
+                if person.limp.is_none() {
+                    let (parts, things) = (&mut self.parts, &mut self.things);
+                    both_hands::theirs(parts, things, fight.tools(), who, runs(who), &mut person);
+                }
+                person
+            })
+            .collect();
         people.extend(self.tumble.you(sim, eye, blend));
         self.limp = people.iter().filter(|one| one.limp.is_some()).count();
         // Your own hands show your vacuum cleaner, and your trampoline until it shoots up.
@@ -314,7 +334,8 @@ impl View {
             Model::Trampoline => up > 0.0 || !yours(part),
             _ => true,
         });
-        let hands = moment.hands.map(|hands| match hands.hold {
+        let hands = both_hands::yours(&mut self.parts, fight.tools(), moment.hands, eye, look);
+        let hands = hands.map(|hands| match hands.hold {
             Hold::Tool {
                 kind: kind @ ThingKind::Trampoline,
                 ..
@@ -380,6 +401,7 @@ impl View {
             hands: hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
             fine: moment.fine,
+            clouds: moment.clouds,
             storms: &storms,
         })
     }
