@@ -7,7 +7,7 @@ use wars_art::coarse;
 use wars_art::mesh::Mesh;
 
 use crate::gl::ball_seen;
-use crate::runs::{Need, runs};
+use crate::runs::{Need, joined, runs};
 
 /// Side of a zone in metres.
 const SIZE: f32 = 5.0;
@@ -96,12 +96,13 @@ impl Zones {
 
     /// The triangles in zones that reach into `reach` metres around the eye.
     pub fn near(&self, camera: &Mat4, eye: Vec3, reach: f32) -> Vec<Range<u32>> {
-        runs(self.0.iter().map(|zone| {
+        let parts = self.0.iter().map(|zone| {
             let near = eye.distance(zone.middle) < zone.radius - SLACK + reach;
             let seen = near && ball_seen(camera, zone.middle, zone.radius);
             let need = if seen { Need::Draw } else { Need::Harmless };
             (zone.versions[0].clone(), need)
-        }))
+        });
+        joined(parts, 2500)
     }
 
     /// The triangles to draw for a look from `eye`, as few ranges as possible.

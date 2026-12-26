@@ -160,7 +160,7 @@ impl Front<'_> {
         if material == Material::Bricks {
             let ends = [l - FRAME - 0.09, r + FRAME + 0.09];
             for [a, b] in parts(ends, 0.105) {
-                let tone = color.shade(rng.range(0.98, 1.38));
+                let tone = color.shade(rng.range(0.9, 1.25));
                 let s = Surface::new(tone, Material::Plaster);
                 let high = [top + 0.012, top + 0.225];
                 let bit = self.boxed(
