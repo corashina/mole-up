@@ -4,7 +4,7 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, garden, house, repair, rock, storm, toys};
+use crate::tools::{arms, calls, drops, garden, guard, house, repair, rock, storm, toys};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -126,6 +126,22 @@ things! {
     Paint: ([0.0, 0.0, -0.1], 0.75), toys::paint();
     Balloon: ([0.0, 0.02, 0.0], 0.17), toys::balloon();
 
+    // ---- What stops things before they hit.
+    /// The origin is the middle of its hoop, with the handle to +Z and the bag below.
+    ButterflyNet: ([0.0, -0.1, 0.4], 0.8), guard::net();
+    CaughtBees: ([0.0, 0.0, 0.0], 0.22), guard::caught_bees();
+    /// It lies flat around its origin, 2 m wide and 3 m long. A stretch makes it longer.
+    Rug: ([0.0, 0.0, 0.0], 1.85), guard::rug();
+    /// Lies along X in the arms. The origin is its middle.
+    RugRolled: ([0.0, 0.0, 0.0], 0.68), guard::rug_rolled();
+    /// The string to pull it, one metre along +Y, to be stretched.
+    Cord: ([0.0, 0.5, 0.0], 0.55), guard::cord();
+    /// The painted front of a house looks along -Z. The origin is on the ground.
+    CardboardHouse: ([0.0, 1.25, 0.2], 2.0), guard::cardboard_house();
+    CardboardTorn: ([0.0, 1.25, 0.2], 2.0), guard::cardboard_torn();
+    /// Stands upright in the arms. The origin is its middle.
+    CardboardFolded: ([0.0, 0.0, 0.0], 0.67), guard::cardboard_folded();
+
     // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
     /// The thick jet of the truck, one metre along +Y, to be stretched.
@@ -142,7 +158,7 @@ things! {
 }
 
 impl ThingKind {
-    /// Light, water, wind, paint and crumbs throw no shadow. They come in rows, so this saves many draw
+    /// Light, water, wind, paint, crumbs and what lies flat throw no shadow. They come in rows, so this saves many draw
     /// calls.
     pub fn throws_shadow(self) -> bool {
         !matches!(
@@ -159,7 +175,17 @@ impl ThingKind {
                 | Self::Band
                 | Self::Spring
                 | Self::Paint
+                | Self::Rug
+                | Self::Cord
         )
+    }
+
+    /// How a stretch changes its size: upwards, or lengthwise for what lies flat.
+    pub fn stretched(self, by: f32) -> Vec3 {
+        match self {
+            Self::Rug => Vec3::new(1.0, 1.0, by),
+            _ => Vec3::new(1.0, by, 1.0),
+        }
     }
 }
 

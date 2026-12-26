@@ -13,13 +13,13 @@ use wars_render::{
     Thing, ThingKind,
 };
 use wars_rival::Doing;
-use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
+use wars_sim::{Furniture, MissileKind, Pose, STEP, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
 use crate::family::{Shown, body};
 use crate::things::{flies, laid, thing};
 use crate::tumble::{self, Sight, Tumble};
-use crate::{Fight, Helper, animals, carried, neighbours, obstacles::solid};
+use crate::{Fight, Helper, animals, both_hands, carried, neighbours, obstacles::solid};
 
 /// Digging changes a few chunks at a time. The rest wait for the next frame.
 const CHUNKS_PER_FRAME: usize = 4;
@@ -302,7 +302,21 @@ impl View {
         };
         let family = fight.family().shown(blend).filter(|one| !close(one));
         let everybody = std::iter::once(them).chain(family);
-        let mut people: Vec<_> = everybody.map(|one| person(one, fight, blend)).collect();
+        let runs = |who| {
+            let moved = fight.neighbour(1.0).at - fight.neighbour(0.0).at;
+            who == Who::Neighbour && moved.length() > STEP
+        };
+        let mut people: Vec<_> = everybody
+            .map(|one| {
+                let who = one.who;
+                let mut person = person(one, fight, blend);
+                if person.limp.is_none() {
+                    let (parts, things) = (&mut self.parts, &mut self.things);
+                    both_hands::theirs(parts, things, fight.tools(), who, runs(who), &mut person);
+                }
+                person
+            })
+            .collect();
         people.extend(self.tumble.you(sim, eye, blend));
         self.limp = people.iter().filter(|one| one.limp.is_some()).count();
         // Your own hands show your vacuum cleaner, and your trampoline until it shoots up.
@@ -318,7 +332,8 @@ impl View {
             Model::Trampoline => up > 0.0 || !yours(part),
             _ => true,
         });
-        let hands = moment.hands.map(|hands| match hands.hold {
+        let hands = both_hands::yours(&mut self.parts, fight.tools(), moment.hands, eye, look);
+        let hands = hands.map(|hands| match hands.hold {
             Hold::Tool {
                 kind: kind @ ThingKind::Trampoline,
                 ..

@@ -454,6 +454,11 @@ impl Sim {
         }
     }
 
+    /// Takes something that flies away, such as into a net. It does not go off.
+    pub fn take(&mut self, id: u32) {
+        self.flying.retain(|one| one.id != id || one.lies.is_some());
+    }
+
     /// Everything that flies, or lies where it came down for a moment.
     #[must_use]
     pub fn flying(&self) -> &[Flying] {

@@ -182,3 +182,11 @@ pub(crate) fn first_touch(
 pub(crate) fn launch(yaw: f32, pitch: f32, speed: f32) -> Vec3 {
     direction(yaw, pitch) * speed
 }
+
+/// The start of a flight from one place to another that is `top` metres high in between.
+pub(crate) fn arc(from: Vec3, to: Vec3, top: f32) -> Vec3 {
+    let up = libm::sqrtf(2.0 * GRAVITY * (top - from.y));
+    let down = libm::sqrtf(2.0 * GRAVITY * (top - to.y));
+    let seconds = (up + down) / GRAVITY;
+    (to - from).with_y(0.0) / seconds + Vec3::Y * up
+}

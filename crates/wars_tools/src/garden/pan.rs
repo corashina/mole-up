@@ -7,8 +7,8 @@ use wars_core::Owner;
 
 use super::{Pull, Wait, touches};
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Model, Moment, Order, Part, Readiness, STEP,
-    aim::first_touch,
+    Body, Context, Fate, Gadget, Input, Item, Load, Model, Moment, Mover, Moving, Order, Part,
+    Readiness, STEP, aim::first_touch,
 };
 
 /// Seconds to full power.
@@ -36,6 +36,7 @@ const SPIN: f32 = 14.0;
 /// The pan in the air.
 #[derive(Clone, Copy, Debug)]
 struct Flight {
+    id: u32,
     at: Vec3,
     velocity: Vec3,
     /// Metres until it turns around, or `None` on the way back.
@@ -62,6 +63,8 @@ pub(super) struct Pan {
     wait: Wait,
     /// The button must come up before it can fill the power again, so that a catch is no throw.
     clicked: bool,
+    /// Whose it is.
+    owner: Option<Owner>,
 }
 
 impl Pan {
@@ -75,6 +78,7 @@ impl Pan {
         let look = input.person.intent.look();
         let at = input.person.eye + look * 0.5;
         self.flight = Some(Flight {
+            id: cx.new_id(),
             at,
             velocity: look * OUT,
             out: Some(near + (far - near) * (filled / FILL).min(1.0)),
@@ -130,6 +134,16 @@ impl Pan {
         let way = flight.velocity * STEP;
         // On the way back it slips past the edges of what it has just hit.
         let half = if flight.out.is_some() { HALF } else { 0.0 };
+        let what = (flight.id, Load::FryingPan);
+        if flight.out.is_some()
+            && cx
+                .runs_into(owner.other(), what, [flight.at, flight.at + way])
+                .is_some()
+        {
+            flight.turn_back(home);
+            self.flight = Some(flight);
+            return;
+        }
         if let Some(share) = first_touch(cx.world, flight.at, way, half) {
             flight.at += way * share;
             cx.orders.push(Order::Strike {
@@ -173,10 +187,32 @@ fn knocks(who: Owner, velocity: Vec3) -> Order {
 impl Gadget for Pan {
     fn step(&mut self, input: &Input, cx: &mut Context) {
         self.wait.pass();
+        self.owner = Some(cx.owner);
         match self.flight {
             Some(flight) => self.fly(flight, input, cx),
             None => self.throw(input, cx),
         }
+    }
+
+    /// On its way out only its owner can catch it later.
+    fn movers(&self, out: &mut Vec<Mover>) {
+        let flight = self.flight.filter(|flight| flight.out.is_some());
+        out.extend(flight.zip(self.owner).map(|(flight, owner)| Mover {
+            id: flight.id,
+            what: Moving::Thing(Load::FryingPan),
+            owner,
+            at: flight.at,
+            velocity: flight.velocity,
+            runs: false,
+        }));
+    }
+
+    fn meet(&mut self, id: u32, _fate: Fate) -> bool {
+        let met = self.flight.take_if(|flight| flight.id == id).is_some();
+        if met {
+            self.wait.begin(LOST);
+        }
+        met
     }
 
     /// The wind of the other side sends it home early.

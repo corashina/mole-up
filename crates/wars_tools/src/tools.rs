@@ -4,14 +4,16 @@ use wars_core::{BurstKind, Owner, Parcel, Who};
 use crate::{
     Animal, Attack, Body, Cargo, Catapult, CatapultState, Context, Control, Cue, Effect, Event,
     Flyer, Gadget, HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES,
-    MOST_CARRIED, MOST_PLANKS, Model, Order, Paint, Part, Person, Pile, Plane, Reach, Readiness,
-    Refusal, SHIELDS, STEP, Size, Solid, Storm, Supply, Threat, Tool, Tuning, Use, Way,
+    MOST_CARRIED, MOST_PLANKS, Model, Mover, Moving, Order, Paint, Part, Person, Pile, Plane,
+    Reach, Readiness, Refusal, SHIELDS, STEP, Size, Solid, Storm, Supply, Threat, Tool, Tuning,
+    Use, Way,
     aim::{self, Landing},
     attack::Attacks,
     auto::Dice,
     calls::Vehicle,
     catapult::{Done, LET_GO_REACH},
     clouds::{Cloud, Clouds},
+    defence::rolls,
     gadget, over,
     repair::{Progress, Work},
     scramble,
@@ -218,6 +220,8 @@ struct Around {
     traffic: Vec<Vehicle>,
     bodies: Vec<Body>,
     attacks: [Vec<Attack>; 2],
+    /// By the side that they go against.
+    movers: [Vec<Mover>; 2],
 }
 
 /// All tools of both sides in one fight.
@@ -247,6 +251,8 @@ pub struct Tools {
     clouds: Clouds,
     /// What flies between the gardens.
     attacks: Attacks,
+    /// What somebody swings and will roll over the other lawn, by the [`Owner::index`] of theirs.
+    swings: [Option<Attack>; 2],
     /// The paint of each person on the other house, by [`Owner::index`].
     paints: [Option<Paint>; 2],
     /// Where balloons burst since the last step.
@@ -306,6 +312,7 @@ impl Tools {
             dice: Dice::new(seed),
             clouds: Clouds::default(),
             attacks: Attacks::default(),
+            swings: [None, None],
             paints: [None, None],
             splats: Vec::new(),
             kits,
@@ -398,6 +405,16 @@ impl Tools {
             hands.can_mark = marks && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
         }
+        for owner in Owner::BOTH {
+            self.swings[owner.index()] = self.slots.iter().find_map(|slot| {
+                let who = slot.used.filter(|who| who.side() == owner)?;
+                let (_, person) = crew.iter().find(|one| one.0 == who)?;
+                let (flyer, wait) = slot.gadget.swings(owner, person)?;
+                let attack = Attack::new(flyer, world);
+                let left = attack.left + wait;
+                Some(Attack { left, ..attack })
+            });
+        }
         for no_pile in &mut self.no_pile {
             *no_pile = (*no_pile - STEP).max(0.0);
         }
@@ -468,6 +485,48 @@ impl Tools {
         slots.find(|slot| slot.used == Some(who))?.gadget.cue()
     }
 
+    /// What finds its own way against this side now: what drives, hops, runs or steers itself, and a
+    /// ball that rolls on its lawn.
+    #[must_use]
+    pub fn movers(&self, side: Owner) -> Vec<Mover> {
+        let mut all = Vec::new();
+        for slot in &self.slots {
+            slot.gadget.movers(&mut all);
+        }
+        let balls = self.attacks.flyers();
+        let balls = balls.filter(|one| rolls(one.load, one.at, side));
+        all.extend(balls.map(|one| Mover {
+            id: one.id,
+            what: Moving::Thing(one.load),
+            owner: one.owner,
+            at: one.at,
+            velocity: one.velocity.with_y(0.0),
+            runs: true,
+        }));
+        all.retain(|one| one.owner != side);
+        all
+    }
+
+    /// The cardboard house on this side, while it stands: where the other side attacks it.
+    #[must_use]
+    pub fn decoy(&self, side: Owner) -> Option<Vec3> {
+        let mut slots = self.slots.iter().filter(|slot| slot.owner == side);
+        slots.find_map(|slot| slot.gadget.decoy())
+    }
+
+    /// Where a tool of this person lies or stands on the lawn, such as the rug.
+    #[must_use]
+    pub fn lies(&self, owner: Owner, item: Item) -> Option<Vec3> {
+        self.slot(owner, item)?.gadget.lies()
+    }
+
+    /// How many things this person has in the net.
+    #[must_use]
+    pub fn caught(&self, owner: Owner) -> usize {
+        let net = self.slot(owner, Item::ButterflyNet);
+        net.map_or(0, |net| net.gadget.holds())
+    }
+
     /// Tells the tools that the thing with this number flew against a box, see [`Self::bumped`]. A
     /// shield gets coins for it.
     pub fn shielded(&mut self, solid: u32, id: u32) {
@@ -475,7 +534,8 @@ impl Tools {
             return;
         };
         let load = self.attacks.load(id);
-        let holds = slot.item.way() == Way::Shield && load.is_some_and(|load| !load.ploughs());
+        let shield = slot.item.way() == Way::Shield && load.is_some_and(|load| !load.ploughs());
+        let holds = shield || slot.item == Item::CardboardHouse;
         if holds {
             self.stopped(slot.owner, id, false);
         }
@@ -489,6 +549,13 @@ impl Tools {
     fn stopped(&mut self, owner: Owner, id: u32, perfect: bool) {
         let paid = self.attacks.stopped(owner, id, perfect);
         self.events.extend(paid);
+    }
+
+    /// The bowling ball that somebody on the other side swings now, as it would fly at full power. It
+    /// has no number yet.
+    #[must_use]
+    pub fn swing(&self, side: Owner) -> Option<Attack> {
+        self.swings[side.other().index()]
     }
 
     /// The coins that a side has got for its blocks in this fight.
@@ -519,12 +586,14 @@ impl Tools {
 
     /// Lets all newer tools do their step.
     fn run_all(&mut self, crew: &[(Who, &Person)], world: &impl World) {
+        self.dice.decoys = Owner::BOTH.map(|owner| self.decoy(owner));
         let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
         let around = Around {
             solids: self.solids().collect(),
             traffic: vehicles.collect(),
             bodies: self.bodies().copied().collect(),
             attacks: Owner::BOTH.map(|owner| self.attacks.against(owner)),
+            movers: Owner::BOTH.map(|owner| self.movers(owner)),
         };
         for slot in 0..self.slots.len() {
             self.run(slot, crew, world, &around);
@@ -566,6 +635,7 @@ impl Tools {
                 .filter(|plane| plane.close() && plane.left > 0.0)
                 .map(|plane| plane.position(1.0)),
             attacks: &around.attacks[owner.index()],
+            movers: &around.movers[owner.index()],
             paint: &mut self.paints[owner.index()],
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
@@ -645,6 +715,10 @@ impl Tools {
             }),
             Effect::Wear { owner, item } => {
                 self.harm_if(1, |whose, one, _| (whose, one) == (owner, item));
+                let mut slots = self.slots.iter_mut();
+                if let Some(slot) = slots.find(|slot| (slot.owner, slot.item) == (owner, item)) {
+                    slot.gadget.burnt();
+                }
             }
             Effect::ScarePlane { owner } => {
                 if let Some(plane) = &mut self.planes[owner.index()]
@@ -656,6 +730,36 @@ impl Tools {
                 }
             }
             Effect::Stopped { owner, id, perfect } => self.stopped(owner, id, perfect),
+            Effect::Meet {
+                owner,
+                id,
+                fate,
+                perfect,
+            } => {
+                let movers = self.movers(owner);
+                let Some(one) = movers.into_iter().find(|one| one.id == id) else {
+                    return;
+                };
+                if self.slots.iter_mut().any(|slot| slot.gadget.meet(id, fate)) {
+                    let paid = self.attacks.met(owner, (id, one.size()), perfect, one.at);
+                    self.events.extend(paid);
+                }
+            }
+            Effect::Bump {
+                owner,
+                item,
+                load,
+                id,
+                at,
+            } => {
+                let mut slots = self.slots.iter_mut();
+                let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+                if let Some(slot) = slot {
+                    slot.gadget.bumped(load, None);
+                    let paid = self.attacks.met(owner, (id, load.size()), false, at);
+                    self.events.extend(paid);
+                }
+            }
             Effect::SentLightBack { owner, at } => {
                 let paid = self.attacks.pay(owner, Size::Medium, false, at);
                 self.events.push(paid);
@@ -1169,6 +1273,15 @@ impl Tools {
         self.yards[owner.index()].planks
     }
 
+    /// The tool that this person has chosen. `None` for rocks.
+    #[must_use]
+    pub fn chosen(&self, who: impl Into<Who>) -> Option<Item> {
+        match self.hands[who.into().index()].tool {
+            Tool::Item(item) => Some(item),
+            Tool::Rocks => None,
+        }
+    }
+
     /// What the use key would do now, for a sign on the screen.
     #[must_use]
     pub fn offer(&self, who: impl Into<Who>) -> Option<Use> {
@@ -1472,6 +1585,13 @@ impl Tools {
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(who) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
+        let lying = self.slots.iter().filter(|slot| slot.owner == owner);
+        let lying = lying.filter_map(|slot| {
+            Some((
+                within(slot.gadget.lies()?, HOLD_REACH)?,
+                Use::TakeUp(slot.item),
+            ))
+        });
         let begun = self.hands[who.index()].work;
         // The smaller number comes first.
         let turn = |what: &Use| match what {
@@ -1479,12 +1599,15 @@ impl Tools {
             Use::Repair(job) if begun.is_some_and(|work| work.is_on(job)) => 1,
             // Somebody points at it, and everything else is only near.
             Use::Take(_) => 2,
-            // With empty arms this only says what is missing.
-            Use::Load(item) if item.supply().is_none_or(|s| self.carries(who, s) == 0) => 4,
-            _ => 3,
+            // With empty arms this only says what is missing. With full ones it is why they came, also
+            // when a shield stands closer.
+            Use::Load(item) if item.supply().is_none_or(|s| self.carries(who, s) == 0) => 5,
+            Use::Load(_) => 3,
+            _ => 4,
         };
         jobs.chain(hold)
             .chain(pile)
+            .chain(lying)
             .chain(self.offer_thing(owner, person, world))
             .min_by(|(a, x), (b, y)| turn(x).cmp(&turn(y)).then(a.total_cmp(b)))
             .map(|(_, what)| what)
@@ -1522,6 +1645,15 @@ impl Tools {
                 Some(Use::Put(item)) => self.put_in(who, item),
                 Some(Use::PutDown) => {
                     self.put_down(who, person);
+                }
+                Some(Use::TakeUp(item)) => {
+                    let mut slots = self.slots.iter_mut();
+                    let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+                    if let Some(slot) = slot {
+                        slot.gadget.take_up();
+                        let at = person.eye;
+                        self.events.push(Event::PutDown { owner, at });
+                    }
                 }
                 Some(Use::TakePlanks) => {
                     self.hands[i].planks = MOST_PLANKS;

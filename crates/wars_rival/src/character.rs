@@ -162,4 +162,7 @@ const PLAYER: &[(&str, f32)] = &[
     ("mattress", 0.5),
     ("paint_balloon", 0.45),
     ("trampoline", 0.5),
+    ("butterfly_net", 0.5),
+    ("rug", 0.5),
+    ("cardboard_house", 0.4),
 ];

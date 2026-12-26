@@ -327,6 +327,7 @@ impl Flying {
         self.missile.velocity = velocity;
         self.age = 0.0;
         self.spent = false;
+        self.rolls = false;
         self.passed = None;
     }
 

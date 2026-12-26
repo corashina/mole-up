@@ -16,6 +16,8 @@ const SKY: f32 = 14.0;
 /// What lies lower than this is rubble, in metres.
 const RUBBLE: f32 = 0.5;
 const TRIES: u32 = 8;
+/// Share of the shots that go for a cardboard house.
+const FOOLED: f32 = 1.0 / 3.0;
 
 /// How a shot reaches a house.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub(crate) struct Dice {
     /// owner of the house.
     pub stares: [u32; 2],
     last: [Option<(Vec3, u32)>; 2],
+    /// The cardboard houses, also by their owner.
+    pub decoys: [Option<Vec3>; 2],
 }
 
 impl Dice {
@@ -50,6 +54,7 @@ impl Dice {
             fixed: [None; 2],
             stares: [1; 2],
             last: [None; 2],
+            decoys: [None; 2],
         }
     }
 
@@ -76,6 +81,11 @@ impl Dice {
         let side = foe.index();
         if let Some(place) = self.fixed[side] {
             return Some(place);
+        }
+        if let Some(decoy) = self.decoys[side]
+            && self.roll() < FOOLED
+        {
+            return Some(decoy);
         }
         if let Some((place, shots)) = &mut self.last[side]
             && *shots < self.stares[side]

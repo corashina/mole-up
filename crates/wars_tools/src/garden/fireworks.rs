@@ -3,12 +3,12 @@
 //! plane. When a plane comes into sight, they go there at once.
 
 use glam::Vec3;
-use wars_core::BurstKind;
+use wars_core::{BurstKind, Owner};
 
 use super::{Wait, pass, touches};
 use crate::{
-    Body, Context, Effect, Gadget, Input, Item, Load, Model, Moment, Order, Part, Reach, Readiness,
-    STEP, Threat, intent::direction, over,
+    Body, Context, Effect, Fate, Gadget, Input, Item, Load, Model, Moment, Mover, Moving, Order,
+    Part, Reach, Readiness, STEP, Threat, intent::direction, over,
 };
 
 pub(crate) const MUZZLE: f32 = 0.9;
@@ -40,6 +40,7 @@ const SCARES: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug)]
 struct Rocket {
+    id: u32,
     at: Vec3,
     velocity: Vec3,
     /// Seconds until it goes off by itself.
@@ -81,6 +82,7 @@ impl Rocket {
         let end = self.at + self.velocity * STEP;
         let wall = cx.world.ray(self.at, end);
         let near = touches(person, self.at, TOUCH);
+        let cardboard = cx.runs_into(target, (self.id, Load::Rocket), [self.at, end]);
         if let Some(at) = wall {
             cx.orders.push(Order::Strike {
                 load: Load::Rocket,
@@ -96,8 +98,8 @@ impl Rocket {
                 push: flat.normalize_or_zero() * 3.4 + Vec3::Y * 4.0,
             });
         }
-        self.at = wall.unwrap_or(end);
-        let goes_off = wall.is_some() || near || over(self.left);
+        self.at = wall.or(cardboard).unwrap_or(end);
+        let goes_off = wall.is_some() || cardboard.is_some() || near || over(self.left);
         if goes_off {
             // At a wall the simulation lets it go off.
             if wall.is_none() {
@@ -125,6 +127,8 @@ pub(super) struct Fireworks {
     pause: Wait,
     wait: Wait,
     rockets: Vec<Rocket>,
+    /// Whose they are.
+    owner: Option<Owner>,
     danger: Option<Threat>,
 }
 
@@ -136,6 +140,7 @@ impl Fireworks {
         let aside = [0, 8].map(|bits| ((cx.chance(n) >> bits) & 255) as f32 / 127.5 - 1.0);
         let look = direction(yaw + aside[0] * APART, self.pitch + aside[1] * APART);
         self.rockets.push(Rocket {
+            id: n,
             at: from,
             velocity: look * SPEED,
             left: LASTS,
@@ -186,6 +191,7 @@ impl Gadget for Fireworks {
         pass(&mut self.danger);
         self.wait.pass();
         self.pause.pass();
+        self.owner = Some(cx.owner);
         self.rockets.retain_mut(|rocket| rocket.fly(input, cx));
         let Some(body) = cx.body.as_deref().copied() else {
             return;
@@ -233,6 +239,24 @@ impl Gadget for Fireworks {
             self.danger = None;
         }
         self.waiting = 0;
+    }
+
+    fn movers(&self, out: &mut Vec<Mover>) {
+        let Some(owner) = self.owner else { return };
+        out.extend(self.rockets.iter().map(|rocket| Mover {
+            id: rocket.id,
+            what: Moving::Thing(Load::Rocket),
+            owner: if rocket.turned { owner.other() } else { owner },
+            at: rocket.at,
+            velocity: rocket.velocity,
+            runs: false,
+        }));
+    }
+
+    fn meet(&mut self, id: u32, _fate: Fate) -> bool {
+        let before = self.rockets.len();
+        self.rockets.retain(|rocket| rocket.id != id);
+        self.rockets.len() < before
     }
 
     fn blown(&mut self, in_wind: &dyn Fn(Vec3) -> bool, look: Vec3) {

@@ -3,6 +3,7 @@
 
 mod skin;
 
+use super::guard::FOLDED;
 use super::repair::PLANK;
 use super::{cloth, v};
 use crate::characters::shape::Sculpt;
@@ -10,9 +11,9 @@ use crate::mesh::{Material, Mesh, Surface};
 use crate::palette;
 use crate::shader::MAX_JOINTS;
 use crate::things::ThingKind;
-use glam::{EulerRot, Mat4, Quat, Vec3};
+use glam::{EulerRot, Mat3, Mat4, Quat, Vec3};
 use skin::{ARM, FINGER, PALM, THUMB};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 /// `-1` for the left hand, `+1` for the right.
 const SIDE: [f32; 2] = [-1.0, 1.0];
@@ -160,8 +161,66 @@ const VACUUM: Vec3 = v(0.180, -0.365, -0.500);
 const SMALLER: f32 = 0.60;
 const LEANS: f32 = 0.20;
 
-/// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead.
-pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+/// The net in front of the eye: the middle of its hoop, the way that its handle points, and how far
+/// its hoop leans towards the eye. It stays to the right of whatever one looks at.
+const HOOP: Vec3 = v(0.60, -0.150, -0.98);
+const POLE: Vec3 = v(0.72, 0.27, -0.64);
+const OPENS: f32 = 0.45;
+/// Where the right and the left hand are on its handle, in metres from the middle of the hoop.
+const ON_POLE: [f32; 2] = [0.62, 0.90];
+/// A full swing of the net goes this far to the left, in radians.
+pub const NET_SWING: f32 = 1.9;
+
+/// The net as it waits, seen from the eye.
+fn net_rest() -> Mat4 {
+    let back = -POLE.normalize();
+    let up = (Vec3::Y + Vec3::Z * OPENS)
+        .reject_from_normalized(back)
+        .normalize();
+    let turn = Mat3::from_cols(up.cross(back), up, back);
+    Mat4::from_rotation_translation(Quat::from_mat3(&turn), HOOP)
+}
+
+/// Where the net of the player is after `on` of a swing, from 0 to 1. The origin is the middle of its
+/// hoop.
+pub fn net_place(on: f32, eye: Mat4) -> Mat4 {
+    let turn = Quat::from_rotation_y(on * NET_SWING);
+    eye * Mat4::from_quat(turn) * net_rest() * upright(on)
+}
+
+/// The hoop stands up for the swing, and the bag flies behind it.
+fn upright(on: f32) -> Mat4 {
+    Mat4::from_rotation_z(-1.3 * (3.0 * on.max(0.0)).min(1.0))
+}
+
+/// The rug and the cardboard are this much smaller in your hands, like the trampoline.
+const ROLL_SMALLER: f32 = 0.60;
+const BOARD_SMALLER: f32 = 0.50;
+/// How far the cardboard leans away from the eye, so that one reads it like a map.
+const BOARD_LEANS: f32 = 1.20;
+
+/// One metre of string that is stretched from one place to another.
+fn stretched(from: Vec3, to: Vec3) -> Mat4 {
+    let way = to - from;
+    let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::Y));
+    Mat4::from_scale_rotation_translation(v(1.0, way.length(), 1.0), turn, from)
+}
+
+/// The string of the rug, which ends at `to` in the world: from the left hand on, between the hands,
+/// and what hangs out of the right one.
+pub fn held_cord(hands: &[Hand; 2], eye: Mat4, to: Vec3) -> [Mat4; 3] {
+    let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
+    let (_, turn, _) = eye.to_scale_rotation_translation();
+    [
+        stretched(left, to),
+        stretched(right, left),
+        stretched(right, right + turn * v(0.03, -0.22, 0.05)),
+    ]
+}
+
+/// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead. `on` is that
+/// of [`Hold::Tool`].
+pub fn held_tool(kind: ThingKind, on: f32, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
     if kind == ThingKind::Trampoline {
         // By its rim, on the left and on the right.
         let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
@@ -169,6 +228,26 @@ pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
         let turn = eye * Quat::from_rotation_x(LEANS);
         let middle = (left + right) * 0.5 + eye * v(0.0, 0.0, -0.05);
         return Mat4::from_scale_rotation_translation(Vec3::splat(SMALLER), turn, middle);
+    }
+    if let ThingKind::RugRolled | ThingKind::CardboardFolded = kind {
+        let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
+        let (_, eye, _) = eye.to_scale_rotation_translation();
+        let (turn, up, size) = if kind == ThingKind::RugRolled {
+            let turn = Quat::from_rotation_x(0.25);
+            (turn, v(0.0, -0.060, -0.020), ROLL_SMALLER)
+        } else {
+            let turn = Quat::from_rotation_x(-BOARD_LEANS);
+            let up = turn * v(0.0, FOLDED.y * 0.5 * BOARD_SMALLER - 0.29, 0.012);
+            (turn * Quat::from_rotation_y(PI), up, BOARD_SMALLER)
+        };
+        let middle = (left + right) * 0.5 + eye * up;
+        return Mat4::from_scale_rotation_translation(Vec3::splat(size), eye * turn, middle);
+    }
+    if kind == ThingKind::ButterflyNet {
+        // It moves with the right hand.
+        let rest = [0, 1].map(|side| Hand::of(Hold::Tool { kind, on: 0.0 }, side, 0.0, 0.0, 0.0));
+        let grip = held(&rest, 1, Mat4::IDENTITY);
+        return held(hands, 1, eye) * grip.inverse() * net_rest() * upright(on);
     }
     if kind == ThingKind::Vacuum {
         // The model starts at the eye, and only follows how the hand moves.
@@ -212,8 +291,11 @@ pub enum Hold {
     Thing { kind: ThingKind, pull: f32 },
     /// A tool for both hands, such as [`ThingKind::LeafBlower`]. It shakes while it works, with
     /// `on` from 0 to 1. A [`ThingKind::Trampoline`] has left the hands as soon as `on` is above 0,
-    /// and they go up behind it.
+    /// and they go up behind it. With a [`ThingKind::ButterflyNet`], `on` is how far it has swung to
+    /// the left.
     Tool { kind: ThingKind, on: f32 },
+    /// Pulls at a string that ends at this place in the world.
+    Cord { to: [f32; 3] },
 }
 
 impl Hold {
@@ -297,6 +379,18 @@ const EDGE: Grip = Grip::new(
     0.04,
     [0.70, -0.50, 0.30, 0.0, 0.10, 0.10],
 );
+/// Below a sheet that leans away, with the thumb on top of it.
+const TRAY: Grip = Grip::new(
+    [[0.10, 0.22], [0.08, 0.20], [0.10, 0.22], [0.16, 0.26]],
+    0.05,
+    [0.50, 0.30, 0.0, 0.35, 0.75, 0.70],
+);
+/// Over something as thick as a rolled rug, with the thumb on the near side.
+const ROLL: Grip = Grip::new(
+    [[0.55, 0.62], [0.55, 0.66], [0.58, 0.66], [0.62, 0.68]],
+    0.05,
+    [0.30, -0.45, 0.30, 0.0, 0.25, 0.30],
+);
 /// Lets go of something, with all fingers stretched.
 const OPEN: Grip = Grip::new(
     [[0.02, 0.10], [0.05, 0.12], [0.08, 0.15], [0.10, 0.20]],
@@ -323,6 +417,20 @@ impl Hand {
         // Nose up, then the hand turns inwards, then the palm rolls inwards.
         let turn = Quat::from_euler(EulerRot::YXZ, turn.1, turn.0, turn.2);
         Self { wrist, turn, grip }
+    }
+
+    /// The hand around something at `at`, seen from the eye. `along` is the way from the little
+    /// finger to the thumb, and `fingers` about the way that they would point if they were stretched.
+    fn around(at: Vec3, along: Vec3, fingers: Vec3, grip: Grip) -> Self {
+        let y = along.normalize();
+        let z = -fingers.reject_from_normalized(y).normalize();
+        let turn = Quat::from_mat3(&Mat3::from_cols(y.cross(z), y, z))
+            * Quat::from_rotation_z(-TAU * 0.25);
+        Self {
+            wrist: at - turn * GRIP,
+            turn,
+            grip,
+        }
     }
 
     /// What a hand of `side` (0 is left) does. `t` is any clock in seconds. `stride` counts double
@@ -365,6 +473,65 @@ impl Hand {
                 let holds = Self::new(v(0.330, -0.395, -0.500), (0.15, 0.30, 2.75), FIST);
                 let lets_go = Self::new(v(0.340, -0.270, -0.480), (0.95, 0.10, 2.95), OPEN);
                 holds.mix(&lets_go, on)
+            }
+            Hold::Tool {
+                kind: ThingKind::ButterflyNet,
+                on,
+            } => {
+                let (net, pole) = (net_place(on, Mat4::IDENTITY), POLE.normalize());
+                let swing = Quat::from_rotation_y(on * NET_SWING);
+                let at = net.transform_point3(Vec3::Z * ON_POLE[1 - side]);
+                // The right hand lies below the handle and the left one on top.
+                let fingers = if right {
+                    v(-0.70, 0.35, -0.62)
+                } else {
+                    v(0.45, 0.45, -0.75)
+                };
+                // Both hands are on the same handle, so the left one is not the right one in a mirror.
+                let [at, pole, fingers] =
+                    [at, swing * pole, swing * fingers].map(|p| mirrored(p, side));
+                Self::around(at, pole, fingers, FIST)
+            }
+            Hold::Tool {
+                kind: ThingKind::RugRolled,
+                ..
+            } => {
+                // From above, like a heavy bar.
+                let [at, thumb] = [v(0.215, -0.262, -0.545), v(-1.0, 0.10, -0.10)];
+                let fingers = v(0.0, 0.10, -1.0);
+                Self::around(at, thumb, fingers, ROLL)
+            }
+            Hold::Tool {
+                kind: ThingKind::CardboardFolded,
+                ..
+            } => {
+                // The fingers are below, and the thumbs lie on top.
+                Self::around(
+                    v(0.205, -0.269, -0.632),
+                    v(0.75, 0.10, -0.60),
+                    v(-0.60, 0.25, -0.75),
+                    TRAY,
+                )
+            }
+            Hold::Cord { .. } => {
+                // One fist behind the other, as in a tug of war.
+                let (at, tense) = (
+                    if right {
+                        v(0.165, -0.250, -0.400)
+                    } else {
+                        v(0.060, -0.285, -0.545)
+                    },
+                    0.0015 * (t * 31.0 + side as f32).sin(),
+                );
+                let along = v(-0.45, -0.10, -0.85);
+                let fingers = if right {
+                    v(-0.75, 0.35, -0.30)
+                } else {
+                    v(0.75, 0.45, -0.35)
+                };
+                let [at, along, fingers] =
+                    [at + Vec3::Y * tense, along, fingers].map(|p| mirrored(p, side));
+                Self::around(at, along, fingers, CLOSED)
             }
             Hold::Tool { kind, on } => {
                 let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.0025 * on);

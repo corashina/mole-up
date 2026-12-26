@@ -35,7 +35,7 @@ pub fn mesh() -> Mesh {
 }
 
 /// 14 cm long, and much friendlier than it thinks.
-fn bee(m: &mut Mesh, joint: u8, size: f32) {
+pub(crate) fn bee(m: &mut Mesh, joint: u8, size: f32) {
     let from = m.vertices.len();
     let yellow = pal::PIPE_GAS;
     let dark = pal::HAIR_DARK;

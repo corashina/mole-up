@@ -120,6 +120,22 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
                 Say("when the ring has closed, just before it lands."),
             ],
         ),
+        Lesson::Catch => (
+            "Your butterfly net",
+            &[
+                Say("Look at a rock or a gnome that flies at you. Press"),
+                Key(FIRE),
+                Say("when the ring has closed to catch it. Press again to throw it back."),
+            ],
+        ),
+        Lesson::Pull => (
+            "Your rug",
+            &[
+                Say("Roll it out in front of what comes over the lawn. Press"),
+                Key(FIRE),
+                Say("again when the ring has closed to pull it away."),
+            ],
+        ),
         Lesson::Planks => (
             "A hole in your house",
             &[
@@ -166,7 +182,12 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
 pub fn is_news(lesson: Lesson) -> bool {
     matches!(
         lesson,
-        Lesson::Damage | Lesson::Hit | Lesson::Chores | Lesson::Block
+        Lesson::Damage
+            | Lesson::Hit
+            | Lesson::Chores
+            | Lesson::Block
+            | Lesson::Catch
+            | Lesson::Pull
     )
 }
 

@@ -12,12 +12,13 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Attack, Cannon, CloudKind, Cue, Event, Item, Laser, Load, Moment, Order, Paint, Person,
-    Pile, Refusal, Shield, Solid, Threat, Tuning, World,
+    Animal, Attack, Cannon, CloudKind, Cue, Event, Fate, Flyer, Item, Laser, Load, Moment, Mover,
+    Order, Paint, Person, Pile, Refusal, Shield, Solid, Threat, Tuning, World,
     animals::Animals,
+    arms::first_met,
     auto::{Dice, Reach},
     calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
-    defence::Trampoline,
+    defence::{ButterflyNet, CardboardHouse, Rug, Trampoline},
     house::{Magnet, TennisMachine, Vacuum, Washer},
 };
 
@@ -56,10 +57,44 @@ pub trait Gadget: Debug + Send + Sync {
         None
     }
 
+    /// What will roll over the other lawn if this person lets go at full power, and in how many
+    /// seconds they can.
+    fn swings(&self, _owner: Owner, _person: &Person) -> Option<(Flyer, f32)> {
+        None
+    }
+
     /// The sign for the right moment to click, while it is in the hand.
     fn cue(&self) -> Option<Cue> {
         None
     }
+
+    /// How many things are in it, for a tool that catches.
+    fn holds(&self) -> usize {
+        0
+    }
+
+    /// What finds its own way to the other side because of this tool, for whoever wants to stop it.
+    fn movers(&self, _out: &mut Vec<Mover>) {}
+
+    /// Somebody has stopped one of them. Returns whether it was from this tool.
+    fn meet(&mut self, _id: u32, _fate: Fate) -> bool {
+        false
+    }
+
+    /// Where it lies or stands on the lawn, if the use key takes it up from there.
+    fn lies(&self) -> Option<Vec3> {
+        None
+    }
+
+    fn take_up(&mut self) {}
+
+    /// Where the other side attacks something that is not the house.
+    fn decoy(&self) -> Option<Vec3> {
+        None
+    }
+
+    /// A laser burns its box.
+    fn burnt(&mut self) {}
 
     /// What is about to land, on either side.
     fn threats(&self, _out: &mut Vec<Threat>) {}
@@ -118,6 +153,9 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::Laser => Some(Box::new(Laser::new(owner, tuning))),
         Item::Mattress | Item::Mirror => Some(Box::new(Shield::new(item))),
         Item::Trampoline => Some(Box::new(Trampoline::default())),
+        Item::ButterflyNet => Some(Box::new(ButterflyNet::new(owner, tuning.amount))),
+        Item::Rug => Some(Box::new(Rug::default())),
+        Item::CardboardHouse => Some(Box::new(CardboardHouse::default())),
         Item::TennisMachine => Some(Box::new(TennisMachine::default())),
         Item::Vacuum => Some(Box::new(Vacuum::default())),
         Item::Washer => Some(Box::new(Washer::default())),
@@ -175,6 +213,8 @@ pub struct Context<'a> {
     pub foe_plane: Option<Vec3>,
     /// What flies and is about to hit this side, the most urgent first.
     pub attacks: &'a [Attack],
+    /// What finds its own way against this side.
+    pub movers: &'a [Mover],
     /// The paint of this person on the other house.
     pub(crate) paint: &'a mut Option<Paint>,
     /// Where the machines of the other side stand that are not broken.
@@ -200,6 +240,22 @@ pub enum Effect {
         owner: Owner,
         id: u32,
         perfect: bool,
+    },
+    /// This person has stopped a [`Mover`].
+    Meet {
+        owner: Owner,
+        id: u32,
+        fate: Fate,
+        perfect: bool,
+    },
+    /// Something that finds its own way has run into the box of a tool of this person, instead of
+    /// flying there in the simulation.
+    Bump {
+        owner: Owner,
+        item: Item,
+        load: Load,
+        id: u32,
+        at: Vec3,
     },
     /// The mirror of this person has turned a laser around.
     SentLightBack { owner: Owner, at: Vec3 },
@@ -261,6 +317,31 @@ impl Context<'_> {
             return Some(at);
         }
         self.dice.place(self.world, self.owner.other(), from, reach)
+    }
+
+    /// Where the cardboard house of `side` is in a straight way.
+    pub fn cardboard(&self, side: Owner, way: [Vec3; 2]) -> Option<Vec3> {
+        let solids = self.solids.iter().map(|(_, solid)| *solid);
+        let theirs = solids.filter(|one| one.owner == side && one.item == Item::CardboardHouse);
+        first_met(&theirs.collect::<Vec<_>>(), way[0], way[1]).map(|(_, at)| at)
+    }
+
+    /// The same for something that finds its own way and runs into it now, which hurts it.
+    pub fn runs_into(
+        &mut self,
+        side: Owner,
+        (id, load): (u32, Load),
+        way: [Vec3; 2],
+    ) -> Option<Vec3> {
+        let at = self.cardboard(side, way)?;
+        self.effects.push(Effect::Bump {
+            owner: side,
+            item: Item::CardboardHouse,
+            load,
+            id,
+            at,
+        });
+        Some(at)
     }
 
     /// A new number from 0 to 1. It is the same in every run of the same fight.
@@ -504,6 +585,23 @@ pub enum Model {
     Spring,
     /// A splash of paint. It lies flat, with the wall below it.
     Paint,
+    /// The origin is the middle of its ring, with the handle towards whoever holds it.
+    ButterflyNet,
+    /// What lies in a net, or on the lawn after somebody stopped it. The origin is its middle.
+    Caught(Load),
+    CaughtBees,
+    /// In the arms. The origin is its middle.
+    RugRolled,
+    /// It lies flat, and its middle is the origin. It is 2 m wide and 3 m long, and its stretch makes
+    /// it shorter, not higher.
+    Rug,
+    /// One metre upwards from the origin.
+    Cord,
+    /// The painted front of a house, 3 m wide and 2.5 m high. It stands on its origin.
+    CardboardHouse,
+    CardboardTorn,
+    /// In the arms. The origin is its middle.
+    CardboardFolded,
 }
 
 impl Model {
