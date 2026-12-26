@@ -25,12 +25,16 @@ pub const TAKE: &str = "Take along";
 pub const LEAVE: &str = "Leave at home";
 /// Instead of a tool, for a player who has none.
 pub const NO_TOOLS: &str = "Only rocks so far";
-/// Under [`NO_TOOLS`], when the player can pay for something.
-pub const BUY_FIRST: &str =
-    "You can choose your first tools in the shop. You have enough coins for some.";
+/// Leads a player without tools to the shop, when they can pay for something.
+pub const CHOOSE: &str = "Choose your tools";
 /// Under [`NO_TOOLS`], when they can't.
 pub const EARN_FIRST: &str =
     "You always have rocks. Damage to their house earns coins for the shop.";
+
+/// Under [`NO_TOOLS`], when the player can pay for something.
+pub fn first_choice(coins: u32) -> String {
+    format!("You have {coins} coins for your first tools. Rocks are always free.")
+}
 
 /// What rocks do.
 pub const ROCKS_ABOUT: &str = "Knock a hole where they hit. They also break machines and shoo animals away. You never run out.";

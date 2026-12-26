@@ -26,8 +26,8 @@ impl Player {
         let campaign = wars_levels::campaign().expect("the data loads");
         Self {
             shop: Shop::new(&campaign, known),
+            progress: Progress::new(campaign.stock.start_coins),
             campaign,
-            progress: Progress::default(),
             calls,
         }
     }
@@ -81,6 +81,19 @@ impl Player {
 }
 
 #[test]
+fn a_new_player_chooses_between_first_tools() {
+    let mut player = Player::new(ALL_TOOLS, 0);
+    assert!(player.shop.first_choice(&player.progress));
+    let found = player.affordable();
+    let all: u32 = found.iter().map(|(price, _)| price).sum();
+    assert!(found.len() >= 6, "{found:?}");
+    assert!(all > 2 * player.progress.money, "nobody gets everything");
+    player.spend_all(false);
+    assert!(player.progress.tools.len() >= 2, "more than one tool");
+    assert!(!player.shop.first_choice(&player.progress));
+}
+
+#[test]
 fn a_player_without_coins_can_earn_their_way_on() {
     for stuck_at in 1..10 {
         let mut player = Player::new(ALL_TOOLS, 0);
@@ -111,6 +124,6 @@ fn each_win_brings_something_new_whatever_the_neighbours_like() {
         let before = player.progress.clone();
         player.fight(number, 0.7);
         let news = player.shop.news(&before, &player.progress).count();
-        assert!((1..=4).contains(&news), "win {number}: {news} new things");
+        assert!((1..=3).contains(&news), "win {number}: {news} new things");
     }
 }

@@ -39,7 +39,11 @@ impl Character {
             spread: 4.2,
             learning: 0.7,
             likes_rocks: 0.8,
-            likes: &[("gnomes", 0.8), ("paint_balloon", 0.6), ("trampoline", 0.5)],
+            likes: &[
+                ("gnomes", 0.8),
+                ("paint_balloon", 0.75),
+                ("trampoline", 0.5),
+            ],
             cunning: 0.15,
             spite: 0.05,
             player_pause: 14.0,

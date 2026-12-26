@@ -57,7 +57,9 @@ pub struct Facts {
     /// How many tools the player has brought.
     pub tools: usize,
     pub has_catapult: bool,
-    /// The number of the key that takes the plane. A plane without a key is only in the window with all tools.
+    pub has_trampoline: bool,
+    /// The number of the key that takes the plane. A plane without a key is only in the window with
+    /// all tools.
     pub plane_key: Option<usize>,
     /// The key that asks somebody of the family who has come along.
     pub family_key: Option<GameAction>,
@@ -101,6 +103,7 @@ impl Facts {
             plane_price: 0,
             tools: 0,
             has_catapult: false,
+            has_trampoline: false,
             plane_key: None,
             family_key: None,
             loaded: 0,
@@ -189,6 +192,7 @@ impl Facts {
         let kit = tools.kit(YOU);
         self.tools = kit.items().count();
         self.has_catapult = kit.has(Item::Catapult);
+        self.has_trampoline = kit.has(Item::Trampoline);
         let keys = GameAction::TOOLS.len();
         let mut row = kit.items().take(keys);
         self.plane_key = row.position(|item| item == Item::Plane);

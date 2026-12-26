@@ -31,27 +31,32 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await expect(page.locator(".lot[aria-disabled]")).toHaveCount(0);
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
-  const machines = page.locator(".cell[aria-pressed]");
-  await expect(page.locator(".cell")).toHaveCount(33);
+  const machines = page.locator(".tile[aria-pressed]");
+  await expect(page.locator(".tile")).toHaveCount(35);
   await expect(machines).toHaveCount(9);
-  await expect(page.locator(".cell[aria-pressed=true]")).toHaveCount(5);
+  await expect(page.locator(".tile[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);
-  await button(page, /^Catapult/).click();
-  await button(page, /^Laser/).click();
+  // The first click shows a tool close up, and the button there packs it.
+  await button(page, /^Catapult/).first().click();
+  await button(page, "Catapult: Leave at home").click();
+  await button(page, /^Laser/).first().click();
+  await button(page, "Laser: Take along").click();
   // The game acts on a click in its next frame, so a reload must not come before that.
-  await expect(button(page, /^Laser/)).toHaveAttribute("aria-pressed", "true");
+  const packed = (id) => page.locator(`.tile[data-id=${id}]`);
+  await expect(packed("laser")).toHaveAttribute("aria-pressed", "true");
 
   // The choice is still there after a reload.
   await page.reload();
   await button(page, "Free play").click();
   await button(page, "Grand mansion").click();
-  await expect(button(page, /^Laser/)).toHaveAttribute("aria-pressed", "true");
-  await expect(button(page, /^Catapult/)).toHaveAttribute("aria-pressed", "false");
+  await expect(packed("laser")).toHaveAttribute("aria-pressed", "true");
+  await expect(packed("catapult")).toHaveAttribute("aria-pressed", "false");
 
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
-  await expect(page.locator(".cell")).toHaveCount(27);
+  const tools = page.locator(".tools-window").locator(".place, .tile, .member, .stock");
+  await expect(tools).toHaveCount(29);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });

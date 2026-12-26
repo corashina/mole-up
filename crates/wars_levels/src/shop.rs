@@ -24,6 +24,8 @@ pub struct Neighbour {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stock {
+    /// Coins of a new player, for a few first tools of their own choice.
+    pub start_coins: u32,
     /// Tools that a player takes into a fight. Rocks and the family need no place.
     pub places: usize,
     /// How many of them can be machines, because the garden has no more room.

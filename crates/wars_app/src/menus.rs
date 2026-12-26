@@ -58,7 +58,8 @@ impl Menus {
         let shop = career::shop(&campaign);
         ui.fill_shop(shop.clone());
         let free_shop = shop.clone().for_free_play();
-        let progress = ui.load::<Progress>().unwrap_or_default();
+        let progress = ui.load::<Progress>();
+        let progress = progress.unwrap_or_else(|| Progress::new(campaign.stock.start_coins));
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
         let free: FreePlay = load_quietly();
         ui.show_free_play(&free.player(&free_shop), career::free_cards(&campaign));
@@ -218,7 +219,7 @@ impl Menus {
                 None
             }
             UiAction::ResetProgress => {
-                self.progress = Progress::default();
+                self.progress = Progress::new(self.campaign.stock.start_coins);
                 self.learnt(&Lessons::default());
                 self.progress_changed();
                 None

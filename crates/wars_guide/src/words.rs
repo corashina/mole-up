@@ -112,6 +112,14 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
                 Say("to read about each of your tools. The fight waits."),
             ],
         ),
+        Lesson::Block => (
+            "Your trampoline",
+            &[
+                Say("When something falls, stand near its shadow with the trampoline. Press"),
+                Key(FIRE),
+                Say("when the ring has closed, just before it lands."),
+            ],
+        ),
         Lesson::Planks => (
             "A hole in your house",
             &[
@@ -156,7 +164,10 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
 
 /// Whether a card only tells something. The others ask for something and stay until it is done.
 pub fn is_news(lesson: Lesson) -> bool {
-    matches!(lesson, Lesson::Damage | Lesson::Hit | Lesson::Chores)
+    matches!(
+        lesson,
+        Lesson::Damage | Lesson::Hit | Lesson::Chores | Lesson::Block
+    )
 }
 
 /// Enough to read a card twice while doing something else.

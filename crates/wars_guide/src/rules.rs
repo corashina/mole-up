@@ -46,6 +46,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         Lesson::Chores => lessons.knows(Lesson::Ask) && facts.family_key.is_some(),
         // One tool has a card of its own.
         Lesson::Tools => lessons.knows(Lesson::Damage) && facts.tools > 1,
+        Lesson::Block => can_throw && facts.has_trampoline,
     }
 }
 
@@ -66,7 +67,7 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Ask => facts.just(Deed::AskedFamily),
         Lesson::Tools => facts.just(Deed::OpenedTools),
         // News is not done but read.
-        Lesson::Hit | Lesson::Damage | Lesson::Chores => false,
+        Lesson::Hit | Lesson::Damage | Lesson::Chores | Lesson::Block => false,
     }
 }
 
@@ -134,6 +135,7 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         | Lesson::Walk
         | Lesson::Damage
         | Lesson::Chores
+        | Lesson::Block
         | Lesson::Tools => None,
     }
 }

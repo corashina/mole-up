@@ -1,13 +1,14 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools> | +<tools>]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
 //! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
-//! `grandpa` or `son` only that one.
+//! `grandpa` or `son` only that one. `with:catapult,gnomes` gives the player exactly these tools.
+//! `+trampoline,paint_balloon` gives both sides these tools too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -157,6 +158,8 @@ struct Count {
     propped: u32,
     knocked: u32,
     rooms: u32,
+    /// Blocks, the perfect ones first, and the coins for them.
+    blocks: [u32; 3],
 }
 
 fn name(load: Load) -> &'static str {
@@ -461,6 +464,17 @@ fn fight(
             }
         }
         for seen in tools.events() {
+            if let Event::Blocked {
+                owner,
+                coins,
+                perfect,
+                ..
+            } = *seen
+            {
+                let blocks = &mut counts[owner.index()].blocks;
+                blocks[usize::from(!perfect)] += 1;
+                blocks[2] += coins;
+            }
             if let Event::Used {
                 owner,
                 item,
@@ -557,7 +571,7 @@ fn bought(campaign: &Campaign, beaten: usize, family: &[Relative]) -> (Kit, Vec<
     let prizes = campaign.houses[..beaten]
         .iter()
         .map(|house| house.payout + KEPT);
-    let mut purse: u32 = prizes.sum();
+    let mut purse = campaign.stock.start_coins + prizes.sum::<u32>();
     let mut pay = |price: u32| {
         let enough = price <= purse;
         purse -= if enough { price } else { 0 };
@@ -621,7 +635,15 @@ fn measure(
         .filter(|who| how == Some("family") || how == Some(who.id()))
         .collect();
     let (yours, family) = bought(campaign, number, &wanted);
-    let kits = [yours, Kit::new(brings)];
+    let yours = match how.and_then(|how| how.strip_prefix("with:")) {
+        Some(ids) => Kit::new(ids.split(',').filter_map(Item::from_id)),
+        None => yours,
+    };
+    // Such as "+trampoline,net": both sides have these tools too.
+    let more = how.and_then(|how| how.strip_prefix('+')).unwrap_or("");
+    let more: Vec<_> = more.split(',').filter_map(Item::from_id).collect();
+    let with_more = |kit: Kit| Kit::new(kit.items().chain(more.iter().copied()));
+    let kits = [yours, Kit::new(brings)].map(with_more);
     if how == Some("here") {
         houses[1] = houses[0];
     }
@@ -677,11 +699,15 @@ fn measure(
             print!(" {shots:.0} {what} at {each:.2}% each,");
         }
         println!(
-            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times",
+            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times, \
+             {:.1} perfect and {:.1} near blocks for {:.0} coins",
             mean(&|c| c.patched as f32),
             mean(&|c| c.propped as f32),
             mean(&|c| c.rooms as f32),
             mean(&|c| c.knocked as f32),
+            mean(&|c| c.blocks[0] as f32),
+            mean(&|c| c.blocks[1] as f32),
+            mean(&|c| c.blocks[2] as f32),
         );
     }
 }

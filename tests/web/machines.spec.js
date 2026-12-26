@@ -30,6 +30,11 @@ test("a catapult takes stones from the garden and fires them by itself", async (
   await pressUse(page);
   await expect.poll(async () => (await state(page)).carried).toBe(0);
   // Nobody aims, and nobody presses anything.
-  await expect.poll(async () => (await state(page)).theirs, { timeout: 20_000 }).toBeGreaterThan(0);
+  // The stone breaks something, or the neighbour gets coins for sending it back.
+  const arrives = async () => {
+    const { theirs, blocks } = await state(page);
+    return theirs + blocks[1];
+  };
+  await expect.poll(arrives, { timeout: 20_000 }).toBeGreaterThan(0);
   await expect(place.locator(".ammo")).toHaveText(`${carried - 1}/4`);
 });

@@ -10,7 +10,6 @@ use crate::arsenal::{Arsenal, Cell, CellState};
 use crate::controls::GameAction;
 use crate::screens::{Command, HouseCard};
 use crate::text::{self, arsenal as words, button, family as family_words};
-use wars_gear::shop::OfferState;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -25,7 +24,6 @@ pub(super) fn meet(
         return Ok(());
     };
     let page = panel(parent, "board meet", words::READY)?;
-    let shop_button = controls.list.len() + 1;
     top_row(&page, words::READY, "", content, controls)?;
 
     let (progress, shop) = (content.progress(), content.shop());
@@ -80,19 +78,17 @@ pub(super) fn meet(
         Some(cell) => chosen_tool(&body, cell, content, controls)?,
         None => no_tools(&body, content)?,
     }
-    controls.first = controls.list.len();
+    let ways = add(&bottom, "div", "ways")?;
     let start = Command::Start(house.id.clone());
-    controls.button(&bottom, "sign main", button::FIGHT, start)?;
-    if arsenal.before().next().is_none() && can_buy(content) {
-        controls.first = shop_button;
+    if shop.first_choice(progress) {
+        controls.button(&ways, "sign", button::FIGHT, start)?;
+        controls.first = controls.list.len();
+        controls.button(&ways, "sign main", words::CHOOSE, Command::OpenShop)?;
+    } else {
+        controls.first = controls.list.len();
+        controls.button(&ways, "sign main", button::FIGHT, start)?;
     }
     Ok(())
-}
-
-/// Whether the player has the coins for a first tool.
-fn can_buy(content: &Content) -> bool {
-    let mut offers = content.shop().offers(content.progress());
-    !content.is_free() && offers.any(|one| matches!(one.state, OfferState::ForSale { .. }))
 }
 
 fn neighbour(parent: &Element, house: &HouseCard, content: &Content) -> Drawn {
@@ -171,12 +167,13 @@ fn chosen_tool(parent: &Element, cell: &Cell, content: &Content, controls: &mut 
 /// Instead of a tool, for a player who has none.
 fn no_tools(parent: &Element, content: &Content) -> Drawn {
     let CloseUp { words, .. } = goods::close_up(parent, "rocks", words::NO_TOOLS, None)?;
-    let advice = if can_buy(content) {
-        words::BUY_FIRST
+    let progress = content.progress();
+    let advice = if content.shop().first_choice(progress) {
+        words::first_choice(progress.money)
     } else {
-        words::EARN_FIRST
+        words::EARN_FIRST.to_owned()
     };
-    add_text(&words, "p", "", advice)?;
+    add_text(&words, "p", "", &advice)?;
     Ok(())
 }
 

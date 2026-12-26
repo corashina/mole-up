@@ -69,7 +69,8 @@
 .wars-ui .packed .relative { background: var(--family); }
 .wars-ui .packed :not(.relative) + .relative { margin-left: .5em; }
 .wars-ui .slot { border: .09em dashed var(--on-panel-quiet); border-radius: var(--radius); opacity: .6; min-height: 6em; }
-.wars-ui .luggage > .main { grid-area: start; padding: .75em 1.5em .8em; font-size: 1.1em; }
+.wars-ui .ways { grid-area: start; display: flex; align-items: center; gap: .7em; }
+.wars-ui .ways > .main { padding: .75em 1.5em .8em; font-size: 1.1em; }
 
 /* During a fight: the row stays where it is, and a card above it explains one tool. */
 .wars-ui.tools-open .fight :is(.lower, .hints, .prompt, .aim, .bearing, .praise) { visibility: hidden; }
@@ -110,7 +111,7 @@
   .wars-ui .tile { padding-inline: .1em; }
   .wars-ui .tile .name { font-size: .78em; }
   .wars-ui .packed .tile .name { font-size: .74em; }
-  .wars-ui .luggage > .main { padding: .45em 1.2em .5em; }
+  .wars-ui .ways > .main { padding: .45em 1.2em .5em; }
 }
 @container (max-width: 56em) {
   .wars-ui .with-close-up .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }

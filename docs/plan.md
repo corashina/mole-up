@@ -93,7 +93,7 @@ The two houses stand side by side. You also have a garden in front of and behind
 
 ## 5. Tools
 
-You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
+You take ten tools into a fight **[T]**, at most five of them machines, because the garden has room for five **[C]**. Rocks are always there and don't use a place **[T]**. All tools are of one kind: each has only a small sign for attack, defence or support **[T]**. In a fight they have the keys 1 to 0 in one order, and rocks have Q **[T]**. You choose them in the arsenal, which shows only what you own, in the same three places as the fight: in your garden, in your hand, on call. A strip says what the tool does and how to use it **[T]**. The right mouse button opens the same arsenal during a fight, and the fight waits **[C]**.
 Machines stand in your garden. The neighbour can break them, and you can repair them **[T]**.
 
 **The more advanced and expensive a tool is, the more it does by itself [T].**
@@ -159,7 +159,16 @@ Machines stand in your garden. The neighbour can break them, and you can repair 
 | Mattress | Stops things that fly. Tears after five hits | [T] mattress, [C] numbers |
 | Mirror | Sends a laser back. A rock breaks it | [T] mirror, [C] the rest |
 
-A room that has fallen stays lost **[T]**. Planks and supports are free. You buy the mattress and the mirror once. None of them uses one of your ten places **[C]**.
+A room that has fallen stays lost **[T]**. Planks and supports are free. Every other defence and support tool, also the mattress and the mirror, uses one of your ten places **[T]**.
+
+**Blocks at the right moment [T].** Most defence tools need a click just before the hit. From 0.5 to 0.1 s before, the block is perfect and the tool does its best trick. Up to 1 s before, it still helps. A block pays 1 to 25 coins, at most 150 in a fight **[C]**. The rules are in `crates/wars_tools/src/attack.rs`, and every new thing that flies has to answer the questions in `load.rs`.
+
+| New tool | What it does |
+|---|---|
+| Trampoline | Defence. Shoots up on long springs and sends back what falls from above, even a piano. Then it rests for 45 s after something large, else 20 s |
+| Paint balloon | Support. Breaks nothing. The next shot of each machine goes to the paint, and family attacks it for 20 s. Whoever is hit cannot use their hands for 2 s |
+
+Six more follow: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
 
 ## 6. Money and the shop
 
@@ -168,7 +177,7 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. You buy
 - Between fights you buy and improve tools. They stay yours **[T]**.
 - If you lose, you keep your tools and the coins you have left **[T]**.
 - Every fight starts with 0 coins, so savings never decide it. The coins you have left go home with you, won or lost. A win adds the prize for that house. Leaving or starting again pays nothing **[C]**.
-- You start with rocks and a small catapult. The plane costs 150 coins **[C]**.
+- You are not stuck to one set of weapons at the beginning **[T]**. You start with rocks and 300 coins, and seven tools for 60 to 250 coins are for sale before the first fight. So you choose about two or three of them yourself **[C]**.
 - When you beat a neighbour, their favourite tool comes into the shop. Other tools come after a number of wins **[C]**.
 - An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
