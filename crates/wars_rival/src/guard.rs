@@ -39,11 +39,16 @@ const TOOLS: [Item; 3] = [Item::Trampoline, Item::ButterflyNet, Item::Rug];
 /// Number of an attack: of something in the air, or of something that finds its own way.
 type Id = (bool, u32);
 
+/// The ball that somebody still swings in the other garden.
+const SWING: Id = (false, u32::MAX);
+
 /// An attack that they want to stop.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Guard {
     id: Id,
     tool: Item,
+    /// A bowling ball, which gets another number once it rolls.
+    is_ball: bool,
     /// When they see it, and when they give up.
     begins: f32,
     ends: f32,
@@ -120,20 +125,29 @@ impl Rival {
             return None;
         }
         let (attacks, movers) = (tools.attacks(owner), tools.movers(owner));
+        let swing = tools.swing(owner);
+        let after = self.starts_after();
         let there = |(flies, id): Id| {
             if flies {
                 attacks.iter().any(|one| one.flyer.id == id)
             } else {
-                movers.iter().any(|one| one.id == id)
+                id == SWING.1 && swing.is_some() || movers.iter().any(|one| one.id == id)
             }
         };
         self.weighed.retain(|(id, _)| there(*id));
         for tool in mine {
-            let chances = attacks.iter().filter_map(|one| self.against(tool, one));
+            let chances = attacks
+                .iter()
+                .filter_map(|one| self.against(tool, one, after));
             let runs = movers
                 .iter()
-                .filter_map(|one| self.against_mover(tool, one, self.starts_after()));
-            for chance in chances.chain(runs).collect::<Vec<_>>() {
+                .filter_map(|one| self.against_mover(tool, one, after));
+            let soon = swing.and_then(|swing| self.against(tool, &swing, after));
+            let soon = soon.filter(|_| tool == Item::Rug).map(|chance| Chance {
+                id: SWING,
+                ..chance
+            });
+            for chance in chances.chain(runs).chain(soon).collect::<Vec<_>>() {
                 if !self.weighed.contains(&(chance.id, tool)) {
                     self.weighed.push((chance.id, tool));
                     self.weigh(&chance, tools.readiness(owner, tool));
@@ -155,9 +169,14 @@ impl Rival {
         }
         let far = self.at.ground_distance(guard.stand) > guard.near;
         if guard.tool == Item::Rug && far && tools.lies(owner, Item::Rug).is_none() {
-            // Machines get faster on their way, so they look again where it goes.
+            // Machines get faster on their way, and nobody has to throw a ball where they aimed at
+            // first. So they look again where it goes.
+            let ball = attacks.iter().find(|one| one.flyer.load.runs());
+            let ball = ball.or(swing.as_ref()).filter(|_| guard.is_ball);
             let mover = movers.iter().find(|one| (false, one.id) == guard.id);
-            let again = mover.map(|one| self.against_mover(Item::Rug, one, 0.0));
+            let again = ball
+                .map(|one| self.against(Item::Rug, one, 0.0))
+                .or_else(|| mover.map(|one| self.against_mover(Item::Rug, one, 0.0)));
             match again {
                 Some(None) => {
                     self.guards = None;
@@ -229,7 +248,7 @@ impl Rival {
     }
 
     /// How a tool could stop something in the air.
-    fn against(&self, tool: Item, attack: &Attack) -> Option<Chance> {
+    fn against(&self, tool: Item, attack: &Attack, reaction: f32) -> Option<Chance> {
         if attack.left >= SOON {
             return None;
         }
@@ -249,7 +268,7 @@ impl Rival {
             // A ball rolls on from where it comes down.
             Item::Rug if attack.flyer.load.runs() && attack.lands.y < HIGH => {
                 let way = attack.flyer.velocity.on_ground();
-                self.before(id, attack.lands, way, attack.left - self.starts_after())
+                self.before(id, attack.lands, way, attack.left - reaction)
             }
             _ => None,
         }
@@ -343,6 +362,7 @@ impl Rival {
         self.guards = click.map(|click| Guard {
             id: chance.id,
             tool: chance.tool,
+            is_ball: chance.tool == Item::Rug && (chance.id.0 || chance.id == SWING),
             begins,
             ends: self.time() + chance.left + WAITS,
             stand: chance.stand,

@@ -12,8 +12,8 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Attack, Cannon, CloudKind, Cue, Event, Fate, Item, Laser, Load, Moment, Mover, Order,
-    Paint, Person, Pile, Refusal, Shield, Solid, Threat, Tuning, World,
+    Animal, Attack, Cannon, CloudKind, Cue, Event, Fate, Flyer, Item, Laser, Load, Moment, Mover,
+    Order, Paint, Person, Pile, Refusal, Shield, Solid, Threat, Tuning, World,
     animals::Animals,
     arms::first_met,
     auto::{Dice, Reach},
@@ -54,6 +54,12 @@ pub trait Gadget: Debug + Send + Sync {
 
     /// Power of the shot while the fire button is down, from 0 to 1.
     fn power(&self) -> Option<f32> {
+        None
+    }
+
+    /// What will roll over the other lawn if this person lets go at full power, and in how many
+    /// seconds they can.
+    fn swings(&self, _owner: Owner, _person: &Person) -> Option<(Flyer, f32)> {
         None
     }
 

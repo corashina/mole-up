@@ -40,7 +40,7 @@ pub struct Attack {
 }
 
 impl Attack {
-    fn new(flyer: Flyer, world: &impl World) -> Self {
+    pub(crate) fn new(flyer: Flyer, world: &impl World) -> Self {
         // Large things touch a roof with their rim.
         let radius = if flyer.load.is_light() { 0.0 } else { 0.26 };
         let landing = landing_of(world, flyer.at, flyer.velocity, radius);

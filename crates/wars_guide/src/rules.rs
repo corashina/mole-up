@@ -1,6 +1,7 @@
 //! When each hint is wanted and when it has done its job.
 
 use wars_sim::Vector;
+use wars_tools::Item;
 
 use crate::facts::{Deed, Facts};
 use crate::{Lesson, Lessons};
@@ -47,6 +48,9 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         // One tool has a card of its own.
         Lesson::Tools => lessons.knows(Lesson::Damage) && facts.tools > 1,
         Lesson::Block => can_throw && facts.has_trampoline,
+        // These wait until somebody wants to know.
+        Lesson::Catch => facts.chosen == Some(Item::ButterflyNet),
+        Lesson::Pull => facts.chosen == Some(Item::Rug),
     }
 }
 
@@ -67,7 +71,12 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Ask => facts.just(Deed::AskedFamily),
         Lesson::Tools => facts.just(Deed::OpenedTools),
         // News is not done but read.
-        Lesson::Hit | Lesson::Damage | Lesson::Chores | Lesson::Block => false,
+        Lesson::Hit
+        | Lesson::Damage
+        | Lesson::Chores
+        | Lesson::Block
+        | Lesson::Catch
+        | Lesson::Pull => false,
     }
 }
 
@@ -136,6 +145,8 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         | Lesson::Damage
         | Lesson::Chores
         | Lesson::Block
+        | Lesson::Catch
+        | Lesson::Pull
         | Lesson::Tools => None,
     }
 }

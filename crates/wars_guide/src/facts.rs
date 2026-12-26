@@ -58,6 +58,8 @@ pub struct Facts {
     pub tools: usize,
     pub has_catapult: bool,
     pub has_trampoline: bool,
+    /// The tool in the hand.
+    pub chosen: Option<Item>,
     /// The number of the key that takes the plane. A plane without a key is only in the window with
     /// all tools.
     pub plane_key: Option<usize>,
@@ -104,6 +106,7 @@ impl Facts {
             tools: 0,
             has_catapult: false,
             has_trampoline: false,
+            chosen: None,
             plane_key: None,
             family_key: None,
             loaded: 0,
@@ -193,6 +196,7 @@ impl Facts {
         self.tools = kit.items().count();
         self.has_catapult = kit.has(Item::Catapult);
         self.has_trampoline = kit.has(Item::Trampoline);
+        self.chosen = tools.chosen(YOU);
         let keys = GameAction::TOOLS.len();
         let mut row = kit.items().take(keys);
         self.plane_key = row.position(|item| item == Item::Plane);

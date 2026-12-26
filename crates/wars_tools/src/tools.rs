@@ -251,6 +251,8 @@ pub struct Tools {
     clouds: Clouds,
     /// What flies between the gardens.
     attacks: Attacks,
+    /// What somebody swings and will roll over the other lawn, by the [`Owner::index`] of theirs.
+    swings: [Option<Attack>; 2],
     /// The paint of each person on the other house, by [`Owner::index`].
     paints: [Option<Paint>; 2],
     /// Where balloons burst since the last step.
@@ -310,6 +312,7 @@ impl Tools {
             dice: Dice::new(seed),
             clouds: Clouds::default(),
             attacks: Attacks::default(),
+            swings: [None, None],
             paints: [None, None],
             splats: Vec::new(),
             kits,
@@ -401,6 +404,16 @@ impl Tools {
             let anywhere = matches!(tool, Tool::Item(item) if !item.needs_mark());
             hands.can_mark = marks && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
+        }
+        for owner in Owner::BOTH {
+            self.swings[owner.index()] = self.slots.iter().find_map(|slot| {
+                let who = slot.used.filter(|who| who.side() == owner)?;
+                let (_, person) = crew.iter().find(|one| one.0 == who)?;
+                let (flyer, wait) = slot.gadget.swings(owner, person)?;
+                let attack = Attack::new(flyer, world);
+                let left = attack.left + wait;
+                Some(Attack { left, ..attack })
+            });
         }
         for no_pile in &mut self.no_pile {
             *no_pile = (*no_pile - STEP).max(0.0);
@@ -536,6 +549,13 @@ impl Tools {
     fn stopped(&mut self, owner: Owner, id: u32, perfect: bool) {
         let paid = self.attacks.stopped(owner, id, perfect);
         self.events.extend(paid);
+    }
+
+    /// The bowling ball that somebody on the other side swings now, as it would fly at full power. It
+    /// has no number yet.
+    #[must_use]
+    pub fn swing(&self, side: Owner) -> Option<Attack> {
+        self.swings[side.other().index()]
     }
 
     /// The coins that a side has got for its blocks in this fight.
@@ -1253,6 +1273,15 @@ impl Tools {
         self.yards[owner.index()].planks
     }
 
+    /// The tool that this person has chosen. `None` for rocks.
+    #[must_use]
+    pub fn chosen(&self, who: impl Into<Who>) -> Option<Item> {
+        match self.hands[who.into().index()].tool {
+            Tool::Item(item) => Some(item),
+            Tool::Rocks => None,
+        }
+    }
+
     /// What the use key would do now, for a sign on the screen.
     #[must_use]
     pub fn offer(&self, who: impl Into<Who>) -> Option<Use> {
@@ -1570,9 +1599,11 @@ impl Tools {
             Use::Repair(job) if begun.is_some_and(|work| work.is_on(job)) => 1,
             // Somebody points at it, and everything else is only near.
             Use::Take(_) => 2,
-            // With empty arms this only says what is missing.
-            Use::Load(item) if item.supply().is_none_or(|s| self.carries(who, s) == 0) => 4,
-            _ => 3,
+            // With empty arms this only says what is missing. With full ones it is why they came, also
+            // when a shield stands closer.
+            Use::Load(item) if item.supply().is_none_or(|s| self.carries(who, s) == 0) => 5,
+            Use::Load(_) => 3,
+            _ => 4,
         };
         jobs.chain(hold)
             .chain(pile)

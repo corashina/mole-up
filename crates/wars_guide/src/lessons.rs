@@ -37,12 +37,15 @@ pub enum Lesson {
     Chores,
     /// How to use the trampoline.
     Block,
+    /// The same for the butterfly net and the rug.
+    Catch,
+    Pull,
     /// Where to read what each tool does.
     Tools,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
@@ -59,6 +62,8 @@ impl Lesson {
         Self::Ask,
         Self::Chores,
         Self::Block,
+        Self::Catch,
+        Self::Pull,
         Self::Tools,
     ];
 
@@ -82,6 +87,8 @@ impl Lesson {
             Self::Chores => "chores",
             Self::Tools => "tools",
             Self::Block => "block",
+            Self::Catch => "catch",
+            Self::Pull => "pull",
         }
     }
 }

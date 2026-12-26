@@ -2,9 +2,12 @@
 //! they do on the way is up to the simulation: a gnome comes apart in the air, and a ball rolls and
 //! then goes off.
 
+use wars_core::Owner;
+
 use super::{Pull, Wait, pass};
 use crate::{
-    Context, Gadget, Input, Item, Load, Moment, Order, Readiness, Threat, aim::landing_of,
+    Context, Flyer, Gadget, Input, Item, Load, Moment, Order, Person, Readiness, Threat,
+    aim::landing_of,
 };
 
 /// It leaves the hand this far in front of the eye, in metres.
@@ -117,5 +120,21 @@ impl Gadget for Thrower {
 
     fn power(&self) -> Option<f32> {
         self.pull.power(self.what.fill)
+    }
+
+    fn swings(&self, owner: Owner, person: &Person) -> Option<(Flyer, f32)> {
+        /// Before that it can still be a mistake.
+        const SEEN: f32 = 0.25;
+        let power = self.power()?;
+        let swings = self.what.load.runs() && power > SEEN;
+        let look = person.intent.look();
+        let flyer = Flyer {
+            id: 0,
+            load: self.what.load,
+            owner,
+            at: person.eye + look * HAND,
+            velocity: look * self.what.speed[1],
+        };
+        swings.then_some((flyer, (1.0 - power) * self.what.fill))
     }
 }
