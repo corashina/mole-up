@@ -42,11 +42,14 @@ pub enum Hum {
     Bees,
     Acid,
     Gas,
-    Tornado,
+    /// What falls from a cloud.
     Downpour,
+    Wind,
+    /// The other side of a wide wind.
+    WindBehind,
 }
 
-const HUMS: usize = Hum::Downpour as usize + 1;
+const HUMS: usize = Hum::WindBehind as usize + 1;
 
 impl Hum {
     fn id(self, owner: Owner) -> usize {
@@ -95,6 +98,8 @@ pub struct Used {
     last: Vec<Last>,
     /// Where things were in the last step, and how fast they went, by [`Hum`] and side.
     places: [[Option<(Vector, f32)>; 2]; HUMS],
+    /// How far a cyclone has turned, from 0 to 1.
+    turn: f32,
     /// What the tools show. Kept only so that no step needs new memory.
     parts: Vec<Part>,
 }

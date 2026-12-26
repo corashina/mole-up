@@ -32,7 +32,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
   const machines = page.locator(".cell[aria-pressed]");
-  await expect(page.locator(".cell")).toHaveCount(30);
+  await expect(page.locator(".cell")).toHaveCount(33);
   await expect(machines).toHaveCount(9);
   await expect(page.locator(".cell[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);
@@ -51,7 +51,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
-  await expect(page.locator(".cell")).toHaveCount(24);
+  await expect(page.locator(".cell")).toHaveCount(27);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });

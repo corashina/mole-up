@@ -16,7 +16,6 @@
 //! | `obstacles` | What people run into besides walls and furniture |
 //! | `tumble` | Limp bodies for the renderer, and the camera during your own fall |
 //! | `neighbours` | The body and the voice of whoever lives in a house |
-//! | `weather` | The sky over a fight, with the storms that somebody orders |
 //! | `controls`, `career` | What the player wants, and what they have won |
 //! | `page` | The browser: start-up and the frame loop |
 //! | `menus`, `speaker`, `state` | Parts of the page: menus, sound, and what tests can read |
@@ -50,7 +49,6 @@ mod state;
 mod things;
 mod tumble;
 mod view;
-mod weather;
 
 pub use controls::{Controls, Intent};
 pub use display::Display;
@@ -60,4 +58,3 @@ pub use fight::Fight;
 pub use loading::{Loading, Progress, Start};
 pub use playing::Playing;
 pub use view::View;
-pub use weather::Sky;

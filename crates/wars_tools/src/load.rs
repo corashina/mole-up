@@ -20,6 +20,8 @@ pub enum Load {
     Rocket,
     Mower,
     TennisBall,
+    /// From a hail cloud.
+    Hailstone,
     /// From the vacuum cleaner.
     Furniture(Parcel),
 }
@@ -35,7 +37,7 @@ impl Load {
         match self {
             Self::Rock | Self::Gnome | Self::BowlingBall | Self::Rocket => 1.2,
             Self::Shard => 0.5,
-            Self::FryingPan => 1.0,
+            Self::FryingPan | Self::Hailstone => 1.0,
             Self::Mower => 1.3,
             Self::FlowerPot => 1.5,
             Self::Stone => 1.8,
@@ -52,7 +54,7 @@ impl Load {
     pub fn harm(self) -> u32 {
         match self {
             Self::Shard => 0,
-            Self::Rock | Self::Gnome | Self::FryingPan | Self::Rocket => 1,
+            Self::Rock | Self::Gnome | Self::FryingPan | Self::Rocket | Self::Hailstone => 1,
             Self::BowlingBall | Self::FlowerPot => 2,
             Self::Stone | Self::Mower => 3,
             Self::Piano | Self::Bathtub => 4,
