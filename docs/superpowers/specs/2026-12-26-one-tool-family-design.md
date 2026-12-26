@@ -1,6 +1,6 @@
 # One family of tools, with more defence and support
 
-Status: approved by Tomasz on 26 December 2026. Steps 1 to 3 of section 9 are built.
+Status: approved by Tomasz on 26 December 2026. All four steps of section 9 are built.
 
 Marks, as in [docs/plan.md](../../plan.md):
 - **[T]** Tomasz decided or agreed to it.
@@ -214,7 +214,7 @@ The first defence and support tools come early, the rest one at a time. Each one
 - Trampoline and paint balloon after the first win are **[T]**.
 - Each tool has one improvement. It shortens the rest, and for the net it adds one place. It never makes a hit stronger, as for every tool.
 - The first fight stays easy. The homeowner throws a paint balloon at your house now and then, and the gnomes come to the splash next, which shows what paint does. The trampoline sends back rocks that you throw in a high arc, by the usual rule, but this neighbour is rarely perfect.
-- Prizes go up so that ten wins still pay for 64 to 74% of the whole shop, as measured today.
+- Prizes go up so that ten wins still pay for 64 to 74% of the whole shop, as measured today. As built, the ten prizes grew from 10,070 to 13,800 coins, because the shop grew too.
 
 **Grandpa and Son** use none of the eight new tools, so defence never plays itself. If you call them while you hold one, they throw rocks, as they do today while a tool is not ready.
 
@@ -230,7 +230,8 @@ The first defence and support tools come early, the rest one at a time. Each one
 - The scripted players learn to use defence and support, or the measured numbers would say nothing.
 - All ten fights are measured again with the `duel` example, at least 16 fights each, with beginner and average players.
 - If fights get too long, first make the rests of the defence longer. Then change the toughness of a house. Never make the timing window smaller, because that is the fun.
-- A test proves that no kit of ten defence and support tools can hold out for ever: rocks still win against it.
+- **As measured after step 4**, in the middle of 16 fights each: 4.1 to 7.2 minutes for fights 2 to 10 with an average player, 4.6 to 7.8 with a beginner. The average player wins at least 10 of 16, the beginner at least 8. The first fight stays short on purpose (1.5 minutes with catapult and plane, 9 for a beginner with rocks only). What made fights longer is the toughness of the houses, not the timing. The tornado tears more often and the frying pan is heavier, or they would do too little there.
+- A test proves that no kit of ten defence and support tools can hold out for ever: rocks still win against it, in the first house. Later houses never fall to rocks alone, so there the player has their usual tools: they won all 54 fights against ten such tools with perfect timing.
 
 ## 8. Limits
 

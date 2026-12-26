@@ -1,8 +1,8 @@
 {
   "id": "bungalow",
   "name": "Bungalow",
-  "payout": 480,
-  "toughness": 0.9,
+  "payout": 680,
+  "toughness": 1.4,
   "blocks": [
     { "id": "main", "at": [0, 0], "size": [10.0, 8.0], "storeys": 2, "storey_height": 2.7,
       "walls": "brick", "floors": "wood", "span": "z",

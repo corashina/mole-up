@@ -6,7 +6,7 @@
   {"house": "beach_house", "who": "Surfer", "favourite": "cannon", "brings": ["cannon", "hose", "catapult", "plane", "barbecue"], "hint": "Takes a nap on the lawn after a few attacks"},
   {"house": "garden_villa", "who": "Gardener", "favourite": "water_truck", "brings": ["water_truck", "thundercloud", "catapult", "plane", "hose", "cardboard_house"], "hint": "Begins repairs and forgets to finish them"},
   {"house": "town_house", "who": "TV fan", "favourite": "laser", "brings": ["laser", "catapult", "plane", "pizza", "party_speaker"], "hint": "Stares at one spot and always aims there"},
-  {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "brings": ["moles", "goats", "lawnmower", "catapult", "hail"], "hint": "Hides for long after a single hit"},
-  {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "brings": ["crane", "storm", "catapult", "slingshot", "magnet"], "hint": "Lives behind glass and never throws a rock"},
-  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "brings": ["bees", "catapult", "cyclone", "laser", "cannon"], "hint": "Never keeps the same weak point for long"}
+  {"house": "farmhouse", "who": "Farmer", "favourite": "moles", "brings": ["moles", "goats", "lawnmower", "catapult", "hail", "rug", "barbecue"], "hint": "Hides for long after a single hit"},
+  {"house": "glass_villa", "who": "Millionaire", "favourite": "crane", "brings": ["crane", "storm", "catapult", "slingshot", "magnet", "trampoline", "cardboard_house"], "hint": "Lives behind glass and never throws a rock"},
+  {"house": "grand_mansion", "who": "Pest controller", "favourite": "bees", "brings": ["bees", "catapult", "cyclone", "laser", "cannon", "butterfly_net", "party_speaker"], "hint": "Never keeps the same weak point for long"}
 ]
