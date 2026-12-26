@@ -1,15 +1,18 @@
-//! A storm to order: a heap of dark cloud, a bolt, and a tornado of rings that turn inside each
-//! other. It is one model with joints, so each storm needs one draw call.
+//! Storms to order. A tornado is a flat dark cloud with rings that turn inside each other, a
+//! thundercloud a high dark heap with a bolt, and a hail cloud a pale one with icicles. The cyclone
+//! is in [`super::cyclone`]. Each is one model with joints, so each storm needs one draw call.
 //!
 //! The origin is the lawn below the middle of the cloud.
 
 use super::calls::slab;
+use super::cyclone;
 use super::v;
 use crate::mesh::{Mesh, Surface};
 use crate::palette::{self as p, Rgb};
 use crate::shader::MAX_JOINTS;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::f32::consts::TAU;
+use wars_core::StormKind;
 
 /// Metres from the lawn to the lower side of the cloud. The tornado hangs from there.
 pub const BASE: f32 = 12.4;
@@ -55,12 +58,60 @@ const HEAPS: [(Vec3, Vec3, u32, Vec2); 6] = [
 const FROM: f32 = 13.0;
 const SMALL: f32 = 0.25;
 
+/// The look of a heaped cloud.
+struct Look {
+    /// Size of all of it as a share of [`HEAPS`]. The lower side stays where it is.
+    size: Vec3,
+    light: Rgb,
+    dark: Rgb,
+    /// How far up a heap its shade goes, from -1 at its lower end to 1 at its top.
+    shade: f32,
+    /// How many of [`PUFFS`] each heap has.
+    puffs: [usize; 6],
+}
+
+impl Look {
+    fn of(kind: StormKind) -> Self {
+        match kind {
+            StormKind::Tornado | StormKind::Cyclone => Self {
+                size: v(1.0, 0.55, 1.0),
+                light: p::METAL.mix(p::WALL_SKY, 0.25),
+                dark: p::ROOF_SLATE.mix(p::METAL_DARK, 0.5).shade(0.8),
+                shade: 0.35,
+                puffs: [0, 1, 1, 0, 0, 0],
+            },
+            StormKind::Thunder => Self {
+                size: v(1.05, 0.95, 1.0),
+                light: p::WALL_NAVY.mix(p::METAL_DARK, 0.35),
+                dark: p::WALL_NAVY.mix(p::EYE_DARK, 0.75).shade(0.85),
+                shade: 0.45,
+                puffs: [3, 2, 2, 2, 1, 2],
+            },
+            StormKind::Hail => Self {
+                size: v(0.95, 0.9, 0.95),
+                light: p::EYE_WHITE.mix(p::WATER_LIGHT, 0.55),
+                dark: p::WATER_LIGHT.mix(p::PIPE_WATER, 0.65),
+                shade: -0.05,
+                puffs: [2, 2, 2, 2, 0, 1],
+            },
+        }
+    }
+}
+
+/// Puffs on each heap, so that its outline is a cloud and not a ball: the way from its middle as a
+/// share of its size, and their own size.
+const PUFFS: [(Vec3, f32); 3] = [
+    (v(0.62, 0.42, 0.30), 0.55),
+    (v(-0.55, 0.35, 0.50), 0.58),
+    (v(0.05, 0.62, -0.45), 0.60),
+];
+
 const BOLT: u8 = 6;
 /// The first ring of the tornado, at its foot. The others follow.
 const RING: u8 = 7;
-const RINGS: usize = 7;
-const DUST: u8 = 14;
-const BITS: u8 = 15;
+const RINGS: usize = 9;
+const DUST: u8 = 16;
+const BITS: u8 = 17;
 
 /// Corners of the bolt from the cloud down: aside in metres, and the share of the way.
 const ZIGZAG: [(f32, f32, f32); 7] = [
@@ -75,9 +126,10 @@ const ZIGZAG: [(f32, f32, f32); 7] = [
 /// Seconds for which a bolt shows.
 const SHOWS: f32 = 0.3;
 
-/// Radius of the tornado at a height, both in metres.
+/// Radius of the tornado at a height, both in metres. It opens up to the edge of its cloud: a
+/// stem with a cap would look like the smoke of a blast.
 fn wide(y: f32) -> f32 {
-    0.36 + 1.9 * (y / BASE).max(0.0).powf(1.5)
+    0.34 + 3.5 * (y / BASE).max(0.0).powf(1.5)
 }
 
 /// Height of the lower edge of a ring. The higher ones are taller.
@@ -85,35 +137,103 @@ fn edge(ring: usize) -> f32 {
     BASE * (ring as f32 / RINGS as f32).powf(1.1)
 }
 
-pub fn build() -> Mesh {
+pub fn build(kind: StormKind) -> Mesh {
     let mut m = Mesh::new();
-    let dark = p::METAL_DARK.mix(p::MOLE_FUR_LIGHT, 0.4).shade(0.95);
-    let light = p::METAL.mix(p::CLOUD, 0.55);
+    match kind {
+        StormKind::Tornado => {
+            heaps(&mut m, kind);
+            for i in 0..RINGS {
+                ring(&mut m, i);
+            }
+            foot(&mut m);
+        }
+        StormKind::Thunder => {
+            heaps(&mut m, kind);
+            bolt(&mut m);
+        }
+        StormKind::Hail => {
+            heaps(&mut m, kind);
+            icicles(&mut m);
+        }
+        StormKind::Cyclone => cyclone::build(&mut m),
+    }
+    m
+}
+
+/// The upper side of the cloud alone, for a shadow that falls straight down. It has no details.
+pub fn shade(kind: StormKind) -> Mesh {
+    /// Size of the smallest parts in metres.
+    const CELL: f32 = 1.4;
+    let last = match kind {
+        StormKind::Cyclone => cyclone::LAST_OF_CLOUD,
+        _ => BOLT - 1,
+    };
+    let mut m = build(kind);
+    let all = std::mem::take(&mut m.indices);
+    m.indices = all
+        .chunks_exact(3)
+        .filter(|t| {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| m.vertices[i as usize]);
+            let up = (b.position() - a.position()).cross(c.position() - a.position());
+            up.y > 0.0 && a.info[1] <= last && a.info[0] != crate::Material::Shiny as u8
+        })
+        .flatten()
+        .copied()
+        .collect();
+    crate::coarse::shadow(&m, CELL, |_, _| true)
+}
+
+fn heaps(m: &mut Mesh, kind: StormKind) {
+    let look = Look::of(kind);
     for (i, (_, half, corners, _)) in HEAPS.into_iter().enumerate() {
         let start = m.vertices.len();
+        let half = half * look.size;
         let turn = Quat::from_rotation_y(i as f32 * 1.3);
-        m.ball(
-            Vec3::ZERO,
-            half,
-            turn,
-            corners,
-            Surface::paint(light).joint(i as u8),
-        );
+        let s = Surface::paint(look.light).joint(i as u8);
+        m.ball(Vec3::ZERO, half, turn, corners, s);
+        for (way, size) in PUFFS.into_iter().take(look.puffs[i]) {
+            let at = turn * way * half;
+            m.ball(at, half * size, turn, 4, s);
+        }
         // Flat and dark below, as if cut off.
         m.bend_from(start, |at| {
             let below = (-at.y / half.y - 0.35).max(0.0);
             at + Vec3::Y * below * half.y * 0.75
         });
         m.tint_from(start, |at, c| {
-            dark.mix(c, ((at.y / half.y + 0.5) * 1.1).clamp(0.0, 1.0))
+            let up = (at.y / half.y - look.shade) * 1.1 + 0.55;
+            look.dark.mix(c, up.clamp(0.0, 1.0))
         });
     }
-    bolt(&mut m);
-    for i in 0..RINGS {
-        ring(&mut m, i);
+}
+
+/// Ice that hangs from the lower side: the heap that it is fixed to, aside, and its length.
+const ICE: [(usize, Vec2, f32); 11] = [
+    (1, Vec2::new(-1.3, 0.5), 1.5),
+    (1, Vec2::new(0.1, 1.4), 2.1),
+    (4, Vec2::new(-0.7, 0.7), 1.7),
+    (4, Vec2::new(0.5, 0.9), 2.4),
+    (3, Vec2::new(-0.7, 1.0), 1.6),
+    (3, Vec2::new(0.6, 0.8), 2.3),
+    (3, Vec2::new(1.5, 0.2), 1.4),
+    (2, Vec2::new(0.4, 1.2), 1.9),
+    (2, Vec2::new(1.6, 0.3), 1.5),
+    (5, Vec2::new(-1.2, -0.6), 2.0),
+    (5, Vec2::new(1.1, -0.8), 1.7),
+];
+
+fn icicles(m: &mut Mesh) {
+    let size = Look::of(StormKind::Hail).size;
+    let (tip, root) = (p::EYE_WHITE.mix(p::WATER_LIGHT, 0.5), p::WATER_LIGHT);
+    for (heap, aside, long) in ICE {
+        let start = m.vertices.len();
+        let s = Surface::new(tip, crate::Material::Shiny).joint(heap as u8);
+        let top = -HEAPS[heap].1.y * size.y * 0.45;
+        let r = 0.14 + long * 0.09;
+        let profile = [(0.0, -long), (r * 0.55, -long * 0.45), (r, 0.0)];
+        m.lathe(v(aside.x, top, aside.y), &profile, 5, s);
+        m.tint_from(start, |at, c| c.mix(root, (at.y - top) / long + 1.0));
     }
-    foot(&mut m);
-    m
 }
 
 /// From the point that it strikes, at the origin, one unit up. [`pose`] stretches it.
@@ -143,30 +263,30 @@ fn bolt(m: &mut Mesh) {
 fn ring(m: &mut Mesh, i: usize) {
     let (low, high) = (edge(i), edge(i + 1));
     let tall = high - low;
-    let (a, b) = (wide(low) * 0.84, wide(high) * 1.14);
+    let (a, b) = (wide(low) * 0.72, wide(high) * 1.12);
     let start = m.vertices.len();
     let profile = [
-        (a, -tall * 0.12),
+        (a, -tall * 0.22),
         (a + (b - a) * 0.35, tall * 0.42),
         (b, tall * 0.86),
         (b * 0.74, tall * 1.02),
     ];
-    let pale = p::CLOUD.mix(p::DUST, 0.45);
-    let dark = p::METAL_DARK.mix(p::DUST, 0.25);
+    let pale = p::EYE_WHITE.mix(p::WALL_SKY, 0.5);
+    let dark = p::WALL_NAVY.mix(p::METAL_DARK, 0.4);
     m.lathe(
         Vec3::ZERO,
         &profile,
-        9,
+        // The low ones are small, and houses hide them.
+        if i < 4 { 8 } else { 10 },
         Surface::paint(pale).joint(RING + i as u8),
     );
     m.tint_from(start, |at, c| {
-        // Dark in the gap above the ring below, light at the lip, with two streaks around it.
-        let up = (at.y / tall + 0.12).clamp(0.0, 1.0);
-        let streak = 0.5 + 0.5 * (2.0 * at.z.atan2(at.x) + 3.0 * up).sin();
-        dark.mix(
-            c,
-            (up * 1.5 - 0.40 - 0.35 * streak * streak).clamp(0.0, 1.0),
-        )
+        // It grows into the cloud above.
+        let c = c.mix(dark, (i as f32 / RINGS as f32 - 0.6).max(0.0) * 0.6);
+        // Dark in the gap above the ring below, light at the lip, and never the same all around.
+        let up = ((at.y / tall + 0.1) / 1.1).clamp(0.0, 1.0);
+        let wave = 0.12 * (2.0 * at.z.atan2(at.x) + i as f32).sin();
+        dark.mix(c, ((up + wave) * 1.5 - 0.2).clamp(0.0, 1.0).powf(1.5))
     });
     // Not quite round, so that it seems to wobble while it turns.
     m.bend_from(start, |at| {
@@ -218,17 +338,16 @@ fn foot(m: &mut Mesh) {
 /// A lump of ice, for a hail cloud. The origin is the middle.
 pub fn hailstone() -> Mesh {
     let mut m = Mesh::new();
-    let ice = p::CLOUD.mix(p::PIPE_WATER, 0.25);
-    let start = m.vertices.len();
-    let shiny = Surface::new(ice, crate::Material::Shiny);
-    m.ball(Vec3::ZERO, Vec3::splat(0.17), Quat::IDENTITY, 4, shiny);
-    // Lumps, so that one sees it turn.
-    m.bend_from(start, |at| {
-        let k = 1.0
-            + 0.14 * (at.x * 31.0).sin() * (at.z * 27.0 + 1.0).cos()
-            + 0.08 * (at.y * 40.0).sin();
-        at * k
-    });
+    let (frost, ice) = (p::EYE_WHITE, p::WATER_LIGHT.mix(p::PIPE_WATER, 0.55));
+    let shiny = Surface::new(frost, crate::Material::Shiny);
+    m.ball(Vec3::ZERO, Vec3::splat(0.17), Quat::IDENTITY, 5, shiny);
+    // Lumps, so that one sees it turn. The hollows between them are clear and blue.
+    let lump = |at: Vec3| {
+        let way = at.normalize_or_zero() * 5.5;
+        way.x.sin() * (way.z + 1.0).cos() * (way.y + 0.6).cos()
+    };
+    m.tint_from(0, |at, c| c.mix(ice, 0.4 - 1.1 * lump(at)));
+    m.bend_from(0, |at| at * (1.0 + 0.16 * lump(at)));
     m
 }
 
@@ -241,21 +360,26 @@ pub struct Moment {
     pub cloud: f32,
     /// Where a bolt struck, and the seconds since then.
     pub bolt: Option<(Vec3, f32)>,
-    /// The foot of the tornado, and how much of it there is, from 0 to 1.
-    pub tornado: Option<(Vec3, f32)>,
+    /// The foot of the tornado or the eye of the cyclone, and how much of it there is, from 0 to 1.
+    pub wind: Option<(Vec3, f32)>,
 }
 
-fn ease(t: f32) -> f32 {
+pub(super) fn ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// `clock` is in seconds and moves everything that turns.
-pub fn pose(storm: &Moment, clock: f32) -> [Mat4; MAX_JOINTS] {
+pub fn pose(kind: StormKind, storm: &Moment, clock: f32) -> [Mat4; MAX_JOINTS] {
     let mut out = [Mat4::from_scale(Vec3::ZERO); MAX_JOINTS];
     if storm.cloud <= 0.0 {
         return out;
     }
+    if kind == StormKind::Cyclone {
+        cyclone::pose(storm, clock, &mut out);
+        return out;
+    }
+    let wide = Look::of(kind).size;
     // The bolt lights the cloud from within: it swells for a moment.
     let struck = storm
         .bolt
@@ -266,6 +390,8 @@ pub fn pose(storm: &Moment, clock: f32) -> [Mat4; MAX_JOINTS] {
         let come = ease(storm.cloud * 1.6 - i as f32 * 0.12);
         let beat = clock * 0.8 + i as f32 * 1.9;
         let away = from.normalize() * FROM * (1.0 - come);
+        // The lower side stays where it is.
+        let middle = Vec3::Y * BASE + (middle - Vec3::Y * BASE) * wide;
         let at =
             storm.at + middle + v(away.x + 0.2 * beat.sin(), 0.12 * (beat * 1.3).sin(), away.y);
         let size = SMALL + (1.0 - SMALL) * come;
@@ -286,27 +412,29 @@ pub fn pose(storm: &Moment, clock: f32) -> [Mat4; MAX_JOINTS] {
             at.extend(1.0),
         );
     }
-    if let Some((foot, there)) = storm.tornado.filter(|(_, there)| *there > 0.0) {
+    if let Some((foot, there)) = storm.wind.filter(|(_, there)| *there > 0.0) {
         // The funnel comes down from the cloud.
         let there = ease(there);
         let lift = 1.0 - there;
         let line = |y: f32| {
             let k = (y / BASE).clamp(0.0, 1.0);
             let sway = v(
-                (clock * 2.1 - y * 0.42).sin(),
+                (clock * 2.1 - y * 0.55).sin(),
                 0.0,
-                (clock * 1.7 - y * 0.37).cos(),
+                (clock * 1.7 - y * 0.48).cos(),
             );
             let bend = (storm.at - foot).with_y(0.0) * k * k * 0.75;
             let up = v(0.0, BASE * lift + y * there, 0.0);
-            foot.with_y(0.0) + bend + up + sway * 0.75 * k * (1.5 - k)
+            foot.with_y(0.0) + bend + up + sway * 1.8 * k * (1.15 - k)
         };
         for i in 0..RINGS {
             let (low, high) = (line(edge(i)), line(edge(i + 1)));
             let lean = Quat::from_rotation_arc(Vec3::Y, (high - low).normalize_or(Vec3::Y));
             // The narrow ones turn faster.
-            let turn = clock * (9.0 - 0.9 * i as f32) + i as f32 * 1.1;
-            let size = Vec3::new(0.35 + 0.65 * there, there.max(0.05), 0.35 + 0.65 * there);
+            let turn = clock * (9.0 - 0.7 * i as f32) + i as f32 * 1.1;
+            // Longer where the funnel leans, so that there are no gaps.
+            let long = low.distance(high) / (edge(i + 1) - edge(i));
+            let size = Vec3::new(0.35 + 0.65 * there, long.max(0.05), 0.35 + 0.65 * there);
             out[RING as usize + i] = Mat4::from_translation(low)
                 * Mat4::from_quat(lean)
                 * Mat4::from_scale(size)
@@ -334,40 +462,44 @@ mod tests {
         at: v(1.0, 0.0, -12.0),
         cloud: 1.0,
         bolt: Some((v(2.0, 6.0, -11.0), 0.05)),
-        tornado: Some((v(-5.0, 0.0, -11.0), 1.0)),
+        wind: Some((v(-5.0, 0.0, -11.0), 1.0)),
     };
 
     /// Every corner on the plot, with its joint.
-    fn corners(storm: &Moment, clock: f32) -> Vec<(u8, Vec3)> {
-        let joints = pose(storm, clock);
+    fn corners(kind: StormKind, storm: &Moment, clock: f32) -> Vec<(u8, Vec3)> {
+        let joints = pose(kind, storm, clock);
         let place = |v: &crate::Vertex| {
             let joint = v.info[1];
             (joint, joints[joint as usize].transform_point3(v.position()))
         };
-        build().vertices.iter().map(place).collect()
+        build(kind).vertices.iter().map(place).collect()
     }
 
     #[test]
     fn everything_stays_in_its_ball_above_the_lawn() {
-        for step in 0..40 {
+        for (kind, step) in StormKind::ALL.iter().flat_map(|k| (0..40).map(|i| (*k, i))) {
             let k = step as f32 / 39.0;
             let storm = Moment {
                 cloud: k,
-                tornado: Some((v(-6.0 + 12.0 * k, 0.0, -12.0), k)),
+                wind: Some(match kind {
+                    // Its eye is always below the hole in its cloud.
+                    StormKind::Cyclone => (STORM.at, k),
+                    _ => (v(-6.0 + 12.0 * k, 0.0, -12.0), k),
+                }),
                 ..STORM
             };
-            for (joint, at) in corners(&storm, step as f32 * 0.7) {
+            for (joint, at) in corners(kind, &storm, step as f32 * 0.7) {
                 let away = at.distance(storm.at + Vec3::Y * MIDDLE);
                 // What still comes from afar may leave the ball.
-                assert!(away < RADIUS || k < 0.99, "{joint}: {at}");
-                assert!(at.y > -0.8, "{joint}: {at}");
+                assert!(away < RADIUS || k < 0.99, "{kind:?} {joint}: {at}");
+                assert!(at.y > -0.8, "{kind:?} {joint}: {at}");
             }
         }
     }
 
     #[test]
     fn a_bolt_goes_from_the_cloud_to_where_it_strikes() {
-        let all = corners(&STORM, 0.0);
+        let all = corners(StormKind::Thunder, &STORM, 0.0);
         let bolt: Vec<Vec3> = all.iter().filter(|c| c.0 == BOLT).map(|c| c.1).collect();
         let (to, _) = STORM.bolt.unwrap();
         let low = bolt
@@ -381,7 +513,7 @@ mod tests {
 
     #[test]
     fn the_rings_hang_together_and_touch_the_ground() {
-        let joints = pose(&STORM, 3.0);
+        let joints = pose(StormKind::Tornado, &STORM, 3.0);
         let at = |i: usize| joints[RING as usize + i].w_axis.truncate();
         assert!(at(0).distance(v(-5.0, 0.0, -11.0)) < 0.1, "{}", at(0));
         for i in 1..RINGS {

@@ -783,7 +783,17 @@ impl Renderer {
             }
             let seen = tools
                 .iter()
+                .filter(|t| !matches!(t.shape, Shape::Storm(_)))
                 .filter(|t| ball_seen(&self.shadow_view, t.ball.0, t.ball.1))
+                .filter_map(|t| Some((self.shed.shadow(t.shape)?, t)));
+            self.stats.add(draw_tools(gl, &later.shadow, seen));
+            let shades: Vec<Drawn> = tools
+                .iter()
+                .filter(|t| matches!(t.shape, Shape::Storm(_)))
+                .map(|t| weather::shade(t, &self.shadow_view))
+                .collect();
+            let seen = shades
+                .iter()
                 .filter_map(|t| Some((self.shed.shadow(t.shape)?, t)));
             self.stats.add(draw_tools(gl, &later.shadow, seen));
         }
@@ -930,7 +940,7 @@ impl Renderer {
         let (storms, others): (Vec<_>, Vec<_>) = tools()
             .filter(|(_, clear)| **clear >= 1.0)
             .filter_map(|(t, _)| seen(t))
-            .partition(|(_, t)| t.shape == Shape::Storm);
+            .partition(|(_, t)| matches!(t.shape, Shape::Storm(_)));
         self.stats.add(draw_tools(gl, &self.solid, others));
         if !storms.is_empty() {
             // Something that is about to land draws no ring on a cloud.
