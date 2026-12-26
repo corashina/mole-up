@@ -40,6 +40,7 @@ pub fn holiday_cabin(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.6;
     let w = s.wing("cabin");
     let moss = tiles(p::ROOF_MOSS);
     let style = Style {
@@ -48,6 +49,13 @@ pub fn holiday_cabin(house: &House) -> Home {
         trim: p::WOOD_DARK,
     };
     s.fit(w.eaves(0.75, moss, p::WOOD_DARK));
+    s.roof(
+        &w,
+        Cover {
+            gutter: Some((paint(p::PIPE_COPPER.shade(0.85)), w.c - 0.45)),
+            ..w.cover(0.75, moss, moss)
+        },
+    );
     for end in [1.0, -1.0] {
         s.fit(w.gable(end, boards(p::WALL_HONEY.shade(0.92))));
     }

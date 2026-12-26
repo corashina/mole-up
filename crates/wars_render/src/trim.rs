@@ -13,7 +13,8 @@ use crate::dress::{Piece, PieceKind, PieceMaterial};
 const THIN: f32 = 0.08;
 /// Trim is split into steps this long, to find the piece below each one.
 const STEP: f32 = 0.15;
-const FRAME: f32 = 0.1;
+/// Width of the frame around a hole.
+pub const FRAME: f32 = 0.1;
 
 /// What fills a hole in a wall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,11 +25,11 @@ pub enum Filling {
 
 /// A piece as it stands in the house.
 pub struct Standing {
-    lo: Vec3,
-    hi: Vec3,
+    pub lo: Vec3,
+    pub hi: Vec3,
     /// Normal and distance of every face.
     planes: Vec<(Vec3, f32)>,
-    wall: bool,
+    pub wall: bool,
 }
 
 impl Standing {
@@ -146,14 +147,24 @@ impl<'a> Crowd<'a> {
 
     /// Whether a point is in any piece.
     pub fn fills(&self, p: Vec3) -> bool {
+        self.at(p).is_some()
+    }
+
+    /// The piece that a point is in.
+    pub fn at(&self, p: Vec3) -> Option<usize> {
         let at = (p - self.lo) / Self::CELL;
         if at.min_element() < 0.0 || !at.as_uvec3().cmplt(self.size).all() {
-            return false;
+            return None;
         }
         let (at, size) = (at.as_uvec3(), self.size);
         self.cells[((at.y * size.z + at.z) * size.x + at.x) as usize]
             .iter()
-            .any(|&i| self.all[i as usize].fills(p))
+            .map(|&i| i as usize)
+            .find(|&i| self.all[i].fills(p))
+    }
+
+    pub fn piece(&self, number: usize) -> &Standing {
+        &self.all[number]
     }
 }
 
@@ -163,7 +174,7 @@ pub struct Opening {
     pub number: usize,
     pub lo: Vec3,
     pub hi: Vec3,
-    pieces: Vec<usize>,
+    pub pieces: Vec<usize>,
 }
 
 pub struct Openings {
@@ -206,8 +217,30 @@ impl Openings {
         Self { all, owner }
     }
 
+    pub fn len(&self) -> usize {
+        self.all.len()
+    }
+
     pub fn of(&self, piece: usize) -> Option<&Opening> {
         self.owner[piece].map(|i| &self.all[i])
+    }
+
+    pub fn holes<'a>(
+        &'a self,
+        all: &'a [Standing],
+        coat: impl Fn(Vec3) -> Coat,
+    ) -> impl Iterator<Item = (&'a Opening, Hole<'a>)> {
+        self.all.iter().map(move |o| {
+            let size = o.hi - o.lo;
+            let hole = Hole {
+                all,
+                lo: o.lo,
+                hi: o.hi,
+                across: if size.x < size.z { 0 } else { 2 },
+                coat: coat((o.lo + o.hi) * 0.5),
+            };
+            (o, hole)
+        })
     }
 
     /// Calls `add` with a piece number and the trim that belongs to it.
@@ -217,21 +250,10 @@ impl Openings {
         coat: impl Fn(Vec3) -> Coat,
         mut add: impl FnMut(usize, &Mesh),
     ) {
-        for o in &self.all {
+        for (o, hole) in self.holes(all, coat) {
             let near: Vec<usize> = (0..all.len())
                 .filter(|&i| all[i].wall && self.owner[i].is_none() && all[i].touches(o.lo, o.hi))
                 .collect();
-            let hole = Hole {
-                all,
-                lo: o.lo,
-                hi: o.hi,
-                across: if o.hi.x - o.lo.x < o.hi.z - o.lo.z {
-                    0
-                } else {
-                    2
-                },
-                coat: coat((o.lo + o.hi) * 0.5),
-            };
             match o.what {
                 Filling::Door => hole.door(&o.pieces, &near, &mut add),
                 Filling::Pane => {
@@ -250,18 +272,19 @@ fn in_line(s: &Standing, lo: Vec3, hi: Vec3) -> bool {
     (hi.x - lo.x).min(hi.z - lo.z) < 0.3
 }
 
-struct Hole<'a> {
+/// The hole of an opening, measured along the wall, up and through it.
+pub struct Hole<'a> {
     all: &'a [Standing],
-    lo: Vec3,
-    hi: Vec3,
+    pub lo: Vec3,
+    pub hi: Vec3,
     /// The axis through the wall: 0 for x, 2 for z.
-    across: usize,
-    coat: Coat,
+    pub across: usize,
+    pub coat: Coat,
 }
 
 impl Hole<'_> {
     /// A point on the wall: along it, up, and through it from the middle.
-    fn point(&self, along: f32, y: f32, through: f32) -> Vec3 {
+    pub fn point(&self, along: f32, y: f32, through: f32) -> Vec3 {
         let middle = (self.lo[self.across] + self.hi[self.across]) * 0.5 + through;
         if self.across == 0 {
             Vec3::new(middle, y, along)
@@ -270,7 +293,7 @@ impl Hole<'_> {
         }
     }
 
-    fn sides(&self) -> (f32, f32) {
+    pub fn sides(&self) -> (f32, f32) {
         let along = 2 - self.across;
         (self.lo[along], self.hi[along])
     }
@@ -322,6 +345,21 @@ impl Hole<'_> {
         }
     }
 
+    /// The outer face of the wall from the middle of the hole, and the side that it is on.
+    pub fn face(&self) -> Option<(f32, f32)> {
+        let axis = self.across / 2;
+        let middle = (self.lo[self.across] + self.hi[self.across]) * 0.5;
+        let [near, far] = [self.coat.min[axis], self.coat.max[axis]];
+        let both = near.is_finite() && far.is_finite();
+        both.then(|| {
+            if middle - near < far - middle {
+                (near - middle, -1.0)
+            } else {
+                (far - middle, 1.0)
+            }
+        })
+    }
+
     fn window(&self, panes: &[usize], walls: &[usize], add: &mut impl FnMut(usize, &Mesh)) {
         let ((l, r), (d, u)) = (self.sides(), (self.lo.y, self.hi.y));
         let (h, w) = (FRAME * 0.5, FRAME);
@@ -346,16 +384,8 @@ impl Hole<'_> {
         if r - l > 1.9 {
             return;
         }
-        let axis = self.across / 2;
-        let middle = (self.lo[self.across] + self.hi[self.across]) * 0.5;
-        let [near, far] = [self.coat.min[axis], self.coat.max[axis]];
-        if !near.is_finite() || !far.is_finite() {
+        let Some((face, side)) = self.face() else {
             return;
-        }
-        let (face, side) = if middle - near < far - middle {
-            (near - middle, -1.0)
-        } else {
-            (far - middle, 1.0)
         };
         let mut put = |x: f32, y: f32, mesh: &Mesh| {
             let p = self.point(x, y, face - side * 0.05);
@@ -435,12 +465,12 @@ impl Hole<'_> {
 }
 
 /// A box of twelve triangles between two opposite corners.
-fn plain_box(a: Vec3, b: Vec3, look: Surface) -> Mesh {
+pub fn plain_box(a: Vec3, b: Vec3, look: Surface) -> Mesh {
     open_box(a, b, look, None)
 }
 
 /// The same, without the two ends along one axis.
-fn open_box(a: Vec3, b: Vec3, look: Surface, open: Option<usize>) -> Mesh {
+pub fn open_box(a: Vec3, b: Vec3, look: Surface, open: Option<usize>) -> Mesh {
     let (lo, hi) = (a.min(b), a.max(b));
     let mut m = Mesh::new();
     for axis in (0..3).filter(|&axis| Some(axis) != open) {

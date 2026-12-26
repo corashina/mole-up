@@ -9,7 +9,7 @@ use crate::house::kit::{blossom, noise, rail, slab};
 use crate::mesh::{Grain, Material, Mesh, Rng, Surface, box_corners};
 use crate::palette::{self, Rgb};
 use glam::{Affine3A, EulerRot, FloatExt, Quat, Vec2, Vec3};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::ops::Range;
 
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -633,7 +633,7 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
             ground(a, t) + Vec3::Y * r * 0.45,
             v(r * 1.25, r, r * 1.1),
             Quat::IDENTITY,
-            5,
+            7,
             leaves(c),
         );
     }
@@ -663,37 +663,37 @@ fn countryside(hx: f32, hz: f32, land: &Land) -> Mesh {
         let turn =
             Quat::from_rotation_y((-at.x).atan2(-at.z) + 0.5 * (noise(9, i as i32, 0) - 0.5));
         m.append_at(
-            &neighbour(c, i as u32),
-            Affine3A::from_scale_rotation_translation(
-                v(k, k * land.neighbours, k),
-                turn,
-                at - Vec3::Y * 0.3,
-            ),
+            &neighbour(c, i as u32, land.neighbours),
+            Affine3A::from_scale_rotation_translation(Vec3::splat(k), turn, at - Vec3::Y * 0.3),
         );
     }
     m
 }
 
-/// Plain far-off house: body, steep roof, chimney and two lit windows.
-fn neighbour(paint: Rgb, seed: u32) -> Mesh {
+/// A house beyond the fence, `tall` times as high as a cottage. Its door looks along +Z.
+fn neighbour(paint: Rgb, seed: u32, tall: f32) -> Mesh {
     let mut m = Mesh::new();
     let n = |i: i32| noise(seed, i, 50);
-    let (w, h, d, top) = (2.6 + n(0), 3.0 + 0.8 * n(1), 2.2, 2.4 + 1.4 * n(2));
+    let (w, d) = (2.6 + n(0), 2.2);
+    let (h, top) = ((3.0 + 0.8 * n(1)) * tall, (2.4 + 1.4 * n(2)) * tall.sqrt());
     let mut body = box_corners(v(-w, 0.0, -d), v(w, h, d));
     for (i, c) in body.iter_mut().enumerate() {
         if i & 2 != 0 {
             c.x *= 1.08;
         }
     }
-    m.hexa(body, 0.08, Surface::paint(paint.shade(0.95)));
-    let roof = Surface::new(
+    let wall = [Material::Boards, Material::Plaster, Material::Bricks][seed as usize % 3];
+    m.hexa(body, 0.08, Surface::new(paint.shade(0.95), wall));
+    let cream = Surface::paint(palette::TRIM_CREAM);
+    let tiles = Surface::new(
         if seed.is_multiple_of(2) {
             palette::ROOF_PLUM
         } else {
             palette::ROOF_BRICK
         },
-        Material::Grit,
+        Material::Tiles,
     );
+    let metal = Surface::paint(palette::METAL_DARK.mix(palette::METAL, 0.4));
     let (rw, rd, peak) = (w + 0.6, d + 0.7, h + top);
     for s in [1.0f32, -1.0] {
         let q = |x: f32, y: f32, z: f32| v(x * s, y, z * s);
@@ -707,41 +707,170 @@ fn neighbour(paint: Rgb, seed: u32) -> Mesh {
             &mut m,
             f,
             f.map(|p| p - v(0.0, 0.3, 0.0)),
-            roof,
-            roof,
-            Surface::paint(palette::TRIM_CREAM),
+            tiles,
+            tiles,
+            cream,
         );
-        let g = Surface::paint(paint);
+        let g = Surface::new(paint, wall);
         let x = w * 0.98;
         let ids = [q(x, h - 0.1, d), q(x, h - 0.1, -d), q(x, peak - 0.35, 0.0)]
             .map(|p| m.vertex(p, Vec3::X * s, g));
         m.tri(ids[0], ids[1], ids[2]);
-    }
-    m.block(
-        v(w * 0.45, peak + 0.1, -0.5),
-        v(0.7, 1.7, 0.7),
-        0.05,
-        Surface::new(palette::BRICK, Material::Grit),
-    );
-    for x in [-0.45, 0.4] {
-        let q = |a: f32, b: f32, z: f32| {
-            [(-a, -b), (a, -b), (a, b), (-a, b)].map(|(i, j)| v(x * w + i, h * 0.55 + j, z))
-        };
-        let frame = Surface::paint(palette::TRIM_CREAM);
-        slab(
-            &mut m,
-            q(0.48, 0.55, d + 0.1),
-            q(0.48, 0.55, d - 0.1),
-            frame,
-            frame,
-            frame,
+        // One window in each narrow side.
+        let mut side = Mesh::new();
+        window(
+            &mut side,
+            0.0,
+            1.6,
+            [None, Some(paint)][(seed % 2) as usize],
+            n(3) > 0.5,
         );
+        m.append_at(
+            &side,
+            Affine3A::from_rotation_translation(
+                Quat::from_rotation_y(FRAC_PI_2 * s),
+                v((w * 1.03 + 0.02) * s, 0.0, 0.0),
+            ),
+        );
+    }
+    // The ridge is as crooked as the roof.
+    let ridge = |side: f32, y: f32| {
+        let x = rw - 0.3;
+        [(-x, -0.2), (x, 0.2)].map(|(x, lean)| v(x, peak + lean + y, side))
+    };
+    for side in [0.17f32, -0.17] {
+        let ([a, b], [c, d]) = (ridge(side, -0.1), ridge(0.0, 0.12));
         m.panel(
-            q(0.35, 0.42, d + 0.13),
-            Surface::new(palette::WINDOW_GLOW, Material::Glow),
+            if side > 0.0 {
+                [a, b, d, c]
+            } else {
+                [b, a, c, d]
+            },
+            tiles,
         );
     }
+    let brick = Surface::new(palette::BRICK, Material::Bricks);
+    let chimney = v(w * 0.45, peak + 0.1, -0.5);
+    bar(&mut m, chimney, v(0.7, 1.7, 0.7), brick);
+    bar(
+        &mut m,
+        chimney + v(0.0, 0.88, 0.0),
+        v(0.9, 0.16, 0.9),
+        cream,
+    );
+    bar(
+        &mut m,
+        chimney + v(0.0, 1.1, 0.0),
+        v(0.34, 0.34, 0.34),
+        tiles,
+    );
+    // The front: a door between windows, and more windows on each floor above.
+    bar(
+        &mut m,
+        v(w * 0.93, h * 0.5 - 0.2, d + 0.12),
+        v(0.1, h - 0.4, 0.1),
+        metal,
+    );
+    bar(
+        &mut m,
+        v(0.0, h - 0.46, rd + 0.05),
+        v(rw * 2.0, 0.13, 0.14),
+        metal,
+    );
+    // Boards up the corners.
+    for x in [-w, w] {
+        bar(&mut m, v(x, h * 0.5, d), v(0.26, h, 0.26), cream);
+    }
+    let shutters = (!seed.is_multiple_of(3))
+        .then_some([palette::HEDGE, palette::WALL_NAVY][(seed / 2 % 2) as usize]);
+    let mut front = Mesh::new();
+    for floor in 0..((h - 0.4) / 2.6).max(1.0) as i32 {
+        for (i, x) in [-0.56, 0.0, 0.56].into_iter().enumerate() {
+            if floor > 0 || i != 1 {
+                let lit = noise(seed, i as i32, 60 + floor) > 0.4;
+                window(&mut front, x * w, 1.65 + 2.6 * floor as f32, shutters, lit);
+            }
+        }
+    }
+    let door =
+        Surface::paint([palette::DOOR_RED, palette::WALL_NAVY, palette::HEDGE][seed as usize % 3]);
+    bar(&mut front, v(0.0, 1.15, 0.0), v(1.15, 2.3, 0.16), cream);
+    bar(&mut front, v(0.0, 1.1, 0.06), v(0.9, 2.1, 0.12), door);
+    let knob = [(0.27, 1.05), (0.37, 1.05), (0.37, 1.15), (0.27, 1.15)];
+    front.panel(knob.map(|(x, y)| v(x, y, 0.13)), metal);
+    bar(
+        &mut front,
+        v(0.0, 0.14, 0.4),
+        v(1.5, 0.2, 0.7),
+        Surface::new(palette::PATH_STONE, Material::Grit),
+    );
+    let hood = [
+        v(-0.85, 2.42, 0.75),
+        v(0.85, 2.42, 0.75),
+        v(0.85, 2.75, 0.0),
+        v(-0.85, 2.75, 0.0),
+    ];
+    slab(
+        &mut front,
+        hood,
+        hood.map(|p| p - Vec3::Y * 0.1),
+        tiles,
+        tiles,
+        cream,
+    );
+    m.append_at(&front, Affine3A::from_translation(v(0.0, 0.0, d + 0.02)));
     m
+}
+
+/// A window of a far-off house, on a wall that faces +Z at z = 0.
+fn window(m: &mut Mesh, x: f32, y: f32, shutters: Option<Rgb>, lit: bool) {
+    let cream = Surface::paint(palette::TRIM_CREAM);
+    let pane = if lit {
+        Surface::new(palette::WINDOW_GLOW, Material::Glow)
+    } else {
+        Surface::new(palette::WINDOW_GLASS, Material::Shiny)
+    };
+    let mut face = |half: [f32; 2], z: f32, s: Surface| {
+        let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        m.panel(q.map(|(i, j)| v(x + i * half[0], y + j * half[1], z)), s);
+    };
+    face([0.36, 0.46], 0.09, pane);
+    face([0.025, 0.46], 0.1, cream);
+    face([0.36, 0.025], 0.1, cream);
+    for k in [-1.0f32, 1.0] {
+        bar(m, v(x + k * 0.41, y, 0.04), v(0.1, 1.12, 0.16), cream);
+        if let Some(color) = shutters {
+            bar(
+                m,
+                v(x + k * 0.65, y, 0.03),
+                v(0.34, 1.06, 0.08),
+                Surface::paint(color),
+            );
+        }
+    }
+    bar(m, v(x, y + 0.51, 0.04), v(0.96, 0.1, 0.18), cream);
+    bar(m, v(x, y - 0.51, 0.08), v(1.04, 0.09, 0.26), cream);
+}
+
+/// A sharp box on the front of what is far away. It has no back, and a tall thin one has no ends
+/// either, because nobody gets to see them.
+fn bar(m: &mut Mesh, center: Vec3, size: Vec3, s: Surface) {
+    let [a, b] = [center - size * 0.5, center + size * 0.5];
+    let front = [
+        v(a.x, a.y, b.z),
+        v(b.x, a.y, b.z),
+        v(b.x, b.y, b.z),
+        v(a.x, b.y, b.z),
+    ];
+    m.panel(front, s);
+    let ends = size.y < size.x * 3.0;
+    for i in 0..4 {
+        // The edges run along the bottom, up the right, along the top and down the left.
+        if ends || i % 2 == 1 {
+            let [from, to] = [front[i], front[(i + 1) % 4]];
+            m.panel([from.with_z(a.z), to.with_z(a.z), to, from], s);
+        }
+    }
 }
 
 /// Stepping stones, none of them quite in line.

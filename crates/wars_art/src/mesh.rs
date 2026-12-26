@@ -81,11 +81,13 @@ pub enum Grain {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
     pub pos: [f32; 3],
-    /// XYZ normal; W is the share of a second joint.
+    /// XYZ normal. W of a still model says how the vertex grows out near the eye, see [`Grow`]. W of
+    /// a model with joints is the share of a second joint, see [`Vertex::follow`].
     pub normal: [i8; 4],
     /// sRGB colour; A is ambient occlusion (255 = open).
     pub color: [u8; 4],
-    /// Material, joint index, grain axis, and the second joint or the high byte of a piece index.
+    /// Material, joint index, grain axis, and one more than the second joint or the high byte
+    /// of a piece index.
     pub info: [u8; 4],
 }
 
@@ -117,11 +119,58 @@ impl Vertex {
         self.normal = [n.x as i8, n.y as i8, n.z as i8, self.normal[3]];
     }
 
+    /// From afar the vertex lies `depth` metres back along `way`, inside the model or its ground.
+    /// It holds whole centimetres up to [`Grow::DEEPEST`].
+    pub fn grow(&mut self, way: Grow, depth: f32) {
+        let steps = (depth * 100.0).round().clamp(0.0, Grow::STEPS as f32) as i32;
+        let code = way as i32 * Grow::STEPS + steps;
+        self.normal[3] = match steps {
+            0 => 0,
+            _ if code > 127 => (127 - code) as i8,
+            _ => code as i8,
+        };
+    }
+
     /// Follows `joint`, and `other` by `share` of the way, from 0 to 1. So skin bends without a seam.
     pub(crate) fn follow(&mut self, joint: usize, other: usize, share: f32) {
         self.info[1] = joint as u8;
-        self.info[3] = other as u8;
+        self.info[3] = other as u8 + 1;
         self.normal[3] = (share * 127.0).round() as i8;
+    }
+}
+
+/// Which way a vertex comes out as the eye gets nearer. So small shapes appear without a jump.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grow {
+    /// Along its own normal.
+    Out = 0,
+    Right = 1,
+    Left = 2,
+    Up = 3,
+    Down = 4,
+    Front = 5,
+    Back = 6,
+}
+
+impl Grow {
+    /// Centimetres that fit in a vertex.
+    pub const STEPS: i32 = 36;
+    /// In metres.
+    pub const DEEPEST: f32 = Self::STEPS as f32 / 100.0;
+
+    /// The way that is closest to a direction.
+    pub fn towards(d: Vec3) -> Self {
+        let a = d.abs();
+        if a.y >= a.x && a.y >= a.z {
+            if d.y > 0.0 { Self::Up } else { Self::Down }
+        } else if a.x >= a.z {
+            if d.x > 0.0 { Self::Right } else { Self::Left }
+        } else if d.z > 0.0 {
+            Self::Front
+        } else {
+            Self::Back
+        }
     }
 }
 

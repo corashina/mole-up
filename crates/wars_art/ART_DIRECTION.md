@@ -131,6 +131,23 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - The colour of a vertex stays the main colour. A layer makes it lighter and darker by equal parts.
 - A layer covers 0.4 to 4.6 m and then repeats. Broad stains from the other pattern hide the repeats.
 - A test checks that all layers tile and keep the brightness.
+- Each layer has its own uneven shine. `Home::age` says how much dirt and how many streaks a house has.
+
+## Small shapes near the player
+
+Only PCs with time to spare draw them, so nothing that the player needs may be one of them. They have no collisions and disappear beyond 6 to 9 m, on the neighbour's house beyond 60 to 80 m.
+
+| Shape | Where |
+|---|---|
+| Standing grass | `sward.rs` |
+| Loose leaves on trees and hedges | `foliage.rs` |
+| Gutters, edges of tiles, ridge tiles | `wars_homes/src/fine.rs`, in `Home::fine` |
+| Sashes, slats, hinges, knobs, steps, loose bricks | `wars_render/src/fine.rs`, from the openings of the house |
+| Boards, splinters and bricks where a wall broke | `wars_render/src/torn.rs` |
+
+- What the player sees from far away belongs in the house itself, not here.
+- `Home::age` says how much weather a house has seen, from the spotless glass villa (0.05) to the garden shed (0.85). It sets the dirt, the moss and the streaks.
+- Only windows in walls without bricks get a small roof (`Coat::hoods`).
 
 ## Tools
 
@@ -188,7 +205,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
 | God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
 
-- What a slow PC leaves out goes in one step, `AutoResolution::extras`, before the picture gets less sharp. So nothing that the player needs may depend on it.
+- What a slow PC leaves out goes in two steps, first `AutoResolution::shapes` and then `AutoResolution::extras`, before the picture gets less sharp. So nothing that the player needs may depend on it.
 - [What each part costs, and how to measure it](../../docs/graphics-quality.md).
 
 ## Skies
@@ -216,12 +233,12 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 
 | Item | Limit |
 |---|---|
-| Triangles on screen | 150,000 |
+| Triangles on screen | 150,000. With the small shapes near the player, which only faster PCs draw, 250,000 |
 | Draw calls | 100 |
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with cracks, up to four pictures of the clouds with at most 1280 x 1280, one 3D picture of noise for them, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at half and two at a quarter of the width, and one for the depth. The daylight is a 3D picture with one texel for each half metre of the plot, up to 20 high |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 512 x 512 with close-up detail, one 512 x 512 sheet with cracks, up to four pictures of the clouds with at most 1280 x 1280, one 3D picture of noise for them, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at half and two at a quarter of the width, and one for the depth. The daylight is a 3D picture with one texel for each half metre of the plot, up to 20 high |
 | Sprites | 512 in one draw call: 256 for dust and chips, 256 for blasts and what lingers |
 | Downloaded art files | none |
 

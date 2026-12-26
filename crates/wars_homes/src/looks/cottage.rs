@@ -27,6 +27,7 @@ pub fn brick_cottage(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.55;
     let w = s.wing("cottage");
     let roof = tiles(p::ROOF_PLUM);
     let dormer = Style {
@@ -35,7 +36,11 @@ pub fn brick_cottage(house: &House) -> Home {
         trim: p::WALL_TEAL,
     };
     s.fit(w.eaves(0.5, roof, p::TRIM_CREAM));
-    s.fit(w.corners(0.17, grit(p::PATH_STONE), true));
+    s.roof(
+        &w,
+        w.cover(0.5, roof, paint(p::METAL_DARK.mix(p::METAL, 0.35))),
+    );
+    s.fit(w.corners(0.17, Surface::new(p::PATH_STONE, Material::Plaster), true));
     for door in w.doors() {
         s.fit([w.porch(door, 2.0, &dormer), w.lantern(door, 0.85)]);
     }

@@ -13,6 +13,8 @@ use wars_art::{detail, texture, yard};
 
 /// Texture slot for the shade of the lawn.
 pub const YARD: u32 = 4;
+/// Texture slot for the colour and height of the grass.
+pub const TURF: u32 = 12;
 /// The part of the depth that belongs to the hands. The world only gets there closer than 7 cm.
 const HANDS: f32 = 0.1;
 /// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
@@ -149,6 +151,18 @@ impl Model {
         self.count = mesh.indices.len() as i32;
     }
 
+    /// Draws other triangles between the same corners from now on.
+    pub fn set_indices(&mut self, gl: &glow::Context, indices: &[u32]) {
+        // SAFETY: the array and the buffer came from this context.
+        unsafe {
+            gl.bind_vertex_array(Some(self.array));
+            let to = glow::ELEMENT_ARRAY_BUFFER;
+            gl.buffer_data_u8_slice(to, bytes(indices), glow::DYNAMIC_DRAW);
+            gl.bind_vertex_array(None);
+        }
+        self.count = indices.len() as i32;
+    }
+
     pub fn triangles(&self) -> u32 {
         self.count as u32 / 3
     }
@@ -173,11 +187,17 @@ impl Model {
 
     /// Draws a rigid model several times, each at its own matrix in `u_joints`.
     pub fn draw_copies(&self, gl: &glow::Context, copies: usize) {
+        self.draw_first_copies(gl, self.triangles(), copies);
+    }
+
+    /// The same with only the first triangles.
+    pub fn draw_first_copies(&self, gl: &glow::Context, triangles: u32, copies: usize) {
+        let count = self.count.min(triangles as i32 * 3);
         // SAFETY: the bound buffer holds `count` indices of four bytes.
         unsafe {
             gl.bind_vertex_array(Some(self.array));
             let kind = glow::UNSIGNED_INT;
-            gl.draw_elements_instanced(glow::TRIANGLES, self.count, kind, 0, copies as i32);
+            gl.draw_elements_instanced(glow::TRIANGLES, count, kind, 0, copies as i32);
         }
     }
 
@@ -460,6 +480,18 @@ impl Fixed {
             gl.bind_texture(glow::TEXTURE_2D, Some(self.shadows.texture));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.pattern));
+        }
+    }
+
+    /// Whether thin things such as leaves also show from behind.
+    pub fn both_sides(&self, gl: &glow::Context, on: bool) {
+        // SAFETY: a plain state change on a live context.
+        unsafe {
+            if on {
+                gl.disable(glow::CULL_FACE);
+            } else {
+                gl.enable(glow::CULL_FACE);
+            }
         }
     }
 

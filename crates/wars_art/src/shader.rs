@@ -20,10 +20,12 @@ pub const LAMPS: usize = 12;
 
 /// Moving parts of a character, or the places of copies of a rigid model that one call draws.
 const JOINTS: &str = "uniform mat4 u_joints[19];
+// Whether the vertex has a second joint, see [`crate::mesh::Vertex::follow`].
+bool skin() { return a_info.w > 0.5; }
 mat4 joint() {
     mat4 m = u_joints[int(a_info.y + 0.5) + gl_InstanceID];
     // Skin near a joint follows both bones.
-    return a_normal.w > 0.0 ? m * (1.0 - a_normal.w) + u_joints[int(a_info.w + 0.5)] * a_normal.w : m;
+    return skin() ? m * (1.0 - a_normal.w) + u_joints[int(a_info.w - 0.5)] * a_normal.w : m;
 }
 float crack() { return 0.0; }";
 
@@ -35,6 +37,7 @@ ivec2 texel() {
     int i = int(a_info.y + 0.5) + 256 * int(a_info.w + 0.5);
     return ivec2(i % 128 * 2, i / 128);
 }
+bool skin() { return false; }
 float crack() { return texelFetch(u_poses, texel(), 0).w; }
 mat4 joint() {
     ivec2 at = texel();
@@ -109,6 +112,14 @@ uniform mat4 u_shadow_proj;
 uniform mat4 u_rooms[12];
 // Seconds, strength, and half the size of the plot.
 uniform vec4 u_wind;
+uniform vec3 u_eye;
+// What grows out of a model near the eye: all of it up to the first distance, nothing from the
+// second on, and how much of it now.
+uniform vec4 u_grow;
+// Colour and height of the grass, see [`crate::sward`]. Only for its blades: `u_grow.w` is 1 then.
+uniform sampler2D u_turf;
+// Half the size of the house along x and z, and how old it is. 0 for everything else.
+uniform vec4 u_house;
 //JOINT
 out vec3 v_world;
 out vec3 v_local;
@@ -119,6 +130,8 @@ out vec3 v_day;
 // The lamp of this room, and how much of its light there is. Both times that share, because
 // a triangle may reach into another room.
 out vec4 v_lamp;
+// How much weather an outer wall or a roof has seen, and how high up it was built.
+out vec2 v_age;
 flat out float v_material;
 flat out float v_crack;
 // The axis that a triangle faces most, and where its pattern runs across and up in the world.
@@ -131,10 +144,28 @@ uniform vec3 u_day_scale;
 void main() {
     mat4 m = joint();
     vec4 w = m * vec4(a_pos, 1.0);
+    vec4 turf = vec4(1.0);
+    if (u_grow.w > 0.5) {
+        turf = textureLod(u_turf, w.xz / u_wind.zw * 0.5 + 0.5, 0.0);
+        w.y = w.y * turf.a - 0.1 * (1.0 - smoothstep(0.0, 0.3, turf.a));
+    }
+    // A corner that has not grown yet lies back in the model, see [`crate::mesh::Grow`].
+    if (a_normal.w != 0.0 && !skin()) {
+        float code = round(a_normal.w * 127.0);
+        int number = int(code > 0.0 ? code : 127.0 - code) - 1;
+        int way = number / 36;
+        vec3 out_ = a_normal.xyz;
+        if (way > 0) {
+            out_ = vec3(0.0);
+            out_[(way - 1) / 2] = (way & 1) == 1 ? 1.0 : -1.0;
+        }
+        float grown = u_grow.z * (1.0 - smoothstep(u_grow.x, u_grow.y, distance(u_eye, w.xyz)));
+        w.xyz -= mat3(m) * out_ * (float(number % 36 + 1) * 0.01 * (1.0 - grown));
+    }
     // Leaves and blades of grass move, more so high up. The land beyond the fence stands still.
     if (u_wind.y > 0.0 && w.y > 0.02 && all(lessThan(abs(w.xz), u_wind.zw))) {
         float leaves = abs(a_info.x - 13.0) < 0.5 ? 0.014 * min(w.y, 4.0)
-            : abs(a_info.x - 3.0) < 0.5 ? 0.11 * min(w.y, 0.25) : 0.0;
+            : abs(a_info.x - 3.0) < 0.5 ? 0.11 * min(w.y, 0.25) : u_grow.w * 0.22 * w.y;
         float t = u_wind.x * 1.7 + dot(w.xz, vec2(0.55, 0.35));
         float gust = 0.6 + 0.4 * sin(u_wind.x * 0.37 + w.x * 0.11);
         w.xz += u_wind.y * leaves * gust * vec2(sin(t) + 0.5 * sin(t * 2.7 + w.y * 3.0), cos(t * 0.8));
@@ -147,7 +178,17 @@ void main() {
     vec3 a = abs(gx ? a_normal.yxz : gz ? a_normal.xzy : a_normal.xyz);
     v_color = a_color;
     v_material = a_info.x;
+    if (u_grow.w > 0.5) {
+        // Dark at the root and light at the tip, each blade a little different.
+        v_color.rgb = min(turf.rgb * (0.84 + 0.38 * a_color.r) * (0.90 + 0.22 * a_color.g), 1.0);
+        v_color.rb *= 0.92 + 0.22 * a_color.g * a_color.r;
+    }
     v_crack = crack();
+    vec2 past = abs(a_pos.xz) - u_house.xy + 0.35;
+    vec2 faces = a_normal.xz * sign(a_pos.xz);
+    bool outer = past.x > 0.0 && faces.x > 0.5 || past.y > 0.0 && faces.y > 0.5
+        || a_normal.y > 0.3 && a_info.x > 5.5 && a_info.x < 8.5 && a_pos.y > 5.0;
+    v_age = vec2(outer ? u_house.z : 0.0, a_pos.y);
     if (v_crack > 1.5) {
         // Somebody nailed planks here.
         float tone = fract(sin(a_info.y * 12.99 + a_info.w * 78.23) * 43758.5);
@@ -228,10 +269,11 @@ const float FAR_THING = 0.07;";
 const fn gloss(material: Material) -> f32 {
     match material {
         Material::Shiny => 1.0,
-        Material::Tiles => 0.22,
-        Material::Wood => 0.20,
-        Material::Paint | Material::Boards => 0.12,
-        Material::Leaves => 0.10,
+        Material::Tiles => 0.28,
+        Material::Wood => 0.26,
+        Material::Paint | Material::Boards => 0.16,
+        Material::Leaves => 0.14,
+        Material::Bricks | Material::Stone => 0.05,
         _ => 0.0,
     }
 }
@@ -252,6 +294,7 @@ in vec3 v_shadow;
 // The place in u_daylight.
 in vec3 v_day;
 in vec4 v_lamp;
+in vec2 v_age;
 flat in float v_material;
 flat in float v_crack;
 flat in int v_side;
@@ -285,14 +328,14 @@ uniform vec3 u_horizon;
 uniform sampler2D u_yard;
 // Half the size of the plot, and how much of your and the neighbour's house still stands.
 uniform vec4 u_plot;
-// Metres from the eye that have the finest detail. 0 on a slow PC.
+// Metres from the eye that have a fine grain, and those that have the finest of all. 0 on a slow PC.
 uniform vec4 u_near;
 // How much of the sky each half metre sees, and the sun that comes back to it from things around,
 // see [`crate::daylight`].
 uniform mediump sampler3D u_daylight;
 out vec4 frag;
 
-const int GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
+const int WOOD = 1, BOARDS = 6, TILES = 8, GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
 
 void main() {
     vec3 base = v_color.rgb * v_color.rgb;
@@ -309,10 +352,27 @@ void main() {
         vec4 layer = LAYERS[kind];
         vec2 p = v_side == 0 ? v_local.zy : v_side == 1 ? v_local.xz
             : v_side == 2 ? v_local.xy : v_local.zx;
-        float stain = texture(u_pattern, p * 0.35).r;
+        // On an old outer wall the rain has drawn the stains out into streaks.
+        bool flat_top = kind == TILES || v_normal.y > 0.3;
+        vec3 stains = texture(u_pattern, v_age.x > 0.0 && !flat_top ? p * vec2(0.55, 0.05) : p * 0.35).rgb;
+        float stain = stains.r;
         vec2 at = p * layer.xy;
         // The slope across and up, half the shade, and the mask.
         vec4 look = texture(u_detail, vec3(at, kind));
+        float shiny = GLOSS[kind];
+        if (dist < u_near.y && kind != LEAVES && kind != GRASS) {
+            // Right in front of the eye the surface has fibres or grains of its own.
+            float much = 1.0 - smoothstep(u_near.y * 0.4, u_near.y, dist);
+            vec4 close = kind == WOOD ? texture(u_detail, vec3(p.yx * vec2(1.3, 4.1) + 0.3, SOFT))
+                : kind == BOARDS ? texture(u_detail, vec3(p.yx * 3.1, WOOD))
+                : texture(u_detail, vec3(p * (kind == 0 ? 2.3 : 4.3), SOFT));
+            if (kind == WOOD || kind == BOARDS) close.xy = close.yx;
+            much *= kind == SHINY ? 0.0 : kind == 0 ? 0.3 : 1.0;
+            look.xy += (close.xy - 0.502) * 0.7 * much;
+            look.z *= 1.0 + (close.z * 2.0 - 1.0) * 0.6 * much;
+        }
+        // What is worn smooth shines, and what lies deep or is rough does not.
+        shiny *= clamp(look.z * 4.4 - 1.2, 0.0, 1.8) * (1.0 - look.w * 0.9);
         base *= (1.0 + (stain - 0.5) * 0.35) * look.z * 2.0;
         if (layer.z > 0.0) {
             // Each brick, tile or board has its own tone. From afar they are too small for that.
@@ -341,16 +401,44 @@ void main() {
             float much = kind == 0 ? 0.10 : kind == SHINY ? 0.0 : 0.30;
             base *= 1.0 + (grain - 0.5) * much * (1.0 - smoothstep(u_near.x * 0.3, u_near.x, dist));
         }
+        if (v_age.x > 0.0 && kind != SHINY) {
+            // Moss at the foot of a wall and in the joints of a roof, and streaks that the rain
+            // left. The stains that are there anyway give all of it a ragged edge.
+            float ragged = stain * 1.4 - 0.7;
+            float damp = flat_top ? smoothstep(0.05, 0.45, ragged) * 0.8
+                : 1.0 - smoothstep(0.0, 0.75, v_age.y + ragged * 0.9);
+            if (!flat_top) base *= 1.0 - 0.25 * v_age.x * smoothstep(0.50, 0.85, stains.b + 0.30 * ragged);
+            if (damp > 0.0) {
+                float deep_ = clamp(1.15 - look.z * 0.9 + look.w * 0.6, 0.0, 1.0);
+                float moss = damp * v_age.x * smoothstep(0.30, 0.75, damp * 0.6 + deep_ * 0.55);
+                base *= 1.0 - 0.30 * v_age.x * damp;
+                base = mix(base, vec3(0.105, 0.150, 0.035) * look.z * 2.0, moss * 0.85);
+                shiny *= 1.0 - moss;
+            }
+        } else if (kind == BOARDS && v_normal.y > 0.8) {
+            // Feet have worn the floor.
+            float worn = smoothstep(0.42, 0.70, stain);
+            base *= 0.94 + 0.16 * worn;
+            shiny *= 0.7 + 1.1 * worn;
+        }
         if (v_crack > 0.02) {
-            // Cracks run between random cells, thin at first, then longer and wider.
-            float width = 0.003 + 0.007 * v_crack;
-            float line = smoothstep(width + fwidth(p.x) + fwidth(p.y), width * 0.5, texture(u_cracks, p * CELLS_PER_METRE).r * CELL_EDGE_METRES);
+            // Cracks are thin at first, then longer and wider, with branches. They follow the
+            // joints of bricks and the grain of wood.
+            float width = 0.0025 + 0.0085 * v_crack;
+            if (kind == BRICKS || kind == STONE) width *= 0.7 + 1.3 * look.w;
+            vec2 q = kind == BOARDS ? p * vec2(0.35, 1.0) : kind == WOOD ? p * vec2(1.0, 0.35) : p;
+            float soft_ = fwidth(p.x) + fwidth(p.y);
             float reach = smoothstep(0.88 - 0.31 * v_crack, 0.95 - 0.31 * v_crack, texture(u_pattern, p * 0.33 + 0.6).r * 0.6 + 0.35);
-            base *= 1.0 - 0.88 * line * reach;
+            float away = texture(u_cracks, q * CELLS_PER_METRE).r * CELL_EDGE_METRES;
+            float line = smoothstep(width + soft_, width * 0.4, away);
+            // The lower side of a crack catches the light.
+            float lip = smoothstep(width * 1.6 + soft_, width * 0.6, texture(u_cracks, (q + vec2(-0.004, 0.009)) * CELLS_PER_METRE).r * CELL_EDGE_METRES);
+            base *= 1.0 + 0.45 * reach * lip * (1.0 - line);
+            base *= 1.0 - 0.80 * line * reach;
+            shiny *= 1.0 - reach * line;
         }
         // Lean the normal against the slope.
         n = normalize(n - (look.x * 4.0 - 2.0) * v_across - (look.y * 4.0 - 2.0) * v_up);
-        float shiny = GLOSS[kind];
         if (kind == GRASS) base *= LAWN;
 
         // Things stand on the ground, not over it: the lawn is darker around them, and so is

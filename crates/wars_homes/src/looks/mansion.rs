@@ -42,9 +42,18 @@ pub fn grand_mansion(house: &House) -> Home {
         },
     );
     s.coat("mansion", sides);
+    s.home.age = 0.35;
     let w = s.wing("mansion");
     let cream = paint(p::TRIM_CREAM);
     s.fit(w.eaves(0.5, slate, p::TRIM_CREAM));
+    // The towers stand at the corners.
+    s.roof(
+        &w,
+        Cover {
+            gutter: Some((paint(p::PIPE_COPPER.shade(0.8)), 4.14)),
+            ..w.cover(0.5, slate, slate)
+        },
+    );
     for end in [1.0, -1.0] {
         s.fit(w.gable(end, Surface::new(rose, BRICKS)));
     }

@@ -6,6 +6,7 @@ use wars_art::ao::Baker;
 use wars_art::characters::{self, Action, Character, Kind, Limp};
 use wars_art::daylight::OPEN;
 use wars_art::effects::{Burst, Effects};
+use wars_art::foliage;
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
@@ -20,7 +21,9 @@ use crate::cast::Cast;
 use crate::daylight::{Days, MOVED, Solid, Stands};
 use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
 use crate::finish::{Air, Finish};
-use crate::gl::{CRACKS, Fixed, Model, Pending, Poses, Program, Volume, YARD, ball_seen, floats};
+use crate::gl::{
+    CRACKS, Fixed, Model, Pending, Poses, Program, TURF, Volume, YARD, ball_seen, floats,
+};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::limp::{self, Bodies};
@@ -28,6 +31,8 @@ use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
 use crate::sky::{AFTER, Painter};
+use crate::small::Small;
+use crate::sward::Meadow;
 use crate::tools::{
     Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
 };
@@ -169,6 +174,8 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
+    /// Grass, leaves and small parts of the houses near the eye, for a PC that has even more.
+    pub fine: bool,
     /// How much time there is for painting clouds, from 0 to 1.
     pub clouds: f32,
     /// How deep the eye is in thick smoke, from 0 to 1. One still sees dimly out. It costs nothing.
@@ -194,6 +201,7 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
+            fine: false,
             clouds: 1.0,
             smoke: 0.0,
             storms: &[],
@@ -237,6 +245,8 @@ struct Actor {
 struct Garden {
     model: Model,
     zones: Zones,
+    /// Loose leaves near the eye.
+    leaves: (Model, Zones),
     shadow: Model,
     /// Things that stand in the garden drop when the soil under them goes.
     poses: Poses,
@@ -254,6 +264,7 @@ impl Garden {
 struct House {
     model: Model,
     skin: Skin,
+    small: Small,
     /// For the light. `looked` holds where each piece was when the light last changed for it, and
     /// `broke` whether one has moved on since.
     solid: Solid,
@@ -299,6 +310,15 @@ struct Rest {
     turn: Quat,
 }
 
+/// Small shapes of your own house stand out in full up to the first distance and are gone at the
+/// second, in metres.
+const FINE: [f32; 2] = [6.0, 9.0];
+/// Shares of a house that still stand. Below the first it has no small shapes, from the second on it
+/// has all.
+const RUBBLE: [f32; 2] = [0.5, 0.75];
+/// Triangles of torn edges, for your own house and for the one that is always far away.
+const TORN: [usize; 2] = [16_000, 11_000];
+
 /// Work that is spread over the frames after the first one.
 enum Stage {
     Compile,
@@ -331,6 +351,10 @@ pub struct Renderer {
     detailed: bool,
     props: Props,
     ground: Ground,
+    /// Blades of grass near the eye.
+    meadow: Meadow,
+    /// How far everything small near the eye has grown, from 0 to 1.
+    grown: f32,
     houses: Vec<House>,
     /// The next house, until it is ready.
     building: Option<Build>,
@@ -370,6 +394,8 @@ impl Renderer {
         Ok(Self {
             fixed: Fixed::new(&gl)?,
             ground: Ground::new(&gl)?,
+            meadow: Meadow::new(&gl)?,
+            grown: 0.0,
             solid: solid.finish(&gl)?,
             painter: Painter::new(&gl)?,
             sky: Sky::default(),
@@ -406,8 +432,10 @@ impl Renderer {
     /// Starts a level: removes the old soil, house and garden. Call it before the setters below.
     pub fn set_level(&mut self, level: Level) {
         self.ground.clear();
+        self.meadow.clear();
         if let Some(garden) = self.garden.take() {
             garden.model.free(&self.gl);
+            garden.leaves.0.free(&self.gl);
             garden.shadow.free(&self.gl);
             garden.poses.free(&self.gl);
         }
@@ -451,6 +479,7 @@ impl Renderer {
     /// most of the time. Only the soil has to be set again.
     pub fn restart(&mut self) {
         self.ground.clear();
+        self.meadow.restart();
         self.props.reset();
         self.garden_settled = false;
         self.cast = Cast::default();
@@ -476,6 +505,7 @@ impl Renderer {
     ) -> Result<(), String> {
         self.shadows.changed = true;
         self.props.soil(chunk, vertices, indices);
+        self.meadow.soil(chunk, vertices);
         let mesh = dress::soil(vertices, indices, self.turf.as_ref());
         self.ground.set(&self.gl, chunk, &mesh)
     }
@@ -532,6 +562,9 @@ impl Renderer {
                 .map(|s| (s.middle, Vec2::from(s.house) * 0.5));
             let shade = yard::bake(self.half, &mesh, &houses);
             self.fixed.set_yard(gl, &shade);
+            if let Some(turf) = &self.turf {
+                self.meadow.plant(self.half, turf, &mesh, &houses);
+            }
             if let Some(days) = &mut self.days {
                 days.plant(&mesh);
             }
@@ -547,10 +580,13 @@ impl Renderer {
         let shadow = wars_art::coarse::shadow(&mesh, 0.25, |middle, top| {
             top > FLAT && ball_seen(&self.shadow_view, middle, 0.5)
         });
+        let mut leaves = foliage::leaves(&mesh);
+        let near = Zones::only(&mut leaves);
         let zones = Zones::sort(&mut mesh);
         self.garden = Some(Garden {
             zones,
             model: Model::new(gl, &mesh)?,
+            leaves: (Model::new(gl, &leaves)?, near),
             shadow: Model::new(gl, &shadow)?,
             texels: vec![0.0; poses.len()],
             poses,
@@ -678,6 +714,25 @@ impl Renderer {
             self.draw_shadows(&people, &tools, frame.dt);
         }
         let rich = frame.rich && self.ready();
+        // What is small grows and shrinks slowly enough that nobody sees a jump.
+        let goal = f32::from(u8::from(frame.fine && self.ready()));
+        self.grown += (goal - self.grown).clamp(-frame.dt, frame.dt);
+        if self.grown > 0.0 && self.ready() {
+            for (house, site) in self.houses.iter_mut().zip(&self.sites) {
+                if house.small.step(&self.gl, &site.home, site.middle > 0.0)? {
+                    house.tear(&self.gl);
+                    break;
+                }
+            }
+        }
+        for house in &mut self.houses {
+            let more = if house.small.fine.is_some() {
+                frame.dt
+            } else {
+                0.0
+            };
+            house.small.grown = (house.small.grown + more).min(self.grown);
+        }
         self.fixed.detail.sharpen(&self.gl, frame.rich);
         if let Some(later) = &mut self.later {
             if rich {
@@ -736,6 +791,7 @@ impl Renderer {
         self.building = None;
         for house in self.houses.drain(..) {
             house.model.free(&self.gl);
+            house.small.free(&self.gl);
             house.poses.free(&self.gl);
         }
     }
@@ -744,7 +800,7 @@ impl Renderer {
     fn prepare(&mut self) -> Result<(), String> {
         let gl = &self.gl;
         // Both every time, so no short cut.
-        self.detailed = self.fixed.detail.make(gl, 2) & self.fixed.cracks.make(gl, 64);
+        self.detailed = self.fixed.detail.make(gl, 1) & self.fixed.cracks.make(gl, 64);
         self.stage = match std::mem::replace(&mut self.stage, Stage::Ready) {
             Stage::Compile => {
                 let shadow =
@@ -962,6 +1018,7 @@ impl Renderer {
                 ("u_yard", YARD as i32),
                 ("u_cracks", CRACKS as i32),
                 ("u_clouds", AFTER as i32),
+                ("u_turf", TURF as i32),
                 ("u_daylight", Volume::SLOT as i32),
             ];
             p.bind(gl, &samplers);
@@ -987,8 +1044,15 @@ impl Renderer {
             p.set(
                 gl,
                 "u_near",
-                &[if frame.rich { 5.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                &[
+                    if frame.rich { 5.0 } else { 0.0 },
+                    if frame.fine { 2.2 } else { 0.0 },
+                    0.0,
+                    0.0,
+                ],
             );
+            p.set(gl, "u_grow", &[0.0; 4]);
+            p.set(gl, "u_house", &[0.0; 4]);
             p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
             p.set(gl, "u_day_low", &low.to_array());
             p.set(gl, "u_day_scale", &scale.to_array());
@@ -1014,6 +1078,9 @@ impl Renderer {
                     .skin
                     .seen(house.tight && !house.ajar && !inside, !inside);
                 house.poses.bind(gl);
+                let (w, d) = site.house;
+                let old = [w * 0.5, d * 0.5, site.home.age, 0.0];
+                later.piece.set(gl, "u_house", &old);
                 let seen = |middle: Vec3, radius: f32| {
                     let on_plot = site.turn() * middle + Vec3::Z * site.middle;
                     ball_seen(&camera, on_plot, radius)
@@ -1022,14 +1089,53 @@ impl Renderer {
                     self.stats.add((1, range.len() as u32));
                     house.model.draw_range(gl, range);
                 }
+                if self.grown > 0.0 {
+                    // The other house is never close, so its larger shapes always show.
+                    let [near, far] = if site.middle > 0.0 {
+                        FINE
+                    } else {
+                        [60.0, 80.0]
+                    };
+                    // Rubble does without them. They shrink while the house comes down.
+                    let whole = ((house.stands - RUBBLE[0]) / (RUBBLE[1] - RUBBLE[0])).min(1.0);
+                    let grown = house.small.grown.min(whole);
+                    later.piece.set(gl, "u_grow", &[near, far, grown, 0.0]);
+                    let place = Mat4::from_rotation_translation(site.turn(), Vec3::Z * site.middle);
+                    if grown > 0.0
+                        && let Some((model, zones)) = &house.small.fine
+                    {
+                        for range in zones.near(&(camera * place), eye, far) {
+                            self.stats.add((1, range.len() as u32));
+                            model.draw_range(gl, range);
+                        }
+                    }
+                    later.piece.set(gl, "u_grow", &[0.0; 4]);
+                    if house.open
+                        && let Some(torn) = &house.small.torn
+                        && torn.triangles() > 0
+                    {
+                        count(&mut self.stats, torn).draw(gl);
+                    }
+                }
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
+                later.piece.set(gl, "u_house", &[0.0; 4]);
                 let wind = [air[2], 1.0, half.x, half.y];
                 later.piece.set(gl, "u_wind", &wind);
                 for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
                     garden.model.draw_range(gl, range);
+                }
+                if self.grown > 0.0 {
+                    let [near, far] = foliage::REACH;
+                    later.piece.set(gl, "u_grow", &[near, far, self.grown, 0.0]);
+                    self.fixed.both_sides(gl, true);
+                    for range in garden.leaves.1.near(&camera, eye, far) {
+                        self.stats.add((1, range.len() as u32));
+                        garden.leaves.0.draw_range(gl, range);
+                    }
+                    self.fixed.both_sides(gl, false);
                 }
             }
         }
@@ -1037,6 +1143,8 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
+        self.stats
+            .add(self.meadow.draw(gl, &self.solid, &camera, eye, self.grown));
         let mut seen: Vec<_> = people
             .iter()
             .filter(|p| p.seen(&camera))
@@ -1231,6 +1339,7 @@ impl House {
                     ..
                 },
             ball: (middle, radius),
+            baker,
             ..
         } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
@@ -1247,6 +1356,7 @@ impl House {
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             skin,
+            small: Small::default(),
             solid: Solid::new(&pieces),
             looked: places.clone(),
             broke: false,
@@ -1299,7 +1409,19 @@ impl House {
             .collect();
         let (own, furniture) = standing.split_at(pieces.len());
         house.move_to(gl, own, furniture);
+        if home.age > 0.0 {
+            let most = TORN[usize::from(site.middle <= 0.0)];
+            house.small = Small::new(pieces, baker, most);
+        }
         Ok(house)
+    }
+
+    /// Shows what sticks out of the pieces whose neighbours are gone.
+    fn tear(&mut self, gl: &glow::Context) {
+        if self.open {
+            let rest = |i: usize| self.rest[i].at;
+            self.small.tear(gl, &self.places, rest);
+        }
     }
 
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.
@@ -1365,6 +1487,7 @@ impl House {
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.lamps.iter_mut().for_each(|l| l.follow(moved));
             self.shelter.follow(moved);
+            self.tear(gl);
             self.poses.write(gl, &self.texels);
         }
         if moved {

@@ -19,8 +19,10 @@ const ONE: f32 = (1 << ONE_BITS) as f32;
 
 /// Does the same as [`bake`] in parts, for a large mesh.
 pub struct Baker {
-    /// Lowest corner of the mesh, and its place in the grid along each axis.
+    /// Lowest and highest corner of the mesh, and the place of the lowest in the grid along each
+    /// axis.
     lo: Vec3,
+    hi: Vec3,
     edge: f32,
     cell: f32,
     strength: f32,
@@ -52,6 +54,7 @@ impl Baker {
         let ray = |d: Vec3| (0..steps).map(move |k| fixed(d * k as f32));
         let mut new = Self {
             lo,
+            hi,
             // The empty edge is as wide as a ray is long, so that no ray leaves the grid.
             edge: steps as f32 + 2.5,
             cell,
@@ -96,7 +99,13 @@ impl Baker {
         }
     }
 
-    /// Shades the next `count` vertices. The mesh must be the one from the start. Returns whether
+    /// Starts with another mesh, which lies on the first one. Its own corners cast no shade.
+    pub fn again(&mut self) {
+        self.next = 0;
+    }
+
+    /// Shades the next `count` vertices. The mesh must be the one from the start or
+    /// from [`Self::again`]. Returns whether
     /// any are left.
     pub fn bake(&mut self, mesh: &mut Mesh, count: usize) -> bool {
         // The rays that leave a surface, with their weight. Corners of one face follow each other.
@@ -114,7 +123,7 @@ impl Baker {
                 rays.retain(|(_, w)| *w > 0.05);
                 total = rays.iter().map(|(_, w)| w).sum();
             }
-            let start = fixed(self.in_grid(v.position()) + n * 1.3);
+            let start = fixed(self.in_grid(v.position().clamp(self.lo, self.hi)) + n * 1.3);
             let mut open = 0.0;
             for (places, w) in &rays {
                 let hit = places

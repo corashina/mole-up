@@ -32,9 +32,12 @@ pub fn glass_villa(house: &House) -> Home {
             door: p::WALL_CORAL,
             floor: p::PAPER,
             lit: 0.7,
+            hoods: false,
             ..Coat::default()
         },
     );
+    // Spotless.
+    s.home.age = 0.05;
     let w = s.wing("villa");
     let white = paint(p::WALL_WHITE);
     s.fit(w.parapet(0.42, 0.7, white));

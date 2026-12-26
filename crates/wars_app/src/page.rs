@@ -332,6 +332,7 @@ impl Page {
 
     /// Goes on with the fight that got ready ahead, or begins a new one.
     fn begin(&mut self, number: usize) -> Loading {
+        self.resolution.new_fight();
         let sky = self.menus.sky(number);
         if let Some((_, ahead)) = self.ahead.take_if(|(of, _)| *of == [number, sky]) {
             return ahead;
@@ -487,6 +488,7 @@ impl Page {
             sway,
             hands: hands.hands(fight, intent.tool),
             rich: self.resolution.extras(),
+            fine: self.resolution.shapes(),
             clouds: self.resolution.spare(),
             calm: self.menus.settings().reduce_flashing,
         };

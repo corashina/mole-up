@@ -106,6 +106,11 @@ impl Viewer {
         self.fight.rich = on;
     }
 
+    /// Switches the small shapes near the eye, to compare.
+    pub fn fine(&mut self, on: bool) {
+        self.fight.fine = on;
+    }
+
     /// Paints so many tiles of the sky in each frame, to have it ready sooner.
     pub fn clouds(&mut self, tiles: f32) {
         self.fight.clouds = tiles;

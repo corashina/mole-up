@@ -20,6 +20,8 @@ pub struct Build {
     pub dressed: Dressed,
     /// Middle and radius of a ball around the house, in its own space.
     pub ball: (Vec3, f32),
+    /// Knows the shade of everything that lies on the house.
+    pub baker: Option<Box<Baker>>,
     stage: Stage,
 }
 
@@ -61,6 +63,8 @@ impl Build {
                 if baker.bake(mesh, VERTICES_AT_ONCE) {
                     Stage::Shade(baker)
                 } else {
+                    baker.again();
+                    self.baker = Some(baker);
                     Stage::Bend
                 }
             }

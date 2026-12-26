@@ -35,10 +35,18 @@ pub const CELLS: usize = 5;
 /// The distance to the next crack that 255 stands for, in cells.
 pub const CELL_EDGE: f32 = 0.25;
 
+/// Small cracks branch off the large ones between this many cells.
+const SMALL_CELLS: usize = 16;
+
 /// Makes the picture of the cracks row by row, so that no frame waits for all of it. Each byte is
-/// the distance to the border between two cells. It tiles.
+/// the distance to the nearest crack. It tiles.
 pub struct Cracks {
     cells: Vec<Cell>,
+    small: Vec<Cell>,
+    /// Bends the cracks, in large and in small, across and up.
+    bends: [Noise; 4],
+    /// Where the small cracks open first.
+    weak: Noise,
 }
 
 /// What a cell of the cracks and the eight around it hold, row by row.
@@ -50,12 +58,17 @@ struct Cell {
 }
 
 impl Cell {
-    fn new(at: usize) -> Self {
+    /// All of a sheet with `n` cells across and up.
+    fn all(n: usize) -> Vec<Self> {
+        (0..n * n).map(|at| Self::new(at, n)).collect()
+    }
+
+    fn new(at: usize, n: usize) -> Self {
         let points = std::array::from_fn(|k| {
             // One turn more keeps the numbers positive.
-            let wrap = |c: usize| (c + CELLS - 1) % CELLS;
+            let wrap = |c: usize| (c + n - 1) % n;
             let (right, up) = (k % 3, k / 3);
-            let (x, y) = (wrap(at % CELLS + right), wrap(at / CELLS + up));
+            let (x, y) = (wrap(at % n + right), wrap(at / n + up));
             let own = |seed| 0.15 + 0.7 * hash(x as u32, y as u32, seed);
             (right as f32 - 1.0 + own(31), up as f32 - 1.0 + own(32))
         });
@@ -75,7 +88,10 @@ impl Cell {
 impl Default for Cracks {
     fn default() -> Self {
         Self {
-            cells: (0..CELLS * CELLS).map(Cell::new).collect(),
+            cells: Cell::all(CELLS),
+            small: Cell::all(SMALL_CELLS),
+            bends: [(13, 41), (13, 42), (52, 43), (52, 44)].map(|(n, seed)| Noise::new(n, n, seed)),
+            weak: Noise::new(7, 7, 45),
         }
     }
 }
@@ -84,33 +100,49 @@ impl Cracks {
     pub fn rows(&self, rows: std::ops::Range<usize>) -> Vec<u8> {
         let part = |at: usize| at as f32 / CRACKS as f32;
         rows.flat_map(|y| (0..CRACKS).map(move |x| (part(x), part(y))))
-            .map(|(u, v)| ((self.edge(u, v) / CELL_EDGE).min(1.0) * 255.0) as u8)
+            .map(|(u, v)| ((self.crack(u, v) / CELL_EDGE).min(1.0) * 255.0) as u8)
             .collect()
     }
 
-    /// Distance to the border between the two nearest points, in cells.
-    fn edge(&self, u: f32, v: f32) -> f32 {
-        let (x, y) = (u * CELLS as f32, v * CELLS as f32);
-        let cell = &self.cells[y as usize * CELLS + x as usize];
-        let (x, y) = (x.fract(), y.fract());
-        let far = cell
-            .points
-            .map(|(px, py)| (px - x) * (px - x) + (py - y) * (py - y));
-        let mut best = 0;
-        for k in 1..9 {
-            if far[k] < far[best] {
-                best = k;
-            }
-        }
-        // The border is halfway between two points, and squares of distances grow evenly across it.
-        let mut edge = 9.0f32;
-        for k in 0..9 {
-            if k != best {
-                edge = edge.min((far[k] - far[best]) * cell.halves[best][k]);
-            }
-        }
-        edge
+    /// Distance to the nearest crack, in cells of the large ones.
+    fn crack(&self, u: f32, v: f32) -> f32 {
+        let bend = |large: &Noise, small: &Noise| {
+            0.060 * (large.at(u, v) - 0.5) + 0.018 * (small.at(u, v) - 0.5)
+        };
+        let [a, b, c, d] = &self.bends;
+        let (x, y) = (
+            (u + bend(a, c)).rem_euclid(1.0),
+            (v + bend(b, d)).rem_euclid(1.0),
+        );
+        // A crack is drawn as wide as the damage says, so what lies farther away opens later.
+        let late = 0.006 + 0.05 * self.weak.at(u, v);
+        let small = edge(&self.small, SMALL_CELLS, x, y) * (CELLS as f32 / SMALL_CELLS as f32);
+        edge(&self.cells, CELLS, x, y).min(small + late)
     }
+}
+
+/// Distance to the border between the two nearest points, in cells. There are `n` across and up.
+fn edge(cells: &[Cell], n: usize, u: f32, v: f32) -> f32 {
+    let (x, y) = (u * n as f32, v * n as f32);
+    let cell = &cells[(y as usize).min(n - 1) * n + (x as usize).min(n - 1)];
+    let (x, y) = (x.fract(), y.fract());
+    let far = cell
+        .points
+        .map(|(px, py)| (px - x) * (px - x) + (py - y) * (py - y));
+    let mut best = 0;
+    for k in 1..9 {
+        if far[k] < far[best] {
+            best = k;
+        }
+    }
+    // The border is halfway between two points, and squares of distances grow evenly across it.
+    let mut edge = 9.0f32;
+    for k in 0..9 {
+        if k != best {
+            edge = edge.min((far[k] - far[best]) * cell.halves[best][k]);
+        }
+    }
+    edge
 }
 
 pub(crate) fn hash(x: u32, y: u32, seed: u32) -> f32 {
@@ -199,5 +231,44 @@ impl Pebbles {
             }
         }
         best
+    }
+}
+
+/// Small round marks, at most one in each cell and never across its border. That makes them ten
+/// times as cheap as [`Pebbles`], and they do not show the grid as the bumps of [`Noise`] do.
+pub(crate) struct Dots {
+    size: [f32; 2],
+    across: usize,
+    /// The middle of each mark inside its cell, and its size. Most cells stay empty.
+    marks: Vec<[f32; 3]>,
+}
+
+impl Dots {
+    /// `nx` cells across and `ny` up, of which `share` have a mark.
+    pub(crate) fn new(nx: u32, ny: u32, share: f32, seed: u32) -> Self {
+        let mark = |i: u32| {
+            let own = |k| hash(i % nx, i / nx, seed + k);
+            let size = if own(900) < share {
+                0.12 + 0.26 * own(903) * own(903)
+            } else {
+                1e-3
+            };
+            let place = |k| size + (1.0 - 2.0 * size) * own(k);
+            [place(901), place(902), size]
+        };
+        Self {
+            size: [nx as f32, ny as f32],
+            across: nx as usize,
+            marks: (0..nx * ny).map(mark).collect(),
+        }
+    }
+
+    /// 1 inside a mark and 0 outside. `rough`, about -0.5 to 0.5, bends the outline.
+    pub(crate) fn at(&self, u: f32, v: f32, rough: f32) -> f32 {
+        let (x, y) = (u * self.size[0], v * self.size[1]);
+        let [mx, my, size] = self.marks[y as usize * self.across + x as usize];
+        let (dx, dy) = (x.fract() - mx, y.fract() - my);
+        let d = (dx * dx + dy * dy) / (size * size);
+        ((1.0 - d + 0.8 * rough) * 1.6).clamp(0.0, 1.0)
     }
 }

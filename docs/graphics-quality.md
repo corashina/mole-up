@@ -2,14 +2,15 @@
 
 What makes the picture richer, what each part costs, and how to measure a new one. How the parts look and where they are: [Light and air](../crates/wars_art/ART_DIRECTION.md#light-and-air).
 
-## Two levels
+## Three levels
 
 | Level | Who gets it | What it holds |
 |---|---|---|
 | Plain | Every PC | Everything in the one solid shader and the sky: colour, haze, traced daylight, contact shade, clouds, stars, wind, reflections |
 | Rich | PCs that keep up | Plain, and god rays, window shafts, glow, a darker rim, dark corners, soft shadow edges, fine grain and sharper floors at a slant |
+| Shapes | PCs with time to spare | Rich, and small shapes near the player: standing grass, loose leaves, parts of windows, doors and roofs, torn edges |
 
-`AutoResolution` starts at rich. When frames take too long, its first step leaves out the rich part and keeps the full resolution. Only later steps make the picture less sharp. There is no setting for it.
+`AutoResolution` starts at shapes. When frames take too long, its first step leaves out the small shapes and its second the rich part. Both keep the full resolution. Only later steps make the picture less sharp. Shapes that were too much twice are not tried again before the next fight. There is no setting for it.
 
 ## Cost
 
@@ -57,6 +58,36 @@ New light starts to fade in about 2 seconds after a wall breaks, and about 3.5 s
 - **Only the house that broke is traced again**, with 2.5 m around it.
 - **The outermost blocks of the picture stay open**, so the shader needs no test for the edge of the plot.
 - **Hands use the front tenth of the depth** instead of a cleared one, or the corners would lose the world behind them.
+
+## Surfaces and small shapes
+
+Added on 2026-12-26. Surfaces are at every level: 512 texels where there were 256, uneven shine, dirt, streaks and new cracks.
+
+Compared with the version before it, measured as above:
+
+| | Change |
+|---|---|
+| Drawing at the plain level | 4% more in the garden, 3% more in a room |
+| Drawing at the rich level | 2 to 6% more |
+| Shapes instead of rich | 15% more |
+| Draw calls | 2 to 4 more |
+| A first fight that starts at once | 150 to 180 ms later |
+| Memory for the surfaces | about 22 MB instead of 6 |
+
+| Most with shapes, 5 places in 12 directions | Triangles | Draw calls | Limit |
+|---|---|---|---|
+| Both houses whole | 189,749 | 61 | 250,000 |
+| Both houses fallen | 223,626 | 69 | 250,000 |
+
+These are the four houses with the most triangles, each beside the brick cottage: another brick cottage, the villa, the town house and the mansion. Without shapes it was at most 145,642, and the limit is 150,000.
+
+- **A house gets small shapes only if its `Home` has an `age`**, which also says how dirty it is. All ten have one.
+- **Grass and leaves stand in rings around the player** and fade in before they are close (`sward.rs`, `foliage.rs`).
+- **Parts of a house belong to zones** (`fine.rs`). Zones next to each other share a draw call.
+- **The small shapes of a house are made after the fight has begun** (`small.rs`), a little in each frame, and only at the top level. Before the start they took over 100 ms.
+- **A house that has come down loses its small shapes.** They begin to shrink away when three quarters of it still stand, and are gone at half. Rubble with all of them had up to 298,586 triangles.
+- **Streaks on a wall cost no texture read of their own.** They use the stains, drawn out in height. A read of their own cost 2.5% of the whole picture.
+- **Houses beyond the fence have no backs**, and their tall thin parts no ends.
 
 ## Skies
 
@@ -112,9 +143,9 @@ The sky and the light never change during a fight. `Frame::storms` adds what som
 1. Build the viewer before and after the change with `cargo xtask web wars_art_viewer`, and keep both folders.
 2. Open both in one Chromium. Set `window.PAUSED = true` before the page loads, so that only your calls draw.
 3. Call `viewer.clouds(40)` and draw 420 small frames, so that the sharp clouds are ready. Then set `viewer.clouds(0.8)` for the plain level or `viewer.clouds(1)` for the rich one, as in the game.
-4. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`.
+4. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`. `viewer.fine(true)` adds the small shapes.
 5. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
 6. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
-7. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
+7. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(3, 6)` and `viewer.act("both")`. Your house comes first and is always 3, the brick cottage, in the game. Houses count from 1.
 8. Use `viewer.storm(false, "hail", 14)` for a hail cloud over the neighbour's house 14 seconds after the call. The other kinds are "tornado", "thunder" and "cyclone", and `true` takes your house. An age of -1 ends it.
 9. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.

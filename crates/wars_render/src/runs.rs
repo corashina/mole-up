@@ -19,6 +19,11 @@ pub enum Need {
 /// The ranges that draw all wanted parts. Parts must not overlap, and a range never holds triangles
 /// that belong to none of them.
 pub fn runs(parts: impl IntoIterator<Item = (Range<u32>, Need)>) -> Vec<Range<u32>> {
+    joined(parts, SPARE)
+}
+
+/// The same for triangles so small that `spare` of them cost less than a call.
+pub fn joined(parts: impl IntoIterator<Item = (Range<u32>, Need)>, spare: u32) -> Vec<Range<u32>> {
     let mut parts: Vec<_> = parts
         .into_iter()
         .filter(|(part, need)| !part.is_empty() && *need != Need::Never)
@@ -30,7 +35,7 @@ pub fn runs(parts: impl IntoIterator<Item = (Range<u32>, Need)>) -> Vec<Range<u3
     for (part, need) in parts {
         let touches = part.start == reach;
         match runs.last_mut() {
-            Some(run) if touches && need == Need::Draw && part.start - run.end <= SPARE => {
+            Some(run) if touches && need == Need::Draw && part.start - run.end <= spare => {
                 run.end = part.end;
             }
             _ if need == Need::Draw => runs.push(part.clone()),

@@ -4,6 +4,7 @@
 //! `wars_art::home::Home::bodies` lists them for the simulation, and [`solids`] lists what else is in
 //! the way of people. `wars_render` draws the result.
 
+mod fine;
 pub mod furniture;
 mod looks;
 mod rooms;

@@ -37,8 +37,10 @@ pub fn beach_house(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.45;
     let w = s.wing("house");
     s.fit(w.eaves(0.8, sea, p::CLOUD));
+    s.roof(&w, w.cover(0.8, sea, paint(p::CLOUD.shade(0.9))));
     s.fit(w.corners(0.2, paint(p::CLOUD), false));
     for end in [1.0, -1.0] {
         s.fit(w.gable(end, boards(p::CLOUD)));

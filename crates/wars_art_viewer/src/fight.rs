@@ -32,6 +32,7 @@ const NEIGHBOUR: Vector = Vector::new(0.8, 0.0, -3.6);
 pub struct Fight {
     /// With light in the air and a glow.
     pub rich: bool,
+    pub fine: bool,
     /// How many tiles of the sky to paint in a frame. The game paints one.
     pub clouds: f32,
     pub sky: Sky,
@@ -118,6 +119,7 @@ impl Fight {
         renderer.set_pieces([yours, theirs])?;
         let mut fight = Self {
             rich: true,
+            fine: true,
             clouds: 1.0,
             sky: Sky::default(),
             materials: sim.materials().map(level::material).collect(),
@@ -549,6 +551,7 @@ impl Fight {
             animals: if scene.name == "animals" { &herd } else { &[] },
             marks: &self.marks(),
             rich: self.rich,
+            fine: self.fine,
             clouds: self.clouds,
             hands: scene.inside.then_some(Hands {
                 hold,

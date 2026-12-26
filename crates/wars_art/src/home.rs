@@ -21,6 +21,11 @@ pub struct Home {
     pub things: Vec<Thing>,
     /// The neighbour's sky is over both houses and gives their light.
     pub sky: Sky,
+    /// How old the outside looks: 0 is new, 1 has moss at its foot and streaks under its roof.
+    pub age: f32,
+    /// Gutters, the edges of tiles and other small shapes that only fast PCs draw. Nobody runs into
+    /// them.
+    pub fine: Vec<Fitting>,
 }
 
 impl Home {
@@ -56,6 +61,8 @@ pub struct Coat {
     pub flowers: bool,
     /// Share of the windows with a lamp behind them, 0 to 1.
     pub lit: f32,
+    /// Boards over the windows that keep the rain off, unless the wall is of bricks.
+    pub hoods: bool,
 }
 
 impl Default for Coat {
@@ -72,6 +79,7 @@ impl Default for Coat {
             shutters: None,
             flowers: false,
             lit: 0.0,
+            hoods: true,
         }
     }
 }

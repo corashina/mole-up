@@ -38,10 +38,12 @@ pub fn town_house(house: &House) -> Home {
             ..Coat::default()
         },
     );
+    s.home.age = 0.5;
     let w = s.wing("house");
     let roof = tiles(p::ROOF_PLUM.shade(0.9));
     let cream = paint(p::TRIM_CREAM);
     s.fit(w.eaves(0.3, roof, p::TRIM_CREAM));
+    s.roof(&w, w.cover(0.3, roof, paint(p::METAL_DARK)));
     s.fit(w.corners(0.32, grit(p::TRIM_CREAM.shade(0.92)), true));
     let navy = Surface::new(p::WALL_NAVY, BRICKS);
     for end in [1.0, -1.0] {
