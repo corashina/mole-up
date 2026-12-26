@@ -1,6 +1,6 @@
 # One family of tools, with more defence and support
 
-Status: approved by Tomasz on 26 December 2026. Steps 1 and 2 of section 9 are built.
+Status: approved by Tomasz on 26 December 2026. Steps 1 to 3 of section 9 are built.
 
 Marks, as in [docs/plan.md](../../plan.md):
 - **[T]** Tomasz decided or agreed to it.
@@ -166,6 +166,7 @@ Three help your side, and one disturbs the neighbour **[T]**. The tools themselv
 - **Use.** Click to put it on your lawn. Press E at the grill to put a sausage on, and E again to take it off.
 - **Golden: 6 to 8 s after the start.** For 20 s you walk 30% faster and need 40% less time to load, repair and hold up rooms. Grandpa and Son get the same, and rest 40% less.
 - **Too early:** nothing, and the sausage goes back on.
+- **As built:** loading a machine takes no time in the game, so only walking, repairs and supports get quicker. A knocked over grill stands up again at once, and the next sausage can go on 15 s after one fell into the grass. The neighbour does something else while the sausage cooks, and comes back in time or forgets it.
 - **Burnt, after 8 s:** thick smoke around the grill for 10 s. The neighbour cannot aim at you while you stand in it.
 - **The grill shows** pale, golden or black sausages, and it hisses louder near the end.
 - **Rest.** 45 s after a golden or burnt sausage.
@@ -179,6 +180,7 @@ Three help your side, and one disturbs the neighbour **[T]**. The tools themselv
 - **What it brings.** It picks up what it touches: up to three of their stones, potatoes, rockets or planks from their pile. Back on your lawn it puts them down, and they are yours.
 - **What you have no use for** turns into 10 coins for each thing on your lawn. These coins do not count for the limit of 150.
 - **Rest.** 30 s after it came home, 45 s after it was lost.
+- **As built:** their pile of planks counts as one thing. If your hands are full of planks already, it is worth 10 coins like everything else that you cannot use.
 - **How the other side beats it.** A rock beside it, a rug, or the lawnmower. What it carried stays there. If you fall over, the car stops until you stand again.
 
 ### 5.4 Party speaker
@@ -189,6 +191,7 @@ Three help your side, and one disturbs the neighbour **[T]**. The tools themselv
 - **Reach.** 14 m, and a house that still stands between you two stops the music. So whoever goes indoors or behind the house is safe.
 - **Rest.** 60 s.
 - **How the other side beats it.** Dance away behind the house, which takes a few seconds, or be saved by a machine that knocks the one with the speaker over. A fall ends the music. The computer neighbour runs behind its house, because it never goes indoors.
+- **As built:** the first two beats are only there to listen. A click between two beats costs the beat that comes next.
 - **Different from bees and tennis balls:** these work alone. The speaker works only while you play it, but nothing stops the family beside you.
 
 ## 6. Who has them, and when you get them

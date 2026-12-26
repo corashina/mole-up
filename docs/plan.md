@@ -167,12 +167,14 @@ A room that has fallen stays lost **[T]**. Planks and supports are free. Every o
 |---|---|
 | Trampoline | Defence. Shoots up on long springs and sends back what falls from above, even a piano. Then it rests for 45 s after something large, else 20 s |
 | Paint balloon | Support. Breaks nothing. The next shot of each machine goes to the paint, and family attacks it for 20 s. Whoever is hit cannot use their hands for 2 s |
-
 | Butterfly net | Defence. Catches up to three small things that fly, and bees. Then you throw them back |
 | Rug | Defence. You roll it out and pull it away under mowers, washing machines, bowling balls and animals. They tumble back over the fence |
 | Cardboard house | Defence. Needs no timing. One in three shots of machines and new targets of the neighbour goes for it, until it falls apart |
+| Barbecue | Support. A sausage that comes off golden, 6 to 8 s after it went on, makes a side quick for 20 s. A burnt one leaves smoke in which nobody can aim at you |
+| Remote-controlled car | Support. You stand still and steer it below the fence with the walking keys. It brings home up to three of their stones, potatoes, rockets or the pile of planks |
+| Party speaker | Support. For as long as you click on the beat, up to 8 s, the neighbour has to dance and has no hand free |
 
-Three more follow: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
+The design of all eight: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
 
 ## 6. Money and the shop
 
