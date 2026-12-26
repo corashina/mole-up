@@ -17,6 +17,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Name of the saved libraries. Count up after a change of a profile in Cargo.toml, because GitHub
+  # does not notice that and would then build the libraries again in every run.
+  LIBRARIES: v1-rust
 
 # The jobs run side by side, so the slowest one decides how long everybody waits.
 # Only `main` saves the built libraries, and every pull request reads those. With copies from each
@@ -31,7 +34,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          prefix-key: ${{ env.LIBRARIES }}
+          save-if: true
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Also checks the code that only exists in the browser, and that nobody uses the parts of the
@@ -56,8 +60,9 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: ${{ env.LIBRARIES }}
           key: ${{ matrix.part }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
       - run: cargo test ${{ matrix.packages }} --locked
 
   browser:
@@ -75,8 +80,9 @@ jobs:
       # Each of the browser jobs builds the same game.
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: ${{ env.LIBRARIES }}
           shared-key: browser
-          save-if: ${{ matrix.part == 1 && github.ref == 'refs/heads/main' }}
+          save-if: ${{ matrix.part == 1 }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -110,6 +116,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: ${{ env.LIBRARIES }}
           shared-key: browser
           save-if: false
       - uses: actions/setup-node@v7
@@ -143,6 +150,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          prefix-key: ${{ env.LIBRARIES }}
+          save-if: true
       - run: cargo test -p wars_sim --test same_everywhere --locked
       - run: cargo test -p xtask --locked
