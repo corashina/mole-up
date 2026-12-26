@@ -165,6 +165,8 @@ pub struct Fight {
     acted: bool,
     /// The key was pressed for a door and is still down.
     at_door: bool,
+    /// The walking keys have steered the car and are still down.
+    steers: bool,
     steps: u32,
     win_share: f32,
     /// Seconds since your house was down.
@@ -215,6 +217,7 @@ impl Fight {
             door: None,
             acted: false,
             at_door: false,
+            steers: false,
             steps: 0,
             win_share: rules.win_share,
             lost_for: 0.0,
@@ -281,6 +284,8 @@ impl Fight {
             self.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
+        let steers = intent.forward != 0.0 || intent.right != 0.0;
+        self.steers = steers && (self.steers || self.tools.drives(Owner::You));
         self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
@@ -338,8 +343,8 @@ impl Fight {
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
         let mut walk = intent.walk();
-        // The same keys steer the car.
-        if self.tools.drives(Owner::You) {
+        // The same keys steer the car. Nobody walks off when it stops while they still hold one.
+        if self.steers || self.tools.drives(Owner::You) {
             (walk.forward, walk.right, walk.jump) = (0.0, 0.0, false);
         }
         let pace = self.tools.pace(Owner::You);
