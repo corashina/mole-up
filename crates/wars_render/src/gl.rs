@@ -468,6 +468,18 @@ impl Fixed {
         }
     }
 
+    /// Whether thin things such as leaves also show from behind.
+    pub fn both_sides(&self, gl: &glow::Context, on: bool) {
+        // SAFETY: a plain state change on a live context.
+        unsafe {
+            if on {
+                gl.disable(glow::CULL_FACE);
+            } else {
+                gl.enable(glow::CULL_FACE);
+            }
+        }
+    }
+
     /// Fills what is still empty with the bound sky program.
     pub fn draw_sky(&self, gl: &glow::Context) {
         // SAFETY: the sky's vertex shader needs no buffers.

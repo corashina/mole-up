@@ -5,6 +5,7 @@ use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use wars_art::ao::Baker;
 use wars_art::characters::{self, Action, Character, Kind, Limp};
 use wars_art::effects::{Burst, Effects};
+use wars_art::foliage;
 use wars_art::garden::{self, Lot, Turf};
 use wars_art::home::Home;
 use wars_art::mesh::Mesh;
@@ -227,6 +228,8 @@ struct Actor {
 struct Garden {
     model: Model,
     zones: Zones,
+    /// Loose leaves near the eye.
+    leaves: (Model, Zones),
     shadow: Model,
     /// Things that stand in the garden drop when the soil under them goes.
     poses: Poses,
@@ -388,6 +391,7 @@ impl Renderer {
         self.meadow.clear();
         if let Some(garden) = self.garden.take() {
             garden.model.free(&self.gl);
+            garden.leaves.0.free(&self.gl);
             garden.shadow.free(&self.gl);
             garden.poses.free(&self.gl);
         }
@@ -518,10 +522,13 @@ impl Renderer {
         let shadow = wars_art::coarse::shadow(&mesh, 0.25, |middle, top| {
             top > FLAT && ball_seen(&self.shadow_view, middle, 0.5)
         });
+        let mut leaves = foliage::leaves(&mesh);
+        let near = Zones::only(&mut leaves);
         let zones = Zones::sort(&mut mesh);
         self.garden = Some(Garden {
             zones,
             model: Model::new(gl, &mesh)?,
+            leaves: (Model::new(gl, &leaves)?, near),
             shadow: Model::new(gl, &shadow)?,
             texels: vec![0.0; poses.len()],
             poses,
@@ -939,6 +946,16 @@ impl Renderer {
                 for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
                     garden.model.draw_range(gl, range);
+                }
+                if self.grown > 0.0 {
+                    let [near, far] = foliage::REACH;
+                    later.piece.set(gl, "u_grow", &[near, far, self.grown, 0.0]);
+                    self.fixed.both_sides(gl, true);
+                    for range in garden.leaves.1.near(&camera, eye, far) {
+                        self.stats.add((1, range.len() as u32));
+                        garden.leaves.0.draw_range(gl, range);
+                    }
+                    self.fixed.both_sides(gl, false);
                 }
             }
         }

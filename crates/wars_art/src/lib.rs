@@ -14,6 +14,7 @@ pub mod coarse;
 pub mod detail;
 pub mod effects;
 pub mod finish;
+pub mod foliage;
 pub mod garden;
 pub mod home;
 pub mod house;
