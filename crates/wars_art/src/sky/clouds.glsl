@@ -77,7 +77,7 @@ float inside(vec3 p, float height, float t, bool fine) {
         vec2 away = normalize(u_anvil.xy), at = p.xz + u_frame.zw - u_anvil.xy;
         float off = length(vec2(dot(at, away) * 2.4, dot(at, vec2(-away.y, away.x)))) / u_anvil.z;
         float slab = min(u_anvil.w - height, height - u_anvil.w + 5.5 * (1.0 - off)) / u_deck.y;
-        if (slab > deep) calm = 0.5;
+        if (slab > deep) calm = 0.85;
         deep = max(deep, slab);
     }
     if (deep < -0.75 * u_form.x) return deep + 0.4 * u_form.x;
