@@ -53,7 +53,7 @@ const fn plan(kind: StormKind) -> Plan {
         StormKind::Tornado => Plan {
             gathers: 7.0,
             begins: 13.0,
-            lasts: 9.0,
+            lasts: 12.0,
             radius: KNOCKS,
             deep: [4.0, 19.0],
             withstands: 2.0,
@@ -137,7 +137,7 @@ const KNOCKS: f32 = 1.9;
 const AROUND: f32 = 3.0;
 const LIFTS: f32 = 5.0;
 /// Seconds between two pieces that it tears out, and with how many joules.
-const TEARS_EVERY: f32 = 0.45;
+const TEARS_EVERY: f32 = 0.6;
 const TEARS: f32 = 24_000.0;
 /// Wind feels for walls at these heights, one after the other, in metres.
 const HEIGHTS: [f32; 5] = [2.2, 4.6, 1.2, 5.8, 3.4];
