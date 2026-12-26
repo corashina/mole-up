@@ -359,7 +359,6 @@ mod tests {
             who: house.to_owned(),
             favourite: favourite.to_owned(),
             hint: String::new(),
-            quarrel: String::new(),
             brings: Vec::new(),
         };
         Shop {

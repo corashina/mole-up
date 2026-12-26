@@ -1,7 +1,7 @@
 use glam::Vec3;
 use wars_core::{Owner, Parcel};
 
-use crate::{Item, Person, Spot, catapult::HOLD_REACH, intent::direction};
+use crate::{Item, Person, catapult::HOLD_REACH, intent::direction};
 
 /// A person carries this many planks at most, and starts with as many.
 pub const MOST_PLANKS: u32 = 3;
@@ -77,10 +77,6 @@ pub enum Use {
     LetGo(Item),
     /// Puts everything that fits into a machine. It does nothing for a person with empty arms.
     Load(Item),
-    /// Takes a machine that waits in the shed, to carry it to the front garden.
-    Carry(Item),
-    /// Puts it down again. It works from there if the [`Spot`] is right.
-    SetUp(Item, Spot),
     /// Lets a machine work by itself from now on.
     SwitchOn(Item),
     TakePlanks,

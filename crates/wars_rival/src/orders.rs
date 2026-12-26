@@ -87,7 +87,6 @@ impl Rival {
         let me = Who::family(number);
         let mut helper = Self::new(me.side(), who, yard, seed);
         helper.me = me;
-        helper.end_peace(0.0);
         helper
     }
 
@@ -125,7 +124,6 @@ impl Rival {
     /// The next thing to do for what they were asked. `None` while there is nothing to do.
     pub(crate) fn obey(&mut self, scene: &Scene, world: &impl World) -> Option<Task> {
         match self.command? {
-            Command::Attack { .. } | Command::Pester if self.keeps_peace() => None,
             Command::Attack { tool, at } => self.attack(tool, at, scene, world),
             Command::Pester => {
                 let (at, _) = self.seen_foe.filter(|_| !scene.foe.safe)?;
@@ -208,11 +206,7 @@ impl Rival {
             task.job = Some(job);
             return Some(task);
         }
-        let mut errands = self.errands(scene);
-        // A loaded machine shoots, and that would begin the fight.
-        if self.keeps_peace() {
-            errands.retain(|(wish, _)| matches!(wish, Wish::Gather(_)));
-        }
+        let errands = self.errands(scene);
         let (wish, _) = errands.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
         let stand = match wish {
             Wish::Gather(supply) => self.nearest_supply(scene, supply)?,
