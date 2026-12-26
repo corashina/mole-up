@@ -4,6 +4,8 @@
 //!
 //! From afar each corner lies back in what it stands on, see [`Grow`].
 
+use std::ops::Range;
+
 use glam::Vec3;
 use wars_art::detail;
 use wars_art::foliage;
@@ -97,23 +99,63 @@ pub struct Walls<'a> {
     pub home: &'a Home,
 }
 
-/// Everything fine of a house: calls `add` with the number of a piece and what lies on it. `close`
-/// says that the player walks around this house. Only then it gets what nobody sees from the other
-/// garden.
-pub fn shapes(
-    walls: &Walls,
-    coat: impl Fn(Vec3) -> Coat,
-    close: bool,
-    mut add: impl FnMut(usize, &Mesh),
-) {
+/// Makes everything fine of a house in parts.
+pub struct Maker {
+    rng: Rng,
+    /// The next part: first what the house brings along, then its holes, then its bricks.
+    next: usize,
+}
+
+impl Default for Maker {
+    fn default() -> Self {
+        Self {
+            rng: Rng::new(907),
+            next: 0,
+        }
+    }
+}
+
+impl Maker {
+    /// Does the next part: calls `add` with the number of a piece and what lies on it. `close` says
+    /// that the player walks around this house. Only then it gets what nobody sees from the other
+    /// garden. Returns whether there is more to do.
+    pub fn step(
+        &mut self,
+        walls: &Walls,
+        coat: impl Fn(Vec3) -> Coat,
+        close: bool,
+        mut add: impl FnMut(usize, &Mesh),
+    ) -> bool {
+        /// In one part.
+        const FITTINGS: usize = 400;
+        const HOLES: usize = 6;
+        let (fine, holes) = (walls.home.fine.len(), walls.openings.len());
+        let start = self.next;
+        if start < fine {
+            self.next = (start + FITTINGS).min(fine);
+            brought(walls, start..self.next, &mut add);
+        } else if start < fine + holes {
+            self.next = (start + HOLES).min(fine + holes);
+            let part = start - fine..self.next - fine;
+            around(walls, part, coat, close, &mut self.rng, &mut add);
+        } else {
+            if close {
+                for coat in &walls.home.coats {
+                    loose_bricks(walls, coat, &mut self.rng, &mut add);
+                }
+            }
+            return false;
+        }
+        true
+    }
+}
+
+/// Puts some of [`Home::fine`] on the pieces that hold them.
+fn brought(walls: &Walls, part: Range<usize>, add: &mut impl FnMut(usize, &Mesh)) {
     let Walls {
-        openings,
-        all,
-        crowd,
-        home,
-        ..
+        all, crowd, home, ..
     } = *walls;
-    for f in &home.fine {
+    for f in &home.fine[part] {
         let piece = crowd
             .at(f.hold)
             .or_else(|| crate::trim::nearest(all, f.hold));
@@ -121,8 +163,27 @@ pub fn shapes(
             add(i, &f.mesh);
         }
     }
-    let mut rng = Rng::new(907);
-    for (o, hole) in openings.holes(all, &coat) {
+}
+
+/// What lies around some of the doors and windows.
+fn around(
+    walls: &Walls,
+    part: Range<usize>,
+    coat: impl Fn(Vec3) -> Coat,
+    close: bool,
+    rng: &mut Rng,
+    add: &mut impl FnMut(usize, &Mesh),
+) {
+    let Walls {
+        openings,
+        all,
+        crowd,
+        ..
+    } = *walls;
+    for (o, hole) in openings.holes(all, coat).skip(part.start).take(part.len()) {
+        if close {
+            inside(o, &hole, crowd, add);
+        }
         let Some((face, side)) = hole.face() else {
             continue;
         };
@@ -136,23 +197,13 @@ pub fn shapes(
         if face.abs() > 0.4 || !close && front.out().z < -0.5 {
             continue;
         }
-        front.lintel(o.what == Filling::Pane, &mut rng, &mut add);
+        front.lintel(o.what == Filling::Pane, rng, add);
         match o.what {
-            Filling::Pane => front.window(&o.pieces, close, &mut rng, &mut add),
-            Filling::Door => front.door(&o.pieces, close, &mut add),
+            Filling::Pane => front.window(&o.pieces, close, rng, add),
+            Filling::Door => front.door(&o.pieces, close, add),
         }
         if close {
-            front.moulding(o.what == Filling::Pane, &mut add);
-        }
-    }
-    if close {
-        for (o, hole) in openings.holes(all, &coat) {
-            inside(o, &hole, crowd, &mut add);
-        }
-    }
-    if close {
-        for coat in &home.coats {
-            loose_bricks(walls, coat, &mut rng, &mut add);
+            front.moulding(o.what == Filling::Pane, add);
         }
     }
 }

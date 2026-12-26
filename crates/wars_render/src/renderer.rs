@@ -29,11 +29,11 @@ use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
+use crate::small::Small;
 use crate::sward::Meadow;
 use crate::tools::{
     Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
 };
-use crate::torn::Torn;
 use crate::trim::{self, Filling};
 
 use crate::weather::{self, Fall, Shelter, Storm};
@@ -252,10 +252,7 @@ impl Garden {
 struct House {
     model: Model,
     skin: Skin,
-    /// The small shapes near the eye.
-    fine: Zones,
-    /// Loose bricks and splinters where it broke.
-    torn: (Option<Model>, Torn),
+    small: Small,
     /// For the light. `looked` holds where each piece was when the light last changed for it, and
     /// `broke` whether one has moved on since.
     solid: Solid,
@@ -701,10 +698,19 @@ impl Renderer {
         self.grown += (goal - self.grown).clamp(-frame.dt, frame.dt);
         if self.grown > 0.0 && self.ready() {
             for (house, site) in self.houses.iter_mut().zip(&self.sites) {
-                if house.prepare_tears(&self.gl, &site.home)? {
+                if house.small.step(&self.gl, &site.home, site.middle > 0.0)? {
+                    house.tear(&self.gl);
                     break;
                 }
             }
+        }
+        for house in &mut self.houses {
+            let more = if house.small.fine.is_some() {
+                frame.dt
+            } else {
+                0.0
+            };
+            house.small.grown = (house.small.grown + more).min(self.grown);
         }
         self.fixed.detail.sharpen(&self.gl, frame.rich);
         if let Some(later) = &mut self.later {
@@ -760,9 +766,7 @@ impl Renderer {
         self.building = None;
         for house in self.houses.drain(..) {
             house.model.free(&self.gl);
-            if let Some(torn) = house.torn.0 {
-                torn.free(&self.gl);
-            }
+            house.small.free(&self.gl);
             house.poses.free(&self.gl);
         }
     }
@@ -1042,17 +1046,20 @@ impl Renderer {
                     };
                     // Rubble does without them. They shrink while the house comes down.
                     let whole = ((house.stands - RUBBLE[0]) / (RUBBLE[1] - RUBBLE[0])).min(1.0);
-                    let grown = self.grown.min(whole);
+                    let grown = house.small.grown.min(whole);
                     later.piece.set(gl, "u_grow", &[near, far, grown, 0.0]);
                     let place = Mat4::from_rotation_translation(site.turn(), Vec3::Z * site.middle);
-                    let near = house.fine.near(&(camera * place), eye, far);
-                    for range in near.into_iter().filter(|_| grown > 0.0) {
-                        self.stats.add((1, range.len() as u32));
-                        house.model.draw_range(gl, range);
+                    if grown > 0.0
+                        && let Some((model, zones)) = &house.small.fine
+                    {
+                        for range in zones.near(&(camera * place), eye, far) {
+                            self.stats.add((1, range.len() as u32));
+                            model.draw_range(gl, range);
+                        }
                     }
                     later.piece.set(gl, "u_grow", &[0.0; 4]);
                     if house.open
-                        && let Some(torn) = &house.torn.0
+                        && let Some(torn) = &house.small.torn
                         && torn.triangles() > 0
                     {
                         count(&mut self.stats, torn).draw(gl);
@@ -1293,7 +1300,7 @@ impl House {
                     ..
                 },
             ball: (middle, radius),
-            fine,
+            baker,
             ..
         } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
@@ -1310,8 +1317,7 @@ impl House {
         let mut house = Self {
             model: Model::new(gl, &mesh)?,
             skin,
-            fine,
-            torn: (None, Torn::default()),
+            small: Small::default(),
             solid: Solid::new(&pieces),
             looked: places.clone(),
             broke: false,
@@ -1365,39 +1371,18 @@ impl House {
         let (own, furniture) = standing.split_at(pieces.len());
         house.move_to(gl, own, furniture);
         if home.age > 0.0 {
-            house.torn.1 = Torn::new(pieces, TORN[usize::from(site.middle <= 0.0)]);
+            let most = TORN[usize::from(site.middle <= 0.0)];
+            house.small = Small::new(pieces, baker, most);
         }
         Ok(house)
     }
 
     /// Shows what sticks out of the pieces whose neighbours are gone.
     fn tear(&mut self, gl: &glow::Context) {
-        let rest = |i: usize| self.rest[i].at;
-        if self.open
-            && let Some(model) = &mut self.torn.0
-            && let Some(indices) = self.torn.1.shown(&self.places, rest)
-        {
-            model.set_indices(gl, &indices);
+        if self.open {
+            let rest = |i: usize| self.rest[i].at;
+            self.small.tear(gl, &self.places, rest);
         }
-    }
-
-    /// Makes a part of what [`Self::tear`] shows. Returns whether there was anything left to do.
-    fn prepare_tears(&mut self, gl: &glow::Context, home: &Home) -> Result<bool, String> {
-        /// So many pieces take about 5 ms.
-        const PIECES: usize = 90;
-        let torn = &mut self.torn.1;
-        if !torn.step(home, PIECES) {
-            return Ok(false);
-        }
-        if torn.done() {
-            let mut model = Model::new(gl, &torn.mesh)?;
-            model.set_indices(gl, &[]);
-            // They are on the graphics card now.
-            torn.mesh.vertices = Vec::new();
-            self.torn.0 = Some(model);
-            self.tear(gl);
-        }
-        Ok(true)
     }
 
     /// Returns whether a piece moved enough for a new shadow. More cracks alone do not count.

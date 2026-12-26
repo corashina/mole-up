@@ -217,6 +217,10 @@ impl Openings {
         Self { all, owner }
     }
 
+    pub fn len(&self) -> usize {
+        self.all.len()
+    }
+
     pub fn of(&self, piece: usize) -> Option<&Opening> {
         self.owner[piece].map(|i| &self.all[i])
     }

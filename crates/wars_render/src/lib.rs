@@ -31,6 +31,7 @@ mod renderer;
 mod rooms;
 mod runs;
 mod shadows;
+mod small;
 mod sward;
 mod tools;
 mod torn;

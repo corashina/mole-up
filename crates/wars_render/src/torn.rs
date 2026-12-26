@@ -14,7 +14,8 @@ use wars_art::palette::{self, Rgb};
 
 use crate::dress::{self, Piece, PieceKind, PieceMaterial};
 use crate::renderer::Place;
-use crate::trim::{Crowd, Openings, Standing};
+use crate::small::Plan;
+use crate::trim::Crowd;
 
 /// Two pieces are apart when one moved this much farther than the other, in metres.
 const APART: f32 = 0.05;
@@ -29,19 +30,11 @@ pub struct Torn {
     edges: Vec<Edge>,
     /// Whether each edge shows now.
     open: Vec<bool>,
-    work: Option<Box<Work>>,
+    rng: Option<Rng>,
+    /// The next piece to look at.
+    next: usize,
     /// So many triangles at once.
     most: usize,
-}
-
-/// What is still to do.
-struct Work {
-    pieces: Vec<Piece>,
-    standing: Vec<Standing>,
-    openings: Openings,
-    rng: Rng,
-    /// The next piece.
-    next: usize,
 }
 
 /// What sticks out of `piece` into the piece `beside` it.
@@ -64,53 +57,27 @@ struct Side {
 }
 
 impl Torn {
-    /// For a house of these pieces, with up to `most` triangles. [`Self::step`] does the work.
-    pub fn new(pieces: Vec<Piece>, most: usize) -> Self {
-        let work = Work {
-            standing: Standing::all(&pieces),
-            openings: Openings::find(&pieces),
-            pieces,
-            rng: Rng::new(1213),
-            next: 0,
-        };
+    /// For up to `most` triangles. [`Self::step`] does the work.
+    pub fn new(most: usize) -> Self {
         Self {
-            work: Some(Box::new(work)),
             most,
             ..Self::default()
         }
     }
 
-    /// Goes through the next `count` pieces. Returns whether it was at work.
-    pub fn step(&mut self, home: &Home, count: usize) -> bool {
-        let Some(mut work) = self.work.take() else {
-            return false;
-        };
-        let end = (work.next + count).min(work.pieces.len());
-        self.tear(&mut work, end, home);
-        if end < work.pieces.len() {
-            work.next = end;
-            self.work = Some(work);
-        }
-        true
-    }
-
-    /// Whether [`Self::mesh`] is complete.
-    pub fn done(&self) -> bool {
-        self.work.is_none()
-    }
-
-    fn tear(&mut self, work: &mut Work, end: usize, home: &Home) {
-        let Work {
+    /// Goes through the next `count` pieces. Returns whether there are more.
+    pub fn step(&mut self, plan: &Plan, home: &Home, count: usize) -> bool {
+        let Plan {
             pieces,
             standing,
             openings,
-            rng,
-            next,
-        } = work;
+        } = plan;
+        let end = (self.next + count).min(pieces.len());
+        let mut rng = self.rng.take().unwrap_or_else(|| Rng::new(1213));
         let crowd = Crowd::new(standing);
         let start = self.mesh.vertices.len();
         let mut found = Vec::new();
-        for (number, piece) in pieces.iter().enumerate().take(end).skip(*next) {
+        for (number, piece) in pieces.iter().enumerate().take(end).skip(self.next) {
             if openings.of(number).is_some() {
                 continue;
             }
@@ -123,12 +90,14 @@ impl Torn {
                 };
                 let m = &mut self.mesh;
                 match piece.material {
-                    PieceMaterial::Brick => bricks(m, &side, home, coat, beside, rng, &mut found),
+                    PieceMaterial::Brick => {
+                        bricks(m, &side, home, coat, beside, &mut rng, &mut found)
+                    }
                     PieceMaterial::Wood | PieceMaterial::RoofTile => {
                         if piece.kind == PieceKind::Wall {
-                            boards(m, &side, home, coat, beside, rng, &mut found);
+                            boards(m, &side, home, coat, beside, &mut rng, &mut found);
                         }
-                        splinters(m, &side, piece.kind, coat, beside, rng, &mut found);
+                        splinters(m, &side, piece.kind, coat, beside, &mut rng, &mut found);
                     }
                     _ => {}
                 }
@@ -160,6 +129,8 @@ impl Torn {
         }
         self.mesh.vertices.append(&mut new.vertices);
         self.open.resize(self.edges.len(), false);
+        (self.rng, self.next) = (Some(rng), end);
+        end < pieces.len()
     }
 
     /// The indices to draw while the pieces are at these places, if they are others than the last
