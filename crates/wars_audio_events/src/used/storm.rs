@@ -33,7 +33,7 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
         },
         // The next bolt.
         (Moment::Fires, StormKind::Thunder) => (Sound::Lightning, 2.0),
-        (Moment::Works, StormKind::Tornado) => (Sound::TornadoLands, 9.0),
+        (Moment::Works, StormKind::Tornado) => (Sound::TornadoLands, 12.0),
         (Moment::Works, StormKind::Cyclone) => (Sound::CycloneLands, 14.0),
         // Somebody has earned the brighter one.
         (Moment::Stopped, _) => return cx.tell(makes(Sound::StormGoes, at, 1.2)),

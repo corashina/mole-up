@@ -1,14 +1,16 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/rules/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools> | +<tools>]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools> | +<tools> | defended] [toughness]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
 //! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
 //! `grandpa` or `son` only that one. `with:catapult,gnomes` gives the player exactly these tools.
-//! `+trampoline,paint_balloon` gives both sides these tools too.
+//! `+trampoline,paint_balloon` gives both sides these tools too. With `defended` the neighbour never
+//! attacks, but has ten tools to defend and support, and blocks at the perfect moment. A number at
+//! the end takes the place of the toughness in the file of the house, to try one out.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +29,20 @@ const COINS_FOR_A_HOUSE: f32 = 700.0;
 const KEPT: u32 = 350;
 /// Fights that take longer end without a winner, in seconds.
 const LIMIT: f32 = 900.0;
+
+/// Ten tools that break no wall by themselves.
+const DEFENDS: &[(&str, f32)] = &[
+    ("trampoline", 0.9),
+    ("butterfly_net", 0.9),
+    ("rug", 0.9),
+    ("leaf_blower", 0.9),
+    ("cardboard_house", 0.9),
+    ("mattress", 0.9),
+    ("mirror", 0.9),
+    ("barbecue", 0.8),
+    ("party_speaker", 0.8),
+    ("paint_balloon", 0.8),
+];
 
 /// Who the script and the neighbour are in the simulation. The script walks by itself, so it is not
 /// "you".
@@ -632,9 +648,12 @@ fn main() {
         },
         _ => Character::average(),
     };
-    let campaign = wars_levels::campaign().expect("levels load");
+    let mut campaign = wars_levels::campaign().expect("levels load");
     for number in 0..campaign.houses.len() {
         if id == "all" || campaign.houses[number].id == id {
+            if let Some(toughness) = word(4) {
+                campaign.houses[number].toughness = toughness.parse().expect("a number");
+            }
             let details = id != "all";
             measure(&campaign, number, fights, &player, word(3), details);
         }
@@ -666,11 +685,20 @@ fn measure(
     let more = how.and_then(|how| how.strip_prefix('+')).unwrap_or("");
     let more: Vec<_> = more.split(',').filter_map(Item::from_id).collect();
     let with_more = |kit: Kit| Kit::new(kit.items().chain(more.iter().copied()));
-    let kits = [yours, Kit::new(brings)].map(with_more);
+    let mut kits = [yours, Kit::new(brings)].map(with_more);
     if how == Some("here") {
         houses[1] = houses[0];
     }
-    let them = Character::of(lives);
+    let mut them = Character::of(lives);
+    if how == Some("defended") {
+        kits[1] = Kit::new(DEFENDS.iter().filter_map(|one| Item::from_id(one.0)));
+        them = Character {
+            likes_rocks: 0.0,
+            likes: DEFENDS,
+            timing: (1.0, 0.0),
+            ..them
+        };
+    }
     let family = &family;
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get() as u64);
     let mut all: Vec<Outcome> = std::thread::scope(|scope| {

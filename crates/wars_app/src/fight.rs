@@ -180,7 +180,15 @@ impl Fight {
     /// `sim` must be new and have the same `houses`: yours and the neighbour's. `kits` are what you
     /// and the neighbour bring. `seed` decides what happens by chance.
     #[must_use]
-    pub fn new(
+    pub fn new(sim: Sim, houses: [&House; 2], rules: &Rules, kits: [Kit; 2], seed: u64) -> Self {
+        let lives = Character::of(&houses[Owner::Neighbour.index()].id);
+        Self::against(lives, sim, houses, rules, kits, seed)
+    }
+
+    /// Like [`Self::new`], with somebody else in the neighbour's house.
+    #[must_use]
+    pub fn against(
+        character: Character,
         mut sim: Sim,
         houses: [&House; 2],
         rules: &Rules,
@@ -191,7 +199,6 @@ impl Fight {
         let id = &houses[Owner::Neighbour.index()].id;
         sim.set_build(Owner::You, tumble::build(Kind::Player));
         sim.set_build(Owner::Neighbour, tumble::build(neighbours::body(id)));
-        let character = Character::of(id);
         let mut tools = Tools::with_kits(Owner::BOTH.map(Yard::new), kits, seed as u32);
         tools.stare(Owner::Neighbour, character.machines_stare);
         let rival = Rival::new(

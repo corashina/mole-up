@@ -4,7 +4,7 @@
 use wars_gear::progress::HouseResult;
 use wars_gear::shop::OfferState;
 use wars_gear::{Progress, Shop};
-use wars_levels::Campaign;
+use wars_levels::{Campaign, Goods};
 
 /// Coins for the damage to a whole house, and for one plane, as the fight has them.
 const WHOLE_HOUSE: f32 = 700.0;
@@ -109,6 +109,21 @@ fn a_player_without_coins_can_earn_their_way_on() {
         });
         assert!(fights <= Some(4), "stuck at {stuck_at}: {fights:?} fights");
     }
+}
+
+#[test]
+fn ten_wins_pay_for_about_two_thirds_of_the_shop() {
+    let mut player = Player::new(ALL_TOOLS, 1);
+    let goods = &player.campaign.stock.goods;
+    let price =
+        |one: &Goods| one.price + one.improvements.iter().map(|more| more.price).sum::<u32>();
+    let all: u32 = goods.iter().map(price).sum();
+    player.progress.tools.insert("plane".to_owned(), 1);
+    for number in 0..10 {
+        player.fight(number, 0.7);
+    }
+    let share = player.progress.money as f32 / all as f32;
+    assert!((0.6..0.75).contains(&share), "{share}");
 }
 
 #[test]

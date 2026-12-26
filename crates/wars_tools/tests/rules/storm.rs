@@ -23,7 +23,7 @@ fn watch(fight: &mut Fight, seconds: f32, mut seen: impl FnMut(&Fight, Option<St
 #[test]
 fn each_cloud_gathers_warns_breaks_the_house_and_goes() {
     for (item, begins, ends, fires) in [
-        (Item::Storm, 13.0, 22.0, 0),
+        (Item::Storm, 13.0, 25.0, 0),
         (Item::Thundercloud, 9.0, 20.5, 6),
         (Item::Hail, 9.0, 21.0, 0),
         (Item::Cyclone, 14.0, 28.0, 2),

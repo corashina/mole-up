@@ -2,8 +2,23 @@
 
 use wars_app::{Fight, Intent};
 use wars_levels::campaign;
+use wars_rival::Character;
 use wars_sim::{Owner, STEP, Sim, Vector};
 use wars_tools::{Item, Kit, Tool, Weapon, aim::aim};
+
+/// Ten tools that break no wall by themselves, and how much their owner likes each.
+const DEFENDS: &[(&str, f32)] = &[
+    ("trampoline", 0.9),
+    ("butterfly_net", 0.9),
+    ("rug", 0.9),
+    ("leaf_blower", 0.9),
+    ("cardboard_house", 0.9),
+    ("mattress", 0.9),
+    ("mirror", 0.9),
+    ("barbecue", 0.8),
+    ("party_speaker", 0.8),
+    ("paint_balloon", 0.8),
+];
 
 /// Nobody aims better than this, in radians.
 const SHAKY: f32 = 0.05;
@@ -17,14 +32,23 @@ struct Ended {
     theirs: f32,
 }
 
-/// Throws rocks at the neighbour's house from the garden, because the first fight has nothing else.
+/// Throws rocks at the first house from the garden, because a new player has nothing else.
 /// `pause` is the time between two throws.
-fn play(house: usize, seed: u64, pause: f32) -> Ended {
+fn play(seed: u64, pause: f32) -> Ended {
+    play_against(
+        Character::homeowner(),
+        Kit::new([Item::Gnomes]),
+        seed,
+        pause,
+    )
+}
+
+fn play_against(who: Character, brings: Kit, seed: u64, pause: f32) -> Ended {
     let campaign = campaign().expect("the levels load");
-    let houses = campaign.pair(house);
+    let houses = campaign.pair(0);
     let sim = Sim::new(houses, &campaign.rules);
-    let kits = [Kit::new([]), Kit::new([Item::Gnomes])];
-    let mut fight = Fight::new(sim, houses, &campaign.rules, kits, seed);
+    let kits = [Kit::new([]), brings];
+    let mut fight = Fight::against(who, sim, houses, &campaign.rules, kits, seed);
     let steps = |seconds: f32| (seconds / STEP) as usize;
     let mut throws = 0_usize;
     let mut next = steps(3.0);
@@ -76,7 +100,7 @@ fn play(house: usize, seed: u64, pause: f32) -> Ended {
 
 #[test]
 fn a_player_who_keeps_attacking_wins_the_first_fight() {
-    let ended = play(0, 1, 1.6);
+    let ended = play(1, 1.6);
     assert!(ended.won, "{ended:?}");
     assert!(ended.theirs > ended.yours, "{ended:?}");
     assert!(
@@ -85,12 +109,27 @@ fn a_player_who_keeps_attacking_wins_the_first_fight() {
     );
 }
 
+/// Somebody who only defends, with ten tools and perfect timing, still loses to rocks.
+#[test]
+fn nobody_holds_out_for_ever() {
+    let who = Character {
+        likes_rocks: 0.0,
+        likes: DEFENDS,
+        timing: (1.0, 0.0),
+        ..Character::pest_controller()
+    };
+    let brings = Kit::new(DEFENDS.iter().filter_map(|one| Item::from_id(one.0)));
+    assert_eq!(brings.items().count(), 10);
+    let ended = play_against(who, brings, 1, 1.6);
+    assert!(ended.won, "{ended:?}");
+}
+
 #[test]
 #[ignore = "prints the balance"]
 fn balance() {
     std::thread::scope(|scope| {
         for (seed, pause) in [(1, 0.8), (2, 0.8), (3, 1.6), (4, 1.6)] {
-            scope.spawn(move || println!("pause {pause}: {:?}", play(0, seed, pause)));
+            scope.spawn(move || println!("pause {pause}: {:?}", play(seed, pause)));
         }
     });
 }
