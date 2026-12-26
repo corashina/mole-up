@@ -412,6 +412,7 @@ impl Tools {
         (solids, traffic, bodies): (&[(u32, Solid)], &[Vehicle], &[Body]),
     ) {
         let user = self.user_of(index, crew);
+        let clouded = self.clouded(index);
         let slot = &mut self.slots[index];
         let owner = slot.owner;
         if slot.used.is_some() && slot.used != user {
@@ -434,6 +435,7 @@ impl Tools {
             world,
             solids,
             traffic,
+            clouded,
             bodies,
             body: slot.body.as_mut(),
             pulled: slot.pulled.is_some(),
@@ -451,6 +453,13 @@ impl Tools {
             effects: &mut self.effects,
         };
         slot.gadget.step(&input, &mut cx);
+    }
+
+    /// Whether another tool of the same side has a cloud over the other house, where only one fits.
+    fn clouded(&self, index: usize) -> bool {
+        let owner = self.slots[index].owner;
+        let mut others = self.slots.iter().enumerate();
+        others.any(|(i, slot)| i != index && slot.owner == owner && slot.gadget.storm().is_some())
     }
 
     /// Who uses a tool now. There is only one of each, so somebody who fires keeps it until they let
@@ -862,6 +871,18 @@ impl Tools {
                 Readiness::OnItsWay(lands)
             } else {
                 Readiness::Ready
+            };
+        }
+        if item.storm().is_some()
+            && let Some(other) = Item::ALL.iter().copied().find(|other| {
+                let slot = self.slot(owner, *other).filter(|_| *other != item);
+                slot.is_some_and(|slot| slot.gadget.storm().is_some())
+            })
+        {
+            // Only one cloud fits over a house.
+            return match self.readiness(owner, other) {
+                Readiness::Waiting(left) => Readiness::Waiting(left),
+                _ => Readiness::Waiting(1.0),
             };
         }
         match self.slot(owner, item) {

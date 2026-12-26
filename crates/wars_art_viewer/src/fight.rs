@@ -51,8 +51,9 @@ pub struct Fight {
     who: Kind,
     /// The same for the animals, if somebody told them.
     beasts: Option<(AnimalAction, f32)>,
-    /// Seconds since a tornado has torn something out.
+    /// Seconds since a tornado has torn something out, and since the last large hailstone.
     torn: f32,
+    hailed: f32,
     /// What your hands show, and since when.
     hold: Option<(&'static str, f32)>,
 }
@@ -130,6 +131,7 @@ impl Fight {
             who: Kind::Homeowner,
             beasts: None,
             torn: 0.0,
+            hailed: 0.0,
             hold: None,
         };
         fight.draw_soil(usize::MAX)?;
@@ -262,6 +264,7 @@ impl Fight {
             .stand_at(Owner::Neighbour, Some(NEIGHBOUR), std::f32::consts::PI);
         self.sky.step();
         self.rage();
+        self.hail();
         self.sim.step(&Intent::default());
         for event in self.sim.events() {
             let (what, at) = match *event {
@@ -291,10 +294,7 @@ impl Fight {
         if tears {
             *clock = 0.0;
         }
-        for (foot, there) in self.sky.storms().iter().filter_map(|s| s.tornado) {
-            if there < 1.0 {
-                continue;
-            }
+        for foot in self.sky.tornadoes() {
             let at = Vector::from_array(foot);
             self.sim.whirl(Whirl {
                 at,
@@ -306,6 +306,23 @@ impl Fight {
                 let up = Vector::Y * (1.2 + (self.clock * 1.7).fract() * 4.5);
                 self.sim.hit(at + up, Vector::new(0.6, 0.5, 0.6), 1700.0);
             }
+        }
+    }
+
+    /// Large hailstones fall between the small ones.
+    fn hail(&mut self) {
+        self.hailed += STEP;
+        if self.hailed < 0.2 {
+            return;
+        }
+        self.hailed = 0.0;
+        let below: Vec<_> = self.sky.hails().collect();
+        for middle in below {
+            let [turn, far] = [7.31, 3.17].map(|k| (self.clock * k).fract());
+            let (z, x) = (turn * std::f32::consts::TAU).sin_cos();
+            let aside = Vec3::new(x, 0.0, z) * 4.2 * far.sqrt();
+            let from = Vec3::from(middle) + aside + Vec3::Y * 14.0;
+            self.launch(MissileKind::Hailstone, from, Vec3::NEG_Y * 20.0);
         }
     }
 
@@ -334,6 +351,7 @@ impl Fight {
                 kind: match f.missile.kind {
                     MissileKind::Rock | MissileKind::TennisBall => ThingKind::Rock,
                     MissileKind::Stone | MissileKind::Furniture(_) => ThingKind::Stone,
+                    MissileKind::Hailstone => ThingKind::Hailstone,
                     MissileKind::Piano => ThingKind::Piano,
                     MissileKind::Bathtub => ThingKind::Bathtub,
                     MissileKind::Potato => ThingKind::Potato,
@@ -518,7 +536,6 @@ impl Fight {
                 hold,
                 ..Hands::default()
             }),
-            air: self.sky.air(),
             storms: &self.sky.storms(),
         })
     }

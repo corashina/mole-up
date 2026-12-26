@@ -71,6 +71,8 @@ pub enum MissileKind {
     Rocket,
     Mower,
     TennisBall,
+    /// From a hail cloud.
+    Hailstone,
     /// A piece of furniture from one of the houses. See [`crate::Sim::furniture`].
     Furniture(Parcel),
 }
@@ -93,6 +95,7 @@ impl MissileKind {
             Self::Rocket => 0.08,
             Self::Mower => 0.3,
             Self::TennisBall => 0.05,
+            Self::Hailstone => 0.17,
             Self::Furniture(parcel) => f32::from(parcel.radius) / 100.0,
         }
     }
@@ -114,6 +117,7 @@ impl MissileKind {
             Self::Rocket => 1.5,
             Self::Mower => 100.0,
             Self::TennisBall => 0.06,
+            Self::Hailstone => 4.5,
             Self::Furniture(parcel) => f32::from(parcel.kilograms),
         }
     }
@@ -135,6 +139,7 @@ impl MissileKind {
             | Self::BowlingBall
             | Self::Mower
             | Self::TennisBall
+            | Self::Hailstone
             | Self::Furniture(_) => return None,
         })
     }
