@@ -93,7 +93,8 @@ The dog cannot fight. It has fewer moves.
 | `Operate` | cranks the catapult |
 | `Repair` | hammers at a wall |
 | `Hide`, `Gloat` | crouches with both hands over the head; dances after a good hit |
-| `Carry` | holds the net, the rug, its cord or the folded cardboard in both hands, also on the run; `held_at` says where it is |
+| `Carry` | holds the net, the rug, its cord, the folded cardboard or barbecue, the remote control, or the speaker on a shoulder, also on the run; `held_at` says where it is |
+| `Dance` | hips to one side and an arm up on every beat, 100 beats a minute (`BEAT_SECONDS`); second 0 is a beat |
 | `Fall` | topples over and gets up again, 3 s in all |
 
 - A change of action takes 0.15 s. The renderer does this by itself.
@@ -179,6 +180,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | The painted clouds in glass, metal and enamel | `shader.rs`, solid | yes |
 | A sky of its own for each house, with clouds that have depth, see [Skies](#skies) | `sky/`, `wars_render/src/sky.rs` | yes, but the clouds change more slowly |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
+| Smoke around the eye: the haze begins at the eye and the sky goes pale, so one still sees dimly out. No sprites, so it is free (`Frame::smoke`) | `shader.rs`, solid and sky | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
 | Tornado, thundercloud, hail cloud and cyclone over one house, only from weapons, each with its shadow on that house. The sky itself never changes in a fight | `weather.rs`, `tools/storm.rs`, `tools/cyclone.rs`, `wars_render/src/weather.rs` | yes |
 | Dark corners where things meet, up to 22 m away | `finish.rs` | no |

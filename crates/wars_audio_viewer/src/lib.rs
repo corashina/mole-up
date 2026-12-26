@@ -363,6 +363,15 @@ fn send(
                 seconds: amount,
             })
         }),
+        // `voice` is the wait in seconds.
+        "sings" => sound(kind).map(|sound| {
+            Event::Fight(Fight::Sings {
+                sound,
+                at,
+                pitch: amount,
+                after: voice,
+            })
+        }),
         "runs" => running(kind).map(|(sound, id)| {
             Event::Fight(Fight::Runs {
                 id,

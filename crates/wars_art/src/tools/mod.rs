@@ -18,6 +18,7 @@ pub mod plane;
 pub mod repair;
 pub mod rock;
 pub mod storm;
+pub mod support;
 pub mod toys;
 
 use crate::mesh::{Grain, Material, Mesh, Surface};
@@ -110,6 +111,7 @@ fn nail(m: &mut Mesh, at: Vec3, out: Vec3) {
 
 #[cfg(test)]
 mod tests {
+    use super::support::Roast;
     use super::*;
     use wars_core::StormKind;
 
@@ -183,6 +185,14 @@ mod tests {
             ("cardboard house", guard::cardboard_house(), 800),
             ("torn cardboard", guard::cardboard_torn(), 1_100),
             ("folded cardboard", guard::cardboard_folded(), 350),
+            ("grill", support::grill(), 700),
+            ("folded grill", support::grill_folded(), 700),
+            ("pale sausages", support::sausages(Roast::Pale), 400),
+            ("golden sausages", support::sausages(Roast::Golden), 400),
+            ("black sausages", support::sausages(Roast::Black), 400),
+            ("toy car", support::toy_car(), 700),
+            ("remote control", support::remote_control(), 300),
+            ("party speaker", support::party_speaker(), 700),
             ("tornado", storm::build(StormKind::Tornado), 1_450),
             ("thundercloud", storm::build(StormKind::Thunder), 1_450),
             ("hail cloud", storm::build(StormKind::Hail), 1_450),

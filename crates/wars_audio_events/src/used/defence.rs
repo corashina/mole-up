@@ -5,7 +5,7 @@ use wars_core::Owner;
 use wars_sim::Vector;
 use wars_tools::{Event, Item, Moment};
 
-use super::{Cx, makes};
+use super::{Cx, makes, support};
 
 pub fn moment(item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
     let sound = match (item, moment) {
@@ -31,9 +31,11 @@ pub fn moment(item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
     cx.tell(makes(sound, at, 1.0));
 }
 
-/// The same for every tool of the player, because the tools say when a click is right.
+/// The same for every tool of the player, because the tools say when a click is right. A sausage and
+/// a song can be heard anyway.
 pub fn blocks(cx: &mut Cx) {
-    cx.tell(match cx.tools.cue(Owner::You) {
+    let cue = cx.tools.cue(Owner::You);
+    cx.tell(match cue.filter(|_| !support::has_own_sign(cx.tools)) {
         Some(cue) => Fight::Cue {
             close: cue.close,
             perfect: cue.perfect,

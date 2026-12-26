@@ -1,5 +1,5 @@
-//! Nets, rugs and cardboard in somebody's hands. The rules say only roughly where they are. Here they
-//! go to where the hands are, which differs from body to body.
+//! Nets, rugs, cardboard, grills and speakers in somebody's hands. The rules say only roughly where
+//! they are. Here they go to where the hands are, which differs from body to body.
 
 use std::f32::consts::PI;
 
@@ -27,6 +27,9 @@ fn carried(model: Model) -> Option<(Item, Carried)> {
         Model::RugRolled => (Item::Rug, Carried::Rug),
         Model::Cord => (Item::Rug, Carried::Cord),
         Model::CardboardFolded => (Item::CardboardHouse, Carried::Cardboard),
+        Model::GrillFolded => (Item::Barbecue, Carried::Grill),
+        Model::RemoteControl => (Item::RemoteCar, Carried::Remote),
+        Model::PartySpeaker => (Item::PartySpeaker, Carried::Speaker),
         _ => return None,
     })
 }
@@ -82,6 +85,11 @@ pub fn yours(
         (Carried::Cord, Hold::Tool { .. }) => Hold::Cord {
             to: part.at.to_array(),
         },
+        // It jumps on every beat.
+        (Carried::Speaker, Hold::Tool { kind, .. }) => Hold::Tool {
+            kind,
+            on: part.stretch - 1.0,
+        },
         (_, hold) => hold,
     };
     Some(Hands { hold, ..hands })
@@ -129,6 +137,9 @@ pub fn kind(item: Item) -> Option<ThingKind> {
         Item::ButterflyNet => ThingKind::ButterflyNet,
         Item::Rug => ThingKind::RugRolled,
         Item::CardboardHouse => ThingKind::CardboardFolded,
+        Item::Barbecue => ThingKind::GrillFolded,
+        Item::RemoteCar => ThingKind::RemoteControl,
+        Item::PartySpeaker => ThingKind::PartySpeaker,
         _ => return None,
     })
 }

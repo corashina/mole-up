@@ -2,7 +2,8 @@
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
 use crate::synth::{
-    animals, blasts, defence, fight, garden, house, machines, menu, neighbour, people, weather,
+    animals, blasts, defence, fight, garden, house, machines, menu, neighbour, people, support,
+    weather,
 };
 
 /// How a sound sits in the mix.
@@ -249,6 +250,47 @@ sounds! {
     PaintRuns = "Paint runs down a wall", spec(-21.0, 1, 16.0, 1, 0.3, 0.06), garden::paint_runs;
     /// Somebody has paint in the face.
     Splutters = "Splutters: paint in the face", spec(-18.0, 2, 18.0, 1, 0.3, 0.04), garden::splutters;
+
+    /// A grill is put down, or stood up again.
+    GrillStands = "Barbecue: put down", spec(-21.0, 1, 14.0, 1, 0.1, 0.05), support::grill_stands;
+    /// A raw sausage goes on the grill.
+    SausageOn = "Barbecue: sausage goes on", spec(-23.0, 1, 11.0, 1, 0.1, 0.06), support::sausage_on;
+    /// A sausage cooks. It gets louder and higher until it is golden.
+    SausageSizzles = "Barbecue: sizzles", endless(-24.0, 9.0, 1), support::sausage_sizzles;
+    /// The sausage is golden for two seconds. The owner may be on the other side of the garden.
+    SausageGolden = "Barbecue: golden, now!", spec(-17.0, 1, 40.0, 2, 0.3, 0.0), support::sausage_golden;
+    /// Somebody eats the golden sausage.
+    SausageEaten = "Barbecue: mmh!", spec(-18.0, 1, 16.0, 1, 0.3, 0.03), support::sausage_eaten;
+    /// The sausage is black.
+    SausageBurns = "Barbecue: burnt", spec(-18.0, 1, 20.0, 1, 0.3, 0.03), support::sausage_burns;
+    /// A rock knocks the grill over.
+    GrillFalls = "Barbecue: falls over", spec(-16.0, 1, 22.0, 2, 0.2, 0.05), support::grill_falls;
+    /// A remote-controlled car is switched on.
+    CarStarts = "Toy car: starts", spec(-22.0, 1, 14.0, 1, 0.1, 0.03), support::car_starts;
+    /// Its driver stops or goes on.
+    CarBeeps = "Toy car: beep", spec(-27.0, 1, 10.0, 1, 0.1, 0.0), support::car_beeps;
+    /// It drives. Its pitch says how fast.
+    CarRuns = "Toy car: drives", endless(-23.0, 11.0, 1), support::car_runs;
+    /// It takes something along.
+    CarTakes = "Toy car: takes something", spec(-19.0, 1, 18.0, 2, 0.1, 0.06), support::car_takes;
+    /// It is home with what it took.
+    CarHome = "Toy car: is home", spec(-19.0, 1, 18.0, 1, 0.2, 0.02), support::car_home;
+    /// It is turned over.
+    CarCrashes = "Toy car: turned over", spec(-17.0, 1, 20.0, 2, 0.2, 0.05), support::car_crashes;
+    /// A party speaker is switched on.
+    PartyStarts = "Party speaker: starts", spec(-22.0, 1, 20.0, 2, 0.3, 0.0), support::party_starts;
+    /// The beat that its owner claps to. Every note of the party has to be in tune, so none varies.
+    PartyBeat = "Party speaker: beat", spec(-18.0, 1, 24.0, 2, 0.2, 0.0), support::party_beat;
+    /// The cymbal halfway to the next beat.
+    PartyHat = "Party speaker: cymbal", spec(-30.0, 1, 16.0, 0, 0.0, 0.0), support::party_hat;
+    /// A click was on the beat.
+    PartyStab = "Party speaker: on the beat", spec(-18.0, 1, 24.0, 2, 0.1, 0.0), support::party_stab;
+    /// One note of the tune that good clicks play.
+    PartyNote = "Party speaker: note", spec(-20.0, 1, 24.0, 2, 0.1, 0.0), support::party_note;
+    /// The music breaks down.
+    PartyStops = "Party speaker: breaks down", spec(-17.0, 1, 24.0, 2, 0.3, 0.0), support::party_stops;
+    /// The song is over.
+    PartyEnds = "Party speaker: last chord", spec(-14.0, 1, 26.0, 2, 0.3, 0.0), support::party_ends;
 
     /// A vacuum cleaner. Its pitch says what it does.
     VacuumRuns = "Vacuum cleaner", endless(-19.0, 14.0, 2), machines::vacuum_runs;

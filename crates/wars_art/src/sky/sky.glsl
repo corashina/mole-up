@@ -22,6 +22,8 @@ uniform vec3 u_star;
 uniform vec3 u_falls;
 // Middle of the rainbow, and the cosine of its radius. Without one it is 1.
 uniform vec4 u_bow;
+// Smoke around the eye: its colour, and how much of the sky it hides.
+uniform vec4 u_smoke;
 out vec4 frag;
 
 // Across the Milky Way, and along it.
@@ -154,5 +156,6 @@ void main() {
     c = mix(c, disc, round_);
     c = c * (1.0 - cloud.a) + cloud.rgb;
     if (u_bow.w < 1.0) c += 0.30 * rainbow(d);
+    c = mix(c, u_smoke.rgb, u_smoke.a);
     frag = vec4(grade(c), 1.0);
 }

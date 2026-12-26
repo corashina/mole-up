@@ -472,12 +472,19 @@ impl Page {
             fight, feel, hands, ..
         } = &mut **playing;
         feel.frame(seconds);
+        let calm = self.menus.settings().reduce_shake;
+        let mut sway = feel.sway(calm);
+        if !calm {
+            let dance = hands.sway();
+            sway.right += dance.right;
+            sway.up += dance.up;
+        }
         let moment = Moment {
             size,
             look: [intent.yaw, intent.pitch],
             blend: self.clock.blend(),
             seconds: seconds * feel.pace(),
-            sway: feel.sway(self.menus.settings().reduce_shake),
+            sway,
             hands: hands.hands(fight, intent.tool),
             rich: self.resolution.extras(),
             clouds: self.resolution.spare(),

@@ -585,7 +585,8 @@ impl Director {
 
     /// Quick to make room and slow to come back, as the music.
     fn steer_hush(&mut self, dt: f32) {
-        let hush = 1.0 - db(self.duck_sent);
+        // Party music silences the score, but a storm is still a danger.
+        let hush = 1.0 - db(self.duck_sent.max(-8.0));
         let seconds = if hush > self.hush { 0.04 } else { 0.6 };
         self.hush += (hush - self.hush) * (1.0 - (-dt / seconds).exp());
     }

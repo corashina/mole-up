@@ -9,8 +9,8 @@ use wars_sim::{
     Vector, Whirl, Who,
 };
 use wars_tools::{
-    Event as Used, Flyer, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World,
-    Yard,
+    Event as Used, Flyer, Item, Job, JobKind, Kit, Load, Moment, Order, Parcel, Person, Tool,
+    Tools, Wall, World, Yard,
 };
 
 use wars_render::Kind;
@@ -68,6 +68,11 @@ fn load(kind: MissileKind) -> Load {
 
 fn threw(event: &Used) -> bool {
     matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
+}
+
+/// Whether the music of `side` begins.
+fn sings(event: &Used, side: Owner) -> bool {
+    matches!(*event, Used::Used { owner, item: Item::PartySpeaker, moment: Moment::Fires, .. } if owner == side)
 }
 
 /// What the tools may ask about the houses.
@@ -144,6 +149,8 @@ pub struct Fight {
     rival_before: Seen,
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
+    /// Seconds since each side began its latest music.
+    songs: [f32; 2],
     dust: Dust,
     purses: [Purse; 2],
     jobs: Vec<Job>,
@@ -196,6 +203,7 @@ impl Fight {
             tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
+            songs: [0.0; 2],
             rival,
             family: Family::new(yours, seed),
             dust: Dust::new(&sim),
@@ -314,6 +322,13 @@ impl Fight {
         self.since_throw += STEP;
         if used.iter().any(threw) {
             self.since_throw = 0.0;
+        }
+        for owner in Owner::BOTH {
+            let song = &mut self.songs[owner.index()];
+            *song += STEP;
+            if used.iter().any(|event| sings(event, owner)) {
+                *song = 0.0;
+            }
         }
         self.dust.step(&self.sim, used, self.tools.clouds());
         self.count();
@@ -681,6 +696,14 @@ impl Fight {
     #[must_use]
     pub fn since_throw(&self) -> f32 {
         self.since_throw
+    }
+
+    /// Seconds since the first beat of the music that makes `who` dance. None while they do not dance.
+    #[must_use]
+    pub fn dances(&self, who: impl Into<Who>) -> Option<f32> {
+        let who = who.into();
+        let song = self.songs[who.side().other().index()];
+        self.tools.dances(who).then_some(song)
     }
 
     /// Share of a house that has come down, from 0 to 1.

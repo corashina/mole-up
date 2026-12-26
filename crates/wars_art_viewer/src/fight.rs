@@ -394,9 +394,13 @@ impl Fight {
         if scene.name == "guard" {
             things.extend(rows::guard(self.clock));
         }
+        if scene.name == "support" {
+            things.extend(rows::support(self.clock));
+        }
         if let Action::Carry { what, .. } = self.action.0 {
             let feet = Vec3::from(NEIGHBOUR.to_array());
-            things.extend(rows::carried(self.who, what, feet));
+            let since = self.clock - self.action.1;
+            things.extend(rows::carried(self.who, what, feet, since));
         }
         if scene.name == "calls" {
             things.extend(rows::calls(self.clock));
@@ -551,6 +555,7 @@ impl Fight {
                 ..Hands::default()
             }),
             storms: &self.sky.storms(),
+            ..Frame::default()
         })
     }
 }
@@ -648,7 +653,11 @@ fn action(name: &str) -> Option<Action> {
             runs: true,
         },
         "hide" => Action::Hide,
+        "hold grill" => carry(Carried::Grill),
+        "hold remote" => carry(Carried::Remote),
+        "hold speaker" => carry(Carried::Speaker),
         "gloat" => Action::Gloat,
+        "dance" => Action::Dance,
         "fall" => Action::Fall,
         "point" => Action::Point,
         _ => return None,

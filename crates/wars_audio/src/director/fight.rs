@@ -242,6 +242,14 @@ pub enum Fight {
         at: Vec3,
         seconds: f32,
     },
+    /// A note of the party speaker, `after` seconds from now. The score is silent as long as they
+    /// come, because it has another tempo.
+    Sings {
+        sound: Sound,
+        at: Vec3,
+        pitch: f32,
+        after: f32,
+    },
     /// Something runs and is here now: an engine, a hose, a swarm. Report it as often as it moves
     /// or changes its pitch, always with the same `id` below 1000, until [`Fight::Stops`]. `level`
     /// is how much of it there is, 0 to 1.
@@ -296,6 +304,9 @@ const WHISTLE: f32 = 1.6;
 const HARD_THROW: f32 = 400.0;
 /// Sounds of this many decibels and more shake the house.
 const CRASH: f32 = -10.5;
+
+/// A creak of the house needs this many seconds without loud party music.
+const CREAKS_FOR: f64 = 1.1;
 
 /// What the fight has to remember.
 #[derive(Clone, Copy, Debug, Default)]
@@ -417,6 +428,19 @@ impl Director {
                 if seconds.is_finite() {
                     self.expect(seconds);
                 }
+            }
+            Fight::Sings {
+                sound,
+                at,
+                pitch,
+                after,
+            } => {
+                let warned = self.now < self.last_creak + CREAKS_FOR;
+                let mut voice = self.place(sound, at, if warned { 0.5 } else { 1.0 });
+                voice.rate = sane_pitch(pitch);
+                self.play(sound, Bus::Effects, voice, f64::from(after));
+                // Until the next beat, and a little longer.
+                self.make_room(0.9, -30.0);
             }
             Fight::Runs {
                 id,
