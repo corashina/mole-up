@@ -1,6 +1,6 @@
 # Ten skies with 3D clouds
 
-Status: waiting for Tomasz's approval. Nothing here is built yet.
+Status: built. Tomasz approved this design on 2026-12-26 and liked the first three skies.
 
 ## What and why
 
@@ -116,5 +116,5 @@ Size and projection of the picture, number of steps, kind of noise, the format o
 ## Changed while building
 
 - The picture of the sky is a disc and not a wide strip. It is sharper, needs less painting, and the sky shader reads it without trigonometry.
-- On the slowest PCs clouds still get a very small part painted in each frame, so they change very slowly and do not stop.
+- On the slowest PCs clouds still get a very small part painted in each frame, so they change very slowly and do not stop. The wind slows down with them, or they would lose their shape.
 - The moon stands 27 degrees to the side, because it looked like an egg further out.
