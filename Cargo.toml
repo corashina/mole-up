@@ -31,9 +31,21 @@ todo = "warn"
 # Many tests play whole houses, which takes far longer than a slightly slower build.
 [profile.dev]
 opt-level = 1
+# Enough for the line numbers of a panic. All the rest makes the build slower and four times as large.
+debug = "line-tables-only"
 
-# Physics is unusably slow without optimisation, so dependencies are optimised in dev builds too.
-[profile.dev.package."*"]
+# Physics is unusably slow without optimisation. The rest of the libraries only serve the build.
+[profile.dev.package.rapier3d]
+opt-level = 2
+[profile.dev.package.parry3d]
+opt-level = 2
+[profile.dev.package.nalgebra]
+opt-level = 2
+[profile.dev.package.simba]
+opt-level = 2
+[profile.dev.package.glam]
+opt-level = 2
+[profile.dev.package.libm]
 opt-level = 2
 
 # So is our own simulation, or its tests would take minutes.

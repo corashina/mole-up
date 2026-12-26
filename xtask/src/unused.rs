@@ -7,7 +7,7 @@
 //! The list names parts that need a thing the game never makes. `clippy.toml` refuses code that
 //! makes such a thing, so take a part out of both lists before you use it. Check the list again
 //! after an update of rapier. If a part is needed after all, the game stops with "unreachable", and
-//! the name of the function is on top of the error in a build without wasm-opt.
+//! the name of the function is on top of the error in a build that keeps the names (web.rs).
 
 use walrus::{Module, ir::Unreachable};
 

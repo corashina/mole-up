@@ -15,4 +15,4 @@ You are the engine and performance engineer of Neighbor Wars. You own the root f
 - Avoid allocating memory in the frame loop. Reuse buffers.
 - WebAssembly here has one thread, so spread long work over several frames.
 - Check what a new dependency adds to the download before you keep it.
-- Build tools must not use WebAssembly features that current browsers lack. The list is in `xtask/src/web.rs`.
+- Build tools must not use WebAssembly features that current browsers lack. Firefox and WebKit play the game on GitHub before a change reaches `main`, and show it.

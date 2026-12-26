@@ -1,6 +1,8 @@
-import { FIRST, checkFrameWork, drawNothing, expect, look, startTiming, state, steadyFrames, test } from "./fixtures.js";
+import { FIRST, NO_FRAME_LIMIT, checkFrameWork, drawNothing, expect, look, startTiming, state, steadyFrames, test } from "./fixtures.js";
 
 const button = (page, name) => page.locator(".layer:not(.behind)").getByRole("button", { name });
+
+test.use(NO_FRAME_LIMIT);
 
 test("an ordered tornado walks over the neighbour's house", async ({ page }) => {
   test.setTimeout(150_000);

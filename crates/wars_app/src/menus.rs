@@ -168,6 +168,12 @@ impl Menus {
         self.campaign.houses.iter().position(|h| h.id == id)
     }
 
+    /// The first house of the street that still stands. `None` once the player has won everywhere.
+    pub fn next_house(&self) -> Option<usize> {
+        let won = |id: &str| self.progress.house(id).is_some_and(|past| past.completed);
+        self.campaign.houses.iter().position(|h| !won(&h.id))
+    }
+
     /// Handles what the player chose since the last frame.
     pub fn take_requests(&mut self) -> Vec<Request> {
         let actions = self.ui.take_actions();
