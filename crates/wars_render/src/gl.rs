@@ -148,6 +148,18 @@ impl Model {
         self.count = mesh.indices.len() as i32;
     }
 
+    /// Draws other triangles between the same corners from now on.
+    pub fn set_indices(&mut self, gl: &glow::Context, indices: &[u32]) {
+        // SAFETY: the array and the buffer came from this context.
+        unsafe {
+            gl.bind_vertex_array(Some(self.array));
+            let to = glow::ELEMENT_ARRAY_BUFFER;
+            gl.buffer_data_u8_slice(to, bytes(indices), glow::DYNAMIC_DRAW);
+            gl.bind_vertex_array(None);
+        }
+        self.count = indices.len() as i32;
+    }
+
     pub fn triangles(&self) -> u32 {
         self.count as u32 / 3
     }

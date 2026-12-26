@@ -362,7 +362,7 @@ void main() {
             float deep_ = clamp(1.15 - look.z * 0.9 + look.w * 0.6, 0.0, 1.0);
             float moss = damp * v_age.x * smoothstep(0.30, 0.75, damp * 0.6 + deep_ * 0.55);
             float run = texture(u_pattern, p * vec2(0.55, 0.045)).b;
-            base *= 1.0 - 0.34 * v_age.x * smoothstep(0.50, 0.85, run + 0.30 * ragged);
+            base *= 1.0 - 0.25 * v_age.x * smoothstep(0.50, 0.85, run + 0.30 * ragged);
             base *= 1.0 - 0.30 * v_age.x * damp;
             base = mix(base, vec3(0.105, 0.150, 0.035) * look.z * 2.0, moss * 0.85);
             shiny *= 1.0 - moss;
@@ -385,7 +385,7 @@ void main() {
             // The lower side of a crack catches the light.
             float lip = smoothstep(width * 1.6 + soft_, width * 0.6, texture(u_sheet, (q + vec2(-0.004, 0.009)) * CELLS_PER_METRE).g * CELL_EDGE_METRES);
             base *= 1.0 + 0.45 * reach * lip * (1.0 - line);
-            base *= 1.0 - 0.90 * line * reach;
+            base *= 1.0 - 0.80 * line * reach;
             shiny *= 1.0 - reach * line;
         }
         // Lean the normal against the slope.

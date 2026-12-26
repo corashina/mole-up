@@ -32,6 +32,7 @@ mod runs;
 mod shadows;
 mod sward;
 mod tools;
+mod torn;
 mod trim;
 mod weather;
 mod zones;

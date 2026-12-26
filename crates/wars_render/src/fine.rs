@@ -88,19 +88,31 @@ fn parts([a, b]: [f32; 2], step: f32) -> impl Iterator<Item = [f32; 2]> {
     (0..n as u32).map(move |i| [i, i + 1].map(|i| a + (b - a) * i as f32 / n))
 }
 
+/// A house and where all its parts are.
+pub struct Walls<'a> {
+    pub pieces: &'a [Piece],
+    pub openings: &'a Openings,
+    pub all: &'a [Standing],
+    pub crowd: &'a Crowd<'a>,
+    pub home: &'a Home,
+}
+
 /// Everything fine of a house: calls `add` with the number of a piece and what lies on it. `close`
 /// says that the player walks around this house. Only then it gets what nobody sees from the other
 /// garden.
 pub fn shapes(
-    pieces: &[Piece],
-    openings: &Openings,
-    all: &[Standing],
-    crowd: &Crowd,
-    home: &Home,
+    walls: &Walls,
     coat: impl Fn(Vec3) -> Coat,
     close: bool,
     mut add: impl FnMut(usize, &Mesh),
 ) {
+    let Walls {
+        openings,
+        all,
+        crowd,
+        home,
+        ..
+    } = *walls;
     for f in &home.fine {
         let piece = crowd
             .at(f.hold)
@@ -135,7 +147,7 @@ pub fn shapes(
     }
     if close {
         for coat in &home.coats {
-            loose_bricks(pieces, openings, crowd, home, coat, &mut rng, &mut add);
+            loose_bricks(walls, coat, &mut rng, &mut add);
         }
     }
 }
@@ -325,7 +337,10 @@ impl Front<'_> {
         let count = ((high - low) / if close { 0.052 } else { 0.10 })
             .round()
             .max(2.0);
-        let (light, dark) = (Surface::paint(color.shade(0.94)), Surface::paint(color.shade(0.5)));
+        let (light, dark) = (
+            Surface::paint(color.shade(0.94)),
+            Surface::paint(color.shade(0.5)),
+        );
         let first = m.vertices.len();
         for k in 0..count as u32 {
             let y = low + (high - low) * k as f32 / count;
@@ -491,15 +506,14 @@ impl Front<'_> {
 
 /// Bricks that stand out of the wall by a finger's width. They lie exactly on bricks of the pattern,
 /// which stays level while the house bends.
-fn loose_bricks(
-    pieces: &[Piece],
-    openings: &Openings,
-    crowd: &Crowd,
-    home: &Home,
-    coat: &Coat,
-    rng: &mut Rng,
-    add: &mut impl FnMut(usize, &Mesh),
-) {
+fn loose_bricks(walls: &Walls, coat: &Coat, rng: &mut Rng, add: &mut impl FnMut(usize, &Mesh)) {
+    let Walls {
+        pieces,
+        openings,
+        crowd,
+        home,
+        ..
+    } = *walls;
     let (color, material) = coat.wall;
     if material != Material::Bricks || !coat.min[0].is_finite() {
         return;

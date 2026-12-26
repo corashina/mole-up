@@ -9,6 +9,7 @@ use crate::dress::{self, Dressed, Piece};
 use crate::gl::ball;
 use crate::renderer::{Site, VERTICES_AT_ONCE};
 use crate::rooms;
+use crate::torn::Torn;
 use crate::zones::Zones;
 
 /// A house that is being built. The last call of [`Self::step`] completes all fields.
@@ -23,6 +24,8 @@ pub struct Build {
     pub ball: (Vec3, f32),
     /// Where the small shapes are, see [`crate::fine`].
     pub fine: Zones,
+    /// What shows where the house breaks.
+    pub torn: Torn,
     /// The player walks around this house.
     close: bool,
     stage: Stage,
@@ -35,6 +38,7 @@ enum Stage {
     Dress,
     Shade(Box<Baker>),
     Bend,
+    Tear,
     Copy,
 }
 
@@ -81,6 +85,12 @@ impl Build {
                 }
                 self.ball = ball(mesh);
                 self.fine = Zones::part(mesh, self.dressed.fine.clone());
+                Stage::Tear
+            }
+            Stage::Tear => {
+                if home.age > 0.0 {
+                    self.torn = Torn::new(&self.pieces, home);
+                }
                 Stage::Copy
             }
             Stage::Copy => {

@@ -29,6 +29,7 @@ use crate::sward::Meadow;
 use crate::tools::{
     Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
 };
+use crate::torn::Torn;
 use crate::trim::{self, Filling};
 
 use crate::weather::{self, Fall, Shelter, Storm};
@@ -249,6 +250,8 @@ struct House {
     skin: Skin,
     /// The small shapes near the eye.
     fine: Zones,
+    /// Loose bricks and splinters where it broke.
+    torn: (Model, Torn),
     lamps: Vec<Lamp>,
     shelter: Shelter,
     rooms: Vec<Furnished>,
@@ -690,6 +693,7 @@ impl Renderer {
         self.building = None;
         for house in self.houses.drain(..) {
             house.model.free(&self.gl);
+            house.torn.0.free(&self.gl);
             house.poses.free(&self.gl);
         }
     }
@@ -957,6 +961,9 @@ impl Renderer {
                         house.model.draw_range(gl, range);
                     }
                     later.piece.set(gl, "u_grow", &[0.0; 4]);
+                    if house.open && house.torn.0.triangles() > 0 {
+                        count(&mut self.stats, &house.torn.0).draw(gl);
+                    }
                 }
             }
             if let Some(garden) = &self.garden {
@@ -1193,9 +1200,14 @@ impl House {
                 },
             ball: (middle, radius),
             fine,
+            mut torn,
             ..
         } = built;
         let poses = Poses::new(gl, pieces.len() + home.bodies().count())?;
+        let mut torn_model = Model::new(gl, &torn.mesh)?;
+        torn_model.set_indices(gl, &[]);
+        // They are on the graphics card now.
+        torn.mesh.vertices = Vec::new();
         let bend = |at: Vec3| home.crook.map_or(at, |c| c.apply(at));
         let furniture = home.bodies().map(|body| {
             let drawn = bend(body.middle);
@@ -1210,6 +1222,7 @@ impl House {
             model: Model::new(gl, &mesh)?,
             skin,
             fine,
+            torn: (torn_model, torn),
             lamps: lamps
                 .into_iter()
                 .map(|l| l.on_plot(turn, site.middle))
@@ -1318,6 +1331,12 @@ impl House {
             self.rooms.iter_mut().for_each(|r| r.follow(moved));
             self.lamps.iter_mut().for_each(|l| l.follow(moved));
             self.shelter.follow(moved);
+            let rest = |i: usize| self.rest[i].at;
+            if self.open
+                && let Some(indices) = self.torn.1.shown(&self.places, rest)
+            {
+                self.torn.0.set_indices(gl, &indices);
+            }
             self.poses.write(gl, &self.texels);
         }
         if moved {

@@ -9,7 +9,7 @@ use wars_art::mesh::{Grain, Material, Mesh, Surface};
 use wars_art::palette::{self, Rgb};
 use wars_art::soil::{self, Soil};
 
-use crate::fine;
+use crate::fine::{self, Walls};
 use crate::lamps::{self, Lamp};
 use crate::rooms::{self, Furnished};
 use crate::trim::{self, Crowd, Filling, Openings, Standing};
@@ -389,7 +389,14 @@ pub fn pieces(pieces: &[Piece], home: &Home, close: bool) -> Dressed {
     if home.age > 0.0 {
         let coat = |at| *coat(coats, at);
         let put = |number, bit: &Mesh| add(&mut m, number, bit);
-        fine::shapes(pieces, &openings, &standing, &crowd, home, coat, close, put);
+        let walls = Walls {
+            pieces,
+            openings: &openings,
+            all: &standing,
+            crowd: &crowd,
+            home,
+        };
+        fine::shapes(&walls, coat, close, put);
     }
     Dressed {
         fine: start..m.triangle_count() as u32,
@@ -410,20 +417,22 @@ fn sheet(piece: &Piece) -> Option<Vec3> {
     (hi - lo < 0.35).then_some(face)
 }
 
+/// How far a point is from a wing.
+fn gap(c: &Coat, at: Vec3) -> f32 {
+    let away = |i: usize, p: f32| (c.min[i] - p).max(p - c.max[i]).max(0.0);
+    away(0, at.x).hypot(away(1, at.z))
+}
+
 /// The coat of the wing that a point belongs to.
-fn coat(coats: &[Coat], at: Vec3) -> &Coat {
-    let gap = |c: &Coat| {
-        let away = |i: usize, p: f32| (c.min[i] - p).max(p - c.max[i]).max(0.0);
-        away(0, at.x).hypot(away(1, at.z))
-    };
+pub fn coat(coats: &[Coat], at: Vec3) -> &Coat {
     coats
         .iter()
-        .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        .min_by(|a, b| gap(a, at).total_cmp(&gap(b, at)))
         .expect("there is always a coat")
 }
 
 /// Whether a face at `p` looks out of the wing.
-fn outside(coat: &Coat, p: Vec3, n: Vec3) -> bool {
+pub fn outside(coat: &Coat, p: Vec3, n: Vec3) -> bool {
     let (i, side) = if n.x.abs() > n.z.abs() {
         (0, n.x)
     } else {
@@ -522,7 +531,7 @@ fn broken(material: PieceMaterial, along: Grain) -> Surface {
     }
 }
 
-fn set_number(m: &mut Mesh, from: usize, number: usize) {
+pub fn set_number(m: &mut Mesh, from: usize, number: usize) {
     for v in &mut m.vertices[from..] {
         v.info[1] = number as u8;
         v.info[3] = (number >> 8) as u8;
