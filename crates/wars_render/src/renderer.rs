@@ -304,6 +304,11 @@ struct Rest {
 /// Small shapes of your own house stand out in full up to the first distance and are gone at the
 /// second, in metres.
 const FINE: [f32; 2] = [6.0, 9.0];
+/// Shares of a house that still stand. Below the first it has no small shapes, from the second on it
+/// has all.
+const RUBBLE: [f32; 2] = [0.5, 0.75];
+/// Triangles of torn edges, for your own house and for the one that is always far away.
+const TORN: [usize; 2] = [16_000, 11_000];
 
 /// Work that is spread over the frames after the first one.
 enum Stage {
@@ -1035,9 +1040,13 @@ impl Renderer {
                     } else {
                         [60.0, 80.0]
                     };
-                    later.piece.set(gl, "u_grow", &[near, far, self.grown, 0.0]);
+                    // Rubble does without them. They shrink while the house comes down.
+                    let whole = ((house.stands - RUBBLE[0]) / (RUBBLE[1] - RUBBLE[0])).min(1.0);
+                    let grown = self.grown.min(whole);
+                    later.piece.set(gl, "u_grow", &[near, far, grown, 0.0]);
                     let place = Mat4::from_rotation_translation(site.turn(), Vec3::Z * site.middle);
-                    for range in house.fine.near(&(camera * place), eye, far) {
+                    let near = house.fine.near(&(camera * place), eye, far);
+                    for range in near.into_iter().filter(|_| grown > 0.0) {
                         self.stats.add((1, range.len() as u32));
                         house.model.draw_range(gl, range);
                     }
@@ -1356,7 +1365,7 @@ impl House {
         let (own, furniture) = standing.split_at(pieces.len());
         house.move_to(gl, own, furniture);
         if home.age > 0.0 {
-            house.torn.1 = Torn::new(pieces);
+            house.torn.1 = Torn::new(pieces, TORN[usize::from(site.middle <= 0.0)]);
         }
         Ok(house)
     }

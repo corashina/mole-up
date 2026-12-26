@@ -18,8 +18,6 @@ use crate::trim::{Crowd, Openings, Standing};
 
 /// Two pieces are apart when one moved this much farther than the other, in metres.
 const APART: f32 = 0.05;
-/// So many triangles of one house at once.
-const MOST: usize = 30_000;
 /// Shapes stay so far below the faces of the piece that hides them.
 const BELOW: f32 = 0.012;
 
@@ -32,6 +30,8 @@ pub struct Torn {
     /// Whether each edge shows now.
     open: Vec<bool>,
     work: Option<Box<Work>>,
+    /// So many triangles at once.
+    most: usize,
 }
 
 /// What is still to do.
@@ -64,8 +64,8 @@ struct Side {
 }
 
 impl Torn {
-    /// For a house of these pieces. [`Self::step`] does the work.
-    pub fn new(pieces: Vec<Piece>) -> Self {
+    /// For a house of these pieces, with up to `most` triangles. [`Self::step`] does the work.
+    pub fn new(pieces: Vec<Piece>, most: usize) -> Self {
         let work = Work {
             standing: Standing::all(&pieces),
             openings: Openings::find(&pieces),
@@ -75,6 +75,7 @@ impl Torn {
         };
         Self {
             work: Some(Box::new(work)),
+            most,
             ..Self::default()
         }
     }
@@ -183,7 +184,7 @@ impl Torn {
                 .collect();
             // What still stands comes first, because it shows most.
             all.sort_by_key(|edge| moved(edge.piece).length_squared() > 0.25);
-            let mut left = MOST * 3;
+            let mut left = self.most * 3;
             let mut out = Vec::new();
             for edge in all {
                 if edge.indices.len() > left {
