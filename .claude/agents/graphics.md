@@ -6,6 +6,7 @@ skills:
   - shader-programming
   - game-visuals
   - create-game-assets
+  - environment-art
   - performance-optimization
 ---
 
