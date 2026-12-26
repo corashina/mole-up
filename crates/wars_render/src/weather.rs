@@ -1,14 +1,12 @@
-//! Rain, snow, fog and the storms that somebody orders. [`wars_art::weather`] and
+//! Clouds, rain and tornadoes that somebody orders. [`wars_art::weather`] and
 //! [`wars_art::tools::storm`] have the shaders and the model.
 #![expect(unsafe_code, reason = "every WebGL call in glow is unsafe")]
 
 use glam::{Mat4, Quat, Vec3};
 use glow::HasContext;
-use wars_art::home::{Home, Light};
-use wars_art::shader::Mood;
+use wars_art::home::Home;
 use wars_art::tools::storm;
-use wars_art::weather::{DROPS, RINGS, ROOFS, STORM_DROPS};
-use wars_core::Air;
+use wars_art::weather::{DROPS, ROOFS};
 
 use crate::dress::{Piece, PieceKind};
 use crate::gl::Program;
@@ -55,108 +53,6 @@ impl Storm {
 const STORMS: usize = 2;
 /// Radius of the thick rain under a storm, and the height that it falls from, in metres.
 const COLUMN: f32 = 5.6;
-/// Half the width of the box of rain around the eye, in metres. The eye looks into it from the edge.
-const BOX: f32 = 6.0;
-const AHEAD: f32 = 5.0;
-/// How far the strongest wind carries a drop aside while it falls one metre.
-const SLANT: [f32; 2] = [0.34, 0.10];
-/// Leaves and clouds move so much faster in the strongest wind, and leaves so much farther.
-const HURRIES: f32 = 1.6;
-const BENDS: f32 = 1.5;
-/// How much of a warning on the ground shows through the thickest fog.
-const WARNS: f32 = 0.85;
-
-/// The light of a house as the weather leaves it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Look {
-    pub mood: Mood,
-    /// The sky at the top and at the horizon.
-    pub sky: [[f32; 3]; 2],
-    /// Metres from which on the haze begins, and how much the sun colours it.
-    pub haze: [f32; 2],
-    /// For the sky: the colour of the fog and how much there is.
-    pub mist: [f32; 4],
-}
-
-fn bright([r, g, b]: [f32; 3]) -> f32 {
-    0.30 * r + 0.59 * g + 0.11 * b
-}
-
-/// Takes a share of the colour out, and then of the light.
-fn dull(c: [f32; 3], gray: f32, light: f32) -> [f32; 3] {
-    // Clouds are a little blue.
-    let l = bright(c);
-    let to = [l * 0.93, l, l * 1.12];
-    std::array::from_fn(|i| (c[i] + (to[i] - c[i]) * gray) * light)
-}
-
-/// Mixes the weather into the light of a house. Air without weather changes nothing.
-pub fn look(light: &Light, air: &Air) -> Look {
-    let clear = &light.mood;
-    let [top, horizon] = [light.sky_top, light.sky_horizon].map(|c| c.linear());
-    let c = air.clouds;
-    // At night there is little light to lose, and one still has to see.
-    let day = bright(horizon).min(1.0);
-    let gone = (c + 0.45 * air.rain) * (0.35 + 0.65 * day);
-    // Soft, and the same everywhere. It never turns the picture white, and eyes that are used to
-    // the night get less of it.
-    let flash = [0.80, 0.88, 1.0].map(|k| k * air.flash * (0.45 + 0.55 * day));
-    let lit = |c: [f32; 3], much: f32| std::array::from_fn(|i| c[i] + flash[i] * much);
-    let sky = [
-        lit(dull(top, 0.90 * c, 1.0 - 0.40 * gone), 0.10),
-        lit(dull(horizon, 0.80 * c, 1.0 - 0.42 * gone), 0.12),
-    ];
-    let [r, g, b, density] = clear.fog;
-    let far = dull([r, g, b], 0.75 * c, 1.0 - 0.38 * gone);
-    // Fog is pale by day and has a little light of its own at night.
-    let pale = [0.94, 1.0, 1.05].map(|k| k * (0.05 + 0.56 * day));
-    let fog = air.fog;
-    let far = lit(
-        std::array::from_fn(|i| far[i] + (pale[i] - far[i]) * fog),
-        0.10,
-    );
-    let mood = Mood {
-        sun: dull(clear.sun, 0.55 * c, 1.0 - 0.66 * c),
-        sky: lit(dull(clear.sky, 0.45 * c, 1.0 + 0.14 * c), 0.34),
-        ground: lit(dull(clear.ground, 0.45 * c, 1.0 - 0.08 * c), 0.16),
-        fog: [
-            far[0],
-            far[1],
-            far[2],
-            density + 0.062 * fog + 0.006 * air.rain + 0.007 * air.snow,
-        ],
-        ..*clear
-    };
-    // The solid shader brightens the haze at the end. The sky takes it as it comes.
-    let tone = |c: f32| c * (1.0 + c * 0.12) / (1.0 + c * 0.45) * 1.25;
-    Look {
-        mood,
-        sky,
-        haze: [9.0 - 6.5 * fog, 0.16 * (1.0 - 0.85 * c)],
-        mist: [
-            tone(far[0]),
-            tone(far[1]),
-            tone(far[2]),
-            0.97 * fog.sqrt() * fog.min(1.0),
-        ],
-    }
-}
-
-/// How fast the clock of leaves, pollen and clouds goes.
-pub fn hurry(air: &Air) -> f32 {
-    1.0 + HURRIES * air.wind
-}
-
-/// How far leaves swing, against a calm day.
-pub fn bends(air: &Air) -> f32 {
-    1.0 + BENDS * air.wind
-}
-
-/// What the solid shader needs to know about the ground.
-pub fn cover(air: &Air) -> [f32; 4] {
-    [air.wet, air.white, WARNS * air.fog.sqrt(), 0.0]
-}
-
 /// The rooms of a house as a few boxes, and how much of a roof each still has.
 #[derive(Debug, Default)]
 pub struct Shelter {
@@ -262,42 +158,34 @@ pub fn roofs<'a>(all: impl Iterator<Item = &'a Shelter>) -> [[f32; 16]; ROOFS / 
 
 /// One picture for [`fall`].
 pub struct Fall<'a> {
-    pub air: &'a Air,
     pub storms: &'a [Storm],
     pub camera: &'a Mat4,
     pub eye: Vec3,
-    pub forward: Vec3,
     /// What light there is on a drop.
     pub light: Vec3,
     pub roofs: &'a [[f32; 16]; ROOFS / 2],
-    /// Seconds. It goes on at the same speed in every wind.
+    /// Seconds.
     pub clock: f32,
 }
 
-/// The numbers of the last drop, flake, ring, drop of the first storm and drop of the second.
-fn counts(air: &Air, storms: &[Storm]) -> [u32; 5] {
-    let share = |most: u32, k: f32| (most as f32 * k.clamp(0.0, 1.0)).round() as u32;
-    let rain = share(DROPS, air.rain);
-    // Rain that turns into snow does not become more.
-    let snow = share(DROPS, air.snow).min(DROPS - rain);
-    let storm = |i: usize| share(STORM_DROPS, storms.get(i).map_or(0.0, |s| s.rain));
+/// The numbers of the last drop of the first storm and of the second.
+fn counts(storms: &[Storm]) -> [u32; STORMS] {
     let mut end = 0;
-    [rain, snow, share(RINGS, air.rain), storm(0), storm(1)].map(|n| {
-        end += n;
+    std::array::from_fn(|i| {
+        let rain = storms.get(i).map_or(0.0, |s| s.rain.clamp(0.0, 1.0));
+        end += (DROPS as f32 * rain).round() as u32;
         end
     })
 }
 
-/// Draws rain and snow over the finished picture. Returns the number of drops, which are one
+/// Draws the rain over the finished picture. Returns the number of drops, which are one
 /// triangle each. `empty` is a vertex array without buffers.
 pub fn fall(gl: &glow::Context, p: &Program, empty: glow::VertexArray, now: &Fall) -> u32 {
-    let ends = counts(now.air, now.storms);
-    let all = ends[STORMS + 2];
+    let ends = counts(now.storms);
+    let all = ends[STORMS - 1];
     if all == 0 {
         return 0;
     }
-    let slant = SLANT.map(|k| k * now.air.wind);
-    let middle = now.eye + now.forward * Vec3::new(AHEAD, AHEAD * 0.6, AHEAD) + Vec3::Y * 1.0;
     let mut storms = [0.0; 16];
     for (column, storm) in storms.chunks_mut(4).zip(now.storms.iter().take(STORMS)) {
         column.copy_from_slice(&[storm.at[0], storm.at[2], COLUMN, storm::BASE + 0.8]);
@@ -305,9 +193,7 @@ pub fn fall(gl: &glow::Context, p: &Program, empty: glow::VertexArray, now: &Fal
     p.bind(gl, &[]);
     p.set(gl, "u_view_proj", &now.camera.to_cols_array());
     p.set(gl, "u_eye", &now.eye.extend(now.clock).to_array());
-    p.set(gl, "u_box", &middle.extend(BOX).to_array());
-    p.set(gl, "u_ends", &[0, 1, 2, 3].map(|i| ends[i] as f32));
-    p.set(gl, "u_lean", &[slant[0], slant[1], 0.0, 0.0]);
+    p.set(gl, "u_ends", &[ends[0] as f32, 0.0, 0.0, 0.0]);
     p.set(gl, "u_storms", &storms);
     p.set(gl, "u_roofs", now.roofs.as_flattened());
     p.set(gl, "u_light", &now.light.to_array());
@@ -333,36 +219,6 @@ mod tests {
     use std::f32::consts::PI;
     use wars_art::home::Room;
     use wars_art::palette::PLASTER;
-    use wars_core::{Climate, Weather};
-
-    #[test]
-    fn a_clear_day_looks_as_it_did_without_weather() {
-        let (light, air) = (Light::default(), Air::default());
-        let look = look(&light, &air);
-        assert_eq!(look.mood, light.mood);
-        let sky = [light.sky_top, light.sky_horizon].map(|c| c.linear());
-        assert_eq!(look.sky, sky);
-        assert_eq!((look.haze, look.mist[3]), ([9.0, 0.16], 0.0));
-        assert_eq!((hurry(&air), bends(&air)), (1.0, 1.0));
-        assert_eq!(cover(&air), [0.0; 4]);
-        assert_eq!(counts(&air, &[]), [0; 5]);
-    }
-
-    #[test]
-    fn a_flash_is_a_soft_brightening() {
-        for weather in Weather::ALL {
-            let air = Climate::of(weather, 1).air();
-            let at = |flash| look(&Light::default(), &Air { flash, ..air });
-            let (dark, lit) = (at(0.0), at(1.0));
-            for (a, b) in [
-                (bright(dark.sky[0]), bright(lit.sky[0])),
-                (bright(dark.sky[1]), bright(lit.sky[1])),
-                (bright(dark.mood.sky), bright(lit.mood.sky)),
-            ] {
-                assert!(b > a && b - a < 0.35, "{weather:?}: {a} to {b}");
-            }
-        }
-    }
 
     const STORM: Storm = Storm {
         at: [0.0, 0.0, -12.0],
@@ -373,13 +229,8 @@ mod tests {
     };
 
     #[test]
-    fn the_worst_weather_stays_within_its_share_of_the_picture() {
-        let worst = Air {
-            rain: 1.0,
-            snow: 1.0,
-            ..Air::default()
-        };
-        let drops = counts(&worst, &[STORM, STORM])[4];
+    fn two_storms_stay_within_its_share_of_the_picture() {
+        let drops = counts(&[STORM, STORM])[1];
         let all = drops as usize + 2 * storm::build().triangle_count();
         println!("{drops} drops, {all} triangles with two storms");
         assert!(all <= 3_000, "{all}");

@@ -40,8 +40,8 @@ button:focus-visible{outline:3px solid #2f9fe0;outline-offset:3px}
 import init, { Viewer } from "./wars_art_viewer.js";
 {
   const $ = (id) => document.getElementById(id), canvas = $("view"), msg = $("msg");
-  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "Everybody", family: "Your family", hands: "Your hands", garden: "Your garden", room: "Your room", storm: "Weather" };
-  const skies = { plain: "No weather", sunny: "Sunny", cloudy: "Cloudy", windy: "Windy", rain: "Rain", fog: "Fog", snow: "Snow", thunder: "Thunder", theirs: "Storm over theirs", yours: "Storm over yours" };
+  const scenes = { fight: "Both houses", tools: "Tools", arms: "Cannon and laser", yard: "Garden tools", home: "Things from the house", calls: "Who comes by phone", animals: "Animals", neighbour: "Neighbour", lineup: "Everybody", family: "Your family", hands: "Your hands", garden: "Your garden", room: "Your room", storm: "Storms" };
+  const skies = { theirs: "Storm over theirs", yours: "Storm over yours" };
   const tools = { shoot: "Shoot", plane: "Call the plane", break: "Break the catapult", repair: "Nail planks on", corner: "Dig under a corner", both: "Dig under both houses", rebuild: "Rebuild" };
   const moves = { idle: "Idle", walk: "Walk", run: "Run", aim: "Aim", throw: "Throw", phone: "Phone", hammer: "Hammer", operate: "Work the catapult", hide: "Hide", gloat: "Gloat", fall: "Fall over", blast: "Blow up", alert: "Fists up", point: "Point" };
   const holds = { rock: "Rock", gnome: "Gnome", ball: "Bowling ball", pan: "Frying pan", hose: "Hose", blower: "Leaf blower", vacuum: "Vacuum cleaner", phone: "Phone", plank: "Plank", hammer: "Hammer" };
@@ -68,7 +68,7 @@ import init, { Viewer } from "./wars_art_viewer.js";
     };
     const all = Object.entries(scenes).map(([k, l]) => [k, button($("scenes"), l, () => show(k))]);
     const acts = Object.entries({ ...tools, ...moves, ...beasts, ...holds, ...skies }).map(([k, l]) => [k, button($("acts"), l, () => act(k))]);
-    const act = (k) => k === "rebuild" ? v.rebuild() : k === "theirs" || k === "yours" ? v.storm(k === "yours", 0) : k in skies ? v.weather(k) : v.act(k);
+    const act = (k) => k === "rebuild" ? v.rebuild() : k in skies ? v.storm(k === "yours", 0) : v.act(k);
     const who = people.map((l, i) => button($("people"), l, () => invite(i)));
     const invite = (i) => {
       v.invite(i);

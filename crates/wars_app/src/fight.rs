@@ -15,7 +15,7 @@ use wars_tools::{
 use wars_render::Kind;
 
 use crate::{
-    Dust, Family, Helper, Intent, Sky, neighbours, obstacles, opening::Cue, truce::Truce, tumble,
+    Dust, Family, Helper, Intent, neighbours, obstacles, opening::Cue, truce::Truce, tumble,
 };
 
 /// Coins for a whole house. They come in with the damage.
@@ -134,7 +134,6 @@ pub struct Fight {
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
     dust: Dust,
-    sky: Sky,
     purses: [Purse; 2],
     jobs: Vec<Job>,
     targets: Vec<Vector>,
@@ -193,7 +192,6 @@ impl Fight {
             rival,
             family: Family::new(yours, seed),
             dust: Dust::new(&sim),
-            sky: Sky::new(seed),
             purses: [Purse::default(); 2],
             jobs: Vec::new(),
             targets: Vec::new(),
@@ -351,7 +349,6 @@ impl Fight {
             self.since_throw = 0.0;
         }
         self.dust.step(&self.sim, used, self.tools.clouds());
-        self.sky.step(&self.tools);
         self.count();
     }
 
@@ -664,15 +661,6 @@ impl Fight {
 
     pub fn dust_mut(&mut self) -> &mut Dust {
         &mut self.dust
-    }
-
-    #[must_use]
-    pub fn sky(&self) -> &Sky {
-        &self.sky
-    }
-
-    pub fn sky_mut(&mut self) -> &mut Sky {
-        &mut self.sky
     }
 
     #[must_use]

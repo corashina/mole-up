@@ -174,7 +174,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
-| Weather: overcast, rain, snow, fog, wind, wet and white ground | `weather.rs`, `shader.rs`, `wars_render/src/weather.rs` | yes |
+| Rain, bolts and tornadoes over one house, only from weapons. The sky itself never changes in a fight | `weather.rs`, `tools/storm.rs`, `wars_render/src/weather.rs` | yes |
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
 | God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
 

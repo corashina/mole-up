@@ -166,8 +166,6 @@ impl Playing {
         let tools = before.is_none().then(|| fight.tools());
         self.sound
             .step(fight.sim(), tools, events, neighbour, director);
-        let sky = fight.sky();
-        self.sound.weather(sky.air(), sky.thunders(), director);
         if let (None, Some((winner, _))) = (before, fight.winner()) {
             let voice = self.sound.person.voice();
             director.event(Heard::Fight(match winner {

@@ -518,7 +518,6 @@ impl Fight {
                 hold,
                 ..Hands::default()
             }),
-            air: self.sky.air(),
             storms: &self.sky.storms(),
         })
     }

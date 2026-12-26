@@ -1,4 +1,4 @@
-//! Weather: rain, wind and thunder far away, and the storm that somebody orders by phone.
+//! Bad weather that somebody orders by phone: rain, thunder and a tornado.
 
 use super::fight::{bubble, mode, whoosh};
 use super::loops::{add, air, turning};
@@ -54,23 +54,6 @@ pub fn rain(rng: &mut Rng) -> Vec<f32> {
     b
 }
 
-/// Wind around the corners of a house. Its gusts come from the director, because in a loop this
-/// short they would repeat. Loops.
-pub fn wind(rng: &mut Rng) -> Vec<f32> {
-    const LENGTH: f32 = 3.0;
-    let mut b = swirl(rng, LENGTH, 0.8, |k| {
-        let turn = TAU * k;
-        (430.0 * (1.0 + 0.2 * turn.sin()), 1.0 + 0.12 * turn.cos())
-    });
-    let howl = swirl(rng, LENGTH, 7.0, |k| {
-        let turn = TAU * k;
-        let bend = 0.12 * (turn + 1.0).sin() + 0.06 * (2.0 * turn).sin();
-        (640.0 * (1.0 + bend), 1.0)
-    });
-    add(&mut b, &howl, 0.9);
-    b
-}
-
 /// Adds thunder: noise that gets darker and rolls on in bumps. Each bump is its start, its length
 /// in seconds and its loudness.
 fn roll(target: &mut [f32], rng: &mut Rng, bright: f32, fades: f32, bumps: &[(f32, f32, f32)]) {
@@ -88,20 +71,6 @@ fn roll(target: &mut [f32], rng: &mut Rng, bright: f32, fades: f32, bumps: &[(f3
         let noise = rng.noise();
         *s += (low.tick(noise) * 1.6 + body.tick(noise) * 0.7) * loud;
     }
-}
-
-/// Thunder far away: a soft, low roll, and a different one each time.
-pub fn thunder_far(rng: &mut Rng) -> Vec<f32> {
-    let mut b = silence(2.8);
-    let mut bumps = [(0.0, 1.1, 0.7); 5];
-    let mut at = 0.0;
-    for bump in &mut bumps[1..] {
-        at += rng.range(0.16, 0.5);
-        *bump = (at, rng.range(0.7, 1.5), rng.range(0.4, 1.0));
-    }
-    roll(&mut b, rng, 420.0, 1.2, &bumps);
-    fade_out(&mut b, 0.7);
-    b
 }
 
 /// The dark cloud over a house clears its throat: "grrrRRRUMble". Everybody knows what comes next.

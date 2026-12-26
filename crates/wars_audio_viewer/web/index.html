@@ -71,8 +71,6 @@ input[type=range]{width:100%;height:44px;accent-color:var(--red)}
   <h2>The other 24 tools and shields</h2><p>Each button plays the tool as it will sound in a fight: first the warning, then the attack.</p>
   <div class="row" role="group" aria-label="Who uses the tool"><button data-who="1" aria-pressed="true">The neighbour uses it</button><button data-who="0" aria-pressed="false">You use it</button></div>
   <div class="row" id="new"></div>
-  <h2 class="next">The weather</h2><p>It goes on in the background until you choose something else. Every warning has to stay clear in it.</p>
-  <div class="row" id="weather"></div>
   <h2 class="next">The ten neighbours</h2><p>Each one has a pitch and a line of their own, without words. The neighbour you choose keeps talking in the rest of this page.</p>
   <div class="row" id="persons"></div>
 </section>
@@ -240,7 +238,6 @@ const NEW = [
     at(w, [[17, () => hits("Tornado touches the ground", o * 3, .5, 9)], [20, () => crack(w, a, t.side, t.room)], [26, () => mk(w, a, "Storm goes away", o * 11.4, 1)]]);
   }],
 ];
-const WEATHER = [["Calm", 0, 0], ["Rain", .7, .1], ["Rain, heard indoors", .7, .1, "in"], ["Wind", 0, 1], ["Rain and wind", 1, .6]];
 const PERSONS = [["Homeowner", 1], ["Camper", 1.15], ["Pensioner", .92], ["Dog owner", 1.3], ["Surfer", 1.07], ["Gardener", .96], ["TV fan", 1.22], ["Farmer", .81], ["Millionaire", .87], ["Pest controller", .76]];
 
 // A fight in 75 seconds: [time, action].
@@ -364,13 +361,6 @@ $("sides").innerHTML = card(0, "You", "Click a wall, a window or a roof in the p
   + card(1, "Your neighbour", "Listen with your eyes closed: can you tell from the shout whether the catapult or the plane comes next?", [["grumble", "Grumbles"], ["laugh", "Laughs"], ["angry", "Is angry"], ["startled", "Sees it coming"], ["despair", "Has lost a room"], ["beaten", "Gives up"]]);
 $("sides").onclick = (e) => { const b = e.target.closest("[data-do]"); if (b && !w.script) act(+b.dataset.by, b.dataset.do); else if (b) say("Stop the fight first, then you can try things yourself."); };
 $("new").innerHTML = NEW.map(([key, title]) => `<button data-new="${key}">${title}</button>`).join("");
-$("weather").innerHTML = WEATHER.map(([name], i) => `<button data-weather="${i}" aria-pressed="${!i}">${name}</button>`).join("") + `<button data-thunder>Thunder far away</button>`;
-$("weather").onclick = (e) => {
-  const b = e.target.closest("button"); if (!b) return; wake();
-  if ("thunder" in b.dataset) return void audio.event("thunder", "", 0, 0, 0, 1);
-  const [, rain, wind, where = "out"] = WEATHER[b.dataset.weather]; audio.event("weather", where, rain, wind, 0, 1);
-  $("weather").querySelectorAll("[data-weather]").forEach((other) => other.setAttribute("aria-pressed", other === b));
-};
 $("persons").innerHTML = PERSONS.map(([name], i) => `<button data-person="${i}" aria-pressed="${i === 2}">${name}</button>`).join("");
 let user = 1;
 $("more").onclick = (e) => {
