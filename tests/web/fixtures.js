@@ -135,6 +135,16 @@ export const steadyFrames = (page) =>
   });
 
 /**
+ * For `test.use` in a file whose tests all have `steadyFrames`. The next frame then starts at once and
+ * does not wait for the next picture of a screen, so a fight takes less time. The work in a frame
+ * stays the same. In other tests the many frames only keep the processor from the game.
+ */
+export const NO_FRAME_LIMIT = {
+  launchOptions: ({ launchOptions }, use) =>
+    use({ ...launchOptions, args: [...launchOptions.args, "--disable-frame-rate-limit", "--disable-gpu-vsync"] }),
+};
+
+/**
  * Runs a fight as fast as the machine can, until somebody has won. Each frame claims to be so long
  * that the game takes as many steps as it does at most. Only for tests that measure no time.
  */

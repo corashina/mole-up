@@ -23,17 +23,8 @@ export default defineConfig({
       name: "chromium",
       use: {
         browserName: "chromium",
-        launchOptions: {
-          args: [
-            // Chromium draws WebGL2 on the processor.
-            "--use-angle=swiftshader",
-            "--enable-unsafe-swiftshader",
-            // The next frame starts at once, not with the next picture of a screen. A test with
-            // `steadyFrames` then plays a fight in half the time. The work in a frame stays the same.
-            "--disable-frame-rate-limit",
-            "--disable-gpu-vsync",
-          ],
-        },
+        // Chromium draws WebGL2 on the processor.
+        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
       },
     },
     // The other browsers play the game. Only Chromium can measure the speed limits.

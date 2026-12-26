@@ -1,4 +1,6 @@
-import { FIRST, PROGRESS, attack, checkFrameWork, expect, startFight, startTiming, state, steadyFrames, test } from "./fixtures.js";
+import { FIRST, NO_FRAME_LIMIT, PROGRESS, attack, checkFrameWork, expect, startFight, startTiming, state, steadyFrames, test } from "./fixtures.js";
+
+test.use(NO_FRAME_LIMIT);
 
 test("a player who throws rocks and calls planes wins, and the win is saved", async ({ page }) => {
   test.setTimeout(900_000);
