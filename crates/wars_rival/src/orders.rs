@@ -176,6 +176,12 @@ impl Rival {
             self.command = Some(Command::Attack { tool, at });
             return Some(self.task(Wish::Use(item), stand, at, scene));
         }
+        if item.is_none()
+            && let Some(decoy) = self.fooled(scene)
+        {
+            let stand = self.place_for(Weapon::Rocks, decoy, world);
+            return Some(self.task(Wish::RockAtHouse, stand, decoy, scene));
+        }
         let far = |target: &Vec3| target.distance(at);
         let targets = scene.targets.iter().copied();
         let nearest = targets.min_by(|a, b| far(a).total_cmp(&far(b)));
