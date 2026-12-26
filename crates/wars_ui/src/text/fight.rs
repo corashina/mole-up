@@ -159,6 +159,8 @@ pub fn prompt(prompt: Prompt) -> Cow<'static, str> {
         Prompt::NailPlanks => "Hold to nail planks",
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
+        Prompt::TakeUp(Item::CardboardHouse) => "Take the cardboard house down",
+        Prompt::TakeUp(_) => "Roll the rug up",
         Prompt::Take(thing) => {
             return format!("Take the {}", haul(thing)).into();
         }
@@ -202,6 +204,9 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Storm => "Tornado",
         Item::Trampoline => "Trampoline",
         Item::PaintBalloon => "Paint balloon",
+        Item::ButterflyNet => "Butterfly net",
+        Item::Rug => "Rug",
+        Item::CardboardHouse => "Cardboard house",
         Item::Thundercloud => "Lightning",
         Item::Hail => "Hail",
         Item::Cyclone => "Cyclone",
@@ -259,6 +264,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "No wooden wall there, and no planks.",
+        Refusal::NoRoom => "No room there. Find free lawn, away from your house.",
         Refusal::NothingForFamily => {
             "Nothing to do there. Look at their house, or at your own things."
         }

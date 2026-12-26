@@ -32,6 +32,7 @@ mod house;
 mod intent;
 mod kit;
 mod load;
+mod mover;
 mod paint;
 mod phone;
 mod repair;
@@ -56,6 +57,7 @@ pub use kit::{
     Control, Item, Kit, MACHINES, MOST_ITEMS, PLACES, SHIELDS, Tuning, USUAL_ITEMS, Way,
 };
 pub use load::{Load, Size};
+pub use mover::{Fate, Mover, Moving};
 pub use paint::Paint;
 pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};

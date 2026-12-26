@@ -210,8 +210,9 @@ fn shot(from: Vec3, target: Vec3) -> Option<[f32; 2]> {
     let speed = libm::sqrtf(GRAVITY * far * far / (2.0 * cos * cos * below));
     let [slow, fast] = SPEED;
     let power = (speed - slow) / (fast - slow);
-    // A little more or less than it can do still lands close by.
-    (-0.01..=1.01)
+    // A little more or less than it can do still lands close by. A cardboard house can stand nearer
+    // than any wall, and is high enough for that.
+    (-0.12..=1.01)
         .contains(&power)
         .then(|| [libm::atan2f(way.x, -way.z), power.clamp(0.0, 1.0)])
 }

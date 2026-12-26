@@ -188,6 +188,7 @@ impl Fight {
             self.tools.step(&self.people, &[], &Houses(&self.sim));
             for order in self.tools.orders() {
                 match *order {
+                    Order::Take { id } => self.sim.take(id),
                     Order::Return {
                         id,
                         owner,

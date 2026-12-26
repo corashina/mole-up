@@ -22,8 +22,8 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Body, Context, Gadget, Input, Item, Load, Loot, Model, Moment, Part, Readiness, Refusal, STEP,
-    Threat, over,
+    Body, Context, Fate, Gadget, Input, Item, Load, Loot, Model, Moment, Mover, Moving, Part,
+    Person, Readiness, Refusal, STEP, Threat, mover::Toss, over,
 };
 
 /// How high they jump over the fence, and how far before and behind it they are in the air, in
@@ -34,6 +34,8 @@ const LEAP: f32 = 1.6;
 const FRIGHT: f32 = 1.6;
 /// They stand still for a moment when something scares them, in seconds.
 const STARTLED: f32 = 0.6;
+/// They turn this fast in the air after a rug threw them, in radians per second.
+const TUMBLES: f32 = 9.0;
 /// They appear this far in front of the person who lets them go, in metres.
 const AHEAD: f32 = 1.0;
 /// Animals within this many metres leave when a room creaks, seen from above.
@@ -124,6 +126,10 @@ struct Pack {
     /// The bees are around somebody.
     around: bool,
     gone: bool,
+    /// How it moved in the last step, in metres per second.
+    velocity: Vec3,
+    /// A rug has thrown them over the fence.
+    toss: Option<Toss>,
 }
 
 /// The tool of one person: one kind of animal, out or at home.
@@ -205,8 +211,34 @@ impl Animals {
             count: 0,
             around: false,
             gone: false,
+            velocity: Vec3::ZERO,
+            toss: None,
         });
         Ok(())
+    }
+
+    /// Lets bees go that somebody has caught. They fly to where the other person is.
+    pub fn release(&mut self, from: Vec3, foe: &Person, cx: &mut Context) {
+        let goal = foe.eye.with_y(bees::HEIGHT);
+        self.out = Some(Pack {
+            item: Item::Bees,
+            owner: self.owner,
+            id: cx.new_id(),
+            at: from,
+            yaw: heading(goal - from),
+            doing: Doing::Coming,
+            seconds: 0.0,
+            hills: Vec::new(),
+            carries: None,
+            from: from.with_y(bees::HEIGHT),
+            goal,
+            loot: None,
+            count: 0,
+            around: false,
+            gone: false,
+            velocity: Vec3::ZERO,
+            toss: None,
+        });
     }
 
     /// Seconds from coming home until they can go out again.
@@ -234,11 +266,26 @@ impl Gadget for Animals {
             cx.refuse(why);
         }
         let Some(pack) = &mut self.out else { return };
+        if let Some(toss) = &mut pack.toss {
+            pack.at = toss.at();
+            pack.yaw += TUMBLES * STEP;
+            if toss.pass() {
+                pack.toss = None;
+                pack.at.y = 0.0;
+                pack.set(Doing::Fleeing);
+            }
+            dog::drop(pack, cx);
+            return;
+        }
+        let before = pack.at;
         if std::mem::take(&mut self.scared) && pack.can_be_scared() {
             pack.set(Doing::Startled);
             cx.happens(pack.item, Moment::Stopped, pack.at);
         }
-        pack.step(input, cx);
+        if !pack.gone {
+            pack.step(input, cx);
+        }
+        pack.velocity = (pack.at - before) / STEP;
         if pack.gone {
             cx.happens(pack.item, Moment::Ends, pack.at);
             self.out = None;
@@ -267,6 +314,40 @@ impl Gadget for Animals {
                 pack.set(Doing::GoingHome);
             }
         }
+    }
+
+    /// Moles are below the lawn, where nobody gets at them.
+    fn movers(&self, out: &mut Vec<Mover>) {
+        let there = self.out.as_ref().filter(|pack| {
+            pack.item != Item::Moles && !pack.gone && pack.toss.is_none() && pack.can_be_scared()
+        });
+        out.extend(there.map(|pack| {
+            let bees = pack.item == Item::Bees;
+            Mover {
+                id: pack.id,
+                what: if bees { Moving::Bees } else { Moving::Animal },
+                owner: pack.owner,
+                at: pack.at,
+                velocity: pack.velocity,
+                runs: !bees && pack.at.y < 0.5,
+            }
+        }));
+    }
+
+    fn meet(&mut self, id: u32, fate: Fate) -> bool {
+        let Some(pack) = self.out.as_mut().filter(|pack| pack.id == id) else {
+            return false;
+        };
+        match fate {
+            Fate::Thrown { to } => {
+                pack.set(Doing::Startled);
+                pack.toss = Some(Toss::new(pack.at, to));
+            }
+            Fate::Down if pack.item == Item::Bees => pack.set(Doing::Fleeing),
+            Fate::Down => pack.set(Doing::Startled),
+            Fate::Caught => pack.gone = true,
+        }
+        true
     }
 
     fn readiness(&self) -> Readiness {

@@ -32,13 +32,13 @@ fn turn(body: &mut Body, pitch: &mut f32, to: [f32; 2], most: f32) {
 }
 
 /// The boxes in the way of what this person sends. Everything flies past those of its own side.
-fn others(owner: Owner, solids: &[(u32, Solid)]) -> Vec<Solid> {
+pub(crate) fn others(owner: Owner, solids: &[(u32, Solid)]) -> Vec<Solid> {
     let solids = solids.iter().map(|(_, solid)| *solid);
     solids.filter(|solid| solid.owner != owner).collect()
 }
 
 /// The first box on a straight way, and where the way enters it.
-fn first_met(solids: &[Solid], from: Vec3, to: Vec3) -> Option<(Solid, Vec3)> {
+pub(crate) fn first_met(solids: &[Solid], from: Vec3, to: Vec3) -> Option<(Solid, Vec3)> {
     let met = solids
         .iter()
         .filter_map(|solid| Some((*solid, meet(solid, from, to)?)));

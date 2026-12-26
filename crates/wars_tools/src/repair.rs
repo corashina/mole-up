@@ -80,6 +80,8 @@ pub enum Use {
     /// Lets a machine work by itself from now on.
     SwitchOn(Item),
     TakePlanks,
+    /// Takes up something that lies or stands on the lawn, such as the rug.
+    TakeUp(Item),
     /// Takes something from the own house in both arms.
     Take(Parcel),
     /// Puts that into a machine, or down.

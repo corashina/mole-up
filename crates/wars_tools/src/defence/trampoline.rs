@@ -2,11 +2,11 @@
 //! thing above the roof and sends it back over the fence.
 
 use glam::Vec3;
-use wars_core::{GRAVITY, Owner};
+use wars_core::Owner;
 
 use crate::{
     Attack, Body, Context, Cue, Effect, Gadget, Input, Item, Model, Moment, Order, Part, Readiness,
-    Refusal, STEP, Size, Timing, auto::nearest_above, garden::Wait, over,
+    Refusal, STEP, Size, Timing, aim::arc, auto::nearest_above, garden::Wait, over,
 };
 
 /// How far from the feet a thing may come down, measured on the lawn, in metres.
@@ -77,14 +77,6 @@ pub(crate) struct Trampoline {
 fn in_reach(attacks: &[Attack], feet: Vec3) -> impl Iterator<Item = &Attack> {
     let near = move |one: &&Attack| (one.lands - feet).with_y(0.0).length() <= REACH;
     attacks.iter().filter(|one| one.is_steep()).filter(near)
-}
-
-/// The start of a flight from one place to another that is `top` metres high in between.
-fn arc(from: Vec3, to: Vec3, top: f32) -> Vec3 {
-    let up = libm::sqrtf(2.0 * GRAVITY * (top - from.y));
-    let down = libm::sqrtf(2.0 * GRAVITY * (top - to.y));
-    let seconds = (up + down) / GRAVITY;
-    (to - from).with_y(0.0) / seconds + Vec3::Y * up
 }
 
 /// A free place in the own front garden, as close as possible to where the thing comes down.

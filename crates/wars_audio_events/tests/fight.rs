@@ -195,6 +195,7 @@ impl Fight {
                 } => self.sim.undermine(side, corner, from, to),
                 Order::Bite { at, direction } => self.sim.bite(at, direction),
                 Order::Burst { kind, owner, at } => self.sim.burst(Burst { kind, owner, at }),
+                Order::Take { id } => self.sim.take(id),
                 Order::Return {
                     id,
                     owner,

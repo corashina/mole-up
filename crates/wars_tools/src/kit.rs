@@ -96,6 +96,12 @@ pub enum Item {
     Trampoline,
     /// Shows machines and family where to attack.
     PaintBalloon,
+    /// Catches small things that fly, to throw them back.
+    ButterflyNet,
+    /// Pulls the ground away from below what runs over it.
+    Rug,
+    /// Looks like the front of a house, so machines shoot at it.
+    CardboardHouse,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -134,6 +140,9 @@ impl Item {
         Self::Cyclone,
         Self::Trampoline,
         Self::PaintBalloon,
+        Self::ButterflyNet,
+        Self::Rug,
+        Self::CardboardHouse,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -160,6 +169,7 @@ impl Item {
             Self::Mattress | Self::Mirror => Way::Shield,
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
             Self::Trampoline | Self::PaintBalloon => Way::Hand,
+            Self::ButterflyNet | Self::Rug | Self::CardboardHouse => Way::Hand,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -259,6 +269,9 @@ impl Item {
             Self::Cyclone => "cyclone",
             Self::Trampoline => "trampoline",
             Self::PaintBalloon => "paint_balloon",
+            Self::ButterflyNet => "butterfly_net",
+            Self::Rug => "rug",
+            Self::CardboardHouse => "cardboard_house",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -291,6 +304,7 @@ impl Item {
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => 0,
             Self::Storm | Self::Thundercloud | Self::Hail | Self::Cyclone => 0,
             Self::Trampoline | Self::PaintBalloon => 0,
+            Self::ButterflyNet | Self::Rug | Self::CardboardHouse => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -347,6 +361,9 @@ impl Item {
             Self::Cyclone => "Cyclone",
             Self::Trampoline => "Trampoline",
             Self::PaintBalloon => "Paint balloon",
+            Self::ButterflyNet => "Butterfly net",
+            Self::Rug => "Rug",
+            Self::CardboardHouse => "Cardboard house",
             #[cfg(test)]
             Self::Crank => "Crank",
         }

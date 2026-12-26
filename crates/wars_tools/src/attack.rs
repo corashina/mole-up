@@ -126,6 +126,8 @@ struct Known {
 #[derive(Debug, Default)]
 pub(crate) struct Attacks {
     known: Vec<Known>,
+    /// What finds its own way and has paid already, by its number and the side that stopped it.
+    met: Vec<(u32, Owner)>,
     /// What each side has got for its blocks so far.
     pub coins: [u32; 2],
 }
@@ -183,6 +185,26 @@ impl Attacks {
         let before = std::mem::replace(&mut one.paid[by.index()], true);
         let Flyer { load, at, .. } = one.attack.flyer;
         (!before).then(|| self.pay(by, load.size(), perfect, at))
+    }
+
+    /// The same for a [`crate::Mover`] with this number and size.
+    pub fn met(
+        &mut self,
+        by: Owner,
+        (id, size): (u32, Size),
+        perfect: bool,
+        at: Vec3,
+    ) -> Option<Event> {
+        if self.met.contains(&(id, by)) {
+            return None;
+        }
+        self.met.push((id, by));
+        Some(self.pay(by, size, perfect, at))
+    }
+
+    /// Everything in the air, and what rolls after that.
+    pub fn flyers(&self) -> impl Iterator<Item = &Flyer> {
+        self.known.iter().map(|one| &one.attack.flyer)
     }
 
     /// Pays for a block, for as long as the side has not had [`MOST_COINS`].

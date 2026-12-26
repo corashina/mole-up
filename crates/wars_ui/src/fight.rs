@@ -148,6 +148,8 @@ pub enum Prompt {
     NailPlanks,
     HoldUpRoom,
     TakePlanks,
+    /// A tool that lies or stands on the lawn, such as the rug.
+    TakeUp(Item),
     /// Something large that the player carries in both arms from then on.
     Take(Named),
     /// Holds the machine that shoots it.
@@ -169,6 +171,7 @@ impl Prompt {
             | Self::LetGo
             | Self::PutDown
             | Self::TakePlanks
+            | Self::TakeUp(_)
             | Self::Take(_)
             | Self::PutInto(_)
             | Self::DropOrThrow
@@ -212,6 +215,8 @@ pub enum Refusal {
     AnimalsOut,
     AnimalsRest,
     NoWood,
+    /// Something is in the way of what the player wants to put on the lawn.
+    NoRoom,
     /// The family finds nothing to do where the player looks.
     NothingForFamily,
 }
