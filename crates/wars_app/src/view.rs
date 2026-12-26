@@ -503,7 +503,7 @@ fn person(one: Shown, fight: &Fight, blend: f32) -> Person {
             | Weapon::FryingPan
             | Weapon::Hose,
         ) => Action::Aim,
-        Doing::Using(Weapon::Slingshot) | Doing::Loading => Action::Operate,
+        Doing::Using(Weapon::Slingshot) | Doing::Loading | Doing::Blocking => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,
         Doing::Repairing => Action::Repair,
         Doing::Hiding => Action::Hide,
