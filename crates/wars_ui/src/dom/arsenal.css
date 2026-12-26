@@ -76,6 +76,7 @@
   .wars-ui .strip .how { display: none; }
 }
 @container (max-width: 40em) {
-  .wars-ui .bottom { flex-direction: column; align-items: stretch; gap: .5em; }
-  .wars-ui .bottom > .sign { align-self: stretch; }
+  .wars-ui .bottom { flex-wrap: wrap; align-items: stretch; gap: .5em; }
+  .wars-ui .bottom > .strip { flex-basis: 100%; }
+  .wars-ui .bottom > .sign { flex: 1; align-self: stretch; }
 }

@@ -119,17 +119,97 @@ void main() {
         + (texture(u_scene, v_uv + b) + texture(u_scene, v_uv - b)) * 0.0703;
 }";
 
-/// Puts the picture and the small copy together.
+/// Darkens the places close to the eye where things meet, at half the width and height. The result
+/// has the light that is left, and the distance for the blur.
+pub const CORNERS_FRAGMENT: &str = "#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform highp sampler2D u_depth;
+// How wide and high the picture is one metre from the eye, then the nearest and farthest distance.
+uniform vec4 u_lens;
+out vec4 frag;
+
+const int LOOKS = 8;
+// Metres in which something hides light, and from which it fades.
+const float NEAR_BY = 0.5;
+const float GONE = 22.0;
+
+// The middle of the pixel that has the distance, or a flat lawn would shade itself.
+vec3 place(vec2 at) {
+    ivec2 size = textureSize(u_depth, 0);
+    ivec2 own = clamp(ivec2(at * vec2(size)), ivec2(0), size - 1);
+    float d = texelFetch(u_depth, own, 0).r * 2.0 - 1.0;
+    float z = 2.0 * u_lens.z * u_lens.w / (u_lens.w + u_lens.z - d * (u_lens.w - u_lens.z));
+    return vec3(((vec2(own) + 0.5) / vec2(size) - 0.5) * u_lens.xy * z, z);
+}
+
+void main() {
+    vec2 o = 1.0 / vec2(textureSize(u_depth, 0));
+    vec2 own = v_uv + o * 0.5;
+    vec3 p = place(own);
+    // Hands are drawn into the very front of the depth.
+    if (p.z > GONE || p.z < u_lens.z * 1.2) {
+        frag = vec4(1.0);
+        return;
+    }
+    // The way the surface faces, from the closer neighbour on each axis.
+    vec3 a = place(own + vec2(o.x, 0.0)) - p, b = p - place(own - vec2(o.x, 0.0));
+    vec3 c = place(own + vec2(0.0, o.y)) - p, d = p - place(own - vec2(0.0, o.y));
+    vec3 n = normalize(cross(abs(c.z) < abs(d.z) ? c : d, abs(a.z) < abs(b.z) ? a : b));
+    n *= n.z > 0.0 ? -1.0 : 1.0;
+    // Each pixel of a block of 4 x 4 looks elsewhere. The blur puts them together.
+    ivec2 at = ivec2(gl_FragCoord.xy) & 3;
+    float turn = float((at.x * 5 + at.y * 11 + (at.x ^ at.y) * 3) & 15) / 16.0;
+    // Never far across the picture, or a wall beside the eye turns dark.
+    vec2 wide = min(NEAR_BY / p.z, 0.2) / u_lens.xy;
+    float hidden = 0.0;
+    for (int i = 0; i < LOOKS; i++) {
+        float r = (float(i) + turn) / float(LOOKS);
+        float angle = (float(i) + turn) * 2.39996;
+        vec3 to = place(own + vec2(cos(angle), sin(angle)) * r * wide) - p;
+        // The hands are not really where their depth says.
+        float far = p.z + to.z < u_lens.z * 1.2 ? 1.0 : dot(to, to);
+        float up = max(dot(to, n) - 0.004 * p.z, 0.0) * inversesqrt(far + 1e-4);
+        hidden += up * max(1.0 - far / (NEAR_BY * NEAR_BY), 0.0);
+    }
+    hidden = min(hidden / float(LOOKS) * 3.2, 0.8) * smoothstep(GONE, GONE * 0.5, p.z);
+    frag = vec4(1.0 - hidden, 0.0, 0.0, min(p.z / GONE, 1.0));
+}";
+
+/// Takes the grain out of the corners, but not across an edge.
+pub const SMOOTH_FRAGMENT: &str = "#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_scene;
+out vec4 frag;
+void main() {
+    vec2 o = 1.0 / vec2(textureSize(u_scene, 0));
+    vec4 own = texture(u_scene, v_uv);
+    float sum = 0.0, all = 0.0;
+    // Each read takes the mean of four pixels, so four of them cover the whole block.
+    for (int i = 0; i < 4; i++) {
+        vec4 c = texture(u_scene, v_uv + (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.5) * o);
+        float same = 1.0 / (0.004 + abs(c.a - own.a) / (own.a + 0.02));
+        sum += c.r * same;
+        all += same;
+    }
+    frag = vec4(sum / all);
+}";
+
+/// Puts the picture, the corners and the small copy together.
 pub const JOIN_FRAGMENT: &str = "#version 300 es
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_scene;
 uniform sampler2D u_small;
+uniform sampler2D u_corners;
 // Colour of the light in the air, and how strong the glow is.
 uniform vec4 u_beam;
 out vec4 frag;
 void main() {
     vec3 c = texture(u_scene, v_uv).rgb;
+    // Violet, because the shade in the garden is not grey either.
+    c *= mix(vec3(0.20, 0.15, 0.24), vec3(1.0), texture(u_corners, v_uv).r);
     vec4 soft = texture(u_small, v_uv);
     vec3 more = soft.rgb * u_beam.w + u_beam.rgb * soft.a;
     c = 1.0 - (1.0 - c) * (1.0 - min(more, 1.0));
