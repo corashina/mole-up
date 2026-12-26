@@ -3,6 +3,7 @@
 use super::fight::{bubble, mode, whoosh};
 use super::house;
 use super::loops::{Engine, add, air, turning};
+use super::voice::{AH, EH, OO, mumble, syllable};
 use crate::dsp::*;
 use std::f32::consts::TAU;
 
@@ -409,6 +410,54 @@ pub fn water_splashes(rng: &mut Rng) -> Vec<f32> {
         let (at, hz) = (rng.range(0.0, 1.9), rng.range(420.0, 1500.0));
         bubble(&mut b, at, hz, 0.05, rng.range(0.15, 0.5));
     }
+    b
+}
+
+/// Thick paint runs down a wall: "blop, blop ... blop". It starts a moment after the splash, so that
+/// it says one thing more: this one has hit the house.
+pub fn paint_runs(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(1.3);
+    let mut smear = Biquad::band_pass(700.0, 1.2);
+    for (i, s) in b.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        if i % 32 == 0 {
+            smear.set_band_pass(900.0 - 450.0 * t, 1.2);
+        }
+        *s = smear.tick(rng.noise()) * swell(t - 0.08, 0.9) * 0.3;
+    }
+    let mut at = 0.16;
+    for i in 0..7 {
+        let k = i as f32 / 7.0;
+        let hz = rng.range(330.0, 420.0) * (1.5 - 0.6 * k);
+        bubble(&mut b, at, hz, 0.075, 1.0 - 0.6 * k);
+        at += 0.07 + 0.16 * k + rng.range(0.0, 0.03);
+    }
+    b
+}
+
+/// Paint in the face: "pfff-blblblbl-beh!". Played at the pitch of whoever it is.
+pub fn splutters(rng: &mut Rng) -> Vec<f32> {
+    let mut b = silence(0.95);
+    puff(
+        &mut b,
+        rng,
+        0.0,
+        Biquad::band_pass(1700.0, 0.7),
+        0.03,
+        0.12,
+        0.9,
+    );
+    let hz = rng.range(185.0, 205.0);
+    let mut lips = mumble(rng, hz, 1.1, 0.35, &[syllable(0.42, OO, EH, (1.25, 0.95))]);
+    for (i, s) in lips.iter_mut().enumerate() {
+        // Loose lips flap about 22 times a second.
+        let flap = 0.5 - 0.5 * (TAU * 22.0 * i as f32 / SR).cos();
+        *s *= 0.08 + 1.1 * flap;
+    }
+    mix(&mut b, &lips, 0.1, 1.0);
+    let words = [syllable(0.2, EH, AH, (1.35, 0.8))];
+    let beh = mumble(rng, hz, 1.1, 0.2, &words);
+    mix(&mut b, &beh, 0.6, 1.0);
     b
 }
 

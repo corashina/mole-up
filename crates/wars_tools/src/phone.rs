@@ -116,12 +116,15 @@ impl Plane {
     }
 
     /// A rocket scared the pilot: the load falls where the plane is now.
-    pub(crate) fn drop_now(&mut self) {
-        if self.close() && self.left > 0.0 {
+    /// Returns false if it was about to do that anyway.
+    pub(crate) fn drop_now(&mut self) -> bool {
+        let early = self.close() && self.left > STEP;
+        if early {
             self.at = self.position(1.0).with_y(0.0);
             // The next step drops it and looks what is below.
             self.left = STEP;
         }
+        early
     }
 
     /// Whether it has done its work, so that its owner can call the next one.

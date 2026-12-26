@@ -9,7 +9,8 @@ use wars_sim::{
     Vector, Whirl, Who,
 };
 use wars_tools::{
-    Event as Used, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World, Yard,
+    Event as Used, Flyer, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World,
+    Yard,
 };
 
 use wars_render::Kind;
@@ -31,7 +32,7 @@ const EYE: Vector = Vector::new(0.0, 1.6, 0.0);
 const FENCE: f32 = 0.5;
 
 /// The things that fly, as the tools and the simulation call them.
-const LOADS: [(Load, MissileKind); 14] = [
+const LOADS: [(Load, MissileKind); 15] = [
     (Load::Rock, MissileKind::Rock),
     (Load::Stone, MissileKind::Stone),
     (Load::Piano, MissileKind::Piano),
@@ -45,6 +46,7 @@ const LOADS: [(Load, MissileKind); 14] = [
     (Load::Rocket, MissileKind::Rocket),
     (Load::Mower, MissileKind::Mower),
     (Load::TennisBall, MissileKind::TennisBall),
+    (Load::Balloon, MissileKind::Balloon),
     (Load::Hailstone, MissileKind::Hailstone),
 ];
 
@@ -102,6 +104,18 @@ impl World for Houses<'_> {
     fn wood(&self, side: Owner, near: Vector) -> Option<Wall> {
         let (at, out) = self.sim.wooden_wall(side, near)?;
         Some(Wall { at, out })
+    }
+
+    fn flying(&self) -> Vec<Flyer> {
+        let flying = self.sim.flying().iter().filter(|one| one.lies.is_none());
+        let flying = flying.map(|one| Flyer {
+            id: one.id,
+            load: load(one.missile.kind),
+            owner: one.missile.owner,
+            at: one.missile.at,
+            velocity: one.missile.velocity,
+        });
+        flying.collect()
     }
 }
 
@@ -272,9 +286,13 @@ impl Fight {
                     }
                 }
                 Event::Burst { kind, at, .. } if playing => self.tools.went_off(kind, at),
-                Event::Stopped { board, kind, .. } if playing => {
+                Event::Stopped {
+                    id, board, kind, ..
+                } if playing => {
+                    self.tools.shielded(board, id);
                     self.tools.bumped(board, load(kind));
                 }
+                Event::BlownBack { id, owner, .. } if playing => self.tools.blown_back(owner, id),
                 Event::Cracking { at, .. } if playing => self.tools.creaks(at),
                 Event::KnockedOver {
                     who: Who::Neighbour,
@@ -447,6 +465,11 @@ impl Fight {
                     self.purses[from.index()].spent += coins;
                     self.purses[from.other().index()].given += coins;
                 }
+                Order::Return {
+                    id,
+                    owner,
+                    velocity,
+                } => self.sim.send_back(id, owner, velocity),
                 Order::Mud { at, radius } => self.sim.turn_to_mud(at, radius),
                 Order::Hit {
                     at,
@@ -678,7 +701,13 @@ impl Fight {
 
     #[must_use]
     pub fn coins(&self, owner: Owner) -> u32 {
-        self.purses[owner.index()].coins()
+        let given = self.tools.block_coins(owner);
+        let purse = self.purses[owner.index()];
+        Purse {
+            given: purse.given + given,
+            ..purse
+        }
+        .coins()
     }
 
     /// Who has won, if the fight is over, and for how many seconds it has been.

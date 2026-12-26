@@ -1,5 +1,5 @@
 //! Tools for the hand and the garden: gnomes, bowling ball, frying pan, giant slingshot, fireworks,
-//! lawnmower, hose and leaf blower. What lands is heard through the simulation.
+//! lawnmower, hose, leaf blower and paint balloon. What lands is heard through the simulation.
 
 use wars_audio::{Fight, Ground, Line, Sound};
 use wars_core::Owner;
@@ -21,7 +21,10 @@ const NEAR: f32 = 1.5;
 
 pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
     match (item, moment) {
-        (Item::Gnomes | Item::BowlingBall | Item::FryingPan, Moment::Fires) => {
+        (
+            Item::Gnomes | Item::BowlingBall | Item::FryingPan | Item::PaintBalloon,
+            Moment::Fires,
+        ) => {
             let side = side(owner);
             let at = at.into();
             cx.tell(Fight::Throw { side, at });

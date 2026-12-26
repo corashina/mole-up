@@ -141,7 +141,8 @@ pub enum Shape {
     Animal(AnimalKind),
     Catapult,
     Plane,
-    Hands,
+    /// The left one is 0.
+    Hand(usize),
     Phone,
     Plank,
     Hammer,
@@ -149,10 +150,11 @@ pub enum Shape {
 }
 
 impl Shape {
-    const TOOLS: [Self; 6] = [
+    const TOOLS: [Self; 7] = [
         Self::Catapult,
         Self::Plane,
-        Self::Hands,
+        Self::Hand(0),
+        Self::Hand(1),
         Self::Phone,
         Self::Plank,
         Self::Hammer,
@@ -170,7 +172,9 @@ impl Shape {
     fn is_rigid(self) -> bool {
         match self {
             Self::Thing(_) | Self::Phone | Self::Plank | Self::Hammer => true,
-            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hands | Self::Storm(_) => false,
+            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hand(_) | Self::Storm(_) => {
+                false
+            }
         }
     }
 
@@ -178,7 +182,7 @@ impl Shape {
         let mut mesh = match self {
             Self::Thing(kind) => return things::mesh(kind),
             Self::Animal(kind) => return animals::mesh(kind),
-            Self::Hands => return hands::build(),
+            Self::Hand(side) => return hands::build(side),
             Self::Catapult => catapult::build(),
             Self::Plane => plane::build(),
             Self::Phone => phone::build(),
@@ -201,6 +205,16 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    pub fn is_paint(&self) -> bool {
+        self.shape == Shape::Thing(ThingKind::Paint)
+    }
+
+    pub fn shift(&mut self, by: Vec3) {
+        let by = Mat4::from_translation(by);
+        self.joints = self.joints.map(|joint| by * joint);
+        self.ball.0 = by.transform_point3(self.ball.0);
+    }
+
     /// How clearly one sees it, from 1 to 0 where it is lost in the haze. The camera sees only
     /// [`EDGE`] metres far, so something beyond that comes closer and gets smaller by the same
     /// share, which looks the same.
@@ -501,13 +515,20 @@ impl Shed {
             joints,
             ball: (eye.w_axis.truncate(), 1.0),
         };
-        let mut out = vec![near(Shape::Hands, hands::pose(&pair, eye))];
+        let mut out: Vec<Drawn> = [0, 1]
+            .map(|side| near(Shape::Hand(side), hands::pose(&pair, side, eye)))
+            .into();
         let palm = |kind: Option<ThingKind>| {
             kind.map(|kind| (Shape::Thing(kind), hands::held_thing(kind, &pair, eye)))
         };
         let held = match now.hold {
             Hold::Rock { .. } | Hold::Thing { .. } => palm(self.threw),
             Hold::Thrown { since } if since < LET_GO => palm(self.threw),
+            // It is on its way up.
+            Hold::Tool {
+                kind: ThingKind::Trampoline,
+                on,
+            } if on > 0.0 => None,
             Hold::Tool { kind, .. } => {
                 Some((Shape::Thing(kind), hands::held_tool(kind, &pair, eye)))
             }

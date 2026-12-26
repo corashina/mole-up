@@ -5,6 +5,7 @@ mod animals;
 mod arms;
 mod calls;
 mod clouds;
+mod defence;
 mod garden;
 mod house;
 mod storm;
@@ -164,6 +165,7 @@ impl Used {
                 });
                 arms::moment(owner, item, moment, at, cx);
                 calls::moment(owner, item, moment, at, cx);
+                defence::moment(item, moment, at, cx);
                 garden::moment(owner, item, moment, at, cx);
                 house::moment(owner, item, moment, at, cx);
                 animals::moment(owner, item, moment, at, cx);
@@ -176,6 +178,7 @@ impl Used {
                 }
             }
         }
+        defence::blocks(cx);
         let there = cx.tools.animals();
         for owner in Owner::BOTH {
             arms::beam(self, owner, cx);

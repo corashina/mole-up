@@ -15,6 +15,7 @@ use std::rc::Rc;
 use wars_gear::progress::HouseRecord;
 use wars_gear::{FreePlay, Progress, Shop};
 use wars_ui::dom::Ui;
+use wars_ui::fight::left;
 use wars_ui::guide::GuideView;
 use wars_ui::screens::{Ending, HouseCard, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, UiAction};
@@ -52,6 +53,7 @@ struct Preview {
     name: String,
     lag_s: f32,
     last_ms: f64,
+    praised_ms: f64,
 }
 
 /// Starts the preview.
@@ -123,6 +125,7 @@ pub fn start() -> Result<(), JsValue> {
         name: name.to_owned(),
         lag_s: 0.0,
         last_ms: 0.0,
+        praised_ms: 0.0,
     };
     let next = FrameLoop::default();
     let again = next.clone();
@@ -188,6 +191,16 @@ impl Preview {
             if let Some(refusal) = sample.refusal {
                 self.ui.refuse(refusal);
             }
+            if sample.painted {
+                self.ui.paint(1.0);
+            }
+            // Again and again, to have time to look at it.
+            if let Some(coins) = sample.praise
+                && now_ms - self.praised_ms > 1500.0
+            {
+                self.praised_ms = now_ms;
+                self.ui.praise(coins);
+            }
             self.ui.show_guide(&GuideView {
                 tip: sample.tip,
                 ..GuideView::default()
@@ -201,7 +214,7 @@ impl Preview {
             if playing {
                 let [right, up] = self.ui.take_look();
                 world.turn(right, up);
-                for (tool, phone) in [(GameAction::Tool1, false), (GameAction::Tool2, true)] {
+                for (tool, phone) in [(GameAction::Rocks, false), (GameAction::Tool1, true)] {
                     if self.ui.take_pressed(tool) {
                         world.take_out(phone);
                     }
@@ -239,13 +252,15 @@ impl Preview {
         self.ui.show_result(HouseReport {
             house: HOUSE.to_owned(),
             ending,
-            theirs,
-            yours,
+            theirs_left: left(theirs, world::TARGET),
+            yours_left: left(yours, world::TARGET),
             kept: (theirs * 500.0) as u32,
             prize: if ending == Ending::Won { 400 } else { 0 },
             last: self.name == "street",
             news: if ending == Ending::Won {
-                vec!["Dog".to_owned(), "Garden hose".to_owned()]
+                [["dog", "Dog"], ["hose", "Garden hose"]]
+                    .map(|one| one.map(str::to_owned))
+                    .to_vec()
             } else {
                 Vec::new()
             },

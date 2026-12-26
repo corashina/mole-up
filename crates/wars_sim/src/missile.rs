@@ -71,6 +71,8 @@ pub enum MissileKind {
     Rocket,
     Mower,
     TennisBall,
+    /// Full of paint. It bursts at the first touch, breaks nothing and throws nobody over.
+    Balloon,
     /// From a hail cloud.
     Hailstone,
     /// A piece of furniture from one of the houses. See [`crate::Sim::furniture`].
@@ -95,6 +97,7 @@ impl MissileKind {
             Self::Rocket => 0.08,
             Self::Mower => 0.3,
             Self::TennisBall => 0.05,
+            Self::Balloon => 0.12,
             Self::Hailstone => 0.17,
             Self::Furniture(parcel) => f32::from(parcel.radius) / 100.0,
         }
@@ -117,6 +120,7 @@ impl MissileKind {
             Self::Rocket => 1.5,
             Self::Mower => 100.0,
             Self::TennisBall => 0.06,
+            Self::Balloon => 0.5,
             Self::Hailstone => 4.5,
             Self::Furniture(parcel) => f32::from(parcel.kilograms),
         }
@@ -134,6 +138,7 @@ impl MissileKind {
             Self::FlowerPot => BurstKind::Pollen,
             Self::FryingPan => BurstKind::Gong,
             Self::Rocket => BurstKind::Stars,
+            Self::Balloon => BurstKind::Paint,
             Self::Rock
             | Self::Gnome
             | Self::BowlingBall
@@ -146,7 +151,10 @@ impl MissileKind {
 
     /// Whether nothing is left of it after that.
     fn is_gone_then(self) -> bool {
-        matches!(self, Self::Shard | Self::Potato | Self::FlowerPot)
+        matches!(
+            self,
+            Self::Shard | Self::Potato | Self::FlowerPot | Self::Balloon
+        )
     }
 
     /// How far around the place where it lands it throws people into the air, in metres, and how
@@ -313,6 +321,15 @@ impl Flying {
         self.age = 0.0;
     }
 
+    /// Somebody sends it on another way. It goes off again where it lands.
+    pub(crate) fn send(&mut self, owner: Owner, velocity: Vector) {
+        self.missile.owner = owner;
+        self.missile.velocity = velocity;
+        self.age = 0.0;
+        self.spent = false;
+        self.passed = None;
+    }
+
     /// Flies for one step. Returns which of these people it hit, and how.
     pub(crate) fn step(
         &mut self,
@@ -342,6 +359,11 @@ impl Flying {
         self.missile.velocity = velocity;
 
         let hit = self.meets(people, at + way, velocity);
+        if kind == MissileKind::Balloon && hit.is_some() {
+            self.missile.at = at + way;
+            self.go_off();
+            return None;
+        }
         if hit.is_some() && velocity.length() > HARMLESS {
             self.missile.velocity = -velocity * 0.15;
             if kind == MissileKind::Gnome {
@@ -386,6 +408,10 @@ impl Flying {
             // Out of the lawn, so that the next step starts in the air.
             let floor = soil.floor_below(end + Vector::Y);
             self.missile.at.y = end.y.max(floor + kind.radius());
+        }
+        if kind == MissileKind::Balloon {
+            self.go_off();
+            return None;
         }
         let speed = velocity.length();
         if kind == MissileKind::BowlingBall && normal.y > 0.7 {
@@ -436,6 +462,7 @@ impl Flying {
         } = self.missile;
         if velocity.length() > HARMLESS {
             events.push(Event::Stopped {
+                id: self.id,
                 board,
                 kind,
                 owner,

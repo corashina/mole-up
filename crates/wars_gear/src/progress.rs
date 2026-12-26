@@ -44,6 +44,15 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// Somebody who has never played, with coins for their first tools.
+    #[must_use]
+    pub fn new(start_coins: u32) -> Self {
+        Self {
+            money: start_coins,
+            ..Self::default()
+        }
+    }
+
     /// Adds the payout and keeps the better of the old and new result. Call it
     /// once for each fight.
     pub fn finish_house(&mut self, result: HouseResult<'_>) {
@@ -69,7 +78,7 @@ impl Progress {
 impl SaveDocument for Progress {
     const KEY: &'static str = "neighbor-wars.progress";
     const OLD_KEYS: &'static [&'static str] = &["fence-feud.progress"];
-    const VERSION: u64 = 3;
+    const VERSION: u64 = 4;
 
     fn migrate(from: u64, data: Value) -> Option<Value> {
         match from {
@@ -83,6 +92,9 @@ impl SaveDocument for Progress {
                 tools.as_object_mut()?.entry("catapult").or_insert(1.into());
                 Some(data)
             }
+            // Since version 4 the shields need places like every tool. They stay at home if they
+            // would push out something that the player has chosen.
+            3 => Some(shields_at_home(data)),
             _ => None,
         }
     }
@@ -93,6 +105,36 @@ impl SaveDocument for Progress {
         }
         self
     }
+}
+
+/// Leaves those shields at home for which a player of version 3 has no place.
+fn shields_at_home(mut data: Value) -> Value {
+    const PLACES: usize = 10;
+    const SHIELDS: [&str; 2] = ["mattress", "mirror"];
+    const FAMILY: [&str; 2] = ["grandpa", "son"];
+    let owned = |id: &str| data["tools"].get(id).is_some();
+    let mut home: BTreeSet<String> = data["at_home"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| Some(id.as_str()?.to_owned()))
+        .collect();
+    let tools = data["tools"].as_object().into_iter().flatten();
+    let mut along = tools
+        .filter(|(id, _)| !home.contains(*id))
+        .filter(|(id, _)| !SHIELDS.contains(&id.as_str()) && !FAMILY.contains(&id.as_str()))
+        .count();
+    for shield in SHIELDS.into_iter().filter(|id| owned(id)) {
+        if along < PLACES {
+            along += 1;
+        } else {
+            home.insert(shield.to_owned());
+        }
+    }
+    if let Some(data) = data.as_object_mut() {
+        data.insert("at_home".to_owned(), home.into_iter().collect());
+    }
+    data
 }
 
 #[cfg(test)]

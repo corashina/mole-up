@@ -153,8 +153,17 @@ impl Shop {
         self.goods.iter().find(|one| one.id == id)
     }
 
+    /// Whether the player has nothing yet but could buy something, so the shop comes before the
+    /// fight.
+    #[must_use]
+    pub fn first_choice(&self, progress: &Progress) -> bool {
+        let mut offers = self.offers(progress);
+        offers.clone().all(|offer| offer.level == 0)
+            && offers.any(|offer| matches!(offer.state, OfferState::ForSale { .. }))
+    }
+
     /// Everything on the shelves, also what is not for sale yet.
-    pub fn offers<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = Offer<'a>> {
+    pub fn offers<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = Offer<'a>> + Clone {
         self.goods.iter().map(|goods| self.offer(goods, progress))
     }
 
@@ -245,13 +254,15 @@ impl Shop {
     #[must_use]
     pub fn needs_place(&self, goods: &Goods) -> bool {
         match goods.kind {
-            GoodsKind::Shield | GoodsKind::Family => false,
+            GoodsKind::Family => false,
             GoodsKind::Machine => true,
-            GoodsKind::Hand | GoodsKind::Call | GoodsKind::Animal => !self.only_machines,
+            GoodsKind::Hand | GoodsKind::Call | GoodsKind::Animal | GoodsKind::Shield => {
+                !self.only_machines
+            }
         }
     }
 
-    /// What the player has and what needs no place, such as shields.
+    /// What the player has and what needs no place, such as the family.
     pub fn always<'a>(&'a self, progress: &'a Progress) -> impl Iterator<Item = &'a Goods> {
         self.goods
             .iter()
@@ -329,6 +340,8 @@ fn highest(goods: &Goods) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use wars_levels::Role;
+
     use super::*;
     use crate::progress::HouseRecord;
 
@@ -338,6 +351,7 @@ mod tests {
             name: id.to_owned(),
             about: String::new(),
             how: String::new(),
+            role: Role::Attack,
             kind,
             price,
             after,

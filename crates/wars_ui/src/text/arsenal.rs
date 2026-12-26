@@ -1,17 +1,40 @@
-//! The words of the arsenal.
+//! The words about the player's tools, before a fight and during one.
 
-use crate::arsenal::{Cell, CellState, Group};
+use super::{family, fight};
+use crate::arsenal::{Cell, CellState};
 use crate::controls::GameAction;
-use crate::fight::{Place, Readiness};
+use crate::family::Task;
+use crate::fight::{Readiness, ToolValues};
+use wars_levels::{GoodsKind, Role};
 
-/// Above everything that there is, before a fight and during one.
-pub const TITLE: &str = "Your arsenal";
-/// Before the player has looked at a tool.
-pub const LOOK: &str = "Point at a tool to see what it does.";
-/// Next to the button that closes the arsenal.
+/// The window over a fight that waits.
+pub const TITLE: &str = "Tools";
+/// The button that closes it.
 pub const CLOSE: &str = "Back to the fight";
-/// Under [`TITLE`] during a fight.
-pub const WAITING: &str = "The fight waits.";
+/// The screen before a fight.
+pub const READY: &str = "Get ready";
+/// Above the tools that come along.
+pub const ALONG: &str = "You take along";
+/// In free play, above what comes along and has no key.
+pub const ALSO: &str = "Also with you";
+/// Above the tools that stay.
+pub const AT_HOME: &str = "Still at home";
+/// The button for a tool that stays.
+pub const TAKE: &str = "Take along";
+/// The button for a tool that comes along.
+pub const LEAVE: &str = "Leave at home";
+/// Instead of a tool, for a player who has none.
+pub const NO_TOOLS: &str = "Only rocks so far";
+/// Leads a player without tools to the shop, when they can pay for something.
+pub const CHOOSE: &str = "Choose your tools";
+/// Under [`NO_TOOLS`], when they can't.
+pub const EARN_FIRST: &str =
+    "You always have rocks. Damage to their house earns coins for the shop.";
+
+/// Under [`NO_TOOLS`], when the player can pay for something.
+pub fn first_choice(coins: u32) -> String {
+    format!("You have {coins} coins for your first tools. Rocks are always free.")
+}
 
 /// What rocks do.
 pub const ROCKS_ABOUT: &str = "Knock a hole where they hit. They also break machines and shoo animals away. You never run out.";
@@ -46,85 +69,85 @@ fn key_in_a_sentence(key: &str) -> String {
     }
 }
 
-/// Heading of one of the three places.
-pub fn place(place: Place) -> &'static str {
-    match place {
-        Place::Garden => "In your garden",
-        Place::Hand => "In your hand",
-        Place::Call => "On call",
+/// What a tool is for.
+pub fn role(role: Role) -> &'static str {
+    match role {
+        Role::Attack => "Attack",
+        Role::Defence => "Defence",
+        Role::Support => "Support",
     }
 }
 
-/// Under that heading.
-pub fn place_note(place: Place) -> &'static str {
-    match place {
-        Place::Garden => "Walk up to them",
-        Place::Hand => "Throw or hold them",
-        Place::Call => "They come when you point",
-    }
-}
-
-/// In a place without tools.
-pub const NOTHING: &str = "Nothing yet. Look in the shop.";
-/// Before the places for the tools that come along.
-pub const ALONG: &str = "You take along";
-
-/// Name of a kind of tool.
-pub fn group(group: Group) -> &'static str {
-    match group {
-        Group::Hand => "Hand tools",
-        Group::Machines => "Machines",
-        Group::Phone => "By phone",
-        Group::Animals => "Animals",
-        Group::Defence => "Defence",
-        Group::Family => "Family",
+/// What a tool is for, and what its owner has to know before they choose it.
+pub fn line(tool: Role, kind: GoodsKind) -> String {
+    let role = role(tool);
+    match kind {
+        GoodsKind::Machine => format!("{role}, large machine in your garden"),
+        GoodsKind::Shield => format!("{role}, stands in your garden"),
+        GoodsKind::Call => format!("{role}, each call costs coins"),
+        GoodsKind::Hand | GoodsKind::Animal | GoodsKind::Family => role.to_owned(),
     }
 }
 
 /// How many of the places are taken.
 pub fn places(taken: usize, places: usize, only_machines: bool) -> String {
-    let what = if only_machines { "machines" } else { "places" };
-    format!("{taken} of {places} {what}")
+    let what = if only_machines { " large machines" } else { "" };
+    format!("{taken} of {places}{what}")
 }
 
-/// What the player can do with a tool now.
+/// What the player can do with a thing now.
 pub fn state(state: &CellState) -> String {
     match state {
         CellState::Comes => "Comes along".to_owned(),
         CellState::Stays => "Stays at home".to_owned(),
-        CellState::NoRoom => "No room. Leave something else at home first".to_owned(),
+        CellState::NoPlace => "No place left".to_owned(),
+        CellState::NoGarden => "Five large machines at most".to_owned(),
         CellState::Always => "Always comes along".to_owned(),
-        CellState::Fight {
-            readiness: Readiness::Ready | Readiness::Waiting(_),
-            ammo: Some([loads, most]),
-            ..
-        } => format!("{loads} of {most} loads in it"),
-        CellState::Fight {
-            readiness,
-            in_use,
-            too_expensive,
-            ..
-        } => match readiness {
-            Readiness::Broken => "Broken. Repair it first",
-            Readiness::Empty => "Empty",
-            Readiness::Off => "Switched off",
-            Readiness::OnItsWay(seconds) => return format!("On its way, {seconds} s"),
-            Readiness::Ready if *too_expensive => "Not enough coins",
-            Readiness::Ready if *in_use => "In use",
-            Readiness::Waiting(_) => "Still loading",
-            Readiness::Ready => "Ready",
-        }
-        .to_owned(),
+        CellState::Fight(tool) => in_a_fight(tool),
         CellState::Planks(count) => format!("You carry {count}"),
+        CellState::Helps(task) => family::task(*task).to_owned(),
     }
 }
 
-/// Coins for each use.
-pub fn price(coins: u32) -> String {
-    format!("{coins} coins for each call")
+fn in_a_fight(tool: &ToolValues) -> String {
+    let words = match (tool.readiness, tool.ammo) {
+        (Readiness::Broken, _) => "Broken. Repair it first",
+        (Readiness::Off, _) => "Switched off",
+        (Readiness::Empty, Some(ammo)) => return format!("Empty: {}", fight::ammo(ammo)),
+        (Readiness::Empty, None) => "Empty",
+        (Readiness::Ready | Readiness::Waiting(_), Some([loads, most])) => {
+            return format!("{loads} of {most} loads in it");
+        }
+        (Readiness::OnItsWay(seconds), _) => return format!("On its way, {seconds} s"),
+        (Readiness::Waiting(_), None) => "Still loading",
+        (Readiness::Ready, None) if tool.too_expensive => {
+            return format!("Costs {} coins. You don't have enough", tool.price);
+        }
+        (Readiness::Ready, None) if tool.price > 0 => {
+            return format!("Costs {} coins", tool.price);
+        }
+        (Readiness::Ready, None) if tool.in_use => "In your hand",
+        (Readiness::Ready, None) => "Ready",
+    };
+    words.to_owned()
 }
 
-/// A cell, for screen readers.
+/// Whether the player has to do something about it first.
+pub fn is_trouble(state: &CellState) -> bool {
+    match state {
+        CellState::Fight(tool) => match tool.readiness {
+            Readiness::Broken | Readiness::Empty | Readiness::Off => true,
+            Readiness::Ready => tool.too_expensive,
+            Readiness::Waiting(_) | Readiness::OnItsWay(_) => false,
+        },
+        CellState::Planks(count) => *count == 0,
+        CellState::Helps(task) => *task == Task::Down,
+        CellState::NoPlace | CellState::NoGarden => true,
+        CellState::Comes | CellState::Stays | CellState::Always => false,
+    }
+}
+
+/// A thing, for screen readers.
 pub fn cell(cell: &Cell) -> String {
     format!("{}: {}", cell.name, state(&cell.state).to_lowercase())
 }

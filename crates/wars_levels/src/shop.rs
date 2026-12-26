@@ -12,7 +12,7 @@ pub struct Neighbour {
     pub who: String,
     /// Id of the tool they like best. Beating them puts it into the shop.
     pub favourite: String,
-    /// Ids of the tools they take into the fight, at most [`Stock::places`] besides shields. The
+    /// Ids of the tools they take into the fight, at most [`Stock::places`]. The
     /// file may name tools that the game does not have yet.
     #[serde(default)]
     pub brings: Vec<String>,
@@ -24,7 +24,9 @@ pub struct Neighbour {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stock {
-    /// Tools that a player takes into a fight. Rocks and shields need no place.
+    /// Coins of a new player, for a few first tools of their own choice.
+    pub start_coins: u32,
+    /// Tools that a player takes into a fight. Rocks and the family need no place.
     pub places: usize,
     /// How many of them can be machines, because the garden has no more room.
     pub machines: usize,
@@ -44,6 +46,8 @@ pub struct Goods {
     /// What the player does to use it. For a key it holds a
     /// name in braces, such as `{grandpa}`, because players can change the keys.
     pub how: String,
+    /// What it is for. Players see this and not the kind.
+    pub role: Role,
     pub kind: GoodsKind,
     /// 0 for what every player has from the start.
     pub price: u32,
@@ -56,6 +60,21 @@ pub struct Goods {
     pub improvements: Vec<Improvement>,
 }
 
+/// What a tool is for. All tools are one family, and this is the only way in which players see them
+/// sorted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Breaks the other house or the machines there.
+    Attack,
+    /// Stops attacks or sends them back.
+    Defence,
+    /// Helps the own side, or disturbs the neighbour without breaking walls.
+    Support,
+}
+
+/// How a tool is used. Only the rules need it: a machine needs room in the garden, and a call costs
+/// coins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GoodsKind {
@@ -66,9 +85,9 @@ pub enum GoodsKind {
     /// Comes when you phone, for coins in the fight.
     Call,
     Animal,
-    /// Protects the house. Needs none of the places.
+    /// Stands in the garden and protects the house.
     Shield,
-    /// A relative who helps in the fight. Needs none of the places either.
+    /// A relative who helps in the fight. Needs none of the places.
     Family,
 }
 

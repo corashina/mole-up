@@ -142,11 +142,13 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - Whoever aims a machine looks at its back. Put dials, levers and hoses there.
 - Water, wind and beams are one metre long along +Y, to be stretched. They throw no shadow.
 - Tools are home-made. Show what each part was before: bicycle wheels, a washtub, bed springs.
-- `catapult`, `plane` and `hands` have joints. Their `pose` function returns the matrices, as for characters.
+- `catapult`, `plane` and `hands` have joints, and each hand is a model of its own. Their `pose` function returns the matrices, as for characters.
 - The other tools do not have joints. The origin of a load is its middle, because it turns when it falls.
 - A rock in the hand is smaller than in flight. If not, it hides the target.
-- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
-- The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
+- What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm (a pan is held by its handle), `Hold::Tool` is for both hands and has its grip at the origin.
+- Your own hands are natural and lightly cartoon: four fingers and a thumb, real proportions, smooth skin, a watch on the left wrist and rolled sleeves. Keep small things off the skin, because the hands are always near the eye.
+- The skin is one closed surface (`tools/hands/skin.rs`): a coarse cage around the bones, smoothed once at load. A corner near a joint follows two bones (`Vertex::follow`). Its rest pose is half bent, because a joint loses thickness when it bends far from there.
+- A `Grip` in `tools/hands.rs` says how far each finger closes. Look at a new one from the front and from the side: no finger may go through the thing.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
 - Each storm is one model with joints (`tools/storm.rs`, `tools/cyclone.rs`). One must tell the four kinds apart from the other garden by outline and by value: funnel, black heap, pale heap with icicles, spiral with a hole. They must stand out from a bright sky and from the night.
 - The test `models_stay_small` has a triangle limit for each tool.
@@ -167,7 +169,9 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 
 | Part | Where | On a slow PC |
 |---|---|---|
-| Colour and contrast, haze that starts at 9 m and glows towards the sun | `shader.rs`, solid and sky | yes |
+| Colour and contrast, haze that starts at 15 m and glows towards the sun | `shader.rs`, solid and sky | yes |
+| Traced daylight: how much sky each half metre sees, and the sun that things throw back. New after a wall falls | `daylight.rs`, `wars_render/src/daylight.rs` | yes, but it arrives later |
+| How bright the world is, for all houses at once | `BRIGHTNESS` in `shader.rs` | yes |
 | Light from the sunny lawn on what is low, sun through leaves and grass | `shader.rs`, solid | yes |
 | Shade on the lawn around houses and things, baked at load. That of a house fades as the house falls | `yard.rs` | yes |
 | Sky and clouds in glass, metal and enamel | `shader.rs`, solid | yes |
@@ -175,6 +179,8 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
 | Tornado, thundercloud, hail cloud and cyclone over one house, only from weapons, each with its shadow on that house. The sky itself never changes in a fight | `weather.rs`, `tools/storm.rs`, `tools/cyclone.rs`, `wars_render/src/weather.rs` | yes |
+| Dark corners where things meet, up to 22 m away | `finish.rs` | no |
+| Shadows with softer edges the farther a thing is from its shadow | `shader.rs`, solid | no |
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |
 | God rays past roofs and trees, shafts from windows, a glow around lamps, a darker rim | `finish.rs` | no |
 
@@ -183,6 +189,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 
 ## Light in a house
 
+- Daylight comes in only through windows and holes, so a room is darker the farther it is from one. Nothing smaller than half a metre counts. Every place keeps a small share of the light (`DARKEST`), so that nobody gets lost.
 - The highest lamp of a room lights that room only. A box around the room keeps the light off the other side of the wall. The lamp goes out when the piece that holds it falls.
 - So every room needs one thing with `Glow` near its ceiling. `wars_render/src/lamps.rs` finds it.
 - Glass throws no shadow, so the sun falls into the rooms. From inside one sees through the windows. From outside they are painted, because the rooms behind them would cost too much.
@@ -198,7 +205,7 @@ These are ceilings for the whole screen, chosen for a 2018 laptop without a grap
 | Small house / big house | 15,000 / 45,000 triangles, furniture not counted |
 | One piece of furniture | up to 1,200 triangles, a large set such as a laid table more; `wars_homes` tests the limit of each |
 | Character | 4,000 triangles, 16 joints, one draw call |
-| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at a quarter of the width |
+| Textures | made at start-up: one 128 x 128 pattern and 16 layers of 256 x 256 with close-up detail, one 512 x 512 sheet with clouds and cracks, one 160 x 256 shade map of the lawn; one 1024 shadow map and a kept copy of its still parts. The finishing pass needs a picture of its own with four samples, one without, and two at half and two at a quarter of the width, and one for the depth. The daylight is a 3D picture with one texel for each half metre of the plot, up to 20 high |
 | Sprites | 512 in one draw call: 256 for dust and chips, 256 for blasts and what lingers |
 | Downloaded art files | none |
 

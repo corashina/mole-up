@@ -6,8 +6,9 @@ use wars_gear::save::{self, Loaded};
 use wars_gear::{FreePlay, Progress, Shop};
 use wars_guide::Lessons;
 use wars_levels::{Campaign, House, Rules};
-use wars_tools::Kit;
+use wars_tools::{Item, Kit};
 use wars_ui::dom::{LocalStore, Ui};
+use wars_ui::fight::{FightView, left};
 use wars_ui::guide::{GuideView, Tip};
 use wars_ui::screens::{Ending, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, Settings, UiAction};
@@ -28,7 +29,7 @@ pub enum Request {
     Leave,
     /// Take over the settings.
     Settings,
-    /// The player chose this in the arsenal.
+    /// The player chose this among all tools.
     Take(Pick),
 }
 
@@ -57,7 +58,8 @@ impl Menus {
         let shop = career::shop(&campaign);
         ui.fill_shop(shop.clone());
         let free_shop = shop.clone().for_free_play();
-        let progress = ui.load::<Progress>().unwrap_or_default();
+        let progress = ui.load::<Progress>();
+        let progress = progress.unwrap_or_else(|| Progress::new(campaign.stock.start_coins));
         ui.show_progress(&progress, career::house_cards(&campaign, &progress));
         let free: FreePlay = load_quietly();
         ui.show_free_play(&free.player(&free_shop), career::free_cards(&campaign));
@@ -129,14 +131,16 @@ impl Menus {
         self.house.is_some()
     }
 
-    /// Passes the keys and the mouse on, or lets go of them while a menu is open.
-    pub fn steer(&self, controls: &mut Controls, kit: &Kit) {
+    /// Passes the keys and the mouse on, or lets go of them while a menu is open. Returns what
+    /// stands in the garden and was chosen by its key.
+    pub fn steer(&self, controls: &mut Controls, kit: &Kit) -> Option<Item> {
         if self.ui.is_playing() {
             controls.turn(self.ui.take_look());
             controls.read(|action| self.ui.held(action));
-            controls.choose(kit, |action| self.ui.take_pressed(action));
+            controls.choose(kit, |action| self.ui.take_pressed(action))
         } else {
             controls.release_all();
+            None
         }
     }
 
@@ -221,7 +225,7 @@ impl Menus {
                 None
             }
             UiAction::ResetProgress => {
-                self.progress = Progress::default();
+                self.progress = Progress::new(self.campaign.stock.start_coins);
                 self.learnt(&Lessons::default());
                 self.progress_changed();
                 None
@@ -246,10 +250,22 @@ impl Menus {
         if let Some(why) = playing.take_refusal() {
             self.ui.refuse(why);
         }
+        if let Some(coins) = playing.take_praise() {
+            self.ui.praise(coins);
+        }
+        if let Some(seconds) = playing.take_paint() {
+            self.ui.paint(seconds);
+        }
+        if self.ui.explains_tools() {
+            playing.guide.tools_opened();
+        }
         let intent = controls.intent();
         let fight = &playing.fight;
         let display = Display::new(fight, &intent);
-        self.ui.update_fight(&display.view());
+        self.ui.update_fight(&FightView {
+            leads_to: playing.lead.goal(),
+            ..display.view()
+        });
         // Whoever pauses now sees the result at once. The pause menu would let them leave without it.
         if let Some((winner, seconds)) = fight.winner()
             && !self.finished
@@ -269,7 +285,7 @@ impl Menus {
         self.ui.save(lessons);
     }
 
-    /// `way` leads to what the player chose in the arsenal.
+    /// `way` leads to what the player chose among all tools.
     pub fn show_guide(&self, view: &GuideView, way: Option<Tip>) {
         self.ui.lead(way);
         self.ui.show_guide(view);
@@ -286,8 +302,8 @@ impl Menus {
         let mut report = HouseReport {
             house: house.name.clone(),
             ending: if won { Ending::Won } else { Ending::Lost },
-            theirs,
-            yours: fight.damage(Owner::You),
+            theirs_left: left(theirs, fight.win_share()),
+            yours_left: left(fight.damage(Owner::You), fight.win_share()),
             kept: 0,
             prize: 0,
             last: false,
@@ -297,15 +313,22 @@ impl Menus {
             self.ui.show_result(report);
             return;
         }
-        let left = fight.coins(Owner::You);
+        let coins = fight.coins(Owner::You);
         let before = self.progress.clone();
-        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
+        let pay = career::finish(
+            &self.campaign,
+            &mut self.progress,
+            house,
+            theirs,
+            coins,
+            won,
+        );
         let news = self.shop.news(&before, &self.progress);
         report.kept = pay.kept;
         report.prize = pay.prize;
         report.last = career::beat_everybody(&self.campaign, &self.progress)
             && !career::beat_everybody(&self.campaign, &before);
-        report.news = news.map(|one| one.name.clone()).collect();
+        report.news = news.map(|one| [one.id.clone(), one.name.clone()]).collect();
         self.progress_changed();
         self.ui.show_result(report);
     }
