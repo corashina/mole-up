@@ -141,7 +141,8 @@ pub enum Shape {
     Animal(AnimalKind),
     Catapult,
     Plane,
-    Hands,
+    /// The left one is 0.
+    Hand(usize),
     Phone,
     Plank,
     Hammer,
@@ -149,10 +150,11 @@ pub enum Shape {
 }
 
 impl Shape {
-    const TOOLS: [Self; 6] = [
+    const TOOLS: [Self; 7] = [
         Self::Catapult,
         Self::Plane,
-        Self::Hands,
+        Self::Hand(0),
+        Self::Hand(1),
         Self::Phone,
         Self::Plank,
         Self::Hammer,
@@ -170,7 +172,9 @@ impl Shape {
     fn is_rigid(self) -> bool {
         match self {
             Self::Thing(_) | Self::Phone | Self::Plank | Self::Hammer => true,
-            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hands | Self::Storm(_) => false,
+            Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hand(_) | Self::Storm(_) => {
+                false
+            }
         }
     }
 
@@ -178,7 +182,7 @@ impl Shape {
         let mut mesh = match self {
             Self::Thing(kind) => return things::mesh(kind),
             Self::Animal(kind) => return animals::mesh(kind),
-            Self::Hands => return hands::build(),
+            Self::Hand(side) => return hands::build(side),
             Self::Catapult => catapult::build(),
             Self::Plane => plane::build(),
             Self::Phone => phone::build(),
@@ -501,7 +505,9 @@ impl Shed {
             joints,
             ball: (eye.w_axis.truncate(), 1.0),
         };
-        let mut out = vec![near(Shape::Hands, hands::pose(&pair, eye))];
+        let mut out: Vec<Drawn> = [0, 1]
+            .map(|side| near(Shape::Hand(side), hands::pose(&pair, side, eye)))
+            .into();
         let palm = |kind: Option<ThingKind>| {
             kind.map(|kind| (Shape::Thing(kind), hands::held_thing(kind, &pair, eye)))
         };

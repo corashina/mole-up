@@ -18,7 +18,11 @@ pub const LAMPS: usize = 12;
 
 /// Moving parts of a character, or the places of copies of a rigid model that one call draws.
 const JOINTS: &str = "uniform mat4 u_joints[19];
-mat4 joint() { return u_joints[int(a_info.y + 0.5) + gl_InstanceID]; }
+mat4 joint() {
+    mat4 m = u_joints[int(a_info.y + 0.5) + gl_InstanceID];
+    // Skin near a joint follows both bones.
+    return a_normal.w > 0.0 ? m * (1.0 - a_normal.w) + u_joints[int(a_info.w + 0.5)] * a_normal.w : m;
+}
 float crack() { return 0.0; }";
 
 /// House pieces: a texture holds a position and a quaternion for each, so
@@ -412,6 +416,7 @@ void main() {
 const SHADOW_VERTEX: &str = "#version 300 es
 precision highp float;
 layout(location=0) in vec3 a_pos;
+layout(location=1) in vec4 a_normal;
 layout(location=3) in vec4 a_info;
 uniform mat4 u_shadow_proj;
 //JOINT
