@@ -280,7 +280,7 @@ fn fight(
         }
         let at = Owner::BOTH.map(|o| Foe {
             at: rivals[o.index()].view().at,
-            safe: rivals[o.index()].is_safe(),
+            safe: rivals[o.index()].is_safe() || tools.hidden(o),
         });
         let people = Owner::BOTH.map(|owner| {
             let foe = owner.other();
@@ -485,6 +485,28 @@ fn fight(
                 && item.storm().is_some()
             {
                 counts[owner.index()].uses(item.id());
+            }
+            if let Event::Used {
+                owner,
+                item,
+                moment,
+                ..
+            } = *seen
+            {
+                let what = match (item, moment) {
+                    (Item::Barbecue, Moment::Ends) => "golden sausage",
+                    (Item::Barbecue, Moment::Spoils) => "burnt sausage",
+                    (Item::Barbecue, Moment::Stopped) => "grill knocked over",
+                    (Item::RemoteCar, Moment::Works) => "car takes something",
+                    (Item::RemoteCar, Moment::Ends) => "car comes home",
+                    (Item::RemoteCar, Moment::Stopped) => "car is lost",
+                    (Item::PartySpeaker, Moment::Fires) => "party",
+                    (Item::PartySpeaker, Moment::Works) => "beat",
+                    _ => "",
+                };
+                if !what.is_empty() {
+                    counts[owner.index()].uses(what);
+                }
             }
             if let Event::Used {
                 owner,

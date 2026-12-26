@@ -13,6 +13,8 @@ use crate::{Doing, Rival, Scene};
 
 /// They stand this far from the grill, in metres, and on the side of their house.
 const BESIDE: f32 = 1.1;
+/// They go back to the grill when a sausage is this close to golden.
+const CALLS: f32 = 0.6;
 /// The longest that they stay at the grill and at the remote control, in seconds.
 const COOKS: f32 = 12.0;
 const DRIVES: f32 = 45.0;
@@ -56,9 +58,9 @@ impl Rival {
         let like = |item| self.who.likes(item) * f32::from(u8::from(tools.kit(owner).has(item)));
         let grill = like(Item::Barbecue);
         if grill > 0.0 && tools.lies(owner, Item::Barbecue).is_some() {
-            if tools.cooks(owner).is_some() {
-                found.push((Wish::Cook, grill + 0.8));
-            } else if ready(Item::Barbecue) {
+            if self.sausage_calls(scene) {
+                found.push((Wish::Cook, grill + 1.5));
+            } else if tools.cooks(owner).is_none() && ready(Item::Barbecue) {
                 found.push((Wish::Cook, grill + 0.3));
             }
         }
@@ -75,6 +77,13 @@ impl Rival {
             found.push((Wish::Play, party));
         }
         found
+    }
+
+    /// Whether they should be at the grill now, because the sausage is nearly golden.
+    pub(crate) fn sausage_calls(&self, scene: &Scene) -> bool {
+        let cooks = scene.tools.cooks(self.owner);
+        let soon = |cue: Cue| cue.close > CALLS;
+        !self.helps() && self.memory.watches && cooks.is_some_and(|(_, cue)| soon(cue))
     }
 
     fn is_heard(&self, scene: &Scene, world: &impl World) -> bool {
@@ -116,9 +125,11 @@ impl Rival {
                 self.memory.watches = self.rng.unit() < perfect + near;
                 true
             }
+            // They do something else until it is nearly done, or forget it.
+            Cooking::TakeOff if !self.sausage_calls(scene) => return false,
             Cooking::TakeOff => {
-                let golden = tools.cooks(self.owner).is_some_and(|(_, cue)| cue.perfect);
-                golden && self.memory.watches
+                let cooks = tools.cooks(self.owner);
+                cooks.is_some_and(|(_, cue)| cue.perfect)
             }
         };
         intent.act = now && !self.acted;

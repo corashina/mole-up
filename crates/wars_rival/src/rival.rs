@@ -413,6 +413,12 @@ impl Rival {
             self.task = None;
             self.think_at = now;
         }
+        // Nor can a sausage.
+        let cooks = self.task.is_some_and(|task| task.wish == Wish::Cook);
+        if !holds_button && !cooks && self.sausage_calls(scene) {
+            self.task = None;
+            self.think_at = now;
+        }
         // A toy can't wait either.
         if !holds_button && self.wants_toy() && self.task.is_none_or(|t| t.wish != Wish::Fetch) {
             self.task = None;
