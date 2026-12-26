@@ -309,7 +309,8 @@ impl Painter {
     }
 
     /// Binds the program of the sky after [`Self::show`]. False if there is none yet.
-    pub fn begin(&self, gl: &glow::Context, camera: &Mat4) -> bool {
+    /// `smoke` is its colour, and how much of the sky it hides.
+    pub fn begin(&self, gl: &glow::Context, camera: &Mat4, smoke: [f32; 4]) -> bool {
         let (Some(programs), Some(shown)) = (&self.programs, &self.shown) else {
             return false;
         };
@@ -323,6 +324,7 @@ impl Painter {
             ],
         );
         draw.set(gl, "u_inverse_view_proj", &camera.inverse().to_cols_array());
+        draw.set(gl, "u_smoke", &smoke);
         let after = shown.after.as_ref().unwrap_or(&shown.before);
         let ages = [&shown.before, after].map(|picture| shown.wind - picture.when);
         for (name, values) in shown.sky.draw(ages, shown.later, shown.clock) {

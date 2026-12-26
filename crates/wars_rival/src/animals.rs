@@ -25,9 +25,12 @@ pub(crate) struct Outing {
     pub target: Vec3,
 }
 
-/// Whether a rock beside them sends these animals home.
+/// Whether a rock beside them sends these animals home, or turns the car over.
 pub(crate) fn can_scare(item: Item) -> bool {
-    matches!(item, Item::Moles | Item::Dog | Item::Goats)
+    matches!(
+        item,
+        Item::Moles | Item::Dog | Item::Goats | Item::RemoteCar
+    )
 }
 
 impl Rival {

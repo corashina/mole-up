@@ -1,5 +1,5 @@
 //! What goes on sounding after a weapon went off: acid that eats a wall, and gas that hangs in the
-//! air. Pollen, foam and embers are only seen.
+//! air. Pollen, foam, embers and smoke are only seen.
 
 use wars_audio::Sound;
 use wars_core::Owner;

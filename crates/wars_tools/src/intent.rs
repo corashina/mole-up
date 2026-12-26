@@ -46,6 +46,8 @@ pub struct Intent {
     /// Wants large things from the own house. Only then the use key takes them, so that they never
     /// stand between somebody and a repair by mistake.
     pub lifts: bool,
+    /// Drives the remote-controlled car: forwards and to the right, each from -1 to 1.
+    pub steer: [f32; 2],
     /// Leaves what lies on the lawn for the machines to others.
     pub leaves: bool,
 }

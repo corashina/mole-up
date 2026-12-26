@@ -68,7 +68,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--red)}
 </div>
 <div class="sides" id="sides"></div>
 <section class="band" id="more">
-  <h2>The other 32 tools and shields</h2><p>Each button plays the tool as it will sound in a fight: first the warning, then the attack.</p>
+  <h2>The other 35 tools and shields</h2><p>Each button plays the tool as it will sound in a fight: first the warning, then the attack.</p>
   <div class="row" role="group" aria-label="Who uses the tool"><button data-who="1" aria-pressed="true">The neighbour uses it</button><button data-who="0" aria-pressed="false">You use it</button></div>
   <div class="row" id="new"></div>
   <h2 class="next">The ten neighbours</h2><p>Each one has a pitch and a line of their own, without words. The neighbour you choose keeps talking in the rest of this page.</p>
@@ -266,6 +266,33 @@ const NEW = [
     later(w, i * 3, () => { send(w, a, "throw", "", way(by) * STAND, 1.6); if (by) them(w, a, "throw"); });
     later(w, i * 3 + .85, () => { mk(w, a, "Paint balloon bursts", x, y); mk(w, a, after, x, y); });
   })],
+  // One sausage is taken off in time, the next one burns, and then a rock comes.
+  ["barbecue", "Barbecue", (w, a, by) => {
+    const x = way(by) * 3, sounds = (d, name) => [d, () => mk(w, a, "Barbecue: " + name, x, .8, by && name === "golden, now!" ? .75 : 1)];
+    const cooks = (from, to) => run(w, a, "Barbecue: sizzles", to - from, (k) => { const s = from + (to - from) * k; return s < 6 ? [x, .8, .85 + .25 * s / 6, .3 + .4 * s / 6] : [x, .8, 1.25, 1]; }, "Sausage");
+    at(w, [sounds(0, "put down"), sounds(1, "sausage goes on"), [1, () => cooks(0, 7.2)], sounds(7, "golden, now!"), sounds(8.2, "mmh!")]);
+    at(w, [[10, () => cooks(4, 8)], sounds(12, "golden, now!"), sounds(14, "burnt"), [15.4, () => { send(w, a, "throw", "", -way(by) * STAND, 1.6); fling(w, a, 1 - by, "rock", { side: by, caught: true, at: [x, .8] }, .8); }], sounds(16.2, "falls over"), sounds(18, "put down")]);
+  }],
+  // It brings something home. On the second trip it is turned over.
+  ["car", "Remote-controlled car", (w, a, by) => {
+    const o = way(by), drives = (d, seconds, from, to) => [d, () => run(w, a, "Toy car: drives", seconds, (k) => { const share = Math.min(1, k * seconds / .55); return [from + (to - from) * k, .3, .6 + .8 * share, .5 + .5 * share]; }, "Car")];
+    const sounds = (d, name, x, pitch) => [d, () => mk(w, a, "Toy car: " + name, x, .3, pitch)];
+    at(w, [sounds(0, "starts", o * 2), drives(.5, 1.6, o * 2, -o * 4), sounds(2.1, "takes something", -o * 4), sounds(2.5, "beep", -o * 4, .75), sounds(3.4, "beep", -o * 4), drives(3.5, 1.5, -o * 4, o * 2), sounds(5, "is home", o * 2)]);
+    at(w, [sounds(7, "starts", o * 2), drives(7.5, 1.6, o * 2, -o * 4), sounds(9.1, "turned over", -o * 4)]);
+  }],
+  // The first song is clapped to its end. In the second one two beats are missed.
+  ["party", "Party speaker", (w, a, by) => {
+    const x = way(by) * STAND, BEAT = .6, ROOTS = [3, 3, 3, 3, 0, 0, 0, 0, -4, -4, -2, -2, 3], TUNE = [-3, 0, 2, 5, 2, -3, -2, 2, 0, 4];
+    const sings = (d, name, note = 0, after = 0) => later(w, d, () => a.event("sings", "Party speaker: " + name, x, 1, 2 ** (note / 12), after));
+    for (const [from, beats, last] of [[0, 13, "last chord"], [11, 7, "breaks down"]]) {
+      sings(from, "starts");
+      for (let n = 1; n < beats; n++) {
+        const t = from + n * BEAT, root = ROOTS[n - 1]; sings(t, "beat", root); sings(t, "cymbal", 0, BEAT / 2);
+        if (n > 2 && !(beats === 7 && n > 5)) { sings(t + .03, "on the beat", root); sings(t + .03, "note", TUNE[n - 3]); }
+      }
+      sings(from + beats * BEAT, last);
+    }
+  }],
   ["hose", "Garden hose", (w, a, by, t) => { run(w, a, "Hose", 4, [way(by) * STAND, 1.4, 1], "Hose"); later(w, .3, () => run(w, a, "Water splashes", 3.8, line(t.at[0] - 1, t.at[0] + 1, t.at[1]), "Splash")); }],
   ["blower", "Leaf blower", (w, a, by) => { run(w, a, "Leaf blower", 3, (k) => [way(by) * STAND, 1.3, k < .1 ? .6 + 4 * k : 1], "Leaf blower"); }],
   ["truck", "Water truck", (w, a, by, t) => { const o = way(t.side); run(w, a, "Truck", 3, line(o * 22, o * 7, 1, 1.2, .9), "Water truck"); at(w, [[2.6, () => warn(w, a, "Truck stops", o * 7, 1, 2)], [3, () => run(w, a, "Truck", 7, [o * 7, 1, .85], "Water truck")], [4.4, () => { run(w, a, "Hose", 5, [o * 6, 2, .75], "Pump"); run(w, a, "Water splashes", 5, [o * 4, 0, .65], "Flood"); }], [10, () => run(w, a, "Truck", 3, line(o * 7, o * 24, 1, .9, 1.25), "Water truck")]]); }],
@@ -447,7 +474,7 @@ picture.onclick = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTr
 picture.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest("[tabindex]")) { e.preventDefault(); aim(e); } };
 document.addEventListener("visibilitychange", () => audio.visibility());
 
-const GROUPS = [["The fight", "Throw", "Potato cannon fires"], ["Cannon, laser and shields", "Potato cannon fires", "Whistle for an animal"], ["Animals", "Whistle for an animal", "Garden gnome breaks"], ["Thrown things and garden tools", "Garden gnome breaks", "Vacuum cleaner"], ["House and phone tools", "Vacuum cleaner", "Gnome comes apart"], ["What goes off", "Gnome comes apart", "Neighbour: grumbles"], ["The neighbour", "Neighbour: grumbles", "Homeowner"], ["The ten neighbours", "Homeowner", "Creak, mild"], ["The houses", "Creak, mild", "Menu: move"], ["Menus", "Menu: move", "Rain"], ["Weather and storm", "Rain", null]];
+const GROUPS = [["The fight", "Throw", "Potato cannon fires"], ["Cannon, laser and shields", "Potato cannon fires", "Whistle for an animal"], ["Animals", "Whistle for an animal", "Garden gnome breaks"], ["Thrown things and garden tools", "Garden gnome breaks", "Barbecue: put down"], ["Barbecue, toy car and party speaker", "Barbecue: put down", "Vacuum cleaner"], ["House and phone tools", "Vacuum cleaner", "Gnome comes apart"], ["What goes off", "Gnome comes apart", "Neighbour: grumbles"], ["The neighbour", "Neighbour: grumbles", "Homeowner"], ["The ten neighbours", "Homeowner", "Creak, mild"], ["The houses", "Creak, mild", "Menu: move"], ["Menus", "Menu: move", "Rain"], ["Weather and storm", "Rain", null]];
 const find = (name) => names.findIndex((n) => n[0] === name);
 $("groups").innerHTML = GROUPS.map(([title, from, to]) => `<h3>${title}</h3><div class="grid">${names.slice(find(from), to ? find(to) : undefined).map((n, i) => `<button data-s="${find(from) + i}"><span>${n[0]}</span><svg viewBox="0 0 100 20" preserveAspectRatio="none"><path fill="#ffb45e"/></svg></button>`).join("")}</div>`).join("");
 const taken = {}; $("groups").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; wake(); const i = +b.dataset.s; taken[i] = ((taken[i] ?? -1) + 1) % +names[i][1]; audio.play(i, taken[i]); };

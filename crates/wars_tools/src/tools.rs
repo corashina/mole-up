@@ -2,11 +2,11 @@ use glam::Vec3;
 use wars_core::{BurstKind, Owner, Parcel, Who};
 
 use crate::{
-    Animal, Attack, Body, Cargo, Catapult, CatapultState, Context, Control, Cue, Effect, Event,
-    Flyer, Gadget, HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES,
-    MOST_CARRIED, MOST_PLANKS, Model, Mover, Moving, Order, Paint, Part, Person, Pile, Plane,
-    Reach, Readiness, Refusal, SHIELDS, STEP, Size, Solid, Storm, Supply, Threat, Tool, Tuning,
-    Use, Way,
+    Animal, Attack, Body, Cargo, Catapult, CatapultState, Context, Control, Cooking, Cue, Effect,
+    Event, Flyer, Gadget, Goods, HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot,
+    Lying, MACHINES, MOST_CARRIED, MOST_PLANKS, Model, Mover, Moving, Order, Paint, Part, Person,
+    Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Sent, Size, Solid, Storm, Supply,
+    Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     attack::Attacks,
     auto::Dice,
@@ -88,6 +88,9 @@ const WASHES: f32 = 0.6;
 /// Seconds until there are new planks after somebody stole the pile.
 const NEW_PLANKS: f32 = 45.0;
 
+/// How much faster a repair goes after a good sausage. It takes 40% less time.
+const HELPS: f32 = 1.0 / 0.6;
+
 /// How rocks are thrown.
 pub(crate) struct Rock;
 
@@ -166,6 +169,10 @@ struct Hands {
     spent: bool,
     /// Seconds for which something else keeps the hands busy.
     tied: f32,
+    /// Seconds for which music keeps the feet busy.
+    dances: f32,
+    /// Smoke hides this person.
+    hidden: bool,
     /// Seconds for which the fire button has filled the power.
     filled: Option<f32>,
     /// Seconds until the next rock can be thrown.
@@ -222,6 +229,8 @@ struct Around {
     attacks: [Vec<Attack>; 2],
     /// By the side that they go against.
     movers: [Vec<Mover>; 2],
+    /// By the side where it lies.
+    goods: [Vec<(Goods, Vec3)>; 2],
 }
 
 /// All tools of both sides in one fight.
@@ -257,6 +266,10 @@ pub struct Tools {
     paints: [Option<Paint>; 2],
     /// Where balloons burst since the last step.
     splats: Vec<Vec3>,
+    /// Seconds for which each side is quick after a good sausage.
+    fed: [f32; 2],
+    /// Coins for what the car of each side brought home.
+    sold: [u32; 2],
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -315,6 +328,8 @@ impl Tools {
             swings: [None, None],
             paints: [None, None],
             splats: Vec::new(),
+            fed: [0.0; 2],
+            sold: [0; 2],
             kits,
             yards,
             hands: [Hands {
@@ -404,6 +419,8 @@ impl Tools {
             let anywhere = matches!(tool, Tool::Item(item) if !item.needs_mark());
             hands.can_mark = marks && (anywhere || mark(owner, person, world).is_some());
             hands.tied = (hands.tied - STEP).max(0.0);
+            hands.dances = (hands.dances - STEP).max(0.0);
+            hands.hidden = self.clouds.hides(person);
         }
         for owner in Owner::BOTH {
             self.swings[owner.index()] = self.slots.iter().find_map(|slot| {
@@ -415,8 +432,8 @@ impl Tools {
                 Some(Attack { left, ..attack })
             });
         }
-        for no_pile in &mut self.no_pile {
-            *no_pile = (*no_pile - STEP).max(0.0);
+        for left in self.no_pile.iter_mut().chain(&mut self.fed) {
+            *left = (*left - STEP).max(0.0);
         }
     }
 
@@ -482,7 +499,13 @@ impl Tools {
     pub fn cue(&self, who: impl Into<Who>) -> Option<Cue> {
         let who = who.into();
         let mut slots = self.slots.iter();
-        slots.find(|slot| slot.used == Some(who))?.gadget.cue()
+        // Whoever stands at the barbecue needs no tool in the hand.
+        let cooks = self.offer(who) == Some(Use::Cook(Cooking::TakeOff));
+        let slot = slots.find(|slot| match cooks {
+            true => slot.owner == who.side() && slot.item == Item::Barbecue,
+            false => slot.used == Some(who),
+        });
+        slot?.gadget.cue()
     }
 
     /// What finds its own way against this side now: what drives, hops, runs or steers itself, and a
@@ -558,10 +581,85 @@ impl Tools {
         self.swings[side.other().index()]
     }
 
-    /// The coins that a side has got for its blocks in this fight.
+    /// The coins that a side has got from its tools in this fight: for blocks, and for what its car
+    /// brought home.
     #[must_use]
-    pub fn block_coins(&self, owner: Owner) -> u32 {
-        self.attacks.coins[owner.index()]
+    pub fn earned(&self, owner: Owner) -> u32 {
+        self.attacks.coins[owner.index()] + self.sold[owner.index()]
+    }
+
+    /// Everything on this side that a car can take.
+    fn goods(&self, side: Owner) -> Vec<(Goods, Vec3)> {
+        let lying = self.stocks[side.index()].at_rest();
+        let lying = lying.map(|one| (Goods::Supply(one.supply), one.at));
+        let pile = self.has_pile(side);
+        let pile = pile.then(|| (Goods::Planks, self.pile(side)));
+        lying.chain(pile).collect()
+    }
+
+    /// The car of a person puts something down.
+    fn bring(&mut self, to: Owner, goods: Goods, at: Vec3, home: bool) {
+        /// Coins for what nobody needs.
+        const PRICE: u32 = 10;
+        let mine = to.index();
+        let side = Owner::of_side(at.z).index();
+        match goods {
+            Goods::Supply(supply) if !home || self.stocks[mine].wants(supply) => {
+                self.stocks[side].put(supply, at);
+            }
+            Goods::Planks if !home => self.no_pile[to.other().index()] = 0.0,
+            Goods::Planks if self.hands[mine].planks < MOST_PLANKS => {
+                self.hands[mine].planks = MOST_PLANKS;
+                self.events.push(Event::TookPlanks { owner: to });
+            }
+            _ => {
+                self.sold[mine] += PRICE;
+                self.events.push(Event::Sold {
+                    owner: to,
+                    at,
+                    coins: PRICE,
+                });
+            }
+        }
+    }
+
+    /// Whether this person steers the remote-controlled car, and so does not walk.
+    #[must_use]
+    pub fn drives(&self, who: impl Into<Who>) -> bool {
+        let who = who.into();
+        let mut slots = self.slots.iter();
+        slots.any(|slot| slot.used == Some(who) && slot.gadget.drives())
+    }
+
+    /// Where something is that this person has sent out, such as the remote-controlled car.
+    #[must_use]
+    pub fn out(&self, owner: Owner, item: Item) -> Option<Sent> {
+        self.slot(owner, item)?.gadget.out()
+    }
+
+    /// Where a sausage of this person cooks, and how close it is to golden.
+    #[must_use]
+    pub fn cooks(&self, owner: Owner) -> Option<(Vec3, Cue)> {
+        let gadget = &self.slot(owner, Item::Barbecue)?.gadget;
+        Some((gadget.lies()?, gadget.cue()?))
+    }
+
+    /// Whether music makes this person dance.
+    #[must_use]
+    pub fn dances(&self, who: impl Into<Who>) -> bool {
+        self.hands[who.into().index()].dances > 0.0
+    }
+
+    /// Whether smoke hides this person, so that nobody can aim at them.
+    #[must_use]
+    pub fn hidden(&self, who: impl Into<Who>) -> bool {
+        self.hands[who.into().index()].hidden
+    }
+
+    /// Seconds for which this side is still quick after a good sausage.
+    #[must_use]
+    pub fn fed(&self, owner: Owner) -> f32 {
+        self.fed[owner.index()]
     }
 
     fn find_loot(&mut self) {
@@ -594,6 +692,7 @@ impl Tools {
             bodies: self.bodies().copied().collect(),
             attacks: Owner::BOTH.map(|owner| self.attacks.against(owner)),
             movers: Owner::BOTH.map(|owner| self.movers(owner)),
+            goods: Owner::BOTH.map(|owner| self.goods(owner)),
         };
         for slot in 0..self.slots.len() {
             self.run(slot, crew, world, &around);
@@ -615,6 +714,7 @@ impl Tools {
         let input = Input {
             person,
             foe: crew[owner.other().index()].1,
+            hidden: self.hands[owner.other().index()].hidden,
             loot: &self.loot,
             used,
             fire: used && person.intent.fire,
@@ -636,6 +736,7 @@ impl Tools {
                 .map(|plane| plane.position(1.0)),
             attacks: &around.attacks[owner.index()],
             movers: &around.movers[owner.index()],
+            goods: &around.goods[owner.other().index()],
             paint: &mut self.paints[owner.index()],
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
@@ -710,6 +811,22 @@ impl Tools {
                 let hands = &mut self.hands[owner.index()];
                 hands.tied = hands.tied.max(seconds);
             }
+            Effect::Dance { owner, seconds } => {
+                self.apply(Effect::Tie { owner, seconds });
+                let hands = &mut self.hands[owner.index()];
+                hands.dances = hands.dances.max(seconds);
+            }
+            Effect::Feed { owner, seconds } => self.fed[owner.index()] = seconds,
+            Effect::Grab { from, goods, at } => match goods {
+                Goods::Supply(supply) => self.stocks[from.index()].grab(supply, at),
+                Goods::Planks => self.no_pile[from.index()] = NEW_PLANKS,
+            },
+            Effect::Bring {
+                to,
+                goods,
+                at,
+                home,
+            } => self.bring(to, goods, at, home),
             Effect::Singe { from, to, reach } => self.harm_if(1, |_, item, middle| {
                 item.way() == Way::Machine && beside(from, to, middle) <= reach
             }),
@@ -1585,12 +1702,12 @@ impl Tools {
         let pile = within(self.pile(owner), HOLD_REACH)
             .filter(|_| self.planks(who) < MOST_PLANKS && self.has_pile(owner))
             .map(|far| (far, Use::TakePlanks));
-        let lying = self.slots.iter().filter(|slot| slot.owner == owner);
+        // Those who help leave them alone.
+        let lying = self.slots.iter();
+        let lying = lying.filter(|slot| slot.owner == owner && who.is_main());
         let lying = lying.filter_map(|slot| {
-            Some((
-                within(slot.gadget.lies()?, HOLD_REACH)?,
-                Use::TakeUp(slot.item),
-            ))
+            let (at, what) = slot.gadget.key(slot.item)?;
+            Some((within(at, HOLD_REACH)?, what))
         });
         let begun = self.hands[who.index()].work;
         // The smaller number comes first.
@@ -1602,7 +1719,7 @@ impl Tools {
             // With empty arms this only says what is missing. With full ones it is why they came, also
             // when a shield stands closer.
             Use::Load(item) if item.supply().is_none_or(|s| self.carries(who, s) == 0) => 5,
-            Use::Load(_) => 3,
+            Use::Load(_) | Use::Cook(Cooking::TakeOff) => 3,
             _ => 4,
         };
         jobs.chain(hold)
@@ -1647,14 +1764,11 @@ impl Tools {
                     self.put_down(who, person);
                 }
                 Some(Use::TakeUp(item)) => {
-                    let mut slots = self.slots.iter_mut();
-                    let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
-                    if let Some(slot) = slot {
-                        slot.gadget.take_up();
-                        let at = person.eye;
-                        self.events.push(Event::PutDown { owner, at });
-                    }
+                    self.press_at(owner, item);
+                    let at = person.eye;
+                    self.events.push(Event::PutDown { owner, at });
                 }
+                Some(Use::Cook(_)) => self.press_at(owner, Item::Barbecue),
                 Some(Use::TakePlanks) => {
                     self.hands[i].planks = MOST_PLANKS;
                     self.events.push(Event::TookPlanks { owner });
@@ -1670,10 +1784,20 @@ impl Tools {
             }
             return;
         }
-        match Work::go_on(&mut self.hands[i].work, job, STEP) {
+        let step = STEP * if self.fed(owner) > 0.0 { HELPS } else { 1.0 };
+        match Work::go_on(&mut self.hands[i].work, job, step) {
             Progress::Nothing => {}
             Progress::Hammer => self.events.push(Event::Hammered { owner, at: job.at }),
             Progress::Done => self.finish(who, job),
+        }
+    }
+
+    /// Somebody presses the use key where a tool lies or stands.
+    fn press_at(&mut self, owner: Owner, item: Item) {
+        let mut slots = self.slots.iter_mut();
+        let slot = slots.find(|slot| slot.owner == owner && slot.item == item);
+        if let Some(slot) = slot {
+            slot.gadget.use_key();
         }
     }
 

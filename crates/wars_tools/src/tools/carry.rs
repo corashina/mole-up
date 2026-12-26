@@ -15,6 +15,9 @@ const TAKE_REACH: f32 = 2.4;
 /// The same for a machine that they put it into. What they carry keeps them farther away than empty
 /// arms do.
 const PUT_REACH: f32 = 3.2;
+/// Share of the usual speed of somebody who dances, and of somebody who has eaten a good sausage.
+const DANCE: f32 = 0.45;
+const FOOD: f32 = 1.3;
 
 impl Tools {
     /// What this person carries in both arms, and where it is after this step.
@@ -23,10 +26,19 @@ impl Tools {
         self.hands[who.into().index()].hauls.as_ref()
     }
 
-    /// Share of the usual speed at which this person walks. Heavy things make them slow.
+    /// Share of the usual speed at which this person walks. Heavy things and music make them slow,
+    /// and a good sausage makes them quick.
     #[must_use]
     pub fn pace(&self, who: impl Into<Who>) -> f32 {
-        self.hauls(who).map_or(1.0, |haul| haul.cargo.pace())
+        let who = who.into();
+        let load = self.hauls(who).map_or(1.0, |haul| haul.cargo.pace());
+        let dance = if self.dances(who) { DANCE } else { 1.0 };
+        let food = if self.fed(who.side()) > 0.0 {
+            FOOD
+        } else {
+            1.0
+        };
+        load * dance * food
     }
 
     /// The things from a house that lie ready in a machine of this person.

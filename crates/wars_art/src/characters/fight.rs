@@ -5,6 +5,7 @@ use super::motion::{free, key, keys, phase, ready, stand, stroll, wave};
 use super::rig::{Hand, Rig, Stance, euler};
 use super::{Action, Carried, Turn};
 use crate::tools::guard::{FOLDED, HANDLE, ROLL};
+use crate::tools::support::{GRILL_GRIP, REMOTE_GRIP, SPEAKER};
 use glam::{Vec3, vec3};
 use std::f32::consts::PI;
 
@@ -12,6 +13,8 @@ use std::f32::consts::PI;
 pub const FALL_SECONDS: f32 = 3.0;
 /// The rock leaves the hand this long after [`Action::Throw`] began, in seconds.
 pub const RELEASE_SECONDS: f32 = 0.07;
+/// Seconds between two beats of [`Action::Dance`]. That is 100 beats a minute.
+pub const BEAT_SECONDS: f32 = 0.6;
 /// Seconds from the start of a phone call until the phone is at the ear.
 const DIAL: f32 = 0.9;
 
@@ -158,6 +161,7 @@ pub fn stance(rig: &Rig, action: Action, t: f32) -> Option<(Stance, Turn)> {
             s.feet[0].pitch = 0.35 * (-a).max(0.0);
             s.feet[1].pitch = 0.35 * a.max(0.0);
         }
+        Action::Dance => dance(&mut s, rig, t),
         Action::Carry { what, runs } => {
             hold(&mut s, rig, what, runs, t);
             return Some((s, root));
@@ -197,11 +201,31 @@ pub fn carried(rig: &Rig, what: Carried) -> (Vec3, Vec3) {
             vec3(-0.06, PI, -0.05),
         ),
         Carried::Cord => (vec3(0.06, y - 0.36 * l, ahead(0.85)), Vec3::ZERO),
+        Carried::Grill => (
+            vec3(0.0, y - 0.45 * l, ahead(0.40) + 0.30),
+            vec3(0.0, PI, 0.04),
+        ),
+        // One sees its levers from above.
+        Carried::Remote => (
+            vec3(0.0, y - 0.30 * l, ahead(0.62) + 0.08),
+            vec3(0.45, PI, 0.0),
+        ),
+        // On the right shoulder, beside the head. It looks ahead and a little to the side.
+        Carried::Speaker => {
+            let turn = vec3(0.0, PI - SPEAKER_TURN, 0.06);
+            let (sin, cos) = SPEAKER_TURN.sin_cos();
+            let wide = 0.5 * (SPEAKER.x * cos + SPEAKER.z * sin);
+            let out = rig.clear.max(rig.ear.x + 0.03) + wide;
+            (vec3(-out, y + 0.07, rig.shoulder.z), turn)
+        }
     }
 }
 
 /// Where the right and the left hand are on the handle of a net.
 const POLE: [f32; 2] = [HANDLE - 0.42, HANDLE - 0.10];
+
+/// How far the speaker on a shoulder looks to the side.
+const SPEAKER_TURN: f32 = 0.45;
 
 /// Holds something with both hands. It stays where [`carried`] says, whatever the body does.
 fn hold(s: &mut Stance, rig: &Rig, what: Carried, runs: bool, t: f32) {
@@ -243,7 +267,65 @@ fn hold(s: &mut Stance, rig: &Rig, what: Carried, runs: bool, t: f32) {
             let back = vec3(-0.10, -0.03, -0.24);
             [Vec3::ZERO, back].map(|at| hand(at, vec3(0.3, -0.4, 1.0)))
         }
+        // By its handles.
+        Carried::Grill => {
+            s.lean.x -= 0.12;
+            [-1.0, 1.0].map(|side| hand(vec3(GRILL_GRIP * side, 0.0, 0.0), Vec3::NEG_Z))
+        }
+        Carried::Remote => {
+            s.head.x += 0.10;
+            let [out, back] = REMOTE_GRIP;
+            [-1.0, 1.0].map(|side| hand(vec3((out + 0.03) * side, -0.02, back), Vec3::Y))
+        }
+        Carried::Speaker => {
+            s.lean.z -= 0.05;
+            s.head.z += 0.10;
+            s.elbows[1] = vec3(1.0, -0.6, 0.3);
+            // The right hand is below the outer corner, and the left one snaps its fingers.
+            let below = vec3(0.30 * SPEAKER.x, 0.02, -0.5 * SPEAKER.z);
+            let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
+            let snap = 0.08 * l * wave(t, BEAT_SECONDS, 0.0);
+            let at = [x + 0.25 * l, y - 0.35 * l + snap, rig.shoulder.z + 0.45 * l];
+            [free(0, at, Vec3::Y), hand(below, Vec3::X)]
+        }
     };
+}
+
+/// Hips to one side and an arm up on every beat, and then the other way round.
+fn dance(s: &mut Stance, rig: &Rig, t: f32) {
+    let (x, y, l) = (rig.shoulder.x, rig.shoulder.y, rig.arm.0 + rig.arm.1);
+    let turn = PI * t / BEAT_SECONDS;
+    // To the left on every even beat. They stay there for a moment.
+    let swing = turn.cos();
+    let side = swing * (1.6 - 0.6 * swing * swing);
+    // Down on the beat and up between two.
+    let up = turn.sin().powi(2);
+    s.shift = vec3(0.13 * side, 0.060 * up - 0.03, 0.0);
+    s.stretch = 0.96 + 0.08 * up;
+    s.lean = vec3(-0.06, 0.24 * side, -0.20 * side);
+    s.head = vec3(0.12 - 0.20 * up, -0.20 * side, 0.26 * side);
+    let out = (x + 0.10).max(rig.clear);
+    for i in 0..2 {
+        let own = if i == 0 { side } else { -side };
+        let high = 0.5 + 0.5 * own;
+        // The arm goes up outside of the hat, and the other fist comes to the chest.
+        let low = vec3(0.85 * x + 0.10, y - 0.45 * l, (0.55 * l).max(rig.belly));
+        let top = vec3(out, y + 1.20 * l, 0.12 * l);
+        let round = vec3(0.22 * l, 0.0, 0.0) * (4.0 * high * (1.0 - high));
+        s.hands[i] = free(i, (low.lerp(top, high) + round).to_array(), Vec3::Y);
+        s.elbows[i] = vec3(1.0, -0.5, -0.2);
+        // The leg without weight comes up on its toes.
+        let light = (-own).max(0.0);
+        s.feet[i].at.x = if i == 0 { 0.05 } else { -0.05 };
+        s.feet[i].pitch = 0.55 * light;
+        s.feet[i].out = 0.35;
+    }
+    if let Hand::Free { at, grip } = s.hands[1] {
+        carry(s, at, Vec3::ZERO, grip);
+    }
+    // They did not ask for this.
+    s.lids = -0.25;
+    s.mouth = vec3(1.05, 1.6 + 0.7 * up, 1.0);
 }
 
 /// Where the hand holds a rock before a throw.

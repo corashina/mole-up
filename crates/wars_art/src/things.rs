@@ -4,7 +4,8 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, garden, guard, house, repair, rock, storm, toys};
+use crate::tools::support::Roast;
+use crate::tools::{arms, calls, drops, garden, guard, house, repair, rock, storm, support, toys};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -48,6 +49,8 @@ things! {
     // ---- Repairs.
     /// A pile of planks on the lawn, along X. The origin is on the ground.
     Planks: ([0.0, 0.0, 0.0], 1.2), repair::pile();
+    /// A single one along X. The origin is its middle.
+    Plank: ([0.0, 0.0, 0.0], 0.8), repair::plank();
     /// Holds up a cracking room. It stands on its origin and is [`repair::SUPPORT`] metres high.
     Support: ([0.0, 1.2, 0.0], 1.4), repair::support();
 
@@ -142,6 +145,22 @@ things! {
     /// Stands upright in the arms. The origin is its middle.
     CardboardFolded: ([0.0, 0.0, 0.0], 0.67), guard::cardboard_folded();
 
+    // ---- What helps its owner.
+    /// It stands on its origin, and its grate is 0.85 m high. The cook stands on +Z.
+    Grill: ([0.0, 0.5, 0.0], 0.8), support::grill();
+    /// With its lid on, in both arms. The origin is its middle.
+    GrillFolded: ([0.0, 0.0, 0.0], 0.55), support::grill_folded();
+    /// In a row on a grate at their origin.
+    SausagePale: ([0.0, 0.05, 0.0], 0.28), support::sausages(Roast::Pale);
+    SausageGolden: ([0.0, 0.05, 0.0], 0.28), support::sausages(Roast::Golden);
+    SausageBlack: ([0.0, 0.05, 0.0], 0.28), support::sausages(Roast::Black);
+    /// A jeep of 0.9 m with a flag. It stands on its origin.
+    ToyCar: ([0.0, 0.5, 0.0], 0.78), support::toy_car();
+    /// In both hands. The origin is its middle, and its aerial points ahead.
+    RemoteControl: ([0.0, 0.1, 0.0], 0.38), support::remote_control();
+    /// It stands on its origin and looks along -Z. A stretch lets it hop.
+    PartySpeaker: ([0.0, 0.22, 0.0], 0.46), support::party_speaker();
+
     // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
     /// The thick jet of the truck, one metre along +Y, to be stretched.
@@ -158,10 +177,10 @@ things! {
 }
 
 impl ThingKind {
-    /// Light, water, wind, paint, crumbs and what lies flat throw no shadow. They come in rows, so this saves many draw
-    /// calls.
-    pub fn throws_shadow(self) -> bool {
-        !matches!(
+    /// Light, water, wind, paint, crumbs and what lies flat throw no shadow, and nothing of them can be
+    /// left out from afar. They come in rows, so this saves many draw calls.
+    pub fn is_thin(self) -> bool {
+        matches!(
             self,
             Self::Beam
                 | Self::BeamLine
@@ -178,6 +197,20 @@ impl ThingKind {
                 | Self::Rug
                 | Self::Cord
         )
+    }
+
+    /// Of the thicker things, these have the shadow of a person or of a grill below them already.
+    pub fn throws_shadow(self) -> bool {
+        !self.is_thin()
+            && !matches!(
+                self,
+                Self::SausagePale
+                    | Self::SausageGolden
+                    | Self::SausageBlack
+                    | Self::RemoteControl
+                    | Self::PartySpeaker
+                    | Self::GrillFolded
+            )
     }
 
     /// How a stretch changes its size: upwards, or lengthwise for what lies flat.

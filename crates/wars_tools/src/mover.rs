@@ -31,6 +31,8 @@ pub enum Moving {
     /// Dogs and goats.
     Animal,
     Bees,
+    /// The remote-controlled car.
+    Car,
 }
 
 impl Mover {
@@ -38,7 +40,7 @@ impl Mover {
     pub fn size(&self) -> Size {
         match self.what {
             Moving::Thing(load) => load.size(),
-            Moving::Washer | Moving::Animal | Moving::Bees => Size::Medium,
+            Moving::Washer | Moving::Animal | Moving::Bees | Moving::Car => Size::Medium,
         }
     }
 
@@ -49,7 +51,7 @@ impl Mover {
             && match self.what {
                 Moving::Thing(load) => load.is_light(),
                 Moving::Bees => true,
-                Moving::Washer | Moving::Animal => false,
+                Moving::Washer | Moving::Animal | Moving::Car => false,
             }
     }
 }

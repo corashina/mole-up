@@ -199,6 +199,47 @@ const BOARD_SMALLER: f32 = 0.50;
 /// How far the cardboard leans away from the eye, so that one reads it like a map.
 const BOARD_LEANS: f32 = 1.20;
 
+/// What helps you is smaller in your hands too.
+const GRILL_SMALLER: f32 = 0.42;
+const REMOTE_SMALLER: f32 = 0.75;
+const SPEAKER_SMALLER: f32 = 0.46;
+
+/// How something with a hand on both sides lies between them: its turn, where its origin is from the
+/// middle of both palms, and its size. `on` is that of [`Hold::Tool`].
+fn between(kind: ThingKind, on: f32) -> Option<(Quat, Vec3, Vec3)> {
+    Some(match kind {
+        ThingKind::RugRolled => (
+            Quat::from_rotation_x(0.25),
+            v(0.0, -0.060, -0.020),
+            Vec3::splat(ROLL_SMALLER),
+        ),
+        ThingKind::CardboardFolded => {
+            let turn = Quat::from_rotation_x(-BOARD_LEANS);
+            let up = turn * v(0.0, FOLDED.y * 0.5 * BOARD_SMALLER - 0.29, 0.012);
+            let turn = turn * Quat::from_rotation_y(PI);
+            (turn, up, Vec3::splat(BOARD_SMALLER))
+        }
+        // The hands are below its sticks.
+        ThingKind::GrillFolded => (
+            Quat::from_rotation_x(0.10),
+            v(0.0, 0.262 * GRILL_SMALLER, 0.0),
+            Vec3::splat(GRILL_SMALLER),
+        ),
+        ThingKind::RemoteControl => (
+            Quat::from_rotation_x(0.50),
+            v(0.0, 0.0, 0.0),
+            Vec3::splat(REMOTE_SMALLER),
+        ),
+        // It gets higher on a beat and not wider, so it stays between the hands.
+        ThingKind::PartySpeaker => (
+            Quat::from_rotation_x(0.12),
+            v(0.0, -0.075, 0.0),
+            v(1.0, 1.0 + on, 1.0) * SPEAKER_SMALLER,
+        ),
+        _ => return None,
+    })
+}
+
 /// One metre of string that is stretched from one place to another.
 fn stretched(from: Vec3, to: Vec3) -> Mat4 {
     let way = to - from;
@@ -229,19 +270,11 @@ pub fn held_tool(kind: ThingKind, on: f32, hands: &[Hand; 2], eye: Mat4) -> Mat4
         let middle = (left + right) * 0.5 + eye * v(0.0, 0.0, -0.05);
         return Mat4::from_scale_rotation_translation(Vec3::splat(SMALLER), turn, middle);
     }
-    if let ThingKind::RugRolled | ThingKind::CardboardFolded = kind {
+    if let Some((turn, up, size)) = between(kind, on) {
         let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
         let (_, eye, _) = eye.to_scale_rotation_translation();
-        let (turn, up, size) = if kind == ThingKind::RugRolled {
-            let turn = Quat::from_rotation_x(0.25);
-            (turn, v(0.0, -0.060, -0.020), ROLL_SMALLER)
-        } else {
-            let turn = Quat::from_rotation_x(-BOARD_LEANS);
-            let up = turn * v(0.0, FOLDED.y * 0.5 * BOARD_SMALLER - 0.29, 0.012);
-            (turn * Quat::from_rotation_y(PI), up, BOARD_SMALLER)
-        };
         let middle = (left + right) * 0.5 + eye * up;
-        return Mat4::from_scale_rotation_translation(Vec3::splat(size), eye * turn, middle);
+        return Mat4::from_scale_rotation_translation(size, eye * turn, middle);
     }
     if kind == ThingKind::ButterflyNet {
         // It moves with the right hand.
@@ -292,7 +325,7 @@ pub enum Hold {
     /// A tool for both hands, such as [`ThingKind::LeafBlower`]. It shakes while it works, with
     /// `on` from 0 to 1. A [`ThingKind::Trampoline`] has left the hands as soon as `on` is above 0,
     /// and they go up behind it. With a [`ThingKind::ButterflyNet`], `on` is how far it has swung to
-    /// the left.
+    /// the left. A [`ThingKind::PartySpeaker`] is this share higher than usual.
     Tool { kind: ThingKind, on: f32 },
     /// Pulls at a string that ends at this place in the world.
     Cord { to: [f32; 3] },
@@ -390,6 +423,12 @@ const ROLL: Grip = Grip::new(
     [[0.55, 0.62], [0.55, 0.66], [0.58, 0.66], [0.62, 0.68]],
     0.05,
     [0.30, -0.45, 0.30, 0.0, 0.25, 0.30],
+);
+/// Around the side of a box, with the thumb on top of it.
+const PAD: Grip = Grip::new(
+    [[0.70, 0.75], [0.75, 0.85], [0.80, 0.90], [0.85, 0.90]],
+    0.0,
+    [0.35, 0.30, 0.10, 0.30, 0.55, 0.55],
 );
 /// Lets go of something, with all fingers stretched.
 const OPEN: Grip = Grip::new(
@@ -513,6 +552,39 @@ impl Hand {
                     TRAY,
                 )
             }
+            // From below, by the ends of its sticks.
+            Hold::Tool {
+                kind: ThingKind::GrillFolded,
+                ..
+            } => Self::around(
+                v(0.165, -0.405, -0.560),
+                v(1.0, 0.15, -0.20),
+                v(-0.10, 0.35, -1.0),
+                CUP,
+            ),
+            // The thumbs are on the levers.
+            Hold::Tool {
+                kind: ThingKind::RemoteControl,
+                ..
+            } => {
+                let push = 0.0030 * (t * 2.3 + 2.0 * side as f32).sin();
+                Self::around(
+                    v(0.112, -0.255 + push, -0.450),
+                    v(-0.10, 0.80, -0.55),
+                    v(-0.45, 0.45, -0.80),
+                    PAD,
+                )
+            }
+            // Flat against both of its ends.
+            Hold::Tool {
+                kind: ThingKind::PartySpeaker,
+                ..
+            } => Self::around(
+                v(0.183, -0.320, -0.560),
+                v(-0.10, 1.0, 0.10),
+                v(-0.25, 0.10, -1.0),
+                CUP,
+            ),
             Hold::Cord { .. } => {
                 // One fist behind the other, as in a tug of war.
                 let (at, tense) = (

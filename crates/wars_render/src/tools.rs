@@ -154,19 +154,17 @@ pub enum Shape {
     /// The left one is 0.
     Hand(usize),
     Phone,
-    Plank,
     Hammer,
     Storm(StormKind),
 }
 
 impl Shape {
-    const TOOLS: [Self; 7] = [
+    const TOOLS: [Self; 6] = [
         Self::Catapult,
         Self::Plane,
         Self::Hand(0),
         Self::Hand(1),
         Self::Phone,
-        Self::Plank,
         Self::Hammer,
     ];
 
@@ -181,7 +179,7 @@ impl Shape {
     /// Whether it has no moving parts, so that one call can draw many of them.
     fn is_rigid(self) -> bool {
         match self {
-            Self::Thing(_) | Self::Phone | Self::Plank | Self::Hammer => true,
+            Self::Thing(_) | Self::Phone | Self::Hammer => true,
             Self::Animal(_) | Self::Catapult | Self::Plane | Self::Hand(_) | Self::Storm(_) => {
                 false
             }
@@ -196,7 +194,6 @@ impl Shape {
             Self::Catapult => catapult::build(),
             Self::Plane => plane::build(),
             Self::Phone => phone::build(),
-            Self::Plank => repair::plank(),
             Self::Hammer => repair::hammer(),
             // Its parts overlap in the model, and shade would leave blots.
             Self::Storm(kind) => return storm::build(kind),
@@ -326,7 +323,7 @@ impl Shed {
             "{shape:?} has joints"
         );
         // Some of them are as thin as a wire, so their copy would be gone.
-        let thin = matches!(shape, Shape::Thing(kind) if !kind.throws_shadow());
+        let thin = matches!(shape, Shape::Thing(kind) if kind.is_thin());
         let long = mesh.bounds().map_or(0.0, |(lo, hi)| lo.distance(hi));
         let copy = |times: f32| {
             let cell = (long * CELL).clamp(0.02, 0.2) * times;
@@ -475,7 +472,7 @@ impl Shed {
             let joints = self.animals.pose(i, a, &body, place);
             if let (Some(loot), Some(mouth)) = (a.carries, body.in_mouth(&joints)) {
                 let shape = match loot {
-                    Loot::Plank => Shape::Plank,
+                    Loot::Plank => Shape::Thing(ThingKind::Plank),
                     Loot::Part => Shape::Thing(ThingKind::MachinePart),
                 };
                 out.push(Drawn {
@@ -543,7 +540,10 @@ impl Shed {
                 Some((Shape::Thing(kind), hands::held_tool(kind, on, &pair, eye)))
             }
             Hold::Phone => Some((Shape::Phone, hands::held(&pair, 0, eye) * phone::IN_HAND)),
-            Hold::Plank => Some((Shape::Plank, hands::held_plank(&pair, eye))),
+            Hold::Plank => Some((
+                Shape::Thing(ThingKind::Plank),
+                hands::held_plank(&pair, eye),
+            )),
             Hold::Hammer { .. } => Some((Shape::Hammer, hands::held(&pair, 1, eye))),
             Hold::Cord { to } => {
                 let cord = Shape::Thing(ThingKind::Cord);

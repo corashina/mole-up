@@ -9,8 +9,8 @@ use wars_sim::{
     Vector, Whirl, Who,
 };
 use wars_tools::{
-    Event as Used, Flyer, Job, JobKind, Kit, Load, Order, Parcel, Person, Tool, Tools, Wall, World,
-    Yard,
+    Event as Used, Flyer, Item, Job, JobKind, Kit, Load, Moment, Order, Parcel, Person, Tool,
+    Tools, Wall, World, Yard,
 };
 
 use wars_render::Kind;
@@ -68,6 +68,11 @@ fn load(kind: MissileKind) -> Load {
 
 fn threw(event: &Used) -> bool {
     matches!(event, Used::Threw { who, .. } if who.side() == Owner::Neighbour)
+}
+
+/// Whether the music of `side` begins.
+fn sings(event: &Used, side: Owner) -> bool {
+    matches!(*event, Used::Used { owner, item: Item::PartySpeaker, moment: Moment::Fires, .. } if owner == side)
 }
 
 /// What the tools may ask about the houses.
@@ -144,6 +149,8 @@ pub struct Fight {
     rival_before: Seen,
     /// Seconds since the neighbour threw a rock.
     since_throw: f32,
+    /// Seconds since each side began its latest music.
+    songs: [f32; 2],
     dust: Dust,
     purses: [Purse; 2],
     jobs: Vec<Job>,
@@ -158,6 +165,8 @@ pub struct Fight {
     acted: bool,
     /// The key was pressed for a door and is still down.
     at_door: bool,
+    /// The walking keys have steered the car and are still down.
+    steers: bool,
     steps: u32,
     win_share: f32,
     /// Seconds since your house was down.
@@ -196,6 +205,7 @@ impl Fight {
             tools,
             rival_before: rival.view(),
             since_throw: f32::INFINITY,
+            songs: [0.0; 2],
             rival,
             family: Family::new(yours, seed),
             dust: Dust::new(&sim),
@@ -207,6 +217,7 @@ impl Fight {
             door: None,
             acted: false,
             at_door: false,
+            steers: false,
             steps: 0,
             win_share: rules.win_share,
             lost_for: 0.0,
@@ -273,6 +284,8 @@ impl Fight {
             self.rest();
         }
         self.sim.set_machines(obstacles::machines(&self.tools));
+        let steers = intent.forward != 0.0 || intent.right != 0.0;
+        self.steers = steers && (self.steers || self.tools.drives(Owner::You));
         self.sim.step(&self.walk(intent));
         for event in self.sim.events() {
             match *event {
@@ -315,6 +328,13 @@ impl Fight {
         if used.iter().any(threw) {
             self.since_throw = 0.0;
         }
+        for owner in Owner::BOTH {
+            let song = &mut self.songs[owner.index()];
+            *song += STEP;
+            if used.iter().any(|event| sings(event, owner)) {
+                *song = 0.0;
+            }
+        }
         self.dust.step(&self.sim, used, self.tools.clouds());
         self.count();
     }
@@ -323,6 +343,10 @@ impl Fight {
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
         let mut walk = intent.walk();
+        // The same keys steer the car. Nobody walks off when it stops while they still hold one.
+        if self.steers || self.tools.drives(Owner::You) {
+            (walk.forward, walk.right, walk.jump) = (0.0, 0.0, false);
+        }
         let pace = self.tools.pace(Owner::You);
         walk.forward *= pace;
         walk.right *= pace;
@@ -393,7 +417,7 @@ impl Fight {
         let scene = Scene {
             foe: Foe {
                 at: self.sim.person().feet,
-                safe: you.down || self.sim.safe(Owner::You) > 0.0,
+                safe: you.down || self.sim.safe(Owner::You) > 0.0 || self.tools.hidden(Owner::You),
             },
             damage: self.damage(Owner::Neighbour),
             foe_damage: self.damage(Owner::You),
@@ -409,7 +433,7 @@ impl Fight {
         let scene = Scene {
             foe: Foe {
                 at: self.rival.view().at,
-                safe: self.rival.is_safe(),
+                safe: self.rival.is_safe() || self.tools.hidden(Owner::Neighbour),
             },
             damage: scene.foe_damage,
             foe_damage: scene.damage,
@@ -679,6 +703,14 @@ impl Fight {
         self.since_throw
     }
 
+    /// Seconds since the first beat of the music that makes `who` dance. None while they do not dance.
+    #[must_use]
+    pub fn dances(&self, who: impl Into<Who>) -> Option<f32> {
+        let who = who.into();
+        let song = self.songs[who.side().other().index()];
+        self.tools.dances(who).then_some(song)
+    }
+
     /// Share of a house that has come down, from 0 to 1.
     #[must_use]
     pub fn damage(&self, owner: Owner) -> f32 {
@@ -702,7 +734,7 @@ impl Fight {
 
     #[must_use]
     pub fn coins(&self, owner: Owner) -> u32 {
-        let given = self.tools.block_coins(owner);
+        let given = self.tools.earned(owner);
         let purse = self.purses[owner.index()];
         Purse {
             given: purse.given + given,

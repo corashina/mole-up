@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use wars_tools::{Item, Supply, Way};
+use wars_tools::{Cooking, Item, Supply, Way};
 
 use crate::fight::{
     HouseValues, Line, Named, PhoneLine, Prompt, Readiness, Refusal, ThreatValues, Tool, ToolValues,
@@ -89,6 +89,9 @@ pub fn line(line: Line) -> String {
     match line {
         Line::Down(seconds) => format!("Up again in {seconds}"),
         Line::Refused(why) => refusal(why).to_owned(),
+        Line::Dances => "You have to dance! Run behind a wall.".to_owned(),
+        Line::Hidden => "The smoke hides you".to_owned(),
+        Line::Quick(seconds) => format!("Well fed! You are quick for {seconds} s"),
         Line::Call(item, line) => phone(item, line),
     }
 }
@@ -150,7 +153,11 @@ pub fn prompt(prompt: Prompt, haul: Option<Named>) -> Cow<'static, str> {
         Prompt::HoldUpRoom => "Hold to put up a support",
         Prompt::TakePlanks => "Take planks",
         Prompt::TakeUp(Item::CardboardHouse) => "Take the cardboard house down",
+        Prompt::TakeUp(Item::RemoteCar) => "Pick the car up",
         Prompt::TakeUp(_) => "Roll the rug up",
+        Prompt::Cook(Cooking::PutOn) => "Put a sausage on",
+        Prompt::Cook(Cooking::TakeOff) => "Take the sausage off once it is golden",
+        Prompt::Cook(Cooking::SetUp) => "Set the barbecue up again",
         Prompt::Take(thing) => {
             return format!("Take the {}, {} kg", thing.name, thing.kilograms).into();
         }
@@ -200,6 +207,9 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::ButterflyNet => "Butterfly net",
         Item::Rug => "Rug",
         Item::CardboardHouse => "Cardboard house",
+        Item::Barbecue => "Barbecue",
+        Item::RemoteCar => "Thieving car",
+        Item::PartySpeaker => "Party music",
         Item::Thundercloud => "Lightning",
         Item::Hail => "Hail",
         Item::Cyclone => "Cyclone",
@@ -211,6 +221,7 @@ pub fn threat_advice(threat: ThreatValues) -> Option<&'static str> {
     let advice = match threat.attack {
         Item::Moles => "Throw a rock at the newest molehill",
         Item::Dog | Item::Goats => "Throw a rock beside them",
+        Item::RemoteCar => "Throw a rock beside it",
         Item::Bees => "Run, or put a wall in between",
         Item::Storm => "Blow it away with a leaf blower, or run",
         Item::Thundercloud => "Stay away from machines, or blow the cloud away",
@@ -252,6 +263,8 @@ fn refusal(refusal: Refusal) -> &'static str {
         Refusal::AnimalsOut => "They are still out. Wait until they are home.",
         Refusal::AnimalsRest => "They are tired. Give them a moment.",
         Refusal::NoWood => "No wooden wall there, and no planks.",
+        Refusal::Raw => "Not golden yet. Wait for the ring.",
+        Refusal::NotHeard => "The neighbour can't hear it. Get closer, with no wall in between.",
         Refusal::NoRoom => "No room there. Find free lawn, away from your house.",
         Refusal::NothingForFamily => {
             "Nothing to do there. Look at their house, or at your own things."

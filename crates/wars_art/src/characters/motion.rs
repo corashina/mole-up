@@ -435,6 +435,7 @@ fn gown_lag(action: Action, walk: f32, t: f32, s: &Stance) -> Turn {
         Action::Walk => (walk, 0.06),
         Action::Panic | Action::Run => (0.46, 0.07),
         Action::Gloat => (0.9, 0.06),
+        Action::Dance => (2.0 * fight::BEAT_SECONDS, 0.08),
         _ => (1.15, 0.025),
     };
     let flare = 1.0 + 0.6 * (1.0 - s.stretch).clamp(-0.05, 0.12);
@@ -838,6 +839,7 @@ fn tail(action: Action, t: f32, lag: Quat) -> Turn {
         Action::Run | Action::Panic => (0.80, 0.25),
         Action::Walk => (0.22, 0.56),
         Action::Gloat => (0.35, 0.45),
+        Action::Dance => (0.35, fight::BEAT_SECONDS),
         Action::Fall | Action::Hide => (0.0, 1.0),
         _ => (0.06, 2.6),
     };
@@ -862,7 +864,7 @@ fn scowl(action: Action, t: f32, look: f32) -> Turn {
         Action::Alert => tilt(0.035, 0.12 * look),
         Action::Panic => tilt(0.04, 0.10 * wave(t, 0.92, 0.0)),
         Action::Aim | Action::Throw | Action::Repair | Action::Operate => tilt(-0.018, 0.0),
-        Action::Fall | Action::Hide | Action::Run => tilt(0.04, 0.05),
+        Action::Fall | Action::Hide | Action::Run | Action::Dance => tilt(0.04, 0.05),
         Action::Gloat => tilt(0.03 * wave(t, 0.45, 0.0), 0.0),
         _ => Turn::default(),
     }

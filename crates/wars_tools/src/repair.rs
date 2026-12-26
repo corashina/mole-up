@@ -1,7 +1,7 @@
 use glam::Vec3;
 use wars_core::{Owner, Parcel};
 
-use crate::{Item, Person, catapult::HOLD_REACH, intent::direction};
+use crate::{Cooking, Item, Person, catapult::HOLD_REACH, intent::direction};
 
 /// A person carries this many planks at most, and starts with as many.
 pub const MOST_PLANKS: u32 = 3;
@@ -82,6 +82,8 @@ pub enum Use {
     TakePlanks,
     /// Takes up something that lies or stands on the lawn, such as the rug.
     TakeUp(Item),
+    /// At the barbecue.
+    Cook(Cooking),
     /// Takes something from the own house in both arms.
     Take(Parcel),
     /// Puts that into a machine, or down.

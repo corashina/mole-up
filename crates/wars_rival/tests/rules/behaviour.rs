@@ -9,7 +9,7 @@ use wars_tools::{
     Flyer, Intent, Item, Job, JobKind, Kit, Load, Order, Person, STEP, Supply, Tools, Vec3, World,
 };
 
-const ME: Owner = Owner::Neighbour;
+pub const ME: Owner = Owner::Neighbour;
 const TARGETS: [Vec3; 3] = [
     Vec3::new(-2.0, 1.5, 8.0),
     Vec3::new(2.0, 1.5, 8.0),
@@ -17,11 +17,11 @@ const TARGETS: [Vec3; 3] = [
 ];
 
 /// The neighbour on the plot, with a player who does what a test wants.
-struct Garden {
+pub struct Garden {
     rival: Rival,
-    tools: Tools,
-    foe: Foe,
-    player: Person,
+    pub tools: Tools,
+    pub foe: Foe,
+    pub player: Person,
     foe_damage: f32,
     coins: u32,
     jobs: Vec<Job>,
@@ -34,7 +34,7 @@ impl Garden {
         Self::with(Character::pensioner(), seed)
     }
 
-    fn with(who: Character, seed: u64) -> Self {
+    pub fn with(who: Character, seed: u64) -> Self {
         Self {
             rival: Rival::new(ME, who, yard(ME), seed),
             tools: tools(1),
@@ -51,7 +51,7 @@ impl Garden {
         }
     }
 
-    fn step(&mut self, world: &impl World) {
+    pub fn step(&mut self, world: &impl World) {
         let scene = Scene {
             foe: self.foe,
             damage: 0.0,
@@ -72,7 +72,7 @@ impl Garden {
     }
 
     /// Runs for this many seconds, and counts the steps in which `check` was true.
-    fn count(&mut self, seconds: f32, mut check: impl FnMut(&Self) -> bool) -> usize {
+    pub fn count(&mut self, seconds: f32, mut check: impl FnMut(&Self) -> bool) -> usize {
         (0..(seconds / STEP) as u32)
             .filter(|_| {
                 self.step(&Plot);
@@ -81,7 +81,7 @@ impl Garden {
             .count()
     }
 
-    fn run(&mut self, seconds: f32) {
+    pub fn run(&mut self, seconds: f32) {
         self.count(seconds, |_| false);
     }
 
@@ -377,7 +377,7 @@ fn whoever_has_good_timing_catches_a_rock_and_pulls_the_rug_away() {
             for _ in 0..1200 {
                 garden.step(&Plot);
             }
-            thrown += u32::from(garden.tools.block_coins(ME) == 10);
+            thrown += u32::from(garden.tools.earned(ME) == 10);
         }
         assert_eq!(caught > 5, helps, "{timing:?}: {caught} caught");
         // Half of the mowers come along the edge of the garden, too far away to run to.

@@ -4,7 +4,7 @@
 //! The game fills in a [`FightView`] every frame. [`FightValues`] rounds it to what a player could
 //! see, so the page is only touched when something visible changed.
 
-use wars_tools::Item;
+use wars_tools::{Cooking, Item};
 pub use wars_tools::{Cue, Supply, Tool};
 
 use crate::controls::GameAction;
@@ -126,6 +126,8 @@ pub enum Prompt {
     TakePlanks,
     /// A tool that lies or stands on the lawn, such as the rug.
     TakeUp(Item),
+    /// At the barbecue.
+    Cook(Cooking),
     /// Something large that the player carries in both arms from then on.
     Take(Named),
     /// Holds the machine that shoots it.
@@ -148,6 +150,7 @@ impl Prompt {
             | Self::PutDown
             | Self::TakePlanks
             | Self::TakeUp(_)
+            | Self::Cook(_)
             | Self::Take(_)
             | Self::PutInto(_)
             | Self::DropOrThrow
@@ -193,8 +196,23 @@ pub enum Refusal {
     NoWood,
     /// Something is in the way of what the player wants to put on the lawn.
     NoRoom,
+    /// The sausage needs more time.
+    Raw,
+    /// The neighbour is too far away for the music.
+    NotHeard,
     /// The family finds nothing to do where the player looks.
     NothingForFamily,
+}
+
+/// What support tools do to the player for a while.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Mood {
+    /// The neighbour's music keeps hands and feet busy.
+    Dances,
+    /// Smoke hides the player, so nobody can aim at them.
+    Hidden,
+    /// Quick after a good sausage, for this many seconds.
+    Quick(f32),
 }
 
 /// Everything the display needs to know about this frame.
@@ -230,6 +248,8 @@ pub struct FightView<'a> {
     pub cue: Option<Cue>,
     /// Where the arrow leads after the player chose something that stands in the garden.
     pub leads_to: Option<Pick>,
+    /// What a support tool does to the player now.
+    pub mood: Option<Mood>,
 }
 
 impl Default for FightView<'_> {
@@ -251,6 +271,7 @@ impl Default for FightView<'_> {
             down_s: 0.0,
             cue: None,
             leads_to: None,
+            mood: None,
         }
     }
 }
@@ -395,8 +416,14 @@ pub enum Line {
     Down(u8),
     /// Why the last thing the player tried did nothing.
     Refused(Refusal),
+    /// The player has to dance.
+    Dances,
     /// What the call in the hand needs.
     Call(Item, PhoneLine),
+    /// Smoke hides the player.
+    Hidden,
+    /// The player is quick for this many whole seconds.
+    Quick(u8),
 }
 
 /// An [`Aim`] in whole steps.
@@ -478,7 +505,16 @@ impl FightValues {
         let counts_coins = matches!(call, Some(Line::Call(_, PhoneLine::CoinsMissing(_))));
         let refusal = refusal.filter(|why| !(*why == Refusal::NotEnoughCoins && counts_coins));
         let line = match down_s {
-            0 => refusal.map(Line::Refused).or(call),
+            0 => {
+                let mood = view.mood.map(|mood| match mood {
+                    Mood::Dances => Line::Dances,
+                    Mood::Hidden => Line::Hidden,
+                    Mood::Quick(seconds) => Line::Quick(whole_seconds(seconds)),
+                });
+                let dances = mood.filter(|mood| *mood == Line::Dances);
+                let refusal = refusal.map(Line::Refused);
+                refusal.or(dances).or(call).or(mood)
+            }
             _ => Some(Line::Down(down_s)),
         };
         Self {

@@ -102,7 +102,7 @@ fn fight_fields(playing: &Playing) -> Vec<Field> {
             )
         })
         .collect();
-    let blocks = Owner::BOTH.map(|owner| tools.block_coins(owner));
+    let blocks = Owner::BOTH.map(|owner| tools.earned(owner));
     let mut attacks = tools.attacks(Owner::You).into_iter();
     let lands = attacks.find(|attack| attack.is_steep());
     let lands = lands.map(|attack| place(attack.lands.to_array()));

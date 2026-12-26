@@ -351,6 +351,59 @@ const TOOLS: &[(&str, Icon)] = &[
             ("glass", "M10 27l6-1v7l-5 1zM29 26l5 1v6h-5z"),
         ],
     ),
+    // Two sausages on a kettle that used to be a sink.
+    (
+        "barbecue",
+        &[
+            ("n", "M17 30 9 46M31 30l8 16M24 32v12"),
+            ("k", "M5 43a4 4 0 1 0 8 0 4 4 0 1 0-8 0z"),
+            ("a", "M5 21h38c0 9-7 14-19 14S5 30 5 21z"),
+            ("light", "M3 18h42v5H3z"),
+            ("y", "M8 18c-5 0-5-8 0-8h12c5 0 5 8 0 8z"),
+            ("y", "M29 18c-5 0-5-8 0-8h11c5 0 5 8 0 8z"),
+            ("n", "M12 12l-2 5M18 12l-2 5M32 12l-2 5M38 12l-2 5"),
+            ("n", "M15 7c-3-2 2-3 0-6M34 7c-3-2 2-3 0-6"),
+            ("s", "M19 27l5 2 5-2-1 3h-8z"),
+        ],
+    ),
+    // Its flag sends out waves.
+    (
+        "remote_car",
+        &[
+            ("n", "M37 28V8"),
+            ("y", "M37 7l-14 4 14 6z"),
+            ("n", "M41 10c2-2 2-5 0-7M45 12c3-4 3-8 0-12"),
+            ("glass", "M15 27l3-9h3v9z"),
+            ("a", "M2 28l16-2h28v13H2z"),
+            ("p", "M5 30h6v4H5z"),
+            (
+                "k",
+                "M6 40a6 6 0 1 0 12 0 6 6 0 1 0-12 0zM30 40a6 6 0 1 0 12 0 6 6 0 1 0-12 0z",
+            ),
+            (
+                "light",
+                "M10 40a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM34 40a2 2 0 1 0 4 0 2 2 0 1 0-4 0z",
+            ),
+        ],
+    ),
+    // Its loudspeakers look at you.
+    (
+        "party_speaker",
+        &[
+            ("n", "M13 14l2-9h19l2 8"),
+            ("a", "M2 14l44-2v31H2z"),
+            (
+                "p",
+                "M4 28a9 9 0 1 0 18 0 9 9 0 1 0-18 0zM26 28a9 9 0 1 0 18 0 9 9 0 1 0-18 0z",
+            ),
+            (
+                "k",
+                "M8 28a5 5 0 1 0 10 0 5 5 0 1 0-10 0zM30 28a5 5 0 1 0 10 0 5 5 0 1 0-10 0z",
+            ),
+            ("y", "M18 37h12v5H18z"),
+            ("n", "M21 17v-1M25 17v-2M29 17v-1"),
+        ],
+    ),
     // Bald, with tufts beside the ears, and a beard that hides the rest.
     (
         "grandpa",

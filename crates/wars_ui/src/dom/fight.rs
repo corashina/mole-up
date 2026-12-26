@@ -466,7 +466,7 @@ impl FightDisplay {
         let Some(line) = line else { return Ok(()) };
         let name = match line {
             Line::Call(item, _) => Some(item.name()),
-            Line::Down(_) | Line::Refused(_) => None,
+            Line::Down(_) | Line::Refused(_) | Line::Dances | Line::Hidden | Line::Quick(_) => None,
         };
         self.line_name.set_hidden(name.is_none());
         self.line_name.set_text_content(name);

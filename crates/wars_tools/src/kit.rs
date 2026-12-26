@@ -102,6 +102,12 @@ pub enum Item {
     Rug,
     /// Looks like the front of a house, so machines shoot at it.
     CardboardHouse,
+    /// Its sausages make a side quick.
+    Barbecue,
+    /// It fetches what lies on the other lawn.
+    RemoteCar,
+    /// Its music makes the other person dance.
+    PartySpeaker,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -143,6 +149,9 @@ impl Item {
         Self::ButterflyNet,
         Self::Rug,
         Self::CardboardHouse,
+        Self::Barbecue,
+        Self::RemoteCar,
+        Self::PartySpeaker,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -170,6 +179,7 @@ impl Item {
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
             Self::Trampoline | Self::PaintBalloon => Way::Hand,
             Self::ButterflyNet | Self::Rug | Self::CardboardHouse => Way::Hand,
+            Self::Barbecue | Self::RemoteCar | Self::PartySpeaker => Way::Hand,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -272,6 +282,9 @@ impl Item {
             Self::ButterflyNet => "butterfly_net",
             Self::Rug => "rug",
             Self::CardboardHouse => "cardboard_house",
+            Self::Barbecue => "barbecue",
+            Self::RemoteCar => "remote_car",
+            Self::PartySpeaker => "party_speaker",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -305,6 +318,7 @@ impl Item {
             Self::Storm | Self::Thundercloud | Self::Hail | Self::Cyclone => 0,
             Self::Trampoline | Self::PaintBalloon => 0,
             Self::ButterflyNet | Self::Rug | Self::CardboardHouse => 0,
+            Self::Barbecue | Self::RemoteCar | Self::PartySpeaker => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -364,6 +378,9 @@ impl Item {
             Self::ButterflyNet => "Butterfly net",
             Self::Rug => "Rug",
             Self::CardboardHouse => "Cardboard house",
+            Self::Barbecue => "Barbecue",
+            Self::RemoteCar => "Remote-controlled car",
+            Self::PartySpeaker => "Party speaker",
             #[cfg(test)]
             Self::Crank => "Crank",
         }

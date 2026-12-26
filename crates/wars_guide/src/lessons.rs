@@ -40,12 +40,15 @@ pub enum Lesson {
     /// The same for the butterfly net and the rug.
     Catch,
     Pull,
+    /// The barbecue and the party speaker. The car has a card for as long as it is out.
+    Cook,
+    Party,
     /// Where to read what each tool does.
     Tools,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
@@ -64,6 +67,8 @@ impl Lesson {
         Self::Block,
         Self::Catch,
         Self::Pull,
+        Self::Cook,
+        Self::Party,
         Self::Tools,
     ];
 
@@ -89,6 +94,8 @@ impl Lesson {
             Self::Block => "block",
             Self::Catch => "catch",
             Self::Pull => "pull",
+            Self::Cook => "cook",
+            Self::Party => "party",
         }
     }
 }
