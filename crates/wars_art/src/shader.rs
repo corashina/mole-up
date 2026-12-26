@@ -7,6 +7,7 @@
 use crate::detail;
 use crate::mesh::Material;
 use crate::palette::{self, Rgb};
+use crate::sky;
 use crate::texture;
 use glam::Vec3;
 
@@ -81,7 +82,7 @@ pub const SHADOW_SIZE: u32 = 1024;
 
 /// Ends each picture shader: a little more colour and contrast, and noise too weak to see, without
 /// which a clear sky has stripes.
-const GRADE: &str = "vec3 grade(vec3 c) {
+pub(crate) const GRADE: &str = "vec3 grade(vec3 c) {
     c = max(mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 1.14), 0.0);
     c = sqrt(min(c, 1.0));
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
@@ -180,6 +181,7 @@ const float GLOSS[{n}] = float[{n}]({gloss});"
     SOLID_FRAGMENT
         .replace("//LAYERS", &code)
         .replace("//GRADE", GRADE)
+        .replace("//PLACE", sky::PLACE)
         .replace(
             "CELLS_PER_METRE",
             &format!("{:.5}", 2.2 / texture::CELLS as f32),
@@ -211,6 +213,7 @@ precision mediump sampler2DShadow;
 precision mediump sampler2DArray;
 //LAYERS
 //GRADE
+//PLACE
 in vec3 v_world;
 in vec3 v_local;
 in vec3 v_normal;
@@ -240,6 +243,10 @@ uniform vec4 u_deep;
 uniform mat4 u_marks;
 // Haze starts so far away, how much the sun colours it, and seconds.
 uniform vec4 u_air;
+// Haze towards the sun, and 1 if the sky has painted clouds. Then where the sun is along x and z.
+uniform vec4 u_toward;
+uniform vec4 u_sunside;
+uniform sampler2D u_clouds;
 uniform vec3 u_zenith;
 uniform vec3 u_horizon;
 // Baked shade of the lawn: red at things in the garden, green at the houses.
@@ -374,9 +381,14 @@ void main() {
         // Glass, metal and enamel show the sky, its clouds and the meadow.
         if (kind == SHINY) {
             vec3 r = reflect(-v, n);
-            float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
             vec3 seen = mix(u_horizon, u_zenith, smoothstep(0.0, 0.6, r.y));
-            seen += (0.35 * u_sun + 0.2 * u_sky) * smoothstep(0.50, 0.62, cloud) * smoothstep(0.02, 0.2, r.y);
+            if (u_toward.w > 0.5) {
+                vec4 cloud = textureLod(u_clouds, place(r), 0.0);
+                seen = seen * (1.0 - cloud.a) + cloud.rgb * cloud.rgb * 2.0;
+            } else {
+                float cloud = textureLod(u_sheet, (r.xz / (abs(r.y) + 0.16) + u_air.z * vec2(0.004, 0.0015)) * 0.19, 2.0).r;
+                seen += (0.35 * u_sun + 0.2 * u_sky) * smoothstep(0.50, 0.62, cloud) * smoothstep(0.02, 0.2, r.y);
+            }
             seen = mix(u_ground * 0.45, seen, smoothstep(-0.06, 0.03, r.y));
             float bent = 1.0 - clamp(dot(n, v), 0.0, 1.0);
             float share = (0.26 + 0.60 * bent * bent * bent) * mix(0.4, 1.0, open) * (1.0 - 0.75 * min(v_lamp.w, 1.0)) * (1.0 - deep);
@@ -402,7 +414,8 @@ void main() {
 
     // Haze, brighter towards the sun. What is near stays clear.
     float sunward = max(dot(-v, u_sun_dir), 0.0);
-    vec3 haze = u_fog.rgb + u_sun * u_air.y * sunward * sunward * sunward * sunward;
+    float side = 0.5 - 0.5 * dot(normalize(v.xz + 1e-5), u_sunside.xy);
+    vec3 haze = mix(u_fog.rgb, u_toward.rgb, side * side) + u_sun * u_air.y * sunward * sunward * sunward * sunward;
     base = mix(haze, base, exp(-max(dist - u_air.x, 0.0) * u_fog.w));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;
     // The distance is for the light in the air. A canvas ignores it.

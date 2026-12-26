@@ -106,6 +106,16 @@ impl Viewer {
         self.fight.rich = on;
     }
 
+    /// Shows the old sky with flat clouds, to compare.
+    pub fn plain_sky(&mut self, plain: bool) {
+        self.fight.plain_sky(plain);
+    }
+
+    /// Paints so many tiles of the sky in each frame, to have it ready sooner.
+    pub fn clouds(&mut self, tiles: f32) {
+        self.fight.clouds = tiles;
+    }
+
     /// Shows a storm as it is some seconds after the call: over the neighbour's house, or over
     /// yours. Below 0 it ends.
     pub fn storm(&mut self, yours: bool, age: f32) {

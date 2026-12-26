@@ -26,6 +26,7 @@ pub fn garden_shed(house: &House) -> Home {
         grounds,
         morning,
     );
+    s.home.sky = Some(wars_art::sky::SHED);
     s.coat(
         "shed",
         Coat {

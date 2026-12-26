@@ -60,6 +60,12 @@ impl AutoResolution {
         self.level == 0
     }
 
+    /// How much time there is for work that no picture has to wait for, from 1 down to 0.
+    #[must_use]
+    pub fn spare(&self) -> f32 {
+        1.0 - self.level as f32 / (SCALES.len() - 1) as f32
+    }
+
     /// Adds the time since the last frame. `simulation` is the part of it that the
     /// simulation took. If that alone makes a frame slow, a smaller picture would not help.
     pub fn frame(&mut self, seconds: f64, simulation: f64) {

@@ -6,7 +6,7 @@ use wars_art::ao::Baker;
 use wars_art::characters::{self, Action, Character, Kind, Limp};
 use wars_art::effects::{Burst, Effects};
 use wars_art::garden::{self, Lot, Turf};
-use wars_art::home::Home;
+use wars_art::home::{Home, Light};
 use wars_art::mesh::Mesh;
 use wars_art::palette::Rgb;
 use wars_art::shader::{self, MAX_JOINTS, Mood, PATCHED, Placing};
@@ -24,6 +24,7 @@ use crate::limp::{self, Bodies};
 use crate::props::Props;
 use crate::rooms::{self, Furnished};
 use crate::shadows::{PARTS, Shadows};
+use crate::sky::{AFTER, Painter};
 use crate::tools::{
     Animal, Catapult, Drawn, Hands, Mark, Plane, Shape, Shed, Thing, draw_tools, held, marks,
 };
@@ -161,6 +162,8 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
+    /// How much time there is for painting clouds, from 0 to 1.
+    pub clouds: f32,
     /// Storms over one house each. Keep the same order from frame to frame.
     pub storms: &'a [Storm],
 }
@@ -182,6 +185,7 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
+            clouds: 1.0,
             storms: &[],
         }
     }
@@ -291,7 +295,15 @@ pub struct Renderer {
     gl: glow::Context,
     fixed: Fixed,
     solid: Program,
+    /// The plain one, for houses without a painted sky.
     sky: Program,
+    painter: Painter,
+    /// Shows the plain sky at every house, to compare.
+    pub plain_sky: bool,
+    /// The light of day, from the neighbour's house or its sky.
+    light: Light,
+    /// Where one sees the sun.
+    sun_at: Vec3,
     later: Option<Later>,
     stage: Stage,
     sites: [Site; 2],
@@ -345,6 +357,10 @@ impl Renderer {
             ground: Ground::new(&gl)?,
             solid: solid.finish(&gl)?,
             sky: sky.finish(&gl)?,
+            painter: Painter::new(&gl)?,
+            plain_sky: false,
+            light: Light::default(),
+            sun_at: Vec3::Y,
             gl,
             later: None,
             stage: Stage::Compile,
@@ -384,7 +400,7 @@ impl Renderer {
         let (half, fence) = (level.half, level.fence_height);
         self.sites = level.sites;
         self.half = half.into();
-        self.shadow_view = shadow_view(&self.sites, half.0);
+        self.light_up();
         let lots = self.sites.each_ref().map(Site::lot);
         self.turf = Some(Turf::new(half, &lots));
         let mut garden = garden::surroundings(half, &lots, fence);
@@ -405,6 +421,20 @@ impl Renderer {
         self.yard_due = true;
         self.garden_settled = false;
         self.effects = Effects::default();
+        self.shadows.changed = true;
+    }
+
+    /// Takes the sky and the light from the neighbour's house. Call it after a change of
+    /// [`Self::plain_sky`].
+    pub fn light_up(&mut self) {
+        let home = &self.sites[1].home;
+        let sky = home.sky.filter(|_| !self.plain_sky);
+        (self.light, self.sun_at) = match sky {
+            Some(sky) => (Light::from(sky), sky.sun_at()),
+            None => (home.light, home.light.mood.sun_dir),
+        };
+        self.painter.choose(&self.gl, sky);
+        self.shadow_view = shadow_view(&self.sites, self.light.mood.sun_dir, self.half.x);
         self.shadows.changed = true;
     }
 
@@ -548,6 +578,7 @@ impl Renderer {
             && self.garden_settled
             && self.detailed
             && self.tooled
+            && self.painter.ready()
     }
 
     /// Draws one picture into the current framebuffer.
@@ -644,13 +675,17 @@ impl Renderer {
                     camera: &camera,
                     shadow_view: &self.shadow_view,
                     eye,
-                    mood: &self.sites[1].home.light.mood,
+                    mood: &self.light.mood,
+                    sun_at: self.sun_at,
                     inside: sites().any(|site| site.home.holds(site.inside(eye))),
                     under: under(eye),
                 },
             );
         }
         // Prepare the next part only now, so that this picture did not wait for it.
+        self.stats.draws +=
+            self.painter
+                .work(&self.gl, self.fixed.empty, frame.dt, frame.clouds)?;
         self.prepare()
     }
 
@@ -683,6 +718,7 @@ impl Renderer {
                     Program::start(gl, &fall_vertex(), FALL_FRAGMENT)?,
                 ];
                 pending.extend(Finish::start(gl)?);
+                pending.extend(Painter::start(gl)?);
                 Stage::Link(pending)
             }
             Stage::Link(pending) => {
@@ -690,8 +726,18 @@ impl Renderer {
                     .into_iter()
                     .map(|p| p.finish(gl))
                     .collect::<Result<_, _>>()?;
-                let [shadow, piece, piece_shadow, sprite, fall, air, blur, join] =
-                    done.try_into().map_err(|_| "a shader is missing")?;
+                let [
+                    shadow,
+                    piece,
+                    piece_shadow,
+                    sprite,
+                    fall,
+                    air,
+                    blur,
+                    join,
+                    paint,
+                    draw,
+                ] = done.try_into().map_err(|_| "a shader is missing")?;
                 self.later = Some(Later {
                     shadow,
                     piece,
@@ -700,6 +746,7 @@ impl Renderer {
                     fall,
                     finish: Finish::new([air, blur, join]),
                 });
+                self.painter.compiled([paint, draw]);
                 Stage::Ready
             }
             Stage::Ready => {
@@ -811,7 +858,7 @@ impl Renderer {
 
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = under(eye);
-        let light = &self.sites[1].home.light;
+        let light = &self.light;
         let (garden, tunnel) = (light.mood, Mood::tunnel());
         let sky = [light.sky_top, light.sky_horizon].map(Rgb::linear);
         let mood = Mood {
@@ -820,7 +867,14 @@ impl Renderer {
             ..garden
         };
         let deep = tunnel.sky;
-        let dark = night(light.sky_top);
+        let sky_of = self.sites[1].home.sky.filter(|_| !self.plain_sky);
+        let dark = sky_of.map_or_else(|| night(light.sky_top), |sky| sky.daylight.dark);
+        let painted = self.painter.show(gl);
+        let [mut toward, side] = sky_of.map_or([[0.0; 4]; 2], |sky| sky.haze());
+        if sky_of.is_none() {
+            toward = mood.fog;
+        }
+        toward[3] = f32::from(painted);
         let half = self.half;
         // What is near stays clear in daylight. A tunnel is dim from the eye on.
         let [hazy, glow] = HAZE.map(|k| k * (1.0 - under));
@@ -835,6 +889,7 @@ impl Renderer {
                 ("u_detail", 3),
                 ("u_yard", YARD as i32),
                 ("u_sheet", SHEET as i32),
+                ("u_clouds", AFTER as i32),
             ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
@@ -851,6 +906,8 @@ impl Renderer {
             p.set(gl, "u_marks", &marks);
             p.set(gl, "u_rooms", lamps.as_flattened());
             p.set(gl, "u_air", &air);
+            p.set(gl, "u_toward", &toward);
+            p.set(gl, "u_sunside", &side);
             p.set(gl, "u_zenith", &sky[0]);
             p.set(gl, "u_horizon", &sky[1]);
             p.set(gl, "u_plot", &[half.x, half.y, stands[0], stands[1]]);
@@ -939,14 +996,16 @@ impl Renderer {
             self.solid.set(gl, "u_marks", &marks);
         }
 
-        self.sky.bind(gl, &[("u_sheet", SHEET as i32)]);
-        self.sky.set(gl, "u_air", &air);
-        self.sky
-            .set(gl, "u_inverse_view_proj", &camera.inverse().to_cols_array());
-        self.sky.set(gl, "u_sun_dir", &mood.sun_dir.to_array());
-        self.sky.set(gl, "u_top", &sky[0]);
-        self.sky.set(gl, "u_horizon", &sky[1]);
-        self.sky.set(gl, "u_sun", &mood.sun);
+        if !self.painter.begin(gl, &camera) {
+            self.sky.bind(gl, &[("u_sheet", SHEET as i32)]);
+            self.sky.set(gl, "u_air", &air);
+            self.sky
+                .set(gl, "u_inverse_view_proj", &camera.inverse().to_cols_array());
+            self.sky.set(gl, "u_sun_dir", &mood.sun_dir.to_array());
+            self.sky.set(gl, "u_top", &sky[0]);
+            self.sky.set(gl, "u_horizon", &sky[1]);
+            self.sky.set(gl, "u_sun", &mood.sun);
+        }
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
 
@@ -1060,12 +1119,11 @@ impl Posed {
 
 /// The sun's view of both houses and the lawn between them. Things farther out throw no shadow,
 /// so that the map stays sharp.
-fn shadow_view(sites: &[Site; 2], half_width: f32) -> Mat4 {
+fn shadow_view(sites: &[Site; 2], sun: Vec3, half_width: f32) -> Mat4 {
     /// Rubble lands at most this far from a house.
     const AROUND: f32 = 3.0;
     /// The highest chimney.
     const TOP: f32 = 10.0;
-    let sun = sites[1].home.light.mood.sun_dir;
     let long = sites
         .iter()
         .map(|s| s.middle.abs() + s.house.1 * 0.5 + AROUND)
@@ -1261,7 +1319,7 @@ mod tests {
             middle,
             ..Site::default()
         };
-        let view = shadow_view(&[site(12.0), site(-12.0)], 9.0);
+        let view = shadow_view(&[site(12.0), site(-12.0)], Mood::garden().sun_dir, 9.0);
         for x in [-5.0, 5.0] {
             for y in [0.0, 9.0] {
                 for z in [-16.0, 0.0, 16.0] {

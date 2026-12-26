@@ -38,6 +38,7 @@ pub fn beach_house(house: &House) -> Home {
         grounds,
         sunset,
     );
+    s.home.sky = Some(wars_art::sky::BEACH);
     let sea = boards(p::ROOF_SEA);
     s.coat(
         "house",

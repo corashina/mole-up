@@ -29,6 +29,7 @@ mod renderer;
 mod rooms;
 mod runs;
 mod shadows;
+mod sky;
 mod tools;
 mod trim;
 mod weather;

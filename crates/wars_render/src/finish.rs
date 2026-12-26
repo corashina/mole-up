@@ -19,6 +19,8 @@ pub struct Air<'a> {
     pub shadow_view: &'a Mat4,
     pub eye: Vec3,
     pub mood: &'a Mood,
+    /// Where one sees the sun.
+    pub sun_at: Vec3,
     /// Whether the eye is in a house. Shafts from a window show from each side.
     pub inside: bool,
     /// 0 in daylight, 1 deep in the soil.
@@ -128,7 +130,7 @@ impl Finish {
         // In a room, short shafts have to show, and the garden behind the window has to stay clear.
         let (around, far) = if air.inside { (1.7, 5.0) } else { (0.05, 24.0) };
         self.air.set(gl, "u_eye", &air.eye.extend(far).to_array());
-        self.air.set(gl, "u_sun_dir", &air.mood.sun_dir.to_array());
+        self.air.set(gl, "u_sun_dir", &air.sun_at.to_array());
         let numbers = [0.45 * day, around * day, 1.0 / w as f32, 1.0 / h as f32];
         self.air.set(gl, "u_air", &numbers);
         self.air.set(
@@ -161,7 +163,7 @@ impl Finish {
 /// Where the sun is in the picture, from 0 to 1, how much of it to use, and the shape of the
 /// picture. A sun beside or behind the eye fades out.
 fn sun_at(air: &Air, shape: f32, strength: f32) -> [f32; 4] {
-    let p = *air.camera * air.mood.sun_dir.extend(0.0);
+    let p = *air.camera * air.sun_at.extend(0.0);
     if p.w <= 0.05 {
         return [0.5, 0.5, 0.0, shape];
     }

@@ -4,6 +4,7 @@ description: "Raises picture quality: light, god rays, glow, sky, air, wind, sur
 color: purple
 skills:
   - shader-dev
+  - sky-and-clouds
   - game-visuals
   - shader-programming
   - performance-optimization

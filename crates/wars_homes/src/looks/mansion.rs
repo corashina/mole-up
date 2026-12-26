@@ -37,6 +37,7 @@ pub fn grand_mansion(house: &House) -> Home {
         grounds,
         moon,
     );
+    s.home.sky = Some(wars_art::sky::MANSION);
     let (stone, rose) = (p::PATH_STONE.mix(p::CLOUD, 0.3), p::WALL_ROSE);
     let slate = tiles(p::ROOF_SLATE.shade(0.85));
     let sides = Coat {

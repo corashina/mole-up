@@ -6,6 +6,7 @@ use crate::house::Crook;
 use crate::mesh::{Material, Mesh};
 use crate::palette::{self, Rgb};
 use crate::shader::Mood;
+use crate::sky::Sky;
 use glam::Vec3;
 
 /// Everything that makes a level look like itself. The default is a plain house in a plain garden.
@@ -20,6 +21,8 @@ pub struct Home {
     pub grounds: Grounds,
     pub things: Vec<Thing>,
     pub light: Light,
+    /// A sky with clouds that have depth. It brings its own light in place of `light`.
+    pub sky: Option<Sky>,
 }
 
 impl Home {
@@ -125,6 +128,16 @@ pub struct Light {
     pub mood: Mood,
     pub sky_top: Rgb,
     pub sky_horizon: Rgb,
+}
+
+impl From<Sky> for Light {
+    fn from(sky: Sky) -> Self {
+        Self {
+            mood: sky.mood(),
+            sky_top: sky.air.top,
+            sky_horizon: sky.air.away,
+        }
+    }
 }
 
 impl Default for Light {
