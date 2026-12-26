@@ -2,6 +2,7 @@
 
 mod animals;
 mod arsenal;
+mod blocks;
 mod calls;
 mod carry;
 mod common;
