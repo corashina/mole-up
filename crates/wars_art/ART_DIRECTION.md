@@ -144,6 +144,8 @@ Only PCs with time to spare draw them, so nothing that the player needs may be o
 | Boards, splinters and bricks where a wall broke | `wars_render/src/torn.rs` |
 
 - What the player sees from far away belongs in the house itself, not here.
+- `Home::age` says how much weather a house has seen, from the spotless glass villa (0.05) to the garden shed (0.85). It sets the dirt, the moss and the streaks.
+- Only windows in walls without bricks get a small roof (`Coat::hoods`).
 
 ## Tools
 

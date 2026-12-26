@@ -61,30 +61,33 @@ New light starts to fade in about 2 seconds after a wall breaks, and about 3.5 s
 
 ## Surfaces and small shapes
 
-Added on 2026-12-26 for the brick cottage and the garden shed. Surfaces are at every level: 512 texels where there were 256, uneven shine, dirt, streaks and new cracks.
+Added on 2026-12-26. Surfaces are at every level: 512 texels where there were 256, uneven shine, dirt, streaks and new cracks.
 
-Compared with the version before it, over 5 views, measured as above:
+Compared with the version before it, measured as above:
 
 | | Change |
 |---|---|
-| Drawing at the plain level | 1.0% less |
-| Drawing at the rich level | 1.8% less |
-| Shapes instead of rich | 5.3% more |
+| Drawing at the plain level | 4% more in the garden, 3% more in a room |
+| Drawing at the rich level | 2 to 6% more |
+| Shapes instead of rich | 15% more |
 | Draw calls | 2 to 4 more |
-| A first fight that starts at once | ready after 1,049 ms instead of 897 |
+| A first fight that starts at once | 150 to 180 ms later |
 | Memory for the surfaces | about 22 MB instead of 6 |
 
-| Most with shapes, 9 places in 16 directions | Triangles | Draw calls | Limit |
+| Most with shapes, 5 places in 12 directions | Triangles | Draw calls | Limit |
 |---|---|---|---|
-| Both houses whole | 129,973 | 55 | 250,000 |
-| Both houses fallen | 201,358 | 74 | 250,000 |
+| Both houses whole | 189,749 | 61 | 250,000 |
+| Both houses fallen | 223,626 | 69 | 250,000 |
 
-One view next to the fallen brick cottage had 219,621 triangles.
+These are the four houses with the most triangles, each beside the brick cottage: another brick cottage, the villa, the town house and the mansion. Without shapes it was at most 145,642, and the limit is 150,000.
 
-- **A house gets small shapes only if its `Home` has an `age`.** The other eight have none yet.
+- **A house gets small shapes only if its `Home` has an `age`**, which also says how dirty it is. All ten have one.
 - **Grass and leaves stand in rings around the player** and fade in before they are close (`sward.rs`, `foliage.rs`).
 - **Parts of a house belong to zones** (`fine.rs`). Zones next to each other share a draw call.
-- **Torn edges are made after the fight has begun**, 90 pieces in a frame, and only at the top level. They took 70 ms of loading before.
+- **The small shapes of a house are made after the fight has begun** (`small.rs`), a little in each frame, and only at the top level. Before the start they took over 100 ms.
+- **A house that has come down loses its small shapes.** They begin to shrink away when three quarters of it still stand, and are gone at half. Rubble with all of them had up to 298,586 triangles.
+- **Streaks on a wall cost no texture read of their own.** They use the stains, drawn out in height. A read of their own cost 2.5% of the whole picture.
+- **Houses beyond the fence have no backs**, and their tall thin parts no ends.
 
 ## Storms
 
@@ -122,6 +125,6 @@ The sky and the light never change during a fight. `Frame::storms` adds what som
 3. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`. `viewer.fine(true)` adds the small shapes.
 4. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
 5. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
-6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
+6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(3, 6)` and `viewer.act("both")`. Your house comes first and is always 3, the brick cottage, in the game. Houses count from 1.
 7. Use `viewer.storm(false, "hail", 14)` for a hail cloud over the neighbour's house 14 seconds after the call. The other kinds are "tornado", "thunder" and "cyclone", and `true` takes your house. An age of -1 ends it.
 8. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.
