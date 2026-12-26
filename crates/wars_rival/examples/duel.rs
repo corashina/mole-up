@@ -1,13 +1,13 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | +tools]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
 //! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
-//! `grandpa` or `son` only that one.
+//! `grandpa` or `son` only that one. With `+trampoline,paint_balloon` both sides have these tools too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -634,7 +634,11 @@ fn measure(
         .filter(|who| how == Some("family") || how == Some(who.id()))
         .collect();
     let (yours, family) = bought(campaign, number, &wanted);
-    let kits = [yours, Kit::new(brings)];
+    // Such as "+trampoline,net": both sides have these tools too.
+    let more = how.and_then(|how| how.strip_prefix('+')).unwrap_or("");
+    let more: Vec<_> = more.split(',').filter_map(Item::from_id).collect();
+    let with_more = |kit: Kit| Kit::new(kit.items().chain(more.iter().copied()));
+    let kits = [yours, Kit::new(brings)].map(with_more);
     if how == Some("here") {
         houses[1] = houses[0];
     }
