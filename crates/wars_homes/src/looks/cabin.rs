@@ -21,20 +21,10 @@ pub fn holiday_cabin(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let gold = light(
-        v(-0.6, 0.55, 0.62),
-        (hex(0xFFCE85), 1.8),
-        (hex(0x9DB0E8), 0.68),
-        (hex(0xA8886E), 0.42),
-        hex(0x6C9BD2),
-        hex(0xFFDDA0),
-        0.009,
-    );
     let mut s = Site::new(
         house,
         crook(house, (-0.035, 0.012), -0.014, 0.02, 0.24),
         grounds,
-        gold,
     );
     let log = p::WALL_HONEY.shade(0.85);
     s.coat(

@@ -22,21 +22,7 @@ pub fn glass_villa(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let twilight = light(
-        v(-0.7, 0.45, 0.6),
-        (hex(0xF7B7C8), 1.05),
-        (hex(0x9D97F2), 0.88),
-        (hex(0x7C78AE), 0.56),
-        hex(0x34388A),
-        hex(0xE79AC0),
-        0.008,
-    );
-    let mut s = Site::new(
-        house,
-        crook(house, (0.0, 0.03), 0.0, 0.03, 0.0),
-        grounds,
-        twilight,
-    );
+    let mut s = Site::new(house, crook(house, (0.0, 0.03), 0.0, 0.03, 0.0), grounds);
     s.coat(
         "villa",
         Coat {

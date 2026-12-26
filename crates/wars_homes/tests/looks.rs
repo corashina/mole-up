@@ -1,5 +1,7 @@
 //! Checks every look against the level it belongs to.
 
+use std::collections::HashSet;
+
 use glam::Vec3;
 use wars_art::home::{Home, Room};
 use wars_art::mesh::Mesh;
@@ -66,4 +68,10 @@ fn looks_stay_cheap() {
         assert!(fullest < 10_000, "{}: {fullest} in one room", house.id);
     }
     assert!(most < 24_000, "{most}");
+}
+
+#[test]
+fn every_house_has_a_sky_of_its_own() {
+    let skies: HashSet<String> = all().iter().map(|(_, h)| format!("{:?}", h.sky)).collect();
+    assert_eq!(skies.len(), all().len());
 }

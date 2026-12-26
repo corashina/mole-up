@@ -16,7 +16,7 @@ pub const YARD: u32 = 4;
 /// The part of the depth that belongs to the hands. The world only gets there closer than 7 cm.
 const HANDS: f32 = 0.1;
 /// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
-pub const SHEET: u32 = 7;
+pub const CRACKS: u32 = 7;
 
 pub struct Program {
     pub id: glow::Program,
@@ -295,7 +295,7 @@ pub struct Fixed {
     /// The shade that things and houses lay on the lawn.
     yard: glow::Texture,
     pub detail: Detail,
-    pub sheet: Sheet,
+    pub cracks: Cracks,
     /// What the picture reads.
     shadows: ShadowMap,
     /// Only what stands still. Copying it is far cheaper than drawing it again.
@@ -329,7 +329,7 @@ impl Fixed {
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
 
             let detail = Detail::new(gl)?;
-            let sheet = Sheet::new(gl)?;
+            let cracks = Cracks::new(gl)?;
 
             let yard = gl.create_texture()?;
             gl.active_texture(TEXTURE0 + YARD);
@@ -364,7 +364,7 @@ impl Fixed {
                 pattern,
                 yard,
                 detail,
-                sheet,
+                cracks,
                 shadows,
                 still_shadows,
                 empty: gl.create_vertex_array()?,
@@ -536,29 +536,28 @@ impl Fixed {
     }
 }
 
-/// The clouds and cracks of [`texture::Sheet`], made in parts because all of it at once takes a
-/// tenth of a second.
-pub struct Sheet {
-    source: texture::Sheet,
+/// The cracks of [`texture::Cracks`], made in parts because all of it at once takes too long.
+pub struct Cracks {
+    source: texture::Cracks,
     texture: glow::Texture,
     rows: usize,
 }
 
-impl Sheet {
+impl Cracks {
     fn new(gl: &glow::Context) -> Result<Self, String> {
-        let n = texture::SHEET as i32;
+        let n = texture::CRACKS as i32;
         // SAFETY: the context is alive.
         let texture = unsafe {
             use glow::*;
             let texture = gl.create_texture()?;
-            gl.active_texture(TEXTURE0 + SHEET);
+            gl.active_texture(TEXTURE0 + CRACKS);
             gl.bind_texture(TEXTURE_2D, Some(texture));
-            gl.tex_storage_2d(TEXTURE_2D, n.ilog2() as i32 + 1, RG8, n, n);
+            gl.tex_storage_2d(TEXTURE_2D, n.ilog2() as i32 + 1, R8, n, n);
             gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR as i32);
             texture
         };
         Ok(Self {
-            source: texture::Sheet::default(),
+            source: texture::Cracks::default(),
             texture,
             rows: 0,
         })
@@ -566,13 +565,13 @@ impl Sheet {
 
     /// Makes the next `count` rows. True once all are there.
     pub fn make(&mut self, gl: &glow::Context, count: usize) -> bool {
-        let n = texture::SHEET;
+        let n = texture::CRACKS;
         if self.rows < n {
             let end = (self.rows + count).min(n);
             let texels = self.source.rows(self.rows..end);
-            // SAFETY: the rows are inside the texture, and `texels` has two bytes for each texel.
+            // SAFETY: the rows are inside the texture, and `texels` has one byte for each texel.
             unsafe {
-                gl.active_texture(glow::TEXTURE0 + SHEET);
+                gl.active_texture(glow::TEXTURE0 + CRACKS);
                 gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
                 gl.tex_sub_image_2d(
                     glow::TEXTURE_2D,
@@ -581,7 +580,7 @@ impl Sheet {
                     self.rows as i32,
                     n as i32,
                     (end - self.rows) as i32,
-                    glow::RG,
+                    glow::RED,
                     glow::UNSIGNED_BYTE,
                     glow::PixelUnpackData::Slice(Some(&texels)),
                 );

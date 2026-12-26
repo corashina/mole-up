@@ -29,7 +29,7 @@ Milliseconds for one picture of 1280 x 720, drawn by the processor in Chromium (
 | Most triangles, both houses fallen | 128,299 | 127,579 | 150,000 |
 | Draw calls, both houses fallen | 67 | 71 | 100 |
 
-The triangles are from 9 places in 16 directions each, with the brick cottage and the garden shed. Clouds are painted on the sky now, so their models are gone.
+The triangles are from 9 places in 16 directions each, with the brick cottage and the garden shed. The clouds are part of the sky, so their models are gone.
 
 ## Traced daylight and shadows
 
@@ -58,6 +58,26 @@ New light starts to fade in about 2 seconds after a wall breaks, and about 3.5 s
 - **The outermost blocks of the picture stay open**, so the shader needs no test for the edge of the plot.
 - **Hands use the front tenth of the depth** instead of a cleared one, or the corners would lose the world behind them.
 
+## Skies
+
+Added on 2026-12-26. Milliseconds for one picture against the flat clouds before, measured the same way with the grand mansion, whose sky has the most in it.
+
+| View | Plain before | Plain | Rich before | Rich |
+|---|---|---|---|---|
+| Both houses from above | 195 | 198 | 300 | 293 |
+| Street, from the garden | 160 | 163 | 236 | 238 |
+| Where a fight starts | 161 | 168 | 226 | 237 |
+| Room | 301 | 301 | 415 | 446 |
+| Mostly sky | 116 | 123 | 183 | 191 |
+
+The northern lights of the glass villa cost most: 9% more in a view of mostly sky, and 2% more in the street. Loading takes as long as before. The pictures of the clouds need about 20 MB of the graphics card, and painting them is one more draw call.
+
+- **Clouds are painted into a picture, one small tile in each frame.** The first rough picture is there with the first frame, and a sharp one after some ten seconds. Then each picture takes about 40 seconds, and the two finished ones fade into each other.
+- **Less time means smaller tiles**, never a coarser picture. At the plain level a tile costs 2 to 4 ms in software. The wind blows more slowly then, because a cloud that drifts too far from where it was painted loses its shape.
+- **The picture is a disc**, so that the sky shader finds a place in it with one division. A wide strip needed trigonometry and cost up to 10%.
+- **One grid of stars** with large and small ones, instead of two grids. It saved half of their 12 ms.
+- **The northern lights are made of sine waves.** Reading 3D noise for them cost three times as much.
+
 ## Storms
 
 The sky and the light never change during a fight. `Frame::storms` adds what somebody ordered by phone, over one house. It shows at both levels.
@@ -81,7 +101,7 @@ The sky and the light never change during a fight. `Frame::storms` adds what som
 
 ## What kept it cheap
 
-- **Clouds and cracks come from one texture** (`Sheet` in `texture.rs`, made at load). Computing them for each pixel cost much more.
+- **Cracks come from a texture** (`Cracks` in `texture.rs`, made at load). Computing them for each pixel cost much more.
 - **The shade on the lawn is baked at load** (`yard.rs`) and read only on flat ground.
 - **Distance is kept in the alpha of the picture** for rays and rim. It is too coarse for the dark corners, which read a copy of the real depth.
 - **Rays and glow are drawn at a quarter of the width and height** and blurred there.
@@ -91,9 +111,10 @@ The sky and the light never change during a fight. `Frame::storms` adds what som
 
 1. Build the viewer before and after the change with `cargo xtask web wars_art_viewer`, and keep both folders.
 2. Open both in one Chromium. Set `window.PAUSED = true` before the page loads, so that only your calls draw.
-3. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`.
-4. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
-5. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
-6. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
-7. Use `viewer.storm(false, "hail", 14)` for a hail cloud over the neighbour's house 14 seconds after the call. The other kinds are "tornado", "thunder" and "cyclone", and `true` takes your house. An age of -1 ends it.
-8. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.
+3. Call `viewer.clouds(40)` and draw 420 small frames, so that the sharp clouds are ready. Then set `viewer.clouds(0.8)` for the plain level or `viewer.clouds(1)` for the rich one, as in the game.
+4. Pick a view with `viewer.show("garden")` and `viewer.look(x, y, z, yaw, pitch, back)`, and the level with `viewer.rich(true)` or `viewer.rich(false)`.
+5. Draw with `viewer.frame(0.02, 1280, 720)`, then call `gl.readPixels` for one pixel. Without that the clock stops before the picture is ready.
+6. Take turns between the versions for at least four rounds. Other programs on the machine change the result more than most effects do.
+7. Read triangles and draw calls from `viewer.stats()`. For the worst case use `viewer.houses(2, 0)` and `viewer.act("both")`.
+8. Use `viewer.storm(false, "hail", 14)` for a hail cloud over the neighbour's house 14 seconds after the call. The other kinds are "tornado", "thunder" and "cyclone", and `true` takes your house. An age of -1 ends it.
+9. Look at both pictures at full size, by day, at sunset, at night, in a room and with a broken house.

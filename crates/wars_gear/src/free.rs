@@ -15,6 +15,8 @@ use std::collections::BTreeSet;
 pub struct FreePlay {
     /// Ids of the machines that come along. `None` until the player has chosen.
     pub along: Option<BTreeSet<String>>,
+    /// The house whose sky is over every fight. `None` leaves each house its own.
+    pub sky: Option<String>,
 }
 
 impl FreePlay {
@@ -76,7 +78,9 @@ mod tests {
         assert!(!packed(&shop, &player).contains(&"catapult".to_owned()));
         assert_eq!(packed(&shop, &player).len(), shop.places() - 1);
         shop.pack(&mut player, "magnet").expect("there is room");
+        free.sky = Some("farmhouse".to_owned());
         free.remember(&shop, &player);
         assert_eq!(free.player(&shop), player);
+        assert_eq!(free.sky.as_deref(), Some("farmhouse"));
     }
 }

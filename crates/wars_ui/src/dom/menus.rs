@@ -19,6 +19,8 @@ use web_sys::Element;
 pub(super) struct Player {
     pub progress: Progress,
     pub houses: Vec<HouseCard>,
+    /// The house whose sky they have chosen for every fight.
+    pub sky: Option<String>,
 }
 
 /// Everything a menu may show.

@@ -22,20 +22,10 @@ pub fn farmhouse(house: &House) -> Home {
         clutter: false,
         ..Grounds::default()
     };
-    let autumn = light(
-        v(-0.6, 0.5, 0.6),
-        (hex(0xFFD08A), 1.6),
-        (hex(0xA6AEE0), 0.6),
-        (hex(0xB08C64), 0.46),
-        hex(0x6FA0CF),
-        hex(0xFFE6BC),
-        0.008,
-    );
     let mut s = Site::new(
         house,
         crook(house, (0.02, 0.012), 0.006, 0.014, 0.42),
         grounds,
-        autumn,
     );
     let tin = tiles(p::METAL.mix(p::ROOF_BRICK, 0.25));
     s.patch(

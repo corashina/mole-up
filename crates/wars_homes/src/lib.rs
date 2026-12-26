@@ -19,7 +19,7 @@ use wars_art::home::{Body, Home};
 use wars_core::Owner;
 use wars_levels::Plot;
 
-pub use looks::home;
+pub use looks::{home, sky};
 pub use solids::{Solid, lot, solids};
 
 /// The furniture of a house that falls by itself, where it stands on the plot.

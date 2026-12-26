@@ -60,6 +60,25 @@
 .wars-ui .neighbour .loves .icon { width: 1.7em; height: 1.7em; }
 .wars-ui .neighbour .win .icon { width: 1.4em; height: 1.4em; }
 
+/* Each sky is a small picture of itself: its colours from top to bottom, and its sun or moon. */
+.wars-ui .skies { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; }
+.wars-ui .skies h2 { margin-right: .4em; }
+.wars-ui .skies p { margin-left: .5em; color: var(--on-panel-quiet); }
+.wars-ui .skies button { height: 2.2em; border: 0; border-radius: var(--radius-small); }
+.wars-ui .skies .usual { padding: 0 .8em; background: rgb(255 255 255 / .07); color: var(--on-panel); font-weight: 600; }
+.wars-ui .skies .sky { width: 2.8em; background: radial-gradient(circle at 70% 42%, var(--disc, transparent) .28em, transparent .34em), linear-gradient(var(--from), var(--over) 55%, var(--to)); }
+.wars-ui .skies [aria-current] { box-shadow: 0 0 0 .16em var(--board), 0 0 0 .34em var(--yellow); }
+.wars-ui .sky[data-sky=garden_shed] { --from: #1c62c4; --over: #55a6ea; --to: #f4f2dc; }
+.wars-ui .sky[data-sky=holiday_cabin] { --from: #2f64a6; --over: #c9b08c; --to: #f6b450; }
+.wars-ui .sky[data-sky=brick_cottage] { background: radial-gradient(circle at 50% 125%, transparent 1.35em, #8f7fd0 1.45em, #7fc48a 1.6em, #f2dc7a 1.75em, #ea8a78 1.9em, transparent 2em), linear-gradient(#3f7cc0, #a9cde2); }
+.wars-ui .sky[data-sky=bungalow] { background: radial-gradient(circle at 72% 78%, #fff .62em, transparent .7em), radial-gradient(circle at 48% 100%, #eef4fa .6em, transparent .68em), linear-gradient(#0f5bc4, #3fa2ec 60%, #bde6ee); }
+.wars-ui .sky[data-sky=beach_house] { --from: #5b3f98; --over: #d765a4; --to: #ffb45e; --disc: #fff2c8; }
+.wars-ui .sky[data-sky=garden_villa] { --from: #5690dc; --over: #eeb6bc; --to: #ffc684; --disc: #fff8e2; }
+.wars-ui .sky[data-sky=town_house] { --from: #0a1c5a; --over: #2a78b4; --to: #ffae66; }
+.wars-ui .sky[data-sky=farmhouse] { --from: #b8402c; --over: #ee7a36; --to: #ffd25a; }
+.wars-ui .sky[data-sky=glass_villa] { background: linear-gradient(100deg, transparent 20%, #5fe0b0 34%, transparent 46%, #8a6cf0 60%, transparent 74%), linear-gradient(#0c0b34, #34267c 60%, #b868b4); }
+.wars-ui .sky[data-sky=grand_mansion] { --from: #060c30; --over: #172b7a; --to: #6b86c4; --disc: #faf4dc; }
+
 /* What comes along: ten places, the family, and the way into the fight */
 .wars-ui .luggage { flex: none; display: grid; grid-template: "head head" auto "packed start" auto / minmax(0, 1fr) auto; align-items: center; gap: .45em 1.2em; }
 .wars-ui .luggage .head { grid-area: head; display: flex; align-items: baseline; gap: .7em; }

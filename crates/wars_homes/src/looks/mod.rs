@@ -14,11 +14,11 @@ mod villa;
 
 use glam::Vec3;
 use wars_art::garden::{Fence, Grounds, Land, Trees};
-use wars_art::home::{Coat, Fitting, Home, Light, Thing};
+use wars_art::home::{Coat, Fitting, Home, Thing};
 use wars_art::house::Crook;
 use wars_art::mesh::{Grain, Material, Mesh, Surface};
 use wars_art::palette::{self as p, Rgb};
-use wars_art::shader::Mood;
+use wars_art::sky::{self, Sky};
 use wars_levels::{Axis, House};
 
 use crate::furniture::*;
@@ -35,11 +35,11 @@ struct Site<'a> {
 }
 
 impl<'a> Site<'a> {
-    fn new(house: &'a House, crook: Crook, grounds: Grounds, light: Light) -> Self {
+    fn new(house: &'a House, crook: Crook, grounds: Grounds) -> Self {
         let home = Home {
             crook: Some(crook),
             grounds,
-            light,
+            sky: sky(&house.id),
             ..Home::default()
         };
         Self { house, home }
@@ -154,27 +154,28 @@ const fn hex(c: u32) -> Rgb {
     Rgb::hex(c)
 }
 
-/// Sun colour and strength, sky, ground light and haze with density, then the two sky colours.
-fn light(
-    dir: Vec3,
-    sun: (Rgb, f32),
-    sky: (Rgb, f32),
-    ground: (Rgb, f32),
-    top: Rgb,
-    horizon: Rgb,
-    haze: f32,
-) -> Light {
-    Light {
-        mood: Mood::of(dir, sun, sky, ground, (horizon.mix(top, 0.12), haze)),
-        sky_top: top,
-        sky_horizon: horizon,
-    }
-}
-
 const BOARDS: Material = Material::Boards;
 const PLAIN: Material = Material::Paint;
 const BRICKS: Material = Material::Bricks;
 const TILES: Material = Material::Tiles;
+
+/// The sky over the house with this id. Free play can put it over any other house.
+#[must_use]
+pub fn sky(house: &str) -> Sky {
+    match house {
+        "garden_shed" => sky::SHED,
+        "holiday_cabin" => sky::CABIN,
+        "brick_cottage" => sky::COTTAGE,
+        "bungalow" => sky::BUNGALOW,
+        "beach_house" => sky::BEACH,
+        "garden_villa" => sky::VILLA,
+        "town_house" => sky::TOWN,
+        "farmhouse" => sky::FARM,
+        "glass_villa" => sky::GLASS,
+        "grand_mansion" => sky::MANSION,
+        _ => Sky::default(),
+    }
+}
 
 /// The look of a level. A house without a look of its own gets the plain one.
 #[must_use]
