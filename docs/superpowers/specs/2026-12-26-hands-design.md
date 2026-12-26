@@ -1,6 +1,6 @@
 # Natural hands
 
-Status: waiting for Tomasz's approval. Nothing here is built yet. Pictures of today's hands are in the shared project files, folder `hands`.
+Status: Tomasz approved this on 2026-12-26, and it is built in PR 124. Pictures of before and after are in the shared project files, folder `hands`.
 
 ## What and why
 

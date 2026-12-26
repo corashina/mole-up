@@ -364,7 +364,8 @@ void main() {
             // The farther away the thing is that throws the shadow, the softer the edge.
             float far = 1.0 - texture(u_shadow, vec3(v_shadow.xy, v_shadow.z - FAR_THING));
             float wide = mix(0.7, 2.6, far) / SHADOW_TEXELS;
-            float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+            // Grain hides the steps of the edge, but so close to the eye it would show as dots.
+            float turn = 6.2832 * step(1.5, dist) * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
             for (int i = 0; i < 5; i++) {
                 float a = turn + float(i) * 1.2566;
                 vec2 o = i == 0 ? vec2(0.0) : vec2(cos(a), sin(a)) * wide;

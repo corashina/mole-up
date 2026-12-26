@@ -11,7 +11,8 @@ use glam::{Quat, Vec3};
 use rustc_hash::FxHashMap;
 
 /// Deeper than the faces of others, because the sun shines on it right before the eye.
-const TONE: Rgb = palette::SKIN_TAN;
+/// Low sun makes a darker tan look orange.
+const TONE: Rgb = palette::SKIN_SAND;
 
 /// Joints of one hand.
 pub const ARM: usize = 0;
