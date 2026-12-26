@@ -35,7 +35,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: ${{ env.LIBRARIES }}
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Also checks the code that only exists in the browser, and that nobody uses the parts of the
@@ -62,7 +62,7 @@ jobs:
         with:
           prefix-key: ${{ env.LIBRARIES }}
           key: ${{ matrix.part }}
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test ${{ matrix.packages }} --locked
 
   browser:
@@ -82,7 +82,7 @@ jobs:
         with:
           prefix-key: ${{ env.LIBRARIES }}
           shared-key: browser
-          save-if: ${{ matrix.part == 1 }}
+          save-if: ${{ matrix.part == 1 && github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -151,6 +151,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: ${{ env.LIBRARIES }}
-          save-if: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p wars_sim --test same_everywhere --locked
       - run: cargo test -p xtask --locked
