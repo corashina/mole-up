@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use wars_sim::{Event as Seen, Owner, STEP, Sim, Vector, Who};
-use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tool, Tools};
+use wars_tools::{Catapult, CatapultState, Event, Item, JobKind, Refusal, Supply, Tools};
 use wars_ui::GameAction;
 
 /// The arrow for a throw points this high up on the other house, in metres.
@@ -185,8 +185,8 @@ impl Facts {
         let kit = tools.kit(YOU);
         self.has_catapult = kit.has(Item::Catapult);
         let keys = GameAction::TOOLS.len();
-        let mut carried = kit.carried().take(keys);
-        self.plane_key = carried.position(|tool| tool == Tool::PLANE);
+        let mut row = kit.items().take(keys);
+        self.plane_key = row.position(|item| item == Item::Plane);
         self.plane_price = tools.price(YOU, Item::Plane);
         self.loaded = catapult.loads;
         self.stones = tools.carries(YOU, Supply::Stones);

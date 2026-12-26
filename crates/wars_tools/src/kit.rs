@@ -6,10 +6,10 @@ use crate::{Supply, Tool};
 pub const PLACES: usize = 10;
 /// How many of them can be machines, because the garden has no more room.
 pub const MACHINES: usize = 5;
-/// Shields stand in the garden and take none of the places.
+/// The garden has this many spots for shields.
 pub const SHIELDS: usize = 2;
-/// Rocks, the places and the shields.
-pub const USUAL_ITEMS: usize = 1 + PLACES + SHIELDS;
+/// Rocks and the places.
+pub const USUAL_ITEMS: usize = 1 + PLACES;
 /// Rocks and every item there is. Only free play comes close.
 pub const MOST_ITEMS: usize = 1 + Item::ALL.len();
 
@@ -18,7 +18,7 @@ pub const MOST_ITEMS: usize = 1 + Item::ALL.len();
 pub enum Way {
     /// It stands in the garden. A person walks up to it and holds on to it.
     Machine,
-    /// A person takes it in the hand with a number key.
+    /// A person takes it in the hand.
     Hand,
     /// The same, but it is the phone: a person points it at a place and pays for the call.
     Phone,
@@ -89,6 +89,10 @@ pub enum Item {
     Bees,
     /// Rain, lightning and a tornado over the other house.
     Storm,
+    /// Sends back what comes from above.
+    Trampoline,
+    /// Shows machines and family where to attack.
+    PaintBalloon,
     /// A machine that does nothing, for tests.
     #[cfg(test)]
     Crank,
@@ -122,6 +126,8 @@ impl Item {
         Self::Goats,
         Self::Bees,
         Self::Storm,
+        Self::Trampoline,
+        Self::PaintBalloon,
         #[cfg(test)]
         Self::Crank,
     ];
@@ -140,6 +146,7 @@ impl Item {
             }
             Self::Mattress | Self::Mirror => Way::Shield,
             Self::Moles | Self::Dog | Self::Goats | Self::Bees => Way::Hand,
+            Self::Trampoline | Self::PaintBalloon => Way::Hand,
             #[cfg(test)]
             Self::Crank => Way::Machine,
         }
@@ -234,6 +241,8 @@ impl Item {
             Self::Goats => "goats",
             Self::Bees => "bees",
             Self::Storm => "storm",
+            Self::Trampoline => "trampoline",
+            Self::PaintBalloon => "paint_balloon",
             #[cfg(test)]
             Self::Crank => "crank",
         }
@@ -264,6 +273,7 @@ impl Item {
             Self::Mattress => 5,
             Self::Mirror => 1,
             Self::Moles | Self::Dog | Self::Goats | Self::Bees | Self::Storm => 0,
+            Self::Trampoline | Self::PaintBalloon => 0,
             #[cfg(test)]
             Self::Crank => 2,
         }
@@ -312,6 +322,8 @@ impl Item {
             Self::Goats => "Goats",
             Self::Bees => "Bees",
             Self::Storm => "Storm by phone",
+            Self::Trampoline => "Trampoline",
+            Self::PaintBalloon => "Paint balloon",
             #[cfg(test)]
             Self::Crank => "Crank",
         }
@@ -379,9 +391,8 @@ impl Tuning {
 /// What one person has taken into the fight, in the order of the places.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kit {
-    /// Everything but the shields. Usually at most [`PLACES`] of them are taken.
+    /// Usually at most [`PLACES`] of them are taken.
     places: [Option<(Item, Tuning)>; Item::ALL.len()],
-    shields: [Option<(Item, Tuning)>; SHIELDS],
 }
 
 impl Default for Kit {
@@ -416,27 +427,20 @@ impl Kit {
     ) -> Self {
         let mut kit = Self {
             places: [None; Item::ALL.len()],
-            shields: [None; SHIELDS],
         };
         let (mut room, mut garden) = (PLACES, MACHINES);
         for (item, tuning) in items {
             if kit.has(item) {
                 continue;
             }
-            let shield = item.way() == Way::Shield;
             let machine = item.way() == Way::Machine;
-            let place = !shield && needs_place(item);
+            let place = needs_place(item);
             if (place && room == 0) || (machine && garden == 0) {
                 continue;
             }
             room -= usize::from(place);
             garden -= usize::from(machine);
-            let places = if shield {
-                &mut kit.shields[..]
-            } else {
-                &mut kit.places[..]
-            };
-            if let Some(place) = places.iter_mut().find(|place| place.is_none()) {
+            if let Some(place) = kit.places.iter_mut().find(|place| place.is_none()) {
                 *place = Some((item, tuning));
             }
         }
@@ -444,10 +448,10 @@ impl Kit {
     }
 
     fn all(&self) -> impl Iterator<Item = (Item, Tuning)> {
-        self.places.into_iter().chain(self.shields).flatten()
+        self.places.into_iter().flatten()
     }
 
-    /// Everything but rocks, with the shields at the end.
+    /// Everything but rocks, in the order of the row on the screen and of the number keys.
     pub fn items(&self) -> impl Iterator<Item = Item> {
         self.all().map(|(item, _)| item)
     }
@@ -464,16 +468,13 @@ impl Kit {
         found.map_or(Tuning::default(), |(_, tuning)| tuning)
     }
 
-    /// Everything with a number key, in the order of the keys: rocks, what the hand holds, and then
-    /// what is called or sent to a place.
-    pub fn carried(&self) -> impl Iterator<Item = Tool> {
-        let of = |marks| {
-            let held = self.items().filter_map(Item::held);
-            held.filter(move |tool| tool.marks() == marks)
-        };
-        std::iter::once(Tool::Rocks)
-            .chain(of(false))
-            .chain(of(true))
+    /// Whether a person with this kit can take a tool in the hand.
+    #[must_use]
+    pub fn can_hold(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Rocks => true,
+            Tool::Item(item) => self.has(item) && item.held().is_some(),
+        }
     }
 }
 
@@ -482,23 +483,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_the_hand_holds_has_its_keys_before_calls_and_animals() {
-        let kit = Kit::new([Item::Plane, Item::Dog, Item::Catapult, Item::Gnomes]);
-        let held = [Item::Gnomes, Item::Plane, Item::Dog].map(Tool::Item);
-        assert!(kit.carried().skip(1).eq(held));
-    }
-
-    #[test]
     fn ten_things_fit_into_a_usual_fight_and_five_of_them_are_machines() {
         let mut all = Item::ALL.to_vec();
         all.sort_by_key(|item| item.way() != Way::Machine);
         let kit = Kit::new(all);
-        let count = |way| kit.items().filter(|item| item.way() == way).count();
-        assert_eq!(
-            (count(Way::Machine), count(Way::Shield)),
-            (MACHINES, SHIELDS)
-        );
-        assert_eq!(kit.items().count(), PLACES + SHIELDS);
+        let machines = kit.items().filter(|item| item.way() == Way::Machine);
+        assert_eq!(machines.count(), MACHINES);
+        assert_eq!(kit.items().count(), PLACES);
         assert_eq!(kit.items().count() + 1, USUAL_ITEMS);
     }
 

@@ -21,6 +21,7 @@ fn palm(tool: Tool, pull: f32) -> Hold {
         Tool::Item(Item::Gnomes) => ThingKind::Gnome,
         Tool::Item(Item::BowlingBall) => ThingKind::BowlingBall,
         Tool::Item(Item::FryingPan) => ThingKind::FryingPan,
+        Tool::Item(Item::PaintBalloon) => ThingKind::BowlingBall,
         _ => return Hold::Rock { pull },
     };
     Hold::Thing { kind, pull }
@@ -49,7 +50,8 @@ impl Follow {
             Event::Threw { who, .. } => who == Who::You,
             Event::Used {
                 owner,
-                item: item @ (Item::Gnomes | Item::BowlingBall | Item::FryingPan),
+                item:
+                    item @ (Item::Gnomes | Item::BowlingBall | Item::FryingPan | Item::PaintBalloon),
                 moment: Moment::Fires,
                 ..
             } => owner == Owner::You && yours(item),

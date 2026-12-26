@@ -339,6 +339,13 @@ const DUST: &[Spray] = &[
     },
 ];
 
+const PAINT: &[Spray] = &[Spray {
+    count: 12,
+    colors: &[palette::MOLE_PINK],
+    size: [0.2, 0.12],
+    ..BITS
+}];
+
 const STAR: Spray = Spray {
     shape: Shape::Star,
     count: 16,
@@ -408,6 +415,7 @@ pub fn blast(kind: BurstKind, at: Vector) -> impl Iterator<Item = Burst> {
         BurstKind::Foam => (FOAM, None),
         BurstKind::Lightning => (LIGHTNING, flash(palette::LIGHTNING, 2.4)),
         BurstKind::Dust => (DUST, None),
+        BurstKind::Paint => (PAINT, None),
     };
     std::iter::once(Burst::Blast(sprays)).chain(flash)
 }

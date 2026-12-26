@@ -2,11 +2,12 @@ use glam::Vec3;
 use wars_core::{BurstKind, Owner, Parcel, Who};
 
 use crate::{
-    Animal, Body, Cargo, Catapult, CatapultState, Context, Control, Effect, Event, Gadget,
-    HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES, MOST_CARRIED,
-    MOST_PLANKS, Model, Order, Part, Person, Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP,
-    Solid, Storm, Supply, Threat, Tool, Tuning, Use, Way,
+    Animal, Attack, Body, Cargo, Catapult, CatapultState, Context, Control, Cue, Effect, Event,
+    Flyer, Gadget, HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot, Lying, MACHINES,
+    MOST_CARRIED, MOST_PLANKS, Model, Order, Paint, Part, Person, Pile, Plane, Reach, Readiness,
+    Refusal, SHIELDS, STEP, Size, Solid, Storm, Supply, Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
+    attack::Attacks,
     auto::Dice,
     calls::Vehicle,
     catapult::{Done, LET_GO_REACH},
@@ -62,6 +63,11 @@ pub trait World {
     fn wood(&self, _side: Owner, _near: Vec3) -> Option<Wall> {
         None
     }
+
+    /// Everything in the air now. What has come to rest does not count.
+    fn flying(&self) -> Vec<Flyer> {
+        Vec::new()
+    }
 }
 
 /// A piece of a wall.
@@ -71,6 +77,11 @@ pub struct Wall {
     /// Level direction out of the house.
     pub out: Vec3,
 }
+
+/// Paint in the eyes keeps the hands busy for this long, in seconds.
+const BLIND: f32 = 2.0;
+/// Water washes paint off that is this much farther away than it reaches, in metres.
+const WASHES: f32 = 0.6;
 
 /// Seconds until there are new planks after somebody stole the pile.
 const NEW_PLANKS: f32 = 45.0;
@@ -226,6 +237,12 @@ pub struct Tools {
     dice: Dice,
     /// Gas, acid and more that stays where a weapon went off.
     clouds: Clouds,
+    /// What flies between the gardens.
+    attacks: Attacks,
+    /// The paint of each person on the other house, by [`Owner::index`].
+    paints: [Option<Paint>; 2],
+    /// Where balloons burst since the last step.
+    splats: Vec<Vec3>,
     jobs: Vec<Job>,
     seed: u32,
     next_id: u32,
@@ -280,6 +297,9 @@ impl Tools {
             }),
             dice: Dice::new(seed),
             clouds: Clouds::default(),
+            attacks: Attacks::default(),
+            paints: [None, None],
+            splats: Vec::new(),
             kits,
             yards,
             hands: [Hands {
@@ -324,6 +344,8 @@ impl Tools {
         self.orders.clear();
         self.events.clear();
         self.drop_lost();
+        self.attacks.follow(&world.flying(), world);
+        self.splash(&crew, world);
         self.jobs.clear();
         self.jobs.extend_from_slice(jobs);
         self.jobs.extend(self.catapults.iter().filter_map(broken));
@@ -359,7 +381,7 @@ impl Tools {
             let offer = self.offer_at(who, person, world);
             let kit = self.kit(owner);
             let tool = person.intent.tool;
-            let marks = tool.marks() && kit.carried().any(|one| one == tool) && !person.down;
+            let marks = tool.marks() && kit.can_hold(tool) && !person.down;
             let hands = &mut self.hands[who.index()];
             hands.fired = person.intent.fire;
             hands.acted = person.intent.act;
@@ -371,6 +393,100 @@ impl Tools {
         for no_pile in &mut self.no_pile {
             *no_pile = (*no_pile - STEP).max(0.0);
         }
+    }
+
+    /// Paint reaches the eyes of a person, or a house. Then it lasts for a while.
+    fn splash(&mut self, crew: &[(Who, &Person)], world: &impl World) {
+        /// From the middle line of a person, in metres.
+        const TOUCHES: f32 = 0.8;
+        for at in std::mem::take(&mut self.splats) {
+            let hit = crew.iter().find(|(_, person)| {
+                let eye = person.eye;
+                let nearest = eye.with_y(at.y.clamp(eye.y - Person::EYES, eye.y));
+                nearest.distance(at) < TOUCHES
+            });
+            if let Some(&(who, _)) = hit {
+                self.let_go(who);
+                self.drop_haul(who);
+                let hands = &mut self.hands[who.index()];
+                hands.tied = hands.tied.max(BLIND);
+                self.events.push(Event::Painted {
+                    who,
+                    at,
+                    seconds: BLIND,
+                });
+                continue;
+            }
+            let foe = Owner::of_side(at.z);
+            if let Some(paint) = Paint::new(world, foe, at) {
+                self.paints[foe.other().index()] = Some(paint);
+                let owner = foe.other();
+                self.events.push(Event::Splashed { owner, at });
+            }
+        }
+        for owner in Owner::BOTH {
+            let Some(mut paint) = self.paints[owner.index()].take() else {
+                continue;
+            };
+            let kit = self.kit(owner);
+            let machines = kit.items().filter(|item| {
+                let shoots = item.way() == Way::Machine && item.control() != Control::Aimed;
+                let full = self.is_on(owner, *item) || self.stored(owner, *item) > 0;
+                shoots && full && self.readiness(owner, *item) != Readiness::Broken
+            });
+            if paint.lasts(world, owner.other(), machines) {
+                self.paints[owner.index()] = Some(paint);
+            }
+        }
+    }
+
+    /// The paint of this person on the other house.
+    #[must_use]
+    pub fn paint(&self, owner: Owner) -> Option<&Paint> {
+        self.paints[owner.index()].as_ref()
+    }
+
+    /// What flies and is about to hit this side, the most urgent first.
+    #[must_use]
+    pub fn attacks(&self, side: Owner) -> Vec<Attack> {
+        self.attacks.against(side)
+    }
+
+    /// The sign for the right moment to click, for what this person has in the hand.
+    #[must_use]
+    pub fn cue(&self, who: impl Into<Who>) -> Option<Cue> {
+        let who = who.into();
+        let mut slots = self.slots.iter();
+        slots.find(|slot| slot.used == Some(who))?.gadget.cue()
+    }
+
+    /// Tells the tools that the thing with this number flew against a box, see [`Self::bumped`]. A
+    /// shield gets coins for it.
+    pub fn shielded(&mut self, solid: u32, id: u32) {
+        let Some(slot) = self.slots.get(solid as usize) else {
+            return;
+        };
+        let load = self.attacks.load(id);
+        let holds = slot.item.way() == Way::Shield && load.is_some_and(|load| !load.ploughs());
+        if holds {
+            self.stopped(slot.owner, id, false);
+        }
+    }
+
+    /// Tells the tools that the leaf blower of this person sent something back.
+    pub fn blown_back(&mut self, owner: Owner, id: u32) {
+        self.stopped(owner, id, false);
+    }
+
+    fn stopped(&mut self, owner: Owner, id: u32, perfect: bool) {
+        let paid = self.attacks.stopped(owner, id, perfect);
+        self.events.extend(paid);
+    }
+
+    /// The coins that a side has got for its blocks in this fight.
+    #[must_use]
+    pub fn block_coins(&self, owner: Owner) -> u32 {
+        self.attacks.coins[owner.index()]
     }
 
     fn find_loot(&mut self) {
@@ -399,8 +515,10 @@ impl Tools {
         let vehicles = self.slots.iter().filter_map(|slot| slot.gadget.vehicle());
         let traffic: Vec<_> = vehicles.collect();
         let bodies: Vec<_> = self.bodies().copied().collect();
+        let attacks = Owner::BOTH.map(|owner| self.attacks.against(owner));
         for slot in 0..self.slots.len() {
-            self.run(slot, crew, world, (&solids, &traffic, &bodies));
+            let coming = &attacks[self.slots[slot].owner.index()];
+            self.run(slot, crew, world, (&solids, &traffic, &bodies, coming));
         }
     }
 
@@ -409,7 +527,7 @@ impl Tools {
         index: usize,
         crew: &[(Who, &Person)],
         world: &impl World,
-        (solids, traffic, bodies): (&[(u32, Solid)], &[Vehicle], &[Body]),
+        (solids, traffic, bodies, attacks): (&[(u32, Solid)], &[Vehicle], &[Body], &[Attack]),
     ) {
         let user = self.user_of(index, crew);
         let slot = &mut self.slots[index];
@@ -442,6 +560,8 @@ impl Tools {
                 .as_ref()
                 .filter(|plane| plane.close() && plane.left > 0.0)
                 .map(|plane| plane.position(1.0)),
+            attacks,
+            paint: &mut self.paints[owner.index()],
             foe_machines: &self.places[owner.other().index()],
             seed: self.seed,
             next_id: &mut self.next_id,
@@ -515,9 +635,22 @@ impl Tools {
                 self.harm_if(1, |whose, one, _| (whose, one) == (owner, item));
             }
             Effect::ScarePlane { owner } => {
-                if let Some(plane) = &mut self.planes[owner.index()] {
-                    plane.drop_now();
+                if let Some(plane) = &mut self.planes[owner.index()]
+                    && plane.drop_now()
+                {
+                    let (at, size) = (plane.position(1.0), plane.load.size());
+                    let paid = self.attacks.pay(owner.other(), size, false, at);
+                    self.events.push(paid);
                 }
+            }
+            Effect::Stopped { owner, id, perfect } => self.stopped(owner, id, perfect),
+            Effect::SentLightBack { owner, at } => {
+                let paid = self.attacks.pay(owner, Size::Medium, false, at);
+                self.events.push(paid);
+            }
+            Effect::Wash { owner, at, reach } => {
+                let theirs = &mut self.paints[owner.other().index()];
+                theirs.take_if(|paint| paint.at.distance(at) < reach + WASHES);
             }
             Effect::Wind {
                 owner,
@@ -621,6 +754,9 @@ impl Tools {
         let blast = kind.blast();
         self.harm(at, blast.reach, blast.harm);
         self.clouds.went_off(kind, at);
+        if kind == BurstKind::Paint {
+            self.splats.push(at);
+        }
     }
 
     /// Gas, acid and more that stays where a weapon went off.
@@ -842,6 +978,7 @@ impl Tools {
         for slot in &self.slots {
             slot.gadget.show(slot.body.as_ref(), out);
         }
+        out.extend(self.paints.iter().flatten().map(Paint::part));
     }
 
     /// What an item is doing, for the display.
@@ -1137,7 +1274,12 @@ impl Tools {
                 Reach::Straight
             };
             let from = machine.muzzle();
-            let place = self.dice.place(world, owner.other(), from, reach);
+            let foe = owner.other();
+            let paint = self.paints[owner.index()].as_mut();
+            let paint = paint.filter(|_| !self.dice.is_fixed(foe));
+            let place = paint
+                .and_then(|paint| paint.target(world, foe, Item::Catapult, (from, reach)))
+                .or_else(|| self.dice.place(world, foe, from, reach));
             if !place.is_some_and(|place| machine.aim_at(place)) {
                 return;
             }

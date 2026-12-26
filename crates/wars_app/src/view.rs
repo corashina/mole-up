@@ -468,7 +468,12 @@ fn person(one: Shown, fight: &Fight, blend: f32) -> Person {
         Doing::Walking => Action::Walk,
         Doing::Running => Action::Run,
         Doing::Using(
-            Weapon::Rocks | Weapon::Gnomes | Weapon::BowlingBall | Weapon::FryingPan | Weapon::Hose,
+            Weapon::Rocks
+            | Weapon::Gnomes
+            | Weapon::BowlingBall
+            | Weapon::PaintBalloon
+            | Weapon::FryingPan
+            | Weapon::Hose,
         ) => Action::Aim,
         Doing::Using(Weapon::Slingshot) | Doing::Loading => Action::Operate,
         Doing::Using(Weapon::Phone) => Action::Phone,

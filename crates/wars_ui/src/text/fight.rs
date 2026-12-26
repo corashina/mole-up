@@ -194,6 +194,8 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Goats => "Hungry goats",
         Item::Bees => "Bees",
         Item::Storm => "Tornado",
+        Item::Trampoline => "Trampoline",
+        Item::PaintBalloon => "Paint balloon",
     }
 }
 

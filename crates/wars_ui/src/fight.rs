@@ -11,7 +11,7 @@ use crate::controls::GameAction;
 use crate::family::FamilyView;
 use crate::guide::Way;
 
-/// Places for what the hand holds, and for what the player calls. Both have number keys.
+/// Places for what the hand holds, and for what the player calls.
 pub const HAND_PLACES: usize = GameAction::TOOLS.len();
 /// See [`HAND_PLACES`].
 pub const CALL_PLACES: usize = GameAction::TOOLS.len();
@@ -233,7 +233,7 @@ pub struct FightView<'a> {
     pub carried: [u8; 3],
     /// What the player carries in both arms.
     pub haul: Option<Named>,
-    /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
+    /// The player's tools in the order of the row, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
     pub aim: Aim,
@@ -337,8 +337,8 @@ pub struct ToolValues {
     pub readiness: Readiness,
     /// Whether it is in the hand.
     pub in_use: bool,
-    /// The number of the key that takes it, counted from 0.
-    pub key: Option<usize>,
+    /// The key that chooses it. Only free play has more tools than keys.
+    pub key: Option<GameAction>,
     /// Coins for each use, or 0.
     pub price: u32,
     /// The player can't pay for it now.
@@ -348,7 +348,7 @@ pub struct ToolValues {
 }
 
 impl ToolValues {
-    fn new(tool: &ToolView, key: Option<usize>, coins: u32) -> Self {
+    fn new(tool: &ToolView, key: Option<GameAction>, coins: u32) -> Self {
         Self {
             tool: tool.tool,
             readiness: tool.state.into(),
@@ -361,21 +361,18 @@ impl ToolValues {
     }
 }
 
-/// Everything that the player has with them, in the order of the number keys: what the hand holds,
-/// then the calls. Machines and shields have no key, and neither has anything after the last key.
-/// The game hands out the keys the same way, see `Kit::carried`.
+/// Everything that the player has with them. Rocks have a key of their own, and the other tools
+/// have the number keys, in the order of the row.
 pub fn arsenal(view: &FightView<'_>) -> impl Iterator<Item = ToolValues> {
-    let (tools, coins) = (view.tools, view.coins);
-    let of = move |place| {
-        let tools = tools.iter();
-        tools.filter(move |tool| Place::from(tool.tool) == place)
-    };
-    let mut keys = 0..GameAction::TOOLS.len();
-    let keyed = of(Place::Hand).chain(of(Place::Call));
-    keyed
-        .map(move |tool| (tool, keys.next()))
-        .chain(of(Place::Garden).map(|tool| (tool, None)))
-        .map(move |(tool, key)| ToolValues::new(tool, key, coins))
+    let coins = view.coins;
+    let mut keys = GameAction::TOOLS.into_iter();
+    view.tools.iter().map(move |tool| {
+        let key = match tool.tool {
+            Tool::Rocks => Some(GameAction::Rocks),
+            Tool::Item(_) => keys.next(),
+        };
+        ToolValues::new(tool, key, coins)
+    })
 }
 
 /// The tools on the display. Each kind has places of its own.

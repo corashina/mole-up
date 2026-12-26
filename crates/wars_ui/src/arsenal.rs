@@ -109,8 +109,8 @@ pub struct Cell {
     pub how: String,
     /// What the player can do with it now.
     pub state: CellState,
-    /// The number of the key that takes it, counted from 0.
-    pub key: Option<usize>,
+    /// The key that chooses it in a fight.
+    pub key: Option<GameAction>,
     /// Coins for each use, or 0.
     pub price: u32,
 }
@@ -137,7 +137,7 @@ impl Cell {
             about: words::ROCKS_ABOUT.to_owned(),
             how: words::ROCKS_HOW.to_owned(),
             state,
-            key: Some(0),
+            key: Some(GameAction::Rocks),
             price: 0,
         }
     }
@@ -180,16 +180,7 @@ pub const PLANKS: &str = "planks";
 /// Everything that the player has, before a fight.
 pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Vec<Cell> {
     let packed: Vec<&str> = shop.packed(progress).map(|one| one.id.as_str()).collect();
-    // The fight hands out the number keys in this order. Rocks have the first one.
-    let along = || shop.packed(progress).chain(shop.always(progress));
-    // The family have keys of their own.
-    let tools = || along().filter(|one| one.kind != GoodsKind::Family);
-    let of = |place| tools().filter(move |one| Group::from(one.kind).place() == place);
-    let with_key: Vec<&str> = of(Place::Hand)
-        .chain(of(Place::Call))
-        .take(GameAction::TOOLS.len() - 1)
-        .map(|one| one.id.as_str())
-        .collect();
+    let mut keys = GameAction::TOOLS.into_iter();
 
     let state = |goods: &Goods| {
         if !shop.needs_place(goods) {
@@ -204,10 +195,14 @@ pub fn before_a_fight(shop: &Shop, progress: &Progress) -> Vec<Cell> {
     };
     let owned = shop.offers(progress).filter(|offer| offer.level > 0);
     let goods = owned.map(|offer| {
-        let key = with_key.iter().position(|id| *id == offer.goods.id);
+        let cell = Cell::of(offer.goods, state(offer.goods));
+        // The family have keys of their own.
+        let comes = matches!(cell.state, CellState::Comes | CellState::Always);
+        let in_row = comes && offer.goods.kind != GoodsKind::Family;
         Cell {
-            key: key.map(|key| key + 1),
-            ..Cell::of(offer.goods, state(offer.goods))
+            // The fight hands out the keys in this order too.
+            key: if in_row { keys.next() } else { None },
+            ..cell
         }
     });
     std::iter::once(Cell::rocks(CellState::Always))

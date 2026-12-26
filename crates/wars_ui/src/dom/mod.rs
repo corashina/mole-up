@@ -835,9 +835,8 @@ impl State {
             _ if event.repeat() => return Ok(false),
             GameAction::Arsenal => Nav::Back,
             _ => {
-                let key = GameAction::TOOLS.iter().position(|tool| *tool == action);
                 let mut tools = self.content.arsenal.iter();
-                let Some(tool) = tools.find(|one| key.is_some() && one.key == key) else {
+                let Some(tool) = tools.find(|one| one.key == Some(action)) else {
                     return Ok(false);
                 };
                 let pick = Pick::Tool(tool.tool);

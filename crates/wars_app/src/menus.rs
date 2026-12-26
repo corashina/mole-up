@@ -6,7 +6,7 @@ use wars_gear::save::{self, Loaded};
 use wars_gear::{FreePlay, Progress, Shop};
 use wars_guide::Lessons;
 use wars_levels::{Campaign, House, Rules};
-use wars_tools::Kit;
+use wars_tools::{Item, Kit};
 use wars_ui::dom::{LocalStore, Ui};
 use wars_ui::guide::{GuideView, Tip};
 use wars_ui::screens::{Ending, HouseReport, Mode, Pick};
@@ -129,14 +129,16 @@ impl Menus {
         self.house.is_some()
     }
 
-    /// Passes the keys and the mouse on, or lets go of them while a menu is open.
-    pub fn steer(&self, controls: &mut Controls, kit: &Kit) {
+    /// Passes the keys and the mouse on, or lets go of them while a menu is open. Returns what
+    /// stands in the garden and was chosen by its key.
+    pub fn steer(&self, controls: &mut Controls, kit: &Kit) -> Option<Item> {
         if self.ui.is_playing() {
             controls.turn(self.ui.take_look());
             controls.read(|action| self.ui.held(action));
-            controls.choose(kit, |action| self.ui.take_pressed(action));
+            controls.choose(kit, |action| self.ui.take_pressed(action))
         } else {
             controls.release_all();
+            None
         }
     }
 

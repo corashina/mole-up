@@ -144,6 +144,7 @@ impl Sky {
             | Event::Propped { at, .. } => tell(Fight::Mended { at: at.into() }),
             // See `used`.
             Event::Used { .. } => {}
+            Event::Blocked { .. } | Event::Painted { .. } | Event::Splashed { .. } => {}
             Event::Refused { owner, .. } => {
                 if owner == Owner::You {
                     director.event(Heard::Ui(Ui::Denied));

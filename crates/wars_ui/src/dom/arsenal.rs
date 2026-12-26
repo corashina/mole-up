@@ -258,8 +258,8 @@ fn draw_cell(parent: &Element, cell: &Cell, content: &Content, controls: &mut Co
         }
         add_text(&badge, "span", "", &note)?;
     }
-    if let Some(key) = cell.key.and_then(|key| GameAction::TOOLS.get(key)) {
-        add_text(&ground, "kbd", "", &content.key(*key))?;
+    if let Some(key) = cell.key {
+        add_text(&ground, "kbd", "", &content.key(key))?;
     }
     add_text(&button, "span", "name", &cell.name)?;
     controls.attach(

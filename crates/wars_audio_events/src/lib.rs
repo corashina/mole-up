@@ -394,7 +394,8 @@ fn side(owner: Owner) -> Side {
 
 fn missile(kind: MissileKind) -> Missile {
     match kind {
-        MissileKind::Rock => Missile::Rock,
+        // A balloon never lands: it bursts, and that has a sound of its own.
+        MissileKind::Rock | MissileKind::Balloon => Missile::Rock,
         MissileKind::Potato => Missile::Potato,
         MissileKind::Stone => Missile::Boulder,
         MissileKind::TennisBall => Missile::TennisBall,

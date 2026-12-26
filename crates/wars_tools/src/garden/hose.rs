@@ -83,6 +83,11 @@ impl Gadget for Hose {
                 kind: CloudKind::Acid,
                 at: landing.at,
             });
+            cx.effects.push(Effect::Wash {
+                owner: cx.owner,
+                at: landing.at,
+                reach: RADIUS,
+            });
             cx.effects.push(Effect::Splash {
                 at: landing.at,
                 reach: RADIUS,

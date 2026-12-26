@@ -20,14 +20,96 @@ pub enum Load {
     Rocket,
     Mower,
     TennisBall,
+    /// Full of paint. It breaks nothing.
+    Balloon,
     /// From the vacuum cleaner.
     Furniture(Parcel),
+}
+
+/// How much a side gets for stopping something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    Small,
+    Medium,
+    Large,
 }
 
 /// Lighter furniture, such as a chair, does less, in kilograms.
 const LIGHT: u8 = 30;
 
+// Whoever adds something that flies answers all of these, so that every defence knows it.
 impl Load {
+    /// Whether a leaf blower or a net can catch it: less than 5 kg.
+    #[must_use]
+    pub fn is_light(self) -> bool {
+        match self {
+            Self::Rock
+            | Self::Potato
+            | Self::Gnome
+            | Self::Shard
+            | Self::Rocket
+            | Self::TennisBall
+            | Self::Balloon => true,
+            // The pan is heavier, but it flies flat and has a handle.
+            Self::FryingPan => true,
+            Self::Stone
+            | Self::Piano
+            | Self::Bathtub
+            | Self::BowlingBall
+            | Self::FlowerPot
+            | Self::Mower
+            | Self::Furniture(_) => false,
+        }
+    }
+
+    /// Whether it runs along the ground once it is on the lawn.
+    #[must_use]
+    pub fn runs(self) -> bool {
+        match self {
+            Self::BowlingBall | Self::Mower => true,
+            Self::Rock
+            | Self::Stone
+            | Self::Piano
+            | Self::Bathtub
+            | Self::Potato
+            | Self::Gnome
+            | Self::Shard
+            | Self::FlowerPot
+            | Self::FryingPan
+            | Self::Rocket
+            | Self::TennisBall
+            | Self::Balloon
+            | Self::Furniture(_) => false,
+        }
+    }
+
+    #[must_use]
+    pub fn size(self) -> Size {
+        match self {
+            Self::Rock | Self::Potato | Self::Shard | Self::TennisBall | Self::Balloon => {
+                Size::Small
+            }
+            Self::Stone
+            | Self::Gnome
+            | Self::BowlingBall
+            | Self::FlowerPot
+            | Self::FryingPan
+            | Self::Rocket
+            | Self::Mower
+            | Self::Furniture(_) => Size::Medium,
+            Self::Piano | Self::Bathtub => Size::Large,
+        }
+    }
+
+    /// Whether it goes through a shield. `wars_sim` has the same number of kilograms.
+    pub(crate) fn ploughs(self) -> bool {
+        match self {
+            Self::Piano | Self::Bathtub | Self::Mower => true,
+            Self::Furniture(parcel) => parcel.kilograms > 80,
+            _ => false,
+        }
+    }
+
     /// Within this distance of the place where it lands, it breaks machines and knocks people
     /// over, in metres.
     #[must_use]
@@ -41,7 +123,7 @@ impl Load {
             Self::Stone => 1.8,
             Self::Piano | Self::Bathtub => 3.0,
             Self::Potato => 1.2,
-            Self::TennisBall => 0.0,
+            Self::TennisBall | Self::Balloon => 0.0,
             Self::Furniture(parcel) if parcel.kilograms < LIGHT => 1.2,
             Self::Furniture(_) => 1.8,
         }
@@ -57,7 +139,7 @@ impl Load {
             Self::Stone | Self::Mower => 3,
             Self::Piano | Self::Bathtub => 4,
             Self::Potato => 2,
-            Self::TennisBall => 0,
+            Self::TennisBall | Self::Balloon => 0,
             Self::Furniture(parcel) if parcel.kilograms < LIGHT => 2,
             Self::Furniture(_) => 3,
         }

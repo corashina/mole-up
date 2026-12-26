@@ -47,6 +47,9 @@ pub fn thing(part: &Part) -> Thing {
             Model::Washer => ThingKind::Washer,
             Model::Magnet => ThingKind::Magnet,
             Model::Molehill => ThingKind::Molehill,
+            Model::Trampoline => ThingKind::Mattress,
+            Model::Spring => ThingKind::Band,
+            Model::Paint => ThingKind::Splash,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
@@ -70,6 +73,7 @@ pub fn flies(kind: MissileKind) -> ThingKind {
         MissileKind::Rocket => ThingKind::Rocket,
         MissileKind::Mower => ThingKind::Lawnmower,
         MissileKind::TennisBall => ThingKind::TennisBall,
+        MissileKind::Balloon => ThingKind::BowlingBall,
         // Its house draws furniture, so this is never seen.
         MissileKind::Furniture(_) => ThingKind::Stone,
     }

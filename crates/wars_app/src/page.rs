@@ -5,7 +5,8 @@ use std::{cell::RefCell, rc::Rc};
 use wars_audio::{Ear, Scene};
 use wars_core::{AutoResolution, FixedStep, Owner};
 use wars_sim::Sim;
-use wars_tools::Kit;
+use wars_tools::{Kit, Tool};
+use wars_ui::screens::Pick;
 use wasm_bindgen::{convert::FromWasmAbi, prelude::*};
 use web_sys::{
     Document, Event, EventTarget, HtmlCanvasElement, HtmlElement, WebGl2RenderingContext,
@@ -204,7 +205,10 @@ impl Page {
         let kit = self.playing.as_ref().map_or(Kit::new([]), |playing| {
             *playing.fight.tools().kit(Owner::You)
         });
-        self.menus.steer(&mut self.controls, &kit);
+        let stands = self.menus.steer(&mut self.controls, &kit);
+        if let (Some(item), Some(playing)) = (stands, &mut self.playing) {
+            playing.lead.choose(Pick::Tool(Tool::Item(item)));
+        }
         self.steps_ms = 0.0;
         if self.loading.is_some() {
             self.load();

@@ -304,7 +304,12 @@ impl Sim {
             let caught = far < reach && (way.dot(direction) > far * WIND || far < CLOSE);
             if caught && kind.is_light() && one.missile.owner != owner && one.lies.is_none() {
                 one.blow(owner, direction);
-                self.events.push(Event::BlownBack { kind, owner, at });
+                self.events.push(Event::BlownBack {
+                    id: one.id,
+                    kind,
+                    owner,
+                    at,
+                });
             }
         }
     }
@@ -438,6 +443,15 @@ impl Sim {
     /// are in its wind. `direction` has length 1.
     pub fn blow(&mut self, owner: Owner, from: Vector, direction: Vector, reach: f32) {
         self.winds.push((owner, from, direction, reach));
+    }
+
+    /// Sends something that flies on another way, by its [`Flying::id`]. It belongs to `owner` then.
+    /// Nothing happens if it has come down already.
+    pub fn send_back(&mut self, id: u32, owner: Owner, velocity: Vector) {
+        let mut flying = self.flying.iter_mut();
+        if let Some(one) = flying.find(|one| one.id == id && one.lies.is_none()) {
+            one.send(owner, velocity);
+        }
     }
 
     /// Everything that flies, or lies where it came down for a moment.

@@ -19,7 +19,7 @@ pub use model::*;
 pub use parts::{Opening, Part, PartKind};
 pub use plot::Plot;
 pub use rooms::Room;
-pub use shop::{Goods, GoodsKind, Improvement, Neighbour, Stock};
+pub use shop::{Goods, GoodsKind, Improvement, Neighbour, Role, Stock};
 pub use support::Support;
 
 const HOUSES: [&str; 10] = [
