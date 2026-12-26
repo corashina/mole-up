@@ -36,6 +36,7 @@ pub fn town_house(house: &House) -> Home {
         grounds,
         dusk,
     );
+    s.home.sky = Some(wars_art::sky::TOWN);
     s.coat(
         "house",
         Coat {

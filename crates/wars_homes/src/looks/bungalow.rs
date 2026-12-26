@@ -36,6 +36,7 @@ pub fn bungalow(house: &House) -> Home {
         grounds,
         noon,
     );
+    s.home.sky = Some(wars_art::sky::BUNGALOW);
     let coral = p::WALL_CORAL.shade(0.92);
     // White boards around the garage. The wall beside it keeps the mint of the hall.
     s.patch(

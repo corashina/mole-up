@@ -36,6 +36,7 @@ pub fn holiday_cabin(house: &House) -> Home {
         grounds,
         gold,
     );
+    s.home.sky = Some(wars_art::sky::CABIN);
     let log = p::WALL_HONEY.shade(0.85);
     s.coat(
         "cabin",

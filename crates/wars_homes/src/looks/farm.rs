@@ -37,6 +37,7 @@ pub fn farmhouse(house: &House) -> Home {
         grounds,
         autumn,
     );
+    s.home.sky = Some(wars_art::sky::FARM);
     let tin = tiles(p::METAL.mix(p::ROOF_BRICK, 0.25));
     s.patch(
         [2.65, 5.0],

@@ -1,7 +1,7 @@
 //! The skies. Each is composed for a player who stands on the lawn and faces the neighbour's house,
 //! which reaches from 32 degrees on the left to 12 degrees on the right.
 
-use super::{Air, Clouds, Daylight, Disc, Heap, Sky, Veil};
+use super::{Air, Clouds, Daylight, Disc, Heap, Rain, Rows, Sky, Veil};
 use crate::palette::Rgb;
 
 const fn heap(right: f32, far: f32, radius: f32, height: f32) -> Heap {
@@ -15,6 +15,15 @@ const fn heap(right: f32, far: f32, radius: f32, height: f32) -> Heap {
 const fn hex(c: u32) -> Rgb {
     Rgb::hex(c)
 }
+
+const NOTHING: Heap = heap(0.0, 0.0, 1.0, 0.0);
+const DARK: (Rgb, f32) = (hex(0), 0.0);
+const NO_ROWS: Rows = Rows {
+    apart: 1.0,
+    across: 0.0,
+    much: 0.0,
+    bend: 0.0,
+};
 
 /// Fresh morning with white heaps in deep blue.
 pub const SHED: Sky = Sky {
@@ -31,6 +40,7 @@ pub const SHED: Sky = Sky {
         color: (hex(0xFFF6DC), 1.2),
         radius: 2.0,
         moon: false,
+        lit: 1.0,
     },
     daylight: Daylight {
         from: [129.0, 37.0],
@@ -59,6 +69,10 @@ pub const SHED: Sky = Sky {
             heap(62.0, 15.0, 4.5, 1.8),
             heap(12.0, 24.0, 6.0, 2.4),
         ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: DARK,
         wind: [7.0, 3.0],
     },
     veil: Veil {
@@ -69,6 +83,9 @@ pub const SHED: Sky = Sky {
     },
     stars: 0.0,
     milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
 };
 
 /// A burning sunset that lights the clouds from below.
@@ -86,6 +103,7 @@ pub const BEACH: Sky = Sky {
         color: (hex(0xFFEBB8), 1.7),
         radius: 2.6,
         moon: false,
+        lit: 1.0,
     },
     daylight: Daylight {
         from: [36.0, 25.0],
@@ -114,6 +132,10 @@ pub const BEACH: Sky = Sky {
             heap(74.0, 14.0, 4.5, 2.4),
             heap(4.0, 20.0, 5.0, 1.6),
         ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: DARK,
         wind: [6.0, -2.0],
     },
     veil: Veil {
@@ -124,6 +146,9 @@ pub const BEACH: Sky = Sky {
     },
     stars: 0.0,
     milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
 };
 
 /// A giant moon, silver clouds and the Milky Way.
@@ -141,6 +166,7 @@ pub const MANSION: Sky = Sky {
         color: (hex(0xFAF4DC), 0.95),
         radius: 5.2,
         moon: true,
+        lit: 1.0,
     },
     daylight: Daylight {
         from: [27.0, 34.0],
@@ -167,8 +193,12 @@ pub const MANSION: Sky = Sky {
             heap(-34.0, 13.0, 4.2, 2.2),
             heap(62.0, 14.0, 4.5, 2.4),
             heap(22.0, 17.0, 4.0, 2.6),
-            heap(0.0, 0.0, 1.0, 0.0),
+            NOTHING,
         ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: DARK,
         wind: [5.0, 3.0],
     },
     veil: Veil {
@@ -179,4 +209,452 @@ pub const MANSION: Sky = Sky {
     },
     stars: 1.0,
     milky_way: 1.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// Golden evening. The sun is behind a broken layer of clouds and shines through the gaps.
+pub const CABIN: Sky = Sky {
+    air: Air {
+        top: hex(0x2F64A6),
+        middle: hex(0x9FB0B8),
+        away: hex(0xD8AC88),
+        toward: hex(0xF6B450),
+        heights: [0.36, 0.24],
+        glow: (hex(0xFFB84E), 0.50, 40.0),
+    },
+    disc: Disc {
+        at: [37.0, 17.0],
+        color: (hex(0xFFF3CC), 1.9),
+        radius: 2.2,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [37.0, 28.0],
+        sun: (hex(0xFFC878), 1.9),
+        sky: (hex(0xBFC0D8), 0.98),
+        ground: (hex(0xC8A070), 0.72),
+        haze: 0.006,
+        dark: 0.0,
+    },
+    clouds: Clouds {
+        from: [37.0, 17.0],
+        light: (hex(0xFFBE66), 1.1),
+        silver: 5.0,
+        tops: (hex(0x8E9CC0), 0.42),
+        bellies: (hex(0x6F6C8C), 0.42),
+        base: 1.7,
+        thickness: 1.1,
+        cover: 0.53,
+        size: 3.0,
+        billows: [0.95, 0.34],
+        density: 11.0,
+        clear: 60.0,
+        heaps: [
+            heap(35.0, 7.5, 2.3, 1.5),
+            heap(-36.0, 12.0, 4.4, 2.4),
+            heap(70.0, 13.0, 4.5, 2.3),
+            heap(14.0, 21.0, 4.5, 1.8),
+        ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: (hex(0xFFC868), 2.4),
+        wind: [6.0, 2.0],
+    },
+    veil: Veil {
+        much: 0.3,
+        height: 9.0,
+        length: 26.0,
+        turn: 0.3,
+    },
+    stars: 0.0,
+    milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// A dark shower moves away, and the sun behind the player paints a rainbow on it.
+pub const COTTAGE: Sky = Sky {
+    air: Air {
+        top: hex(0x3F7CC0),
+        middle: hex(0x86B8DC),
+        away: hex(0xBCD6DE),
+        toward: hex(0xF6EBCB),
+        heights: [0.32, 0.18],
+        glow: (hex(0xFFEFC4), 0.35, 50.0),
+    },
+    disc: Disc {
+        at: [-142.0, 30.0],
+        color: (hex(0xFFF4D4), 1.2),
+        radius: 2.0,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [-142.0, 30.0],
+        sun: (hex(0xFFE4AE), 1.75),
+        sky: (hex(0xA2B8E0), 0.66),
+        ground: (hex(0xA3AC84), 0.44),
+        haze: 0.007,
+        dark: 0.0,
+    },
+    clouds: Clouds {
+        from: [-142.0, 30.0],
+        light: (hex(0xFFEBC4), 0.78),
+        silver: 1.0,
+        tops: (hex(0x9FB2D0), 0.34),
+        bellies: (hex(0x5A6E8E), 0.34),
+        base: 1.5,
+        thickness: 1.5,
+        cover: 0.46,
+        size: 3.0,
+        billows: [1.0, 0.34],
+        density: 14.0,
+        clear: 60.0,
+        heaps: [
+            heap(46.0, 11.0, 7.5, 2.2),
+            heap(16.0, 16.0, 5.0, 1.5),
+            heap(76.0, 13.0, 5.0, 2.0),
+            heap(-44.0, 15.0, 4.5, 2.2),
+        ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: Some(Rain {
+            at: [44.0, 11.0],
+            radius: 7.5,
+            much: 0.9,
+        }),
+        beams: DARK,
+        wind: [5.0, -4.0],
+    },
+    veil: Veil {
+        much: 0.3,
+        height: 9.0,
+        length: 30.0,
+        turn: 0.8,
+    },
+    stars: 0.0,
+    milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: Some(([45.0, -13.0], 36.0)),
+};
+
+/// Hot noon with one gigantic thunderhead far away.
+pub const BUNGALOW: Sky = Sky {
+    air: Air {
+        top: hex(0x0F5BC4),
+        middle: hex(0x3FA2EC),
+        away: hex(0xBDE6EE),
+        toward: hex(0xE8F2E4),
+        heights: [0.28, 0.16],
+        glow: (hex(0xFFF7DC), 0.35, 60.0),
+    },
+    disc: Disc {
+        at: [144.0, 53.0],
+        color: (hex(0xFFFAE8), 1.3),
+        radius: 2.0,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [144.0, 53.0],
+        sun: (hex(0xFFF6DA), 1.7),
+        sky: (hex(0x9CC9F5), 0.72),
+        ground: (hex(0xC5B48C), 0.5),
+        haze: 0.005,
+        dark: 0.0,
+    },
+    clouds: Clouds {
+        from: [120.0, 40.0],
+        light: (hex(0xFFF6E2), 1.15),
+        silver: 1.0,
+        tops: (hex(0xC4DDF6), 0.44),
+        bellies: (hex(0x8FB0E0), 0.56),
+        base: 1.2,
+        thickness: 1.5,
+        cover: 0.36,
+        size: 5.5,
+        billows: [1.3, 0.55],
+        density: 14.0,
+        clear: 130.0,
+        heaps: [
+            heap(31.0, 32.0, 10.5, 9.2),
+            heap(22.0, 27.0, 5.5, 4.2),
+            heap(43.0, 26.0, 6.5, 4.0),
+            heap(-50.0, 20.0, 4.0, 1.9),
+        ],
+        rows: NO_ROWS,
+        anvil: Some(heap(42.0, 32.0, 17.0, 13.0)),
+        rain: None,
+        beams: DARK,
+        wind: [4.0, 2.0],
+    },
+    veil: Veil {
+        much: 0.0,
+        height: 9.0,
+        length: 30.0,
+        turn: 0.5,
+    },
+    stars: 0.0,
+    milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// Peach sunrise with hundreds of tiny clouds in rows.
+pub const VILLA: Sky = Sky {
+    air: Air {
+        top: hex(0x5690DC),
+        middle: hex(0xDDB6CC),
+        away: hex(0xEEB6BC),
+        toward: hex(0xFFC684),
+        heights: [0.40, 0.18],
+        glow: (hex(0xFFBE80), 0.40, 50.0),
+    },
+    disc: Disc {
+        at: [38.0, 12.0],
+        color: (hex(0xFFF4D8), 1.7),
+        radius: 2.4,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [38.0, 26.0],
+        sun: (hex(0xFFD6AC), 1.8),
+        sky: (hex(0xD6C4E4), 1.0),
+        ground: (hex(0xCDB494), 0.75),
+        haze: 0.005,
+        dark: 0.0,
+    },
+    clouds: Clouds {
+        from: [38.0, 5.0],
+        light: (hex(0xFFB08C), 1.35),
+        silver: 3.0,
+        tops: (hex(0xB9B4E0), 0.46),
+        bellies: (hex(0xD69CB0), 0.50),
+        base: 4.2,
+        thickness: 0.42,
+        cover: 0.50,
+        size: 1.3,
+        billows: [0.85, 0.34],
+        density: 14.0,
+        clear: 80.0,
+        heaps: [NOTHING; 4],
+        rows: Rows {
+            apart: 1.15,
+            across: 62.0,
+            much: 0.55,
+            bend: 1.6,
+        },
+        anvil: None,
+        rain: None,
+        beams: DARK,
+        wind: [8.0, 3.0],
+    },
+    veil: Veil {
+        much: 0.0,
+        height: 9.0,
+        length: 30.0,
+        turn: 0.5,
+    },
+    stars: 0.0,
+    milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// Blue dusk with the last orange light, a thin moon and the first stars.
+pub const TOWN: Sky = Sky {
+    air: Air {
+        top: hex(0x0A1C5A),
+        middle: hex(0x2A78B4),
+        away: hex(0x6A9CC8),
+        toward: hex(0xFFAE66),
+        heights: [0.26, 0.17],
+        glow: (hex(0xFF8A40), 0.40, 30.0),
+    },
+    disc: Disc {
+        at: [27.0, 27.0],
+        color: (hex(0xFFF4DA), 1.25),
+        radius: 2.6,
+        moon: true,
+        lit: 0.13,
+    },
+    daylight: Daylight {
+        from: [38.0, 26.0],
+        sun: (hex(0xFFAE86), 1.15),
+        sky: (hex(0x84A8EC), 1.12),
+        ground: (hex(0x8C80A6), 0.85),
+        haze: 0.007,
+        dark: 0.7,
+    },
+    clouds: Clouds {
+        from: [40.0, -4.0],
+        light: (hex(0xFF9058), 0.5),
+        silver: 3.0,
+        tops: (hex(0x2C5494), 0.36),
+        bellies: (hex(0x2A4880), 0.36),
+        base: 2.6,
+        thickness: 0.6,
+        cover: 0.41,
+        size: 3.4,
+        billows: [0.8, 0.34],
+        density: 10.0,
+        clear: 70.0,
+        heaps: [
+            heap(34.0, 14.0, 5.0, 1.3),
+            heap(-36.0, 16.0, 5.0, 1.6),
+            heap(62.0, 17.0, 5.0, 1.6),
+            NOTHING,
+        ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: DARK,
+        wind: [5.0, 1.0],
+    },
+    veil: Veil {
+        much: 0.35,
+        height: 9.0,
+        length: 40.0,
+        turn: 0.7,
+    },
+    stars: 0.55,
+    milky_way: 0.0,
+    dusk: Some([40.0, -2.0]),
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// Long rolls of cloud in red and gold that run to the horizon.
+pub const FARM: Sky = Sky {
+    air: Air {
+        top: hex(0x2C5C9C),
+        middle: hex(0xD8A878),
+        away: hex(0xD98C78),
+        toward: hex(0xFFC24A),
+        heights: [0.42, 0.26],
+        glow: (hex(0xFFA83C), 0.70, 36.0),
+    },
+    disc: Disc {
+        at: [30.0, 11.0],
+        color: (hex(0xFFF0BE), 1.8),
+        radius: 2.8,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [36.0, 25.0],
+        sun: (hex(0xFFB862), 1.9),
+        sky: (hex(0xC8AEC0), 1.0),
+        ground: (hex(0xC89468), 0.78),
+        haze: 0.007,
+        dark: 0.0,
+    },
+    clouds: Clouds {
+        from: [30.0, -1.0],
+        light: (hex(0xFF6A2C), 1.7),
+        silver: 2.0,
+        tops: (hex(0x6A5C94), 0.44),
+        bellies: (hex(0xA84C4C), 0.42),
+        base: 2.2,
+        thickness: 0.8,
+        cover: 0.47,
+        size: 3.2,
+        billows: [0.7, 0.30],
+        density: 12.0,
+        clear: 80.0,
+        heaps: [NOTHING; 4],
+        rows: Rows {
+            apart: 3.2,
+            across: 104.0,
+            much: 1.5,
+            bend: 0.7,
+        },
+        anvil: None,
+        rain: None,
+        beams: DARK,
+        wind: [3.0, -4.0],
+    },
+    veil: Veil {
+        much: 0.3,
+        height: 9.0,
+        length: 26.0,
+        turn: 1.2,
+    },
+    stars: 0.0,
+    milky_way: 0.0,
+    dusk: None,
+    northern_lights: 0.0,
+    rainbow: None,
+};
+
+/// Violet twilight with northern lights.
+pub const GLASS: Sky = Sky {
+    air: Air {
+        top: hex(0x0C0B34),
+        middle: hex(0x34267C),
+        away: hex(0x58489C),
+        toward: hex(0xB868B4),
+        heights: [0.38, 0.20],
+        glow: (hex(0xC058A8), 0.35, 12.0),
+    },
+    disc: Disc {
+        at: [40.0, -2.0],
+        color: DARK,
+        radius: 0.0,
+        moon: false,
+        lit: 1.0,
+    },
+    daylight: Daylight {
+        from: [40.0, 30.0],
+        sun: (hex(0xC8A8F0), 1.05),
+        sky: (hex(0x8F90F0), 1.15),
+        ground: (hex(0x7C78B4), 0.95),
+        haze: 0.007,
+        dark: 1.0,
+    },
+    clouds: Clouds {
+        from: [40.0, -3.0],
+        light: (hex(0xC868B8), 0.75),
+        silver: 3.0,
+        tops: (hex(0x3A3890), 0.36),
+        bellies: (hex(0x322C70), 0.36),
+        base: 1.8,
+        thickness: 0.8,
+        cover: 0.33,
+        size: 3.0,
+        billows: [0.85, 0.34],
+        density: 11.0,
+        clear: 60.0,
+        heaps: [
+            heap(-40.0, 15.0, 4.5, 1.5),
+            heap(50.0, 16.0, 5.0, 1.4),
+            heap(20.0, 22.0, 5.0, 1.2),
+            NOTHING,
+        ],
+        rows: NO_ROWS,
+        anvil: None,
+        rain: None,
+        beams: DARK,
+        wind: [4.0, 2.0],
+    },
+    veil: Veil {
+        much: 0.0,
+        height: 9.0,
+        length: 30.0,
+        turn: 0.4,
+    },
+    stars: 0.9,
+    milky_way: 0.0,
+    dusk: Some([40.0, -2.0]),
+    northern_lights: 1.0,
+    rainbow: None,
 };

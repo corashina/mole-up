@@ -29,6 +29,7 @@ pub fn garden_villa(house: &House) -> Home {
         grounds,
         spring,
     );
+    s.home.sky = Some(wars_art::sky::VILLA);
     s.coat(
         "villa",
         Coat {

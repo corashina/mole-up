@@ -12,7 +12,7 @@ mod skies;
 use glam::Vec3;
 
 pub use noise::{Billows, SIZE as NOISE};
-pub use skies::{BEACH, MANSION, SHED};
+pub use skies::{BEACH, BUNGALOW, CABIN, COTTAGE, FARM, GLASS, MANSION, SHED, TOWN, VILLA};
 
 use crate::palette::Rgb;
 use crate::shader::{GRADE, Mood};
@@ -44,9 +44,11 @@ pub struct Disc {
     /// Degrees to the right of the line to the neighbour's house, and above the ground.
     pub at: [f32; 2],
     pub color: Light,
-    /// Half its size, in degrees.
+    /// Half its size, in degrees. 0 if one can't see it.
     pub radius: f32,
     pub moon: bool,
+    /// How much of the moon is lit, from 0 to 1.
+    pub lit: f32,
 }
 
 /// The light that a sky gives to houses and gardens.
@@ -98,8 +100,35 @@ pub struct Clouds {
     /// After so many kilometres they melt into the haze.
     pub clear: f32,
     pub heaps: [Heap; 4],
+    pub rows: Rows,
+    /// The flat top of a thunderhead. Its height is the height above the ground in kilometres.
+    pub anvil: Option<Heap>,
+    pub rain: Option<Rain>,
+    /// Light between the clouds.
+    pub beams: Light,
     /// Metres per second, along x and z.
     pub wind: [f32; 2],
+}
+
+/// Clouds that lie side by side.
+#[derive(Clone, Copy, Debug)]
+pub struct Rows {
+    /// Kilometres from one to the next, and the direction from one to the next, as in [`Disc::at`].
+    pub apart: f32,
+    pub across: f32,
+    /// How clearly the rows show, in thicknesses. 0 without rows.
+    pub much: f32,
+    pub bend: f32,
+}
+
+/// Rain below a cloud far away.
+#[derive(Clone, Copy, Debug)]
+pub struct Rain {
+    /// As [`Heap::at`].
+    pub at: [f32; 2],
+    pub radius: f32,
+    /// How much it hides, from 0 to 1.
+    pub much: f32,
 }
 
 /// Thin streaks high above the clouds.
@@ -124,6 +153,11 @@ pub struct Sky {
     /// Stars and the Milky Way, from 0 to 1.
     pub stars: f32,
     pub milky_way: f32,
+    /// Where the sun has just set. The glow is there and not around the moon.
+    pub dusk: Option<[f32; 2]>,
+    pub northern_lights: f32,
+    /// Middle and radius in degrees.
+    pub rainbow: Option<([f32; 2], f32)>,
 }
 
 /// Names and values for [`crate::sky`]'s shaders, for `Program::set`.
@@ -153,10 +187,10 @@ impl Sky {
         Mood::of(direction(d.from), d.sun, d.sky, d.ground, haze)
     }
 
-    /// Where one sees the sun or the moon.
+    /// Where the sky is brightest: at the sun or the moon, or where the sun has set.
     #[must_use]
     pub fn sun_at(&self) -> Vec3 {
-        direction(self.disc.at)
+        direction(self.dusk.unwrap_or(self.disc.at))
     }
 
     /// What both shaders need.
@@ -182,10 +216,14 @@ impl Sky {
     pub fn paint(&self, size: u32, seconds: f32) -> Uniforms {
         let (c, v) = (&self.clouds, &self.veil);
         let carried = c.wind.map(|w| w * seconds / 1000.0);
-        let heaps = c.heaps.map(|heap| {
-            let at = direction([heap.at[0], 0.0]) * heap.at[1];
-            [at.x, at.z, heap.radius, heap.height]
-        });
+        let on_map = |[right, far]: [f32; 2], c: f32, d: f32| {
+            let at = direction([right, 0.0]) * far;
+            [at.x, at.z, c, d]
+        };
+        let heaps = c.heaps.map(|h| on_map(h.at, h.radius, h.height));
+        let anvil = c.anvil.map(|h| on_map(h.at, h.radius, h.height));
+        let rain = c.rain.map(|r| on_map(r.at, r.radius, r.much));
+        let across = direction([c.rows.across, 0.0]) / c.rows.apart;
         let mut all = self.common();
         all.extend([
             (
@@ -203,6 +241,10 @@ impl Sky {
                 vec![c.billows[0], c.billows[1], c.density, c.clear],
             ),
             ("u_heaps", heaps.concat()),
+            ("u_rows", vec![across.x, across.z, c.rows.much, c.rows.bend]),
+            ("u_anvil", anvil.unwrap_or_default().into()),
+            ("u_rain", rain.unwrap_or_default().into()),
+            ("u_beams", four(strong(c.beams), 0.0).into()),
             ("u_veil", vec![v.much, v.height, v.length, v.turn]),
         ]);
         all
@@ -217,7 +259,14 @@ impl Sky {
         let height = (c.base + 0.5 * c.thickness) * 1000.0;
         let drift = ages.map(|age| c.wind.map(|w| w * age / height));
         let disc = &self.disc;
-        let round = disc.radius.to_radians().cos();
+        // No direction is as near as this to one that nobody sees.
+        let round = if disc.radius > 0.0 {
+            disc.radius.to_radians().cos()
+        } else {
+            2.0
+        };
+        let (middle, wide) = self.rainbow.unwrap_or_default();
+        let middle = direction(middle);
         let (falls, star, way) = if self.stars > 0.5 {
             shooting_star(clock)
         } else {
@@ -228,7 +277,12 @@ impl Sky {
             ("u_drift", drift.concat()),
             ("u_now", vec![later, clock, self.stars, self.milky_way]),
             ("u_disc", four(strong(disc.color), round).into()),
-            ("u_moon", vec![f32::from(disc.moon), falls, 0.0, 0.0]),
+            ("u_disc_at", direction(disc.at).to_array().into()),
+            (
+                "u_moon",
+                vec![f32::from(disc.moon), falls, disc.lit, self.northern_lights],
+            ),
+            ("u_bow", four(middle.to_array(), wide.to_radians()).into()),
             ("u_star", star.to_array().into()),
             ("u_falls", way.to_array().into()),
         ]);
@@ -291,7 +345,9 @@ mod tests {
 
     #[test]
     fn the_light_comes_from_the_side_of_the_sun() {
-        for sky in [&SHED, &BEACH, &MANSION] {
+        for sky in [
+            &SHED, &CABIN, &COTTAGE, &BUNGALOW, &BEACH, &VILLA, &TOWN, &FARM, &GLASS, &MANSION,
+        ] {
             let (light, sun) = (sky.mood().sun_dir, sky.sun_at());
             let flat = |v: Vec3| v.with_y(0.0).normalize();
             assert!(flat(light).dot(flat(sun)) > 0.99, "{sky:?}");

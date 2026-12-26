@@ -37,6 +37,7 @@ pub fn glass_villa(house: &House) -> Home {
         grounds,
         twilight,
     );
+    s.home.sky = Some(wars_art::sky::GLASS);
     s.coat(
         "villa",
         Coat {

@@ -12,13 +12,16 @@ uniform vec4 u_drift;
 uniform highp sampler3D u_noise;
 // How far the second one has taken over, seconds, stars, and the Milky Way.
 uniform vec4 u_now;
-// Colour of the sun or moon, and the cosine of its radius. Then how much of a moon it is, and how
-// far a shooting star has come on its way, from 0 to 1.
+// Where the sun or moon is, its colour, and the cosine of its radius. Then whether it is a moon, how
+// far a shooting star has come on its way, how much of the moon is lit, and the northern lights.
 // Where that star begins, and the way it goes.
+uniform vec3 u_disc_at;
 uniform vec4 u_disc;
 uniform vec4 u_moon;
 uniform vec3 u_star;
 uniform vec3 u_falls;
+// Middle of the rainbow and its radius, both in radians. No radius means no rainbow.
+uniform vec4 u_bow;
 out vec4 frag;
 
 // Across the Milky Way, and along it.
@@ -42,6 +45,38 @@ float speck(vec3 g, float rare, float size) {
     vec3 off = fract(g) - 0.5 - 0.3 * (fract(h * vec3(91.7, 173.3, 57.1)) - 0.5);
     return (1.0 - smoothstep(0.0, size * (0.6 + 0.8 * fract(h * 531.0)), length(off)))
         * (0.7 + 0.3 * sin(u_now.y * 1.6 + h * 900.0));
+}
+
+// Curtains of light. Each stands on a line that winds along the sky.
+vec3 northern_lights(vec3 d) {
+    float wide = length(d.xz), up = atan(d.y / wide), t = u_now.y;
+    // Along the sky, from the left of the neighbour's house to the right of it.
+    float along = d.x / wide * 1.4;
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        float foot = 0.24 + 0.15 * k + 0.10 * sin(along * (2.3 + 0.7 * k) + k * 2.1 + t * 0.05)
+            + 0.035 * sin(along * (7.0 - k) - t * 0.09 + k);
+        float high = (up - foot) / (0.34 + 0.06 * k);
+        if (high < -0.12 || high > 1.0) continue;
+        float ray = textureLod(u_noise, vec3(along * 1.7 + 0.1 * high, t * 0.004 + k * 0.37, 0.3 * k), 0.0).g;
+        float fine = textureLod(u_noise, vec3(along * 6.3 + 0.2 * high, t * 0.012, 0.5 + 0.2 * k), 0.0).g;
+        float light = smoothstep(-0.12, 0.05, high) * exp(-max(high, 0.0) * 3.4) * (1.0 - high)
+            * smoothstep(0.30, 0.72, ray) * (0.45 + 1.1 * fine);
+        sum += light * mix(vec3(0.10, 1.0, 0.52), vec3(0.62, 0.22, 1.0), smoothstep(0.05, 0.55, high)) * (1.0 - 0.22 * k);
+    }
+    return sum * smoothstep(0.35, -0.15, d.z / wide);
+}
+
+vec3 rainbow(vec3 d) {
+    float off = (acos(clamp(dot(d, u_bow.xyz), -1.0, 1.0)) - u_bow.w) / 0.055;
+    // The second one is wider, fainter and the other way round.
+    float second = (off * 0.055 - 0.17) / -0.085;
+    vec3 own = vec3(0.80, 0.45, 0.12);
+    vec3 a = exp(-pow((vec3(off) - own) * 3.6, vec3(2.0)));
+    vec3 b = exp(-pow((vec3(second) - own) * 3.6, vec3(2.0)));
+    a.r += 0.35 * exp(-pow((off - 0.02) * 6.0, 2.0));
+    return (a + 0.28 * b + 0.10 * smoothstep(0.1, -2.0, off) * smoothstep(-9.0, -2.0, off)) * smoothstep(0.0, 0.12, d.y);
 }
 
 void main() {
@@ -76,13 +111,15 @@ void main() {
         float wide = length(off - u_falls * along) / (0.0006 + 0.0016 * tail);
         c += vec3(0.85, 0.93, 1.0) * tail * tail * exp(-wide * wide) * sin(u_moon.y * 3.1416);
     }
-    float s = dot(d, u_sun_at);
+    if (u_moon.w > 0.0 && d.y > 0.05 && cloud.a < 0.97) c += u_moon.w * northern_lights(d);
+    float s = dot(d, u_disc_at);
     float px = fwidth(s) * 1.5;
     float round_ = smoothstep(u_disc.w - px, u_disc.w + px, s);
     vec3 disc = u_disc.rgb;
     if (u_moon.x > 0.0 && round_ > 0.0) {
-        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), u_sun_at));
-        vec2 p = vec2(dot(d, right), dot(d, cross(u_sun_at, right))) / sqrt(1.0 - u_disc.w * u_disc.w);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), u_disc_at));
+        vec3 high = cross(u_disc_at, right);
+        vec2 p = vec2(dot(d, right), dot(d, high)) / sqrt(1.0 - u_disc.w * u_disc.w);
         float seas = 0.0;
         seas += smoothstep(0.36, 0.20, length(p - vec2(-0.30, 0.34)));
         seas += smoothstep(0.30, 0.16, length(p - vec2(0.18, 0.40)));
@@ -96,8 +133,16 @@ void main() {
             disc *= 1.0 - 0.10 * smoothstep(r, r * 0.8, off) + 0.08 * smoothstep(r * 0.25, 0.0, abs(off - r));
         }
         disc *= 0.80 + 0.20 * sqrt(max(1.0 - dot(p, p), 0.0));
+        if (u_moon.z < 1.0) {
+            // Lit from where the sun has set. The rest is almost as dark as the sky.
+            vec2 sunny = normalize(vec2(dot(u_sun_at, right), dot(u_sun_at, high)));
+            float x = dot(p, sunny), y = dot(p, vec2(-sunny.y, sunny.x));
+            float edge = (1.0 - 2.0 * u_moon.z) * sqrt(max(1.0 - y * y, 0.0));
+            disc = mix(c * 1.12 + 0.01, disc, smoothstep(-0.05, 0.05, x - edge));
+        }
     }
     c = mix(c, disc, round_);
     c = c * (1.0 - cloud.a) + cloud.rgb;
+    if (u_bow.w > 0.0) c += 0.30 * rainbow(d);
     frag = vec4(grade(c), 1.0);
 }
