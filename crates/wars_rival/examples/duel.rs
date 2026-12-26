@@ -76,6 +76,7 @@ fn kind(load: Load) -> MissileKind {
         Load::Rocket => MissileKind::Rocket,
         Load::Mower => MissileKind::Mower,
         Load::TennisBall => MissileKind::TennisBall,
+        Load::Hailstone => MissileKind::Hailstone,
         Load::Furniture(parcel) => MissileKind::Furniture(parcel),
     }
 }
@@ -95,6 +96,7 @@ fn load(kind: MissileKind) -> Load {
         MissileKind::Rocket => Load::Rocket,
         MissileKind::Mower => Load::Mower,
         MissileKind::TennisBall => Load::TennisBall,
+        MissileKind::Hailstone => Load::Hailstone,
         MissileKind::Furniture(parcel) => Load::Furniture(parcel),
     }
 }
@@ -156,6 +158,7 @@ fn name(load: Load) -> &'static str {
         Load::Rocket => "rockets",
         Load::Mower => "mowers",
         Load::TennisBall => "tennis balls",
+        Load::Hailstone => "hailstones",
         Load::Furniture(_) => "furniture",
     }
 }
@@ -423,7 +426,11 @@ fn fight(
                     height,
                     speed,
                 } => {
-                    last_hit[Owner::of_side(at.z).index()] = Item::Storm.id();
+                    let hit = Owner::of_side(at.z);
+                    let storm = tools.storms().find(|s| Owner::of_side(s.at.z) == hit);
+                    let of = |item: &&Item| item.storm() == storm.map(|s| s.kind);
+                    let item = Item::ALL.iter().find(of).unwrap_or(&Item::Storm);
+                    last_hit[hit.index()] = item.id();
                     sim.whirl(Whirl {
                         at,
                         radius,
@@ -436,12 +443,13 @@ fn fight(
         for seen in tools.events() {
             if let Event::Used {
                 owner,
-                item: Item::Storm,
-                moment: Moment::Works,
+                item,
+                moment: Moment::Warns,
                 ..
             } = *seen
+                && item.storm().is_some()
             {
-                counts[owner.index()].uses(Item::Storm.id());
+                counts[owner.index()].uses(item.id());
             }
             if let Event::Used {
                 owner,

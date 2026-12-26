@@ -148,7 +148,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 - What you carry is held by the hands of `tools/hands.rs`: `Hold::Thing` lies on the palm, `Hold::Tool` is for both hands and has its grip at the origin.
 - The hands are always near the eye, so they carry small things: a watch on the left wrist, beads on the right one, a plaster, freckles and rolled sleeves.
 - The hands stay in the lower half of the picture. Only a throw and a hammer blow go higher.
-- A storm (`tools/storm.rs`) is one model with joints: heaps of cloud, a bolt, rings that turn, dust and planks. It is light enough to stand out from its own dark sky.
+- Each storm is one model with joints (`tools/storm.rs`, `tools/cyclone.rs`). One must tell the four kinds apart from the other garden by outline and by value: funnel, black heap, pale heap with icicles, spiral with a hole. They must stand out from a bright sky and from the night.
 - The test `models_stay_small` has a triangle limit for each tool.
 
 ![Hands](../../docs/art/hands.jpg)
@@ -176,7 +176,7 @@ Each `Material` has a layer of close-up detail with relief that catches the ligh
 | Painted clouds that drift, sun or moon, stars when the sky is dark | `shader.rs`, sky; `texture.rs`, sheet | yes |
 | Leaves and blades of grass in the wind | `shader.rs`, vertices | yes |
 | Pollen by day, fireflies by night | `effects.rs` | yes |
-| Weather: overcast, rain, snow, fog, wind, wet and white ground | `weather.rs`, `shader.rs`, `wars_render/src/weather.rs` | yes |
+| Tornado, thundercloud, hail cloud and cyclone over one house, only from weapons, each with its shadow on that house. The sky itself never changes in a fight | `weather.rs`, `tools/storm.rs`, `tools/cyclone.rs`, `wars_render/src/weather.rs` | yes |
 | Dark corners where things meet, up to 22 m away | `finish.rs` | no |
 | Shadows with softer edges the farther a thing is from its shadow | `shader.rs`, solid | no |
 | Fine grain on surfaces closer than 5 m, sharper floors at a slant | `shader.rs`, `gl.rs` | no |

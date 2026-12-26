@@ -17,6 +17,9 @@ const CRATE: Icon = &[
     ("n", "M6 20l37-3M7 32l37-3M17 9l2 33M31 8l2 33"),
 ];
 
+/// Hangs at the top, with room for what falls from it.
+const CLOUD: &str = "M9 22c-8 0-8-10 0-10 1-8 12-9 16-4 5-4 14-1 14 5 8-1 9 9 2 9z";
+
 const TOOLS: &[(&str, Icon)] = &[
     ("rocks", ROCK),
     ("catapult", CATAPULT),
@@ -187,14 +190,42 @@ const TOOLS: &[(&str, Icon)] = &[
     (
         "storm",
         &[
+            ("glass", "M5 4h38l-3 8H9z"),
+            ("glass", "M11 14h28l-4 8H15z"),
+            ("glass", "M17 24h19l-4 7H20z"),
+            ("glass", "M22 33h11l-3 6h-7z"),
+            ("glass", "M25 41h6l-5 6z"),
+        ],
+    ),
+    (
+        "thundercloud",
+        &[
+            ("stone", CLOUD),
+            ("y", "M27 21l-10 13h7l-4 13 16-18h-8l5-8z"),
+            ("n", "M10 27l-3 8M16 27l-2 5M41 26l-4 11"),
+        ],
+    ),
+    (
+        "hail",
+        &[
+            ("stone", CLOUD),
+            ("light", "M12 26a4 4 0 1 0 .1 0zM36 25a4 4 0 1 0 .1 0z"),
+            ("light", "M24 31a5 5 0 1 0 .1 0z"),
+            ("n", "M12 21v2M36 20v2M24 22v6"),
+        ],
+    ),
+    (
+        "cyclone",
+        &[
             (
-                "stone",
-                "M8 17c-7 0-7-9 0-9 1-7 12-8 15-3 5-4 13-1 13 4 8-1 9 8 2 9z",
+                "glass",
+                "M24 4c14 0 22 9 21 20-1 13-12 21-23 20C10 43 2 33 4 22 6 11 14 4 24 4z",
             ),
-            ("y", "M39 19l-7 11h5l-3 12 11-16h-6l4-7z"),
-            ("glass", "M8 21h21l-3 6H11z"),
-            ("glass", "M12 29h13l-2 6h-9z"),
-            ("glass", "M15 37h8l-4 9z"),
+            (
+                "n",
+                "M37 9c-9-4-22-1-27 9M11 39c9 5 22 3 27-8M10 27c1 6 7 10 13 10M38 21c-1-6-7-10-14-9",
+            ),
+            ("light", "M24 18a6 6 0 1 0 .1 0z"),
         ],
     ),
     (

@@ -43,6 +43,8 @@ const CROWD_DISTANT: f32 = 7.0;
 const FIELD_OF_VIEW: f32 = 1.2;
 /// How much of a window one sees from inside, against what is behind it.
 const GLASS: f32 = 0.22;
+/// Metres from which on the haze begins, and how much the sun colours it.
+const HAZE: [f32; 2] = [9.0, 0.16];
 const NEAR: f32 = 0.06;
 const FAR: f32 = 130.0;
 /// Pieces that settle by less than this keep their shadow (metres, or parts of a turn), because a
@@ -161,7 +163,6 @@ pub struct Frame<'a> {
     pub hands: Option<Hands>,
     /// Light in the air and a glow on top, for a PC that has time to spare.
     pub rich: bool,
-    pub air: wars_core::Air,
     /// Storms over one house each. Keep the same order from frame to frame.
     pub storms: &'a [Storm],
 }
@@ -183,7 +184,6 @@ impl Default for Frame<'_> {
             marks: &[],
             hands: None,
             rich: false,
-            air: wars_core::Air::default(),
             storms: &[],
         }
     }
@@ -333,10 +333,8 @@ pub struct Renderer {
     volume: Volume,
     /// Half the size of the plot.
     half: Vec2,
-    /// Moves leaves and clouds, in seconds. It goes faster in the wind.
+    /// Moves leaves, clouds, rain and storms, in seconds.
     time: f32,
-    /// Moves rain and storms, in seconds.
-    clock: f32,
     stats: Stats,
 }
 
@@ -384,7 +382,6 @@ impl Renderer {
             volume,
             half: Vec2::ONE,
             time: 0.0,
-            clock: 0.0,
             stats: Stats::default(),
         })
     }
@@ -587,8 +584,7 @@ impl Renderer {
         self.stats = Stats::default();
         self.effects.update(frame.dt);
         // Every wave starts again after an hour, before the numbers get too coarse for a shader.
-        self.time = (self.time + frame.dt * weather::hurry(&frame.air)) % 3600.0;
-        self.clock = (self.clock + frame.dt) % 3600.0;
+        self.time = (self.time + frame.dt) % 3600.0;
         let mut moved = false;
         if !frame.places.is_empty() {
             let mut left = frame.places;
@@ -627,7 +623,7 @@ impl Renderer {
             .shed
             .outside(frame.things, frame.catapults, frame.planes, frame.dt);
         tools.extend(self.shed.animals(frame.animals, frame.dt));
-        tools.extend(frame.storms.iter().map(|s| s.drawn(self.clock)));
+        tools.extend(frame.storms.iter().map(|s| s.drawn(self.time)));
         self.cast.follow(frame.people, frame.dt);
         self.bodies.follow(frame.people, frame.dt);
         let people: Vec<_> = frame
@@ -684,7 +680,7 @@ impl Renderer {
                     camera: &camera,
                     shadow_view: &self.shadow_view,
                     eye,
-                    mood: &weather::look(&self.sites[1].home.light, &frame.air).mood,
+                    mood: &self.sites[1].home.light.mood,
                     inside: sites().any(|site| site.home.holds(site.inside(eye))),
                     under: under(eye),
                     lens: [2.0 * tall * wide, 2.0 * tall, NEAR, FAR],
@@ -834,7 +830,17 @@ impl Renderer {
             }
             let seen = tools
                 .iter()
+                .filter(|t| !matches!(t.shape, Shape::Storm(_)))
                 .filter(|t| ball_seen(&self.shadow_view, t.ball.0, t.ball.1))
+                .filter_map(|t| Some((self.shed.shadow(t.shape)?, t)));
+            self.stats.add(draw_tools(gl, &later.shadow, seen));
+            let shades: Vec<Drawn> = tools
+                .iter()
+                .filter(|t| matches!(t.shape, Shape::Storm(_)))
+                .map(|t| weather::shade(t, &self.shadow_view))
+                .collect();
+            let seen = shades
+                .iter()
                 .filter_map(|t| Some((self.shed.shadow(t.shape)?, t)));
             self.stats.add(draw_tools(gl, &later.shadow, seen));
         }
@@ -863,21 +869,18 @@ impl Renderer {
         // The eye decides on fog and lamp; each surface decides on its own daylight.
         let under = under(eye);
         let light = &self.sites[1].home.light;
-        let light_of_day = light.sky_top;
-        let look = weather::look(light, &frame.air);
-        let (garden, tunnel) = (look.mood, Mood::tunnel());
-        let sky = look.sky;
-        let more_fog = garden.fog[3] - light.mood.fog[3];
+        let (garden, tunnel) = (light.mood, Mood::tunnel());
+        let sky = [light.sky_top, light.sky_horizon].map(Rgb::linear);
         let mood = Mood {
             fog: garden.mix(tunnel, under).fog,
             lamp: garden.mix(tunnel, under.max(0.25)).lamp,
             ..garden
         };
         let deep = tunnel.sky;
-        let dark = night(light_of_day);
+        let dark = night(light.sky_top);
         let half = self.half;
         // What is near stays clear in daylight. A tunnel is dim from the eye on.
-        let [hazy, glow] = look.haze.map(|k| k * (1.0 - under));
+        let [hazy, glow] = HAZE.map(|k| k * (1.0 - under));
         let air = [hazy, glow, self.time, dark];
         let roofs = weather::roofs(self.houses.iter().map(|h| &h.shelter));
         let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
@@ -919,10 +922,8 @@ impl Renderer {
                 &[if frame.rich { 5.0 } else { 0.0 }, 0.0, 0.0, 0.0],
             );
             p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
-            p.set(gl, "u_cover", &weather::cover(&frame.air));
             p.set(gl, "u_day_low", &low.to_array());
             p.set(gl, "u_day_scale", &scale.to_array());
-            p.set(gl, "u_roofs", roofs.as_flattened());
         };
 
         self.fixed
@@ -956,7 +957,7 @@ impl Renderer {
             }
             if let Some(garden) = &self.garden {
                 garden.poses.bind(gl);
-                let wind = [air[2], weather::bends(&frame.air), half.x, half.y];
+                let wind = [air[2], 1.0, half.x, half.y];
                 later.piece.set(gl, "u_wind", &wind);
                 for range in garden.zones.seen(&camera, eye) {
                     self.stats.add((1, range.len() as u32));
@@ -968,11 +969,6 @@ impl Renderer {
         self.solid
             .set(gl, "u_joints", floats(&[Mat4::IDENTITY; MAX_JOINTS]));
         self.stats.add(self.ground.draw(gl, &camera));
-        // Snow slides off what moves, and fog hides less of it than of the houses.
-        let [r, g, b, thick] = mood.fog;
-        let thick = thick - more_fog * (1.0 - under) * 0.55;
-        self.solid.set(gl, "u_fog", &[r, g, b, thick]);
-        self.solid.set(gl, "u_cover", &[0.0; 4]);
         let mut seen: Vec<_> = people
             .iter()
             .filter(|p| p.seen(&camera))
@@ -998,7 +994,7 @@ impl Renderer {
         let (storms, others): (Vec<_>, Vec<_>) = tools()
             .filter(|(_, clear)| **clear >= 1.0)
             .filter_map(|(t, _)| seen(t))
-            .partition(|(_, t)| t.shape == Shape::Storm);
+            .partition(|(_, t)| matches!(t.shape, Shape::Storm(_)));
         self.stats.add(draw_tools(gl, &self.solid, others));
         if !storms.is_empty() {
             // Something that is about to land draws no ring on a cloud.
@@ -1015,9 +1011,6 @@ impl Renderer {
         self.sky.set(gl, "u_top", &sky[0]);
         self.sky.set(gl, "u_horizon", &sky[1]);
         self.sky.set(gl, "u_sun", &mood.sun);
-        self.sky.set(gl, "u_mist", &look.mist);
-        self.sky
-            .set(gl, "u_clouds", &[frame.air.clouds, 0.0, 0.0, 0.0]);
         self.fixed.draw_sky(gl);
         self.stats.draws += 1;
 
@@ -1043,9 +1036,7 @@ impl Renderer {
             }
         }
 
-        let falls = frame.air.rain + frame.air.snow > 0.2;
-        self.effects
-            .float(eye, dark, self.time, under == 0.0 && !falls);
+        self.effects.float(eye, dark, self.time, under == 0.0);
         let sprites = self.effects.sprites(eye);
         if let Some(later) = &self.later {
             let [day, night] = [garden, tunnel].map(|m| {
@@ -1059,14 +1050,12 @@ impl Renderer {
                 &later.fall,
                 self.fixed.empty,
                 &Fall {
-                    air: &frame.air,
                     storms: frame.storms,
                     camera: &camera,
                     eye,
-                    forward,
                     light: lit,
                     roofs: &roofs,
-                    clock: self.clock,
+                    clock: self.time,
                 },
             );
             self.stats.add((u32::from(drops > 0), drops));

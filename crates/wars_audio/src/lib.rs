@@ -27,3 +27,4 @@ pub use director::{
     Person, Scene, Side, Slider, Ui, Vec3, Voice,
 };
 pub use sounds::Sound;
+pub use synth::weather::GUST_RISES;
