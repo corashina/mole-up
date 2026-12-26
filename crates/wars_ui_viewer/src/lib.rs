@@ -15,6 +15,7 @@ use std::rc::Rc;
 use wars_gear::progress::HouseRecord;
 use wars_gear::{FreePlay, Progress, Shop};
 use wars_ui::dom::Ui;
+use wars_ui::fight::left;
 use wars_ui::guide::GuideView;
 use wars_ui::screens::{Ending, HouseCard, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, UiAction};
@@ -239,13 +240,15 @@ impl Preview {
         self.ui.show_result(HouseReport {
             house: HOUSE.to_owned(),
             ending,
-            theirs,
-            yours,
+            theirs_left: left(theirs, world::TARGET),
+            yours_left: left(yours, world::TARGET),
             kept: (theirs * 500.0) as u32,
             prize: if ending == Ending::Won { 400 } else { 0 },
             last: self.name == "street",
             news: if ending == Ending::Won {
-                vec!["Dog".to_owned(), "Garden hose".to_owned()]
+                [["dog", "Dog"], ["hose", "Garden hose"]]
+                    .map(|one| one.map(str::to_owned))
+                    .to_vec()
             } else {
                 Vec::new()
             },

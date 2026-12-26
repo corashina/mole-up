@@ -20,7 +20,7 @@ test("an ordered tornado walks over the neighbour's house", async ({ page }) => 
   await button(page, /^Tornado/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
   await look(page, 0, 0.1);
-  await expect(page.locator(".phone")).toContainText("Let the tornado walk there");
+  await expect(page.locator(".advice")).toContainText("Let the tornado walk there");
   await startTiming(page);
   await page.mouse.down();
   await expect.poll(async () => (await state(page)).storms).toBe(1);

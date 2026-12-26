@@ -6,11 +6,6 @@ use wars_tools::{Item, Tool};
 use super::fight::tool;
 use crate::family::{Order, Task};
 
-/// Over the family.
-pub const TITLE: &str = "Family";
-/// Instead of an order, while the player looks at nothing that they could do something about.
-pub const LOOK: &str = "Look at a target";
-
 /// What the player calls them.
 pub fn name(who: Relative) -> &'static str {
     match who {

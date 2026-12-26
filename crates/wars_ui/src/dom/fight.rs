@@ -4,15 +4,14 @@
 //! Every kind of message has a lane of its own, and the lanes are cells of one grid. So messages
 //! push each other away instead of lying on top of each other, at every window and text size.
 
-use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
+use super::build::{add, add_html, add_shape, add_svg, kick};
 use super::family::FamilyPanel;
 use super::guide::turn;
 use super::pictures::{self, Icon};
 use crate::controls::{Controls, GameAction};
 use crate::fight::{
-    AimValue, CALL_PLACES, Condition, Earnings, FightValues, FightView, GARDEN_PLACES, HAND_PLACES,
-    HouseValues, MAX_THREATS, PhoneLine, PhoneValues, Prompt, Readiness, Refusal, STEPS,
-    ThreatValues, Tool, ToolValues, Tools,
+    AimValue, Earnings, FightValues, FightView, HouseValues, Line, MAX_THREATS, Named, PhoneLine,
+    Prompt, ROW_PLACES, Readiness, Refusal, Row, STEPS, ThreatValues, Tool, ToolValues,
 };
 use crate::text::{self, KeyLayout, fight as words, heading};
 use wars_tools::{Control, Item, Supply};
@@ -26,6 +25,8 @@ const RING: &str = "M50 10a40 40 0 1 1-.01 0z";
 /// Four corners around the place that a call would hit.
 const CORNERS: &str = "M22 36V22h14M64 22h14v14M78 64v14H64M36 78H22V64";
 const CROSS: &str = "M34 34l32 32M66 34 34 66";
+/// A crack through a wall, in a square of 40.
+const CRACK: &str = "M23 3 15 16 25 21 13 37";
 /// Points away from the middle of the screen, to where an attack lands.
 const BEARING: &str = "M20 6 34 28 20 22 6 28z";
 
@@ -39,7 +40,7 @@ fn tool_icon(tool: Tool) -> Icon {
 fn supply_icon(supply: Supply) -> Icon {
     match supply {
         Supply::Stones => pictures::ROCK,
-        Supply::Potatoes => pictures::tool(Item::Cannon.id()),
+        Supply::Potatoes => pictures::POTATO,
         Supply::Rockets => pictures::tool(Item::Fireworks.id()),
     }
 }
@@ -58,24 +59,16 @@ pub(super) struct FightDisplay {
     planks_count: Element,
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
-    /// What the player has in both arms.
-    haul: HtmlElement,
-    haul_name: Element,
-    hand: Bar<HAND_PLACES>,
-    calls: Bar<CALL_PLACES>,
-    garden: Bar<GARDEN_PLACES>,
-    family: FamilyPanel,
-    /// The key that opens the arsenal.
-    all_key: Element,
+    row: Vec<Place>,
     /// What is printed on the key of each carried tool.
     keys: [String; GameAction::TOOLS.len()],
+    family: FamilyPanel,
     /// The name of what the player has just taken in the hand.
     in_hand: HtmlElement,
-    phone: HtmlElement,
-    phone_name: Element,
-    price: Element,
-    call_key: HtmlElement,
-    line: Element,
+    line: HtmlElement,
+    line_name: HtmlElement,
+    line_key: HtmlElement,
+    line_text: Element,
     aim: Element,
     power: Element,
     prompt: HtmlElement,
@@ -85,26 +78,17 @@ pub(super) struct FightDisplay {
     threats: [Threat; MAX_THREATS],
     bearing: HtmlElement,
     hints: Element,
-    messages: Element,
-    refusal: HtmlElement,
+    sounds: Element,
     knock: Element,
-    down: HtmlElement,
-    down_text: Element,
 }
 
 struct House {
     root: Element,
+    name: &'static str,
     left: HtmlElement,
-    destroyed: Element,
-    condition: Element,
-}
-
-/// Tools of one kind, with a name and a place of their own.
-struct Bar<const N: usize> {
-    root: Element,
-    /// The line above the tools. It has room for something that belongs to them.
-    head: Element,
-    places: Vec<Place>,
+    share: Element,
+    crack: HtmlElement,
+    cracking: Element,
 }
 
 struct Place {
@@ -131,63 +115,49 @@ impl FightDisplay {
         let root = add_html(parent, "div", "fight")?;
         root.set_hidden(true);
         let knock = add(&root, "div", "knock")?;
-        let top = add(&root, "div", "top")?;
+        let upper = add(&root, "div", "upper")?;
+        let hints = add(&upper, "div", "hints")?;
+        let top = add(&upper, "div", "top")?;
         let score = add(&top, "div", "panel score")?;
         let yours = House::new(&score, "yours", heading::YOUR_HOUSE)?;
         let theirs = House::new(&score, "theirs", heading::THEIR_HOUSE)?;
         let attacks = add(&top, "div", "attacks")?;
         let threat = || Threat::new(&attacks);
         let threats = [threat()?, threat()?, threat()?];
-        let hints = add(&root, "div", "hints")?;
 
-        let family = FamilyPanel::new(&root)?;
-        let garden = Bar::new(&root, "garden", words::GARDEN)?;
-        let supplies = add(&garden.head, "span", "supplies")?;
+        let lower = add(&root, "div", "lower")?;
+        let family = FamilyPanel::new(&lower)?;
+        let middle = add(&lower, "div", "middle")?;
+        let line = add_html(&middle, "p", "panel advice")?;
+        line.set_attribute("role", "status")?;
+        line.set_hidden(true);
+        let line_name = add_html(&line, "b", "")?;
+        let line_key = add_html(&line, "kbd", "cap")?;
+        let line_text = add(&line, "span", "")?;
+        let in_hand = add_html(&middle, "span", "panel in-hand")?;
+        // Every place says its own name.
+        in_hand.set_attribute("aria-hidden", "true")?;
+        let belt = add(&middle, "div", "panel row-of-tools")?;
+        let row = (0..ROW_PLACES).map(|_| Place::new(&belt));
+        let row = row.collect::<Result<_, _>>()?;
+
+        let corner = add(&lower, "div", "corner")?;
+        let sounds = add(&corner, "div", "sounds")?;
+        let stock = add(&corner, "div", "panel stock")?;
         let supply = |icon: Icon, name: &str| {
-            let kind = add_html(&supplies, "span", "supply")?;
+            let kind = add_html(&stock, "span", "supply")?;
             kind.set_attribute("aria-label", name)?;
             kind.set_hidden(true);
             pictures::icon(&kind, "icon", icon)?;
             let count = add(&kind, "b", "")?;
             Ok::<_, JsValue>((kind, count))
         };
-        let (planks, planks_count) = supply(pictures::PLANKS, words::PLANKS)?;
         let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
-
-        let haul = add_html(&garden.root, "p", "supply haul")?;
-        haul.set_hidden(true);
-        let haul_name = add(&haul, "b", "")?;
-
-        let messages = add(&root, "div", "messages")?;
-        let refusal = add_html(&messages, "p", "panel refusal")?;
-        refusal.set_attribute("role", "status")?;
-        refusal.set_hidden(true);
-
-        let hands = add(&root, "div", "hands")?;
-        let phone = add_html(&hands, "div", "panel phone")?;
-        phone.set_hidden(true);
-        let head = add(&phone, "p", "head")?;
-        let phone_name = add(&head, "b", "")?;
-        let cost = add(&head, "span", "cost")?;
-        pictures::icon(&cost, "icon", pictures::COIN)?;
-        let price = add(&cost, "b", "")?;
-        let next = add(&phone, "p", "")?;
-        let call_key = add_html(&next, "kbd", "cap")?;
-        let line = add(&next, "span", "")?;
-        let in_hand = add_html(&hands, "span", "panel in-hand")?;
-        // Every place says its own name.
-        in_hand.set_attribute("aria-hidden", "true")?;
-        let belt = add(&hands, "div", "belt")?;
-        let hand = Bar::new(&belt, "hand", words::HAND)?;
-        let all = add(&hand.head, "span", "all-tools")?;
-        let all_key = add(&all, "kbd", "cap")?;
-        add_text(&all, "span", "", words::ALL_TOOLS)?;
-        let calls = Bar::new(&belt, "calls", words::CALLS)?;
-        let purse = add_html(&calls.head, "span", "purse")?;
-        pictures::icon(&purse, "icon", pictures::COIN)?;
-        let coins = add(&purse, "b", "")?;
-        coins.set_attribute("aria-label", words::COINS)?;
+        let (planks, planks_count) = supply(pictures::PLANKS, words::PLANKS)?;
+        let (purse, coins) = supply(pictures::COIN, words::COINS)?;
+        purse.class_list().add_1("purse")?;
+        purse.set_hidden(false);
         let change = add(&purse, "span", "change")?;
 
         let aim = add_svg(&root, "aim", "0 0 100 100")?;
@@ -217,9 +187,6 @@ impl FightDisplay {
         let done = add(&prompt, "div", "done")?;
         let prompt_done = add_html(&done, "i", "")?;
 
-        let down = add_html(&root, "div", "panel down")?;
-        down.set_hidden(true);
-        let down_text = add(&down, "b", "")?;
         Ok(Self {
             root,
             shown: None,
@@ -233,20 +200,14 @@ impl FightDisplay {
             planks,
             planks_count,
             carried,
-            haul,
-            haul_name,
-            hand,
-            calls,
-            garden,
-            family,
-            all_key,
+            row,
             keys: Default::default(),
+            family,
             in_hand,
-            phone,
-            phone_name,
-            price,
-            call_key,
             line,
+            line_name,
+            line_key,
+            line_text,
             aim,
             power,
             prompt,
@@ -256,11 +217,8 @@ impl FightDisplay {
             threats,
             bearing,
             hints,
-            messages,
-            refusal,
+            sounds,
             knock,
-            down,
-            down_text,
         })
     }
 
@@ -269,9 +227,9 @@ impl FightDisplay {
         &self.hints
     }
 
-    /// Where lines at the bottom of the screen go.
-    pub fn messages(&self) -> &Element {
-        &self.messages
+    /// Where sounds in words go.
+    pub fn sounds(&self) -> &Element {
+        &self.sounds
     }
 
     /// Clears everything from the previous fight.
@@ -287,9 +245,7 @@ impl FightDisplay {
         let key = text::binding(controls.binding(GameAction::Interact), layout);
         self.prompt_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Use), layout);
-        self.call_key.set_text_content(Some(&key));
-        let key = text::binding(controls.binding(GameAction::Arsenal), layout);
-        self.all_key.set_text_content(Some(&key));
+        self.line_key.set_text_content(Some(&key));
         self.family.show_keys(controls, layout);
         // The tools take their keys over the next time it is written.
         self.shown = None;
@@ -321,45 +277,32 @@ impl FightDisplay {
         }
         if changed(&values, shown, |v| v.planks) {
             self.planks.set_hidden(values.planks.is_none());
-            let count = values.planks.map(|count| format!("\u{d7}{count}"));
+            let count = values.planks.map(|count| count.to_string());
             self.planks_count.set_text_content(count.as_deref());
         }
         if changed(&values, shown, |v| v.carried) {
             for ((kind, count), many) in self.carried.iter().zip(values.carried) {
                 kind.set_hidden(many == 0);
-                count.set_text_content(Some(&format!("\u{d7}{many}")));
+                count.set_text_content(Some(&many.to_string()));
             }
         }
-        if changed(&values, shown, |v| v.haul) {
-            self.haul.set_hidden(values.haul.is_none());
-            let name = values.haul.map(words::haul);
-            self.haul_name.set_text_content(name.as_deref());
-        }
-        if changed(&values, shown, |v| v.tools) {
-            self.show_tools(&values, shown)?;
+        if changed(&values, shown, |v| v.row) {
+            self.show_row(&values.row, shown.map(|s| &s.row))?;
         }
         if changed(&values, shown, |v| v.family) {
             self.family.show(values.family, shown.map(|s| s.family))?;
         }
-        if changed(&values, shown, |v| v.phone) {
-            self.show_phone(values.phone, shown.and_then(|s| s.phone))?;
+        if changed(&values, shown, |v| v.line) {
+            self.show_line(values.line, shown.and_then(|s| s.line))?;
         }
         if changed(&values, shown, |v| v.aim) {
             self.show_aim(values.aim)?;
         }
-        if changed(&values, shown, |v| v.prompt) {
-            self.show_prompt(values.prompt)?;
+        if changed(&values, shown, |v| (v.prompt, v.haul)) {
+            self.show_prompt(values.prompt, values.haul)?;
         }
         if changed(&values, shown, |v| v.threats) {
             self.show_threats(values.threats, shown.map(|s| s.threats).unwrap_or_default())?;
-        }
-        if changed(&values, shown, |v| v.down_s) {
-            self.show_down(values.down_s, shown.map_or(0, |s| s.down_s))?;
-        }
-        if changed(&values, shown, |v| v.refusal) {
-            self.refusal.set_hidden(values.refusal.is_none());
-            let words = values.refusal.map(words::refusal);
-            self.refusal.set_text_content(words);
         }
         Ok(())
     }
@@ -380,17 +323,17 @@ impl FightDisplay {
         Ok(())
     }
 
-    fn show_tools(&self, values: &FightValues, shown: Option<&FightValues>) -> Drawn {
-        let (now, before) = (&values.tools, shown.map(|shown| &shown.tools));
-        self.hand
-            .show(&now.hand, before.map(|b| &b.hand), &self.keys)?;
-        self.calls
-            .show(&now.calls, before.map(|b| &b.calls), &self.keys)?;
-        self.garden
-            .show(&now.garden, before.map(|b| &b.garden), &self.keys)?;
+    fn show_row(&self, now: &Row, before: Option<&Row>) -> Drawn {
+        for (index, place) in self.row.iter().enumerate() {
+            let (tool, old) = (now.0[index], before.map(|before| before.0[index]));
+            if old != Some(tool) {
+                let key = tool.and_then(|tool| self.keys.get(tool.key?));
+                place.show(tool, old.flatten(), key.map(String::as_str))?;
+            }
+        }
         let in_hand = now.in_use();
         if let Some(tool) = in_hand
-            && before.and_then(Tools::in_use) != in_hand
+            && before.and_then(Row::in_use) != in_hand
         {
             self.in_hand.set_text_content(Some(words::tool(tool)));
             kick(&self.in_hand)?;
@@ -419,19 +362,20 @@ impl FightDisplay {
         }
     }
 
-    fn show_phone(&self, phone: Option<PhoneValues>, before: Option<PhoneValues>) -> Drawn {
-        self.phone.set_hidden(phone.is_none());
-        let Some(phone) = phone else { return Ok(()) };
-        if before.map(|before| before.item) != Some(phone.item) {
-            self.phone_name.set_text_content(Some(phone.item.name()));
-        }
-        self.price
-            .set_text_content(Some(&words::price(phone.price)));
-        self.line.set_text_content(Some(&words::phone(phone)));
-        let ready = phone.line == PhoneLine::ReadyToCall;
-        self.call_key.set_hidden(!ready);
-        if before.is_none() {
-            kick(&self.phone)?;
+    fn show_line(&self, line: Option<Line>, before: Option<Line>) -> Drawn {
+        self.line.set_hidden(line.is_none());
+        let Some(line) = line else { return Ok(()) };
+        let name = match line {
+            Line::Call(item, _) => Some(item.name()),
+            Line::Down(_) | Line::Refused(_) => None,
+        };
+        self.line_name.set_hidden(name.is_none());
+        self.line_name.set_text_content(name);
+        let ready = matches!(line, Line::Call(_, PhoneLine::ReadyToCall));
+        self.line_key.set_hidden(!ready);
+        self.line_text.set_text_content(Some(&words::line(line)));
+        if matches!(line, Line::Down(_)) && !matches!(before, Some(Line::Down(_))) {
+            kick(&self.knock)?;
         }
         Ok(())
     }
@@ -454,44 +398,38 @@ impl FightDisplay {
         Ok(())
     }
 
-    fn show_prompt(&self, prompt: Option<(Prompt, u8)>) -> Drawn {
+    fn show_prompt(&self, prompt: Option<(Prompt, u8)>, haul: Option<Named>) -> Drawn {
         self.prompt.set_hidden(prompt.is_none());
         let Some((prompt, done)) = prompt else {
             return Ok(());
         };
         self.prompt_text
-            .set_text_content(Some(&words::prompt(prompt)));
+            .set_text_content(Some(&words::prompt(prompt, haul)));
         self.prompt
             .toggle_attribute_with_force("data-held", prompt.is_held())?;
         scale(&self.prompt_done, "scaleX", done)
     }
-
-    fn show_down(&self, seconds: u8, before: u8) -> Drawn {
-        self.down.set_hidden(seconds == 0);
-        if seconds > 0 {
-            self.down_text.set_text_content(Some(&words::down(seconds)));
-        }
-        if before == 0 && seconds > 0 {
-            kick(&self.knock)?;
-        }
-        Ok(())
-    }
 }
 
 impl House {
-    fn new(parent: &Element, side: &str, name: &str) -> Result<Self, JsValue> {
+    fn new(parent: &Element, side: &str, name: &'static str) -> Result<Self, JsValue> {
         let root = add(parent, "div", &format!("home {side}"))?;
-        let says = add(&root, "p", "")?;
-        add_text(&says, "b", "", name)?;
-        let condition = add(&says, "span", "condition")?;
-        let destroyed = add(&says, "span", "share")?;
+        root.set_attribute("role", "img")?;
+        pictures::icon(&root, "icon", pictures::HOME)?;
         let bar = add(&root, "div", "bar")?;
         let left = add_html(&bar, "i", "")?;
+        let share = add(&root, "b", "share")?;
+        let crack = add_html(&root, "span", "crack")?;
+        let sign = add_svg(&crack, "", "0 0 40 40")?;
+        add_shape(&sign, "path", &[("class", "n"), ("d", CRACK)])?;
+        let cracking = add(&crack, "b", "")?;
         Ok(Self {
             root,
+            name,
             left,
-            destroyed,
-            condition,
+            share,
+            crack,
+            cracking,
         })
     }
 
@@ -500,43 +438,17 @@ impl House {
         self.left
             .style()
             .set_property("transform", &format!("scaleX({width})"))?;
-        self.destroyed
-            .set_text_content(Some(&words::destroyed(now)));
-        self.condition
-            .set_text_content(Some(&words::condition(now.condition)));
-        let news = !matches!(now.condition, Condition::Quiet);
-        self.root.toggle_attribute_with_force("data-news", news)?;
-        if before.is_some_and(|before| now.destroyed_percent > before.destroyed_percent) {
+        self.share
+            .set_text_content(Some(&words::left(now.left_percent)));
+        self.crack.set_hidden(now.cracking == 0);
+        self.cracking
+            .set_text_content(Some(&now.cracking.to_string()));
+        self.root
+            .toggle_attribute_with_force("data-low", now.is_low())?;
+        let label = words::house(self.name, now);
+        self.root.set_attribute("aria-label", &label)?;
+        if before.is_some_and(|before| now.left_percent < before.left_percent) {
             kick(&self.root)?;
-        }
-        Ok(())
-    }
-}
-
-impl<const N: usize> Bar<N> {
-    fn new(parent: &Element, class: &str, name: &str) -> Result<Self, JsValue> {
-        let root = add(parent, "div", &format!("panel bar-of {class}"))?;
-        let head = add(&root, "div", "head")?;
-        add_text(&head, "span", "kind", name)?;
-        let bar = add(&root, "div", "tool-bar")?;
-        let places = (0..N).map(|_| Place::new(&bar)).collect::<Result<_, _>>()?;
-        Ok(Self { root, head, places })
-    }
-
-    fn show(
-        &self,
-        now: &[Option<ToolValues>; N],
-        before: Option<&[Option<ToolValues>; N]>,
-        keys: &[String],
-    ) -> Drawn {
-        let empty = now.iter().all(Option::is_none);
-        self.root.toggle_attribute_with_force("data-empty", empty)?;
-        for (index, place) in self.places.iter().enumerate() {
-            let old = before.map(|before| before[index]);
-            if old != Some(now[index]) {
-                let key = now[index].and_then(|tool| keys.get(tool.key?));
-                place.show(now[index], old.flatten(), key.map(String::as_str))?;
-            }
         }
         Ok(())
     }

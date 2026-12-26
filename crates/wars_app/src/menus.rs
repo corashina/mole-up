@@ -8,6 +8,7 @@ use wars_guide::Lessons;
 use wars_levels::{Campaign, House, Rules};
 use wars_tools::Kit;
 use wars_ui::dom::{LocalStore, Ui};
+use wars_ui::fight::left;
 use wars_ui::guide::{GuideView, Tip};
 use wars_ui::screens::{Ending, HouseReport, Mode, Pick};
 use wars_ui::{GameAction, Settings, UiAction};
@@ -280,8 +281,8 @@ impl Menus {
         let mut report = HouseReport {
             house: house.name.clone(),
             ending: if won { Ending::Won } else { Ending::Lost },
-            theirs,
-            yours: fight.damage(Owner::You),
+            theirs_left: left(theirs, fight.win_share()),
+            yours_left: left(fight.damage(Owner::You), fight.win_share()),
             kept: 0,
             prize: 0,
             last: false,
@@ -291,15 +292,22 @@ impl Menus {
             self.ui.show_result(report);
             return;
         }
-        let left = fight.coins(Owner::You);
+        let coins = fight.coins(Owner::You);
         let before = self.progress.clone();
-        let pay = career::finish(&self.campaign, &mut self.progress, house, theirs, left, won);
+        let pay = career::finish(
+            &self.campaign,
+            &mut self.progress,
+            house,
+            theirs,
+            coins,
+            won,
+        );
         let news = self.shop.news(&before, &self.progress);
         report.kept = pay.kept;
         report.prize = pay.prize;
         report.last = career::beat_everybody(&self.campaign, &self.progress)
             && !career::beat_everybody(&self.campaign, &before);
-        report.news = news.map(|one| one.name.clone()).collect();
+        report.news = news.map(|one| [one.id.clone(), one.name.clone()]).collect();
         self.progress_changed();
         self.ui.show_result(report);
     }

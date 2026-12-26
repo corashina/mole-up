@@ -56,8 +56,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });
   await look(page, 0, 0.1);
-  const phone = page.locator(".phone");
-  await expect(phone).toContainText("Free");
+  const phone = page.locator(".advice");
   await expect(phone).toContainText("Hit it there");
   await page.mouse.down();
   await expect(phone).toContainText(/Lands in|Hard at work/);

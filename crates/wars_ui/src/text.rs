@@ -1,10 +1,9 @@
 //! Every word the player can read, so a translation has one place to start.
 
 use crate::controls::{Binding, GameAction};
-use crate::fight::percent;
 use crate::guide::{Height, Side, Way};
 use crate::screens::{Ending, HouseReport, Mode, Notice, Question};
-use crate::settings::{Page, Slider, Toggle};
+use crate::settings::{Slider, Toggle};
 use std::collections::BTreeMap;
 use wars_gear::shop::{Lock, Offer, OfferState};
 use wars_levels::{GoodsKind, Improvement};
@@ -40,20 +39,24 @@ pub mod button {
 #[expect(missing_docs, reason = "each is a heading or label")]
 pub mod heading {
     pub const HOUSES: &str = "Pick a house to flatten";
-    pub const NEXT: &str = "Next";
     pub const ANY_HOUSE: &str = "Free play: pick any house";
     pub const PAUSED: &str = "Tea break";
     pub const PAUSED_NOTE: &str = "The neighbour has put the rocks down too. Very fair.";
     pub const SETTINGS: &str = "Settings";
-    pub const CONTROLS_NOTE: &str = "Escape always pauses. That one is not for sale.";
+    pub const SOUND: &str = "Sound";
+    pub const COMFORT: &str = "Mouse and comfort";
+    pub const GAME: &str = "Game";
+    pub const KEYS: &str = "Keys";
+    pub const CONTROLS_NOTE: &str = "Click a key to change it. Escape always pauses.";
     pub const SHOP: &str = "The toolshed sale";
     pub const SHOP_NOTE: &str = "What you buy is yours for good";
     pub const COINS: &str = "Coins";
     pub const THEIR_HOUSE: &str = "Their house";
     pub const YOUR_HOUSE: &str = "Your house";
-    pub const KEPT: &str = "Coins from the damage";
-    pub const PRIZE: &str = "Coins for the win";
-    pub const IN_THE_JAR: &str = "Coins in the jar";
+    pub const KEPT: &str = "Damage";
+    pub const PRIZE: &str = "Win";
+    pub const IN_THE_JAR: &str = "You have";
+    pub const NEWS: &str = "New in the shop";
     pub const FLATTENED: &str = "Flattened";
     pub const LOCKED: &str = "Locked";
     pub const ON: &str = "On";
@@ -204,16 +207,6 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Tool10 => "Tool 10",
         GameAction::Arsenal => "Open the arsenal",
         GameAction::Garden => "Back to the garden",
-    }
-}
-
-/// Name of a page of the settings.
-pub fn page(page: Page) -> &'static str {
-    match page {
-        Page::Sound => "Sound",
-        Page::Comfort => "Mouse and comfort",
-        Page::Keys => "Keys",
-        Page::Game => "Game",
     }
 }
 
@@ -370,11 +363,6 @@ pub fn improvement(kind: GoodsKind, now: Improvement, next: Improvement) -> Stri
     format!("Next: {}", news.join(", ").to_lowercase())
 }
 
-/// What a win brought into the shop.
-pub fn news(names: &[String]) -> String {
-    format!("New in the shop: {}", names.join(", "))
-}
-
 /// While a house is built.
 pub fn loading(house: &str) -> String {
     format!("Building the {} twice", house.to_lowercase())
@@ -492,7 +480,7 @@ pub fn result(report: &HouseReport, mode: Mode) -> (&'static str, String) {
                  Nobody was hurt."
             ),
         ),
-        Ending::Won if report.yours < 0.005 => (
+        Ending::Won if report.yours_left == 100 => (
             "Not a scratch",
             format!("{house} lies flat, and yours has all its tiles. Nobody was hurt."),
         ),
@@ -514,11 +502,6 @@ pub fn result(report: &HouseReport, mode: Mode) -> (&'static str, String) {
             .to_owned(),
         ),
     }
-}
-
-/// Fallen part of a house on the result screen.
-pub fn result_percent(destroyed: f32) -> String {
-    format!("{}% down", percent(destroyed))
 }
 
 #[cfg(test)]

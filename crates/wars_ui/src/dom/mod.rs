@@ -24,7 +24,7 @@ use crate::navigation::{Area, Nav, arrive, next_focus};
 use crate::screens::{
     Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
 };
-use crate::settings::{Page, Settings, Slider};
+use crate::settings::{Settings, Slider};
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use fight::FightDisplay;
@@ -114,7 +114,7 @@ impl Ui {
         add(&root, "style", "")?.set_text_content(Some(STYLE));
         let hud = add_html(&root, "div", "hud")?;
         let fight = FightDisplay::new(&hud)?;
-        let guide = GuideCards::new(fight.hints(), fight.messages())?;
+        let guide = GuideCards::new(fight.hints(), fight.sounds())?;
         let backdrop = pictures::backdrop(&root)?;
         // Below the menus, so that the player can still pause or leave.
         let loading = Loading::new(&root)?;
@@ -141,7 +141,6 @@ impl Ui {
                 free_shop: Shop::default(),
                 shelf: None,
                 looks_at: None,
-                page: Page::default(),
                 arsenal: Vec::new(),
                 planks: None,
                 just_bought: None,
@@ -476,7 +475,6 @@ impl State {
         self.content.mode = self.screens.mode();
         self.content.shelf = self.screens.shelf();
         self.content.looks_at = self.screens.looks_at().map(str::to_owned);
-        self.content.page = self.screens.page();
         self.content.listening = self.screens.listening();
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);

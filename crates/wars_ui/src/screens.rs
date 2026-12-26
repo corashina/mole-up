@@ -5,7 +5,7 @@
 
 use crate::arsenal::Group;
 use crate::controls::{Binding, GameAction};
-use crate::settings::{Page, Settings, Slider, Toggle};
+use crate::settings::{Settings, Slider, Toggle};
 use wars_gear::save::{Loaded, SaveError};
 use wars_tools::Tool;
 
@@ -159,8 +159,6 @@ pub enum Command {
     OpenArsenal,
     Take(Pick),
     OpenSettings,
-    /// Turn to another page of the settings.
-    OpenPage(Page),
     /// Get ready for a house, by its place in the list.
     Meet(usize),
     /// Get ready for the last house again.
@@ -200,7 +198,6 @@ pub struct Screens {
     /// for a player who has not.
     shelf: Option<Group>,
     looks_at: Option<String>,
-    page: Page,
     mode: Mode,
 }
 
@@ -217,7 +214,6 @@ impl Default for Screens {
             last_met: 0,
             shelf: None,
             looks_at: None,
-            page: Page::default(),
             mode: Mode::default(),
         }
     }
@@ -250,11 +246,6 @@ impl Screens {
     /// Id of what the player looks at in the shop, if they have chosen something.
     pub fn looks_at(&self) -> Option<&str> {
         self.looks_at.as_deref()
-    }
-
-    /// The open page of the settings.
-    pub fn page(&self) -> Page {
-        self.page
     }
 
     /// The menu to show, dimmed and out of reach, behind a question or notice.
@@ -346,14 +337,7 @@ impl Screens {
                     return Some(UiAction::Take(pick));
                 }
             }
-            Command::OpenSettings => {
-                self.page = Page::default();
-                self.open(Screen::Settings, button);
-            }
-            Command::OpenPage(page) => {
-                self.listening = None;
-                self.page = page;
-            }
+            Command::OpenSettings => self.open(Screen::Settings, button),
             Command::Meet(house) => {
                 self.last_met = house;
                 self.open(Screen::Meet(house), button);
@@ -514,18 +498,18 @@ pub struct HouseReport {
     pub house: String,
     /// How it ended.
     pub ending: Ending,
-    /// How much of the neighbour's house fell, 0 to 1.
-    pub theirs: f32,
-    /// How much of the player's house fell, 0 to 1.
-    pub yours: f32,
+    /// How much the neighbour's house could still take, in percent. See [`left`](crate::fight::left).
+    pub theirs_left: u8,
+    /// The same for the player's house.
+    pub yours_left: u8,
     /// What is left of the coins from the damage.
     pub kept: u32,
     /// Coins for the win.
     pub prize: u32,
     /// This was the last neighbour who was still unbeaten.
     pub last: bool,
-    /// Names of what this win brought into the shop.
-    pub news: Vec<String>,
+    /// The id and the name of everything that this win brought into the shop.
+    pub news: Vec<[String; 2]>,
 }
 
 #[cfg(test)]

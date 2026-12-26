@@ -6,9 +6,9 @@ use super::pictures;
 use super::{arsenal, settings, shop};
 use crate::arsenal::Group;
 use crate::controls::GameAction;
-use crate::fight::{ToolValues, percent};
+use crate::fight::ToolValues;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Mode, Notice, Question, Screen};
-use crate::settings::{Page, Settings};
+use crate::settings::Settings;
 use crate::text::{self, KeyLayout, button, heading};
 use wars_gear::{Progress, Shop};
 use wasm_bindgen::JsValue;
@@ -32,8 +32,6 @@ pub(super) struct Content {
     /// The open shelf of the shop, and the id of what the player looks at there.
     pub shelf: Option<Group>,
     pub looks_at: Option<String>,
-    /// The open page of the settings.
-    pub page: Page,
     /// What the player has with them in this fight, and how many planks.
     pub arsenal: Vec<ToolValues>,
     pub planks: Option<u8>,
@@ -166,26 +164,26 @@ fn houses(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         } else {
             pictures::house(&lot, "house", house.size)?;
         }
-        add_text(&lot, "span", "name", &house.name)?;
-        add_text(&lot, "span", "remark", &house.who)?;
+        // The neighbour comes first, as on every other screen.
+        add_text(&lot, "span", "name", &house.who)?;
+        add_text(&lot, "span", "remark", &house.name)?;
         let is_next = next == Some(number) && !content.is_free();
         lot.toggle_attribute_with_force("data-next", is_next)?;
-        if is_next {
-            add_text(&lot, "span", "stamp", heading::NEXT)?;
-            let prize = add(&lot, "span", "best")?;
-            pictures::icon(&prize, "icon", pictures::COIN)?;
-            add_text(&prize, "span", "", &text::win(house.prize))?;
+        let foot = add(&lot, "span", "foot")?;
+        if house.locked {
+            pictures::icon(&foot, "icon", pictures::LOCK)?;
+            foot.set_attribute("role", "img")?;
+            foot.set_attribute("aria-label", heading::LOCKED)?;
+        } else if is_next {
+            pictures::icon(&foot, "icon", pictures::COIN)?;
+            add_text(&foot, "span", "", &text::win(house.prize))?;
+        } else if down(house) {
+            add_text(&foot, "span", "", heading::FLATTENED)?;
         } else if let Some(record) = progress.house(&house.id) {
             let best = text::best_result(record.best_collapse_percent);
-            add_text(&lot, "span", "best", &best)?;
-        }
-        if down(house) {
-            add_text(&lot, "span", "stamp", heading::FLATTENED)?;
+            add_text(&foot, "span", "", &best)?;
         }
         let control = if house.locked {
-            let badge = add(&lot, "span", "badge")?;
-            pictures::icon(&badge, "icon", pictures::LOCK)?;
-            add_text(&badge, "span", "", heading::LOCKED)?;
             Control::Blocked
         } else {
             Control::Press(Command::Meet(number))
@@ -268,12 +266,11 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
     }
     add_text(&page, "p", "", &story)?;
 
-    // The same two houses, in the same order and colours as above the fight. Who has lost has
-    // nothing left.
+    // The same two houses, with the same signs and numbers as during the fight.
     let pair = add(&page, "div", "pair")?;
-    for (side, name, fallen, flat) in [
-        ("yours", heading::YOUR_HOUSE, report.yours, !won),
-        ("theirs", heading::THEIR_HOUSE, report.theirs, won),
+    for (side, name, left, flat) in [
+        ("yours", heading::YOUR_HOUSE, report.yours_left, !won),
+        ("theirs", heading::THEIR_HOUSE, report.theirs_left, won),
     ] {
         let home = add(&pair, "div", &format!("home {side}"))?;
         let picture = add(&home, "div", "picture")?;
@@ -283,20 +280,20 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
             pictures::house(&picture, "scene", 5)?;
         }
         let says = add(&home, "p", "")?;
+        pictures::icon(&says, "icon", pictures::HOME)?;
         add_text(&says, "b", "", name)?;
-        add_text(&says, "span", "", &text::result_percent(fallen))?;
-        let bar = add(&home, "div", "bar")?;
-        let left = percent(1.0 - fallen / report.theirs.max(report.yours).max(0.01));
+        let bar = add(&says, "span", "bar")?;
         add(&bar, "i", "")?.set_attribute("style", &format!("width: {left}%"))?;
+        add_text(&says, "b", "share", &text::fight::left(left))?;
     }
     if !content.is_free() {
         let bill = add(&page, "dl", "bill")?;
-        for (label, coins) in [
-            (heading::KEPT, report.kept),
-            (heading::PRIZE, report.prize),
-            (heading::IN_THE_JAR, content.progress().money),
+        for (class, label, coins) in [
+            ("", heading::KEPT, report.kept),
+            ("plus", heading::PRIZE, report.prize),
+            ("sum", heading::IN_THE_JAR, content.progress().money),
         ] {
-            let line = add(&bill, "div", "")?;
+            let line = add(&bill, "div", class)?;
             add_text(&line, "dt", "", label)?;
             let sum = add(&line, "dd", "")?;
             pictures::icon(&sum, "icon", pictures::COIN)?;
@@ -304,7 +301,13 @@ fn result(parent: &Element, content: &Content, controls: &mut Controls) -> Drawn
         }
     }
     if !report.news.is_empty() {
-        add_text(&page, "p", "news", &text::news(&report.news))?;
+        let news = add(&page, "div", "news")?;
+        add_text(&news, "b", "", heading::NEWS)?;
+        for [id, name] in &report.news {
+            let one = add(&news, "span", "")?;
+            pictures::icon(&one, "icon", pictures::tool(id))?;
+            add_text(&one, "span", "", name)?;
+        }
     }
 
     // Another choice of tools may help, but only somebody with many of them has a choice.

@@ -5,7 +5,6 @@
 use super::build::{add_shape, add_svg};
 pub(super) use super::tools::picture as tool;
 use crate::arsenal::Group;
-use crate::settings::Page;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -21,10 +20,23 @@ pub(super) const COIN: Icon = &[
     ),
     ("k", "M12 25 24 13l12 12h-3v10h-6v-6h-6v6h-6V25z"),
 ];
+/// A house. Its roof, `roof`, has the colour of its side.
+pub(super) const HOME: Icon = &[
+    ("roof", "M2 25 24 5l22 20z"),
+    ("p", "M8 24h32v20H8z"),
+    ("s", "M20 31h9v13h-9z"),
+];
 pub(super) const LOCK: Icon = &[
     ("n", "M15 23v-8c0-12 19-12 19 0v8"),
     ("y", "M8 22l32-1 1 22-33 2z"),
     ("k", "M22 29h5v9h-5z"),
+];
+pub(super) const POTATO: Icon = &[
+    (
+        "light",
+        "M8 27C6 14 18 6 30 8c12 2 14 14 9 24-5 9-26 14-31-5z",
+    ),
+    ("n", "M18 18l2 1M29 16l2 2M23 30h2"),
 ];
 pub(super) const ROCK: Icon = &[
     ("stone", "M5 31 11 14 26 7l14 8 5 16-10 11-20 1z"),
@@ -94,25 +106,6 @@ pub(super) fn group(group: Group) -> Icon {
             ("a", "M26 45c0-8 3-12 9-12s10 4 10 12z"),
             ("w2", "M35 32c-4 0-6-3-6-7s2-7 6-7 6 3 6 7-2 7-6 7z"),
         ],
-    }
-}
-
-/// The sign of a page of the settings.
-pub(super) fn page(page: Page) -> Icon {
-    match page {
-        Page::Sound => &[
-            ("y", "M4 17h9L25 6v36L13 31H4z"),
-            ("n", "M32 16c5 5 5 11 0 16M38 10c9 8 9 20 0 28"),
-        ],
-        Page::Comfort => &[
-            ("p", "M12 18C12 0 36 0 36 18v12c0 18-24 18-24 0z"),
-            ("n", "M12 20h24M24 5v15"),
-        ],
-        Page::Keys => &[
-            ("p", "M5 9h38v30H5z"),
-            ("n", "M12 18h2M20 18h2M28 18h2M36 18h1M14 30h20"),
-        ],
-        Page::Game => &[("n", "M10 4v42"), ("a", "M10 6l30 6-9 8 9 8-30 2z")],
     }
 }
 
