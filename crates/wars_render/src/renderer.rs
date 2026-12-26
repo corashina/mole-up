@@ -1,9 +1,10 @@
 //! What is drawn, and in which order.
 
 use glam::camera::rh::{proj::opengl, view};
-use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
+use glam::{EulerRot, IVec3, Mat3, Mat4, Quat, Vec2, Vec3};
 use wars_art::ao::Baker;
 use wars_art::characters::{self, Action, Character, Kind, Limp};
+use wars_art::daylight::OPEN;
 use wars_art::effects::{Burst, Effects};
 use wars_art::foliage;
 use wars_art::garden::{self, Lot, Turf};
@@ -16,9 +17,12 @@ use wars_art::yard;
 
 use crate::build::Build;
 use crate::cast::Cast;
+use crate::daylight::{Days, MOVED, Solid, Stands};
 use crate::dress::{self, Dressed, Piece, Skin, SoilVertex};
 use crate::finish::{Air, Finish};
-use crate::gl::{Fixed, Model, Pending, Poses, Program, SHEET, TURF, YARD, ball_seen, floats};
+use crate::gl::{
+    Fixed, Model, Pending, Poses, Program, SHEET, TURF, Volume, YARD, ball_seen, floats,
+};
 use crate::ground::Ground;
 use crate::lamps::{self, Lamp};
 use crate::limp::{self, Bodies};
@@ -252,6 +256,11 @@ struct House {
     fine: Zones,
     /// Loose bricks and splinters where it broke.
     torn: (Model, Torn),
+    /// For the light. `looked` holds where each piece was when the light last changed for it, and
+    /// `broke` whether one has moved on since.
+    solid: Solid,
+    looked: Vec<Vec3>,
+    broke: bool,
     lamps: Vec<Lamp>,
     shelter: Shelter,
     rooms: Vec<Furnished>,
@@ -341,6 +350,9 @@ pub struct Renderer {
     effects: Effects,
     shadows: Shadows,
     shadow_view: Mat4,
+    /// How much of the sky each place sees, once a level is there.
+    days: Option<Days>,
+    volume: Volume,
     /// Half the size of the plot.
     half: Vec2,
     /// Moves leaves, clouds, rain and storms, in seconds.
@@ -360,6 +372,8 @@ impl Renderer {
             &shader::solid_fragment(),
         )?;
         let sky = Program::start(&gl, shader::SKY_VERTEX, &shader::sky_fragment())?;
+        // Open sky everywhere, until the first look at the plot is done.
+        let volume = Volume::new(&gl, IVec3::ONE, &OPEN)?;
         Ok(Self {
             fixed: Fixed::new(&gl)?,
             ground: Ground::new(&gl)?,
@@ -388,6 +402,8 @@ impl Renderer {
             effects: Effects::default(),
             shadows: Shadows::default(),
             shadow_view: Mat4::IDENTITY,
+            days: None,
+            volume,
             half: Vec2::ONE,
             time: 0.0,
             stats: Stats::default(),
@@ -409,6 +425,11 @@ impl Renderer {
         self.sites = level.sites;
         self.half = half.into();
         self.shadow_view = shadow_view(&self.sites, half.0);
+        self.days = Some(Days::new(
+            self.half,
+            self.sites[1].home.light.mood.sun_dir,
+            self.sites.each_ref().map(|s| (s.middle, s.house)),
+        ));
         let lots = self.sites.each_ref().map(Site::lot);
         self.turf = Some(Turf::new(half, &lots));
         let mut garden = garden::surroundings(half, &lots, fence);
@@ -507,7 +528,10 @@ impl Renderer {
             return Ok(true);
         }
         let Some((mut mesh, mut baker)) = self.garden_due.take() else {
-            return Ok(false);
+            return match &mut self.days {
+                Some(days) => days.load(gl, &mut self.volume, &self.houses),
+                None => Ok(false),
+            };
         };
         if std::mem::take(&mut self.yard_due) {
             let houses = self
@@ -518,6 +542,9 @@ impl Renderer {
             self.fixed.set_yard(gl, &shade);
             if let Some(turf) = &self.turf {
                 self.meadow.plant(self.half, turf, &mesh, &houses);
+            }
+            if let Some(days) = &mut self.days {
+                days.plant(&mesh);
             }
             self.garden_due = Some((mesh, baker));
             return Ok(true);
@@ -577,6 +604,7 @@ impl Renderer {
     pub fn ready(&self) -> bool {
         matches!(self.stage, Stage::Ready)
             && self.building.is_none()
+            && self.days.as_ref().is_none_or(Days::ready)
             && self.garden_settled
             && self.detailed
             && self.tooled
@@ -606,6 +634,14 @@ impl Renderer {
             }
         }
         self.shadows.house(moved, frame.dt);
+        if let Some(days) = &mut self.days {
+            for (number, house) in self.houses.iter_mut().enumerate() {
+                if std::mem::take(&mut house.broke) {
+                    days.broke(number);
+                }
+            }
+            days.follow(&self.gl, &self.volume, &self.houses, frame.dt, frame.rich);
+        }
         if let Some(garden) = &mut self.garden
             && self.props.fall(frame.dt)
         {
@@ -672,6 +708,8 @@ impl Renderer {
         if let (Some(later), true) = (&self.later, rich) {
             let eye = Vec3::from(frame.eye);
             let sites = || self.sites.iter();
+            let tall = (FIELD_OF_VIEW * 0.5).tan();
+            let wide = frame.size.0 as f32 / frame.size.1.max(1) as f32;
             self.stats.draws += later.finish.end(
                 &self.gl,
                 self.fixed.empty,
@@ -682,6 +720,7 @@ impl Renderer {
                     mood: &self.sites[1].home.light.mood,
                     inside: sites().any(|site| site.home.holds(site.inside(eye))),
                     under: under(eye),
+                    lens: [2.0 * tall * wide, 2.0 * tall, NEAR, FAR],
                 },
             );
         }
@@ -726,15 +765,25 @@ impl Renderer {
                     .into_iter()
                     .map(|p| p.finish(gl))
                     .collect::<Result<_, _>>()?;
-                let [shadow, piece, piece_shadow, sprite, fall, air, blur, join] =
-                    done.try_into().map_err(|_| "a shader is missing")?;
+                let [
+                    shadow,
+                    piece,
+                    piece_shadow,
+                    sprite,
+                    fall,
+                    air,
+                    corners,
+                    smooth,
+                    blur,
+                    join,
+                ] = done.try_into().map_err(|_| "a shader is missing")?;
                 self.later = Some(Later {
                     shadow,
                     piece,
                     piece_shadow,
                     sprite,
                     fall,
-                    finish: Finish::new([air, blur, join]),
+                    finish: Finish::new([air, corners, smooth, blur, join]),
                 });
                 Stage::Ready
             }
@@ -873,6 +922,10 @@ impl Renderer {
         let air = [hazy, glow, self.time, dark];
         let roofs = weather::roofs(self.houses.iter().map(|h| &h.shelter));
         let stands = [0, 1].map(|i| self.houses.get(i).map_or(1.0, |h| h.stands));
+        let (low, scale) = self
+            .days
+            .as_ref()
+            .map_or((Vec3::ZERO, Vec3::ZERO), Days::frame);
         let light = |p: &Program| {
             let samplers = [
                 ("u_pattern", 0),
@@ -882,6 +935,7 @@ impl Renderer {
                 ("u_yard", YARD as i32),
                 ("u_sheet", SHEET as i32),
                 ("u_turf", TURF as i32),
+                ("u_daylight", Volume::SLOT as i32),
             ];
             p.bind(gl, &samplers);
             p.set(gl, "u_view_proj", &camera.to_cols_array());
@@ -914,6 +968,8 @@ impl Renderer {
             p.set(gl, "u_grow", &[0.0; 4]);
             p.set(gl, "u_house", &[0.0; 4]);
             p.set(gl, "u_wind", &[air[2], 0.0, half.x, half.y]);
+            p.set(gl, "u_day_low", &low.to_array());
+            p.set(gl, "u_day_scale", &scale.to_array());
         };
 
         self.fixed
@@ -1111,6 +1167,7 @@ impl Renderer {
                 count(&mut self.stats, model).draw(gl);
             }
         }
+        self.fixed.end_hands(gl);
     }
 }
 
@@ -1223,6 +1280,9 @@ impl House {
             skin,
             fine,
             torn: (torn_model, torn),
+            solid: Solid::new(&pieces),
+            looked: places.clone(),
+            broke: false,
             lamps: lamps
                 .into_iter()
                 .map(|l| l.on_plot(turn, site.middle))
@@ -1308,6 +1368,13 @@ impl House {
             moved |= (0..8).any(|i| i != 3 && (new[i] - cast[i]).abs() > STEADY);
             changed |= new != out;
             let away = place_at.distance(rest.at);
+            // A door that opens changes nothing, because people go in and out all the time.
+            if let Some(looked) = self.looked.get_mut(number)
+                && looked.distance(place_at) > MOVED
+                && !self.doors[number]
+            {
+                (*looked, self.broke) = (place_at, true);
+            }
             let level = (place_at.y - rest.at.y).abs() < GAP;
             if away > GAP && level && self.doors.get(number) == Some(&true) {
                 // It only turns, and somebody may close it again.
@@ -1343,6 +1410,19 @@ impl House {
             self.cast.copy_from_slice(&self.texels);
         }
         moved
+    }
+}
+
+impl Stands for House {
+    fn solid(&self) -> &Solid {
+        &self.solid
+    }
+
+    fn place(&self, piece: usize) -> (Vec3, Quat) {
+        let (place, rest) = (&self.places[piece], &self.rest[piece]);
+        let at = Vec3::from(place.position);
+        let bent = rest.bent * (1.0 - at.distance(rest.at)).max(0.0);
+        (at + bent, Quat::from_array(place.rotation))
     }
 }
 

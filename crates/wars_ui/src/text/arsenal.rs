@@ -69,6 +69,14 @@ pub const NOTHING: &str = "Nothing yet. Look in the shop.";
 /// Before the places for the tools that come along.
 pub const ALONG: &str = "You take along";
 
+/// Leads a player without tools to the shop.
+pub const CHOOSE: &str = "Choose your tools";
+
+/// Tells them why.
+pub fn first_choice(coins: u32) -> String {
+    format!("You have {coins} coins for your first tools. Rocks are always free.")
+}
+
 /// Name of a kind of tool.
 pub fn group(group: Group) -> &'static str {
     match group {

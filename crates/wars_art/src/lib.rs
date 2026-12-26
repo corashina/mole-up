@@ -11,6 +11,7 @@ pub mod animals;
 pub mod ao;
 pub mod characters;
 pub mod coarse;
+pub mod daylight;
 pub mod detail;
 pub mod effects;
 pub mod finish;

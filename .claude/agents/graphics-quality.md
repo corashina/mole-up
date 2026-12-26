@@ -1,10 +1,11 @@
 ---
 name: graphics-quality
-description: "Raises picture quality: light, god rays, glow, sky, air, wind, surface depth and colour grading, at a stable frame rate. Use for making the game look richer. For new models and characters use graphics."
+description: "Raises picture quality: light, shadows, god rays, glow, sky, air, wind, surface depth and colour grading, at a stable frame rate. Use for making the game look richer. For new models and characters use graphics."
 color: purple
 skills:
   - shader-dev
   - procedural-texture-generation
+  - real-time-lighting
   - game-visuals
   - shader-programming
   - performance-optimization

@@ -1,4 +1,5 @@
 {
+  "start_coins": 300,
   "places": 10,
   "machines": 5,
   "goods": [
@@ -14,11 +15,11 @@
       "about": "Burst in mid-air into eight little gnomes with lit fuses. Each one explodes where it lands.",
       "how": "Hold the mouse button to throw farther. Aim above the wall, so they rain on the house.",
       "improvements": [{ "price": 150, "wait": 0.75 }] },
-    { "id": "frying_pan", "name": "Boomerang frying pan", "kind": "hand", "price": 200, "after": 1,
+    { "id": "frying_pan", "name": "Boomerang frying pan", "kind": "hand", "price": 200, "after": 0,
       "about": "Rings like a gong, which breaks glass and shakes people off their feet, and flies back to you.",
       "how": "Hold the mouse button to throw farther. Click again when it is close to catch it.",
       "improvements": [{ "price": 200, "wait": 0.75 }] },
-    { "id": "bowling_ball", "name": "Bowling ball", "kind": "hand", "price": 250, "after": 2,
+    { "id": "bowling_ball", "name": "Bowling ball", "kind": "hand", "price": 250, "after": 0,
       "about": "Rolls through walls and doors into the house. There it explodes, right under the upper floor.",
       "how": "Hold the mouse button to throw farther. Look a little above the fence.",
       "improvements": [{ "price": 250, "wait": 0.75 }] },
@@ -90,7 +91,7 @@
       "about": "A wide ring of wind pulls at the house from all sides and throws people over. Only its middle is calm.",
       "how": "Look at the middle of their house and click. The wind comes 14 seconds later.",
       "improvements": [{ "price": 500, "call_price": 0.75 }] },
-    { "id": "pizza", "name": "Pizza delivery", "kind": "call", "price": 150, "after": 1,
+    { "id": "pizza", "name": "Pizza delivery", "kind": "call", "price": 150, "after": 0,
       "about": "The neighbour has to go to the door, and cannot attack. If they stay away, they pay you 60 coins.",
       "how": "Click to call. The courier finds the door alone.",
       "improvements": [{ "price": 150, "call_price": 0.7 }] },

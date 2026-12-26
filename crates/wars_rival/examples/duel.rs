@@ -1,13 +1,13 @@
 //! Lets the neighbour fight a scripted player, with the real tools and two real houses that break.
 //! Shows how long fights take and who wins. The quick tests in `tests/fight.rs` use the damage
 //! that this measures.
-//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son]
+//! Usage: duel [id of a house | all] [fights] [beginner | average | skilled | stubborn] [here | family | grandpa | son | with:<tools>]
 //!
 //! The person who lives in the house plays it, with the tools that they bring. The player lives in
 //! the brick cottage and has what the prizes of all fights before this one can pay for. With `here`
 //! at the end everybody fights in the cottage, which compares the people without their houses. With
 //! `family` the player buys their family as soon as they can, and gives orders in the fight, or with
-//! `grandpa` or `son` only that one.
+//! `grandpa` or `son` only that one. `with:catapult,gnomes` gives the player exactly these tools.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -536,7 +536,7 @@ fn bought(campaign: &Campaign, beaten: usize, family: &[Relative]) -> (Kit, Vec<
     let prizes = campaign.houses[..beaten]
         .iter()
         .map(|house| house.payout + KEPT);
-    let mut purse: u32 = prizes.sum();
+    let mut purse = campaign.stock.start_coins + prizes.sum::<u32>();
     let mut pay = |price: u32| {
         let enough = price <= purse;
         purse -= if enough { price } else { 0 };
@@ -600,6 +600,10 @@ fn measure(
         .filter(|who| how == Some("family") || how == Some(who.id()))
         .collect();
     let (yours, family) = bought(campaign, number, &wanted);
+    let yours = match how.and_then(|how| how.strip_prefix("with:")) {
+        Some(ids) => Kit::new(ids.split(',').filter_map(Item::from_id)),
+        None => yours,
+    };
     let kits = [yours, Kit::new(brings)];
     if how == Some("here") {
         houses[1] = houses[0];
