@@ -10,6 +10,11 @@ use crate::{Character, Doing, Rival, Scene};
 const CLOSE: f32 = 4.0;
 /// They get there this long before the hit, in seconds.
 const SPARE: f32 = 0.3;
+/// Nobody waits longer than this before they run with a tool, in seconds. Some people are much slower
+/// to step aside.
+const SLOWEST: f32 = 0.6;
+/// They stay on the lawn, which ends this far from the fence, in metres.
+const LAWN: f32 = 7.5;
 /// They only look at what comes down this soon, in seconds.
 const SOON: f32 = 4.0;
 /// Seconds before the hit in which a perfect click and one that still helps fall.
@@ -127,7 +132,7 @@ impl Rival {
             let chances = attacks.iter().filter_map(|one| self.against(tool, one));
             let runs = movers
                 .iter()
-                .filter_map(|one| self.against_mover(tool, one, self.who.reaction));
+                .filter_map(|one| self.against_mover(tool, one, self.starts_after()));
             for chance in chances.chain(runs).collect::<Vec<_>>() {
                 if !self.weighed.contains(&(chance.id, tool)) {
                     self.weighed.push((chance.id, tool));
@@ -214,6 +219,15 @@ impl Rival {
         })
     }
 
+    fn starts_after(&self) -> f32 {
+        self.who.reaction.min(SLOWEST)
+    }
+
+    /// Whether a place in their garden is free and at least so far from the fence.
+    fn is_on_lawn(&self, at: Vec3, from: f32) -> bool {
+        (from..LAWN).contains(&(at.z * self.owner.sign())) && self.is_open(at)
+    }
+
     /// How a tool could stop something in the air.
     fn against(&self, tool: Item, attack: &Attack) -> Option<Chance> {
         if attack.left >= SOON {
@@ -235,7 +249,7 @@ impl Rival {
             // A ball rolls on from where it comes down.
             Item::Rug if attack.flyer.load.runs() && attack.lands.y < HIGH => {
                 let way = attack.flyer.velocity.on_ground();
-                self.before(id, attack.lands, way, attack.left - self.who.reaction)
+                self.before(id, attack.lands, way, attack.left - self.starts_after())
             }
             _ => None,
         }
@@ -268,9 +282,7 @@ impl Rival {
         let times = (1..=LOOKS)
             .rev()
             .map(|n| left * n as f32 / LOOKS as f32 - 0.05);
-        let own = |place: &(f32, Vec3)| {
-            place.1.y < HIGH && place.1.z * self.owner.sign() > 1.0 && self.is_open(place.1)
-        };
+        let own = |place: &(f32, Vec3)| place.1.y < HIGH && self.is_on_lawn(place.1, 1.0);
         let (seconds, place) = times.map(|t| (t, at(t))).find(own)?;
         Some(Chance {
             id,
@@ -290,16 +302,15 @@ impl Rival {
         const FENCE: f32 = 1.8;
         let way = velocity.on_ground();
         let ahead = way.try_normalize()?;
-        let places = (4..=LOOKS).filter_map(|n| {
+        // A ball may come down on the rug itself.
+        let first = if id.0 { 0 } else { 4 };
+        let places = (first..=LOOKS).filter_map(|n| {
             let seconds = n as f32 * 0.1;
             let rug = from + way * seconds;
             let stand = (rug + ahead * AHEAD).on_ground();
             let walk = self.at.ground_distance(stand) / self.who.run;
             let left = wait + seconds - ROLLS_OUT;
-            let fits = rug.z * self.owner.sign() > FENCE
-                && self.is_open(rug)
-                && self.is_open(stand)
-                && walk < left;
+            let fits = self.is_on_lawn(rug, FENCE) && self.is_on_lawn(stand, FENCE) && walk < left;
             fits.then_some(Chance {
                 id,
                 tool: Item::Rug,
@@ -316,14 +327,14 @@ impl Rival {
 
     fn weigh(&mut self, chance: &Chance, readiness: Readiness) {
         let (sees, luck, when) = (self.rng.unit(), self.rng.unit(), self.rng.unit());
-        let begins = self.time() + self.who.reaction;
+        let begins = self.time() + self.starts_after();
         let way = (self.at.ground_distance(chance.stand) - chance.near).max(0.0);
         let spare = if chance.tool == Item::Trampoline {
             SPARE
         } else {
             0.0
         };
-        let in_time = self.who.reaction + way / self.who.run + spare < chance.left;
+        let in_time = self.starts_after() + way / self.who.run + spare < chance.left;
         let free = self.guards.is_none() && readiness == Readiness::Ready;
         if !free || !in_time || sees >= self.who.alertness {
             return;
