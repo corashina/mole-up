@@ -358,6 +358,11 @@ impl Daylight {
                 sum / f32::max(count, 1.0)
             });
             let b = region.block(i);
+            // The outermost blocks stay open, because everything beyond them reads them.
+            let last = blocks - 1;
+            if b.x == 0 || b.z == 0 || b.x == last.x || b.z == last.z || b.y == last.y {
+                continue;
+            }
             let at = 4 * (b.x + blocks.x * (b.y + blocks.y * b.z)) as usize;
             // Roots, because the eye sees small steps in the dark.
             let byte = |v: f32| (v.clamp(0.0, 1.0).sqrt() * 255.0 + 0.5) as u8;

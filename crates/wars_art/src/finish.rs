@@ -167,7 +167,8 @@ void main() {
         float r = (float(i) + turn) / float(LOOKS);
         float angle = (float(i) + turn) * 2.39996;
         vec3 to = place(own + vec2(cos(angle), sin(angle)) * r * wide) - p;
-        float far = dot(to, to);
+        // The hands are not really where their depth says.
+        float far = p.z + to.z < u_lens.z * 1.2 ? 1.0 : dot(to, to);
         float up = max(dot(to, n) - 0.004 * p.z, 0.0) * inversesqrt(far + 1e-4);
         hidden += up * max(1.0 - far / (NEAR_BY * NEAR_BY), 0.0);
     }

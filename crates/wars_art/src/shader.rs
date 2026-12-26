@@ -5,7 +5,6 @@
 //! up reads the shadow six times. Everything that a player needs to see is here.
 //! What only makes the picture richer is in [`crate::finish`].
 
-use crate::daylight;
 use crate::detail;
 use crate::mesh::Material;
 use crate::palette::{self, Rgb};
@@ -117,6 +116,7 @@ out vec3 v_local;
 out vec3 v_normal;
 out vec4 v_color;
 out vec3 v_shadow;
+out vec3 v_day;
 // The lamp of this room, and how much of its light there is. Both times that share, because
 // a triangle may reach into another room.
 out vec4 v_lamp;
@@ -126,6 +126,9 @@ flat out float v_crack;
 flat out int v_side;
 flat out vec3 v_across;
 flat out vec3 v_up;
+// The lowest corner of the daylight on the plot, and what turns metres into a place in it.
+uniform vec3 u_day_low;
+uniform vec3 u_day_scale;
 void main() {
     mat4 m = joint();
     vec4 w = m * vec4(a_pos, 1.0);
@@ -163,8 +166,11 @@ void main() {
     v_across = mat3(m) * (gx ? across.yxz : gz ? across.xzy : across);
     v_up = mat3(m) * (gx ? up.yxz : gz ? up.xzy : up);
     // A little off the surface, or it would throw a shadow on itself.
-    vec4 s = u_shadow_proj * vec4(w.xyz + normalize(v_normal) * 0.05, 1.0);
+    vec3 out_ = normalize(v_normal);
+    vec4 s = u_shadow_proj * vec4(w.xyz + out_ * 0.05, 1.0);
     v_shadow = s.xyz * 0.5 + 0.5;
+    // A wall reads the light in the room, not the light inside itself.
+    v_day = (w.xyz + out_ * 0.45 - u_day_low) * u_day_scale;
     v_lamp = vec4(0.0);
     vec3 before = w.xyz + v_normal * 0.2;
     for (int i = 0; i < 12 && u_rooms[i][0].w > 0.0; i++) {
@@ -204,16 +210,7 @@ const float GLOSS[{n}] = float[{n}]({gloss});"
         .replace("SOFT_NUMBER", &(Material::Soft as u8).to_string())
         .replace("REACH_METRES", &format!("{REACH:.1}"))
         .replace("SHADOW_TEXELS", &format!("{SHADOW_SIZE}.0"))
-        .replace(
-            "//BRIGHTNESS",
-            &format!(
-                "{BRIGHTNESS}
-const vec4 OPEN = vec4({});",
-                daylight::OPEN
-                    .map(|b| format!("{:.4}", (f32::from(b) / 255.0).powi(2)))
-                    .join(", ")
-            ),
-        )
+        .replace("//BRIGHTNESS", BRIGHTNESS)
 }
 
 /// How bright the world is, for all houses. Their own colours of sun, sky and ground come on top.
@@ -254,6 +251,8 @@ in vec3 v_local;
 in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_shadow;
+// The place in u_daylight.
+in vec3 v_day;
 in vec4 v_lamp;
 in float v_sky;
 flat in float v_material;
@@ -289,10 +288,8 @@ uniform vec4 u_plot;
 uniform vec4 u_near;
 uniform vec4 u_cover;
 // How much of the sky each half metre sees, and the sun that comes back to it from things around,
-// see [`crate::daylight`]. Its lowest corner on the plot, and what turns metres into a place in it.
+// see [`crate::daylight`].
 uniform mediump sampler3D u_daylight;
-uniform vec3 u_day_low;
-uniform vec3 u_day_scale;
 out vec4 frag;
 
 const int GRIT = 2, SHINY = SHINY_NUMBER, SOFT = SOFT_NUMBER, GLOW = 5, BRICKS = 7, PAPER = 9, LEAVES = 13, GRASS = 14, STONE = 15;
@@ -416,15 +413,11 @@ void main() {
         lit = max(lit, step(0.495, max(e.x, e.y)) * (1.0 - deep));
         float d = dot(n, u_sun_dir);
         float key = smoothstep(-0.15, 0.85, d);
-        // A wall reads the light in the room, not the light inside itself.
-        vec3 cube = (v_world + normalize(v_normal) * 0.45 - u_day_low) * u_day_scale;
-        vec4 day = textureLod(u_daylight, cube, 0.0);
+        vec4 day = textureLod(u_daylight, v_day, 0.0);
         day *= day;
-        vec3 off = abs(cube - 0.5);
-        day = mix(day, OPEN, smoothstep(0.47, 0.5, max(off.x, max(off.y, off.z))));
         // Never so dark that nobody sees where to go.
-        float seen_sky = DARKEST + (1.0 - DARKEST) * pow(min(day.a * 1.15, 1.0), 1.35);
-        float low = pow(open, 2.3) * mix(seen_sky, 1.0, deep);
+        float seen = min(day.a * 1.15, 1.0);
+        float low = open * open * mix(mix(DARKEST, 1.0, seen * mix(0.68, 1.0, seen)), 1.0, deep);
         vec3 light = u_sun * key * lit * mix(0.55, 1.0, open);
         // A thin warm band where light turns to shade keeps colours rich. Moonlight has none: on
         // grey stone it looks like rust.
