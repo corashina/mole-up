@@ -51,7 +51,19 @@
 /* One tool. The ground is light, because the pictures have dark lines. */
 .wars-ui .place { position: relative; display: grid; place-items: center; flex: 0 1 3.5em; min-width: 0; aspect-ratio: 1; background: var(--hand); color: var(--ink); border-radius: var(--radius-small); overflow: hidden; }
 .wars-ui .place .icon { width: 67%; height: 67%; margin-top: .15em; }
-.wars-ui .place > span:first-child { display: grid; place-items: center; width: 100%; height: 100%; }
+.wars-ui .place .picture { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+/* What it is for: attack, defence or support */
+.wars-ui .place .role { position: absolute; top: .2em; right: .2em; width: 1.05em; height: 1.05em; margin: 0; }
+/* The right moment comes: yellow rises, and it flashes when a click is perfect. */
+.wars-ui .place .fill { display: none; position: absolute; inset: 0; background: var(--yellow); transform-origin: bottom; }
+.wars-ui .place[data-cue] { background: var(--hand); }
+.wars-ui .place[data-cue] .fill { display: block; }
+.wars-ui .place[data-cue=now] .fill { animation: now .16s steps(2) infinite; }
+.wars-ui.no-flash .place[data-cue=now] .fill { animation: none; }
+@keyframes now { to { background: var(--paper); } }
+/* The arrow leads there. */
+.wars-ui .place[data-leads] { box-shadow: 0 0 0 .12em var(--ink), 0 0 0 .3em var(--on-panel); z-index: 1; }
+.wars-ui .supply[data-leads] { outline: .14em solid var(--on-panel); outline-offset: .25em; border-radius: var(--radius-small); }
 .wars-ui .place .cover { position: absolute; inset: 0; background: var(--panel); transform: scaleY(0); transform-origin: bottom; }
 .wars-ui .place kbd { position: absolute; top: 0; left: .3em; font: inherit; font-size: .85em; font-weight: 700; }
 .wars-ui .place .seconds { position: absolute; inset: auto 0 0; background: var(--yellow); text-align: center; font-size: .85em; line-height: 1.3; font-weight: 700; }
@@ -62,8 +74,8 @@
 .wars-ui .place .cost b { font-weight: 700; }
 .wars-ui .place .coin { width: 1em; height: 1em; }
 .wars-ui .place .ammo:empty { display: none; }
-.wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .16em var(--on-panel); }
-.wars-ui .place:is([data-state=broken], [data-state=poor], [data-state=empty], [data-state=off]) .icon { opacity: .35; }
+.wars-ui .place[data-in-use] { background: var(--yellow); box-shadow: 0 0 0 .12em var(--ink), 0 0 0 .3em var(--on-panel); z-index: 1; }
+.wars-ui .place:is([data-state=broken], [data-state=poor], [data-state=empty], [data-state=off]) .icon:not(.role) { opacity: .35; }
 .wars-ui .place[data-state=poor] .cost { background: var(--accent); color: var(--on-accent); }
 .wars-ui .place[data-state=empty] .ammo { background: var(--accent); color: var(--on-accent); }
 .wars-ui .place .hammer { display: none; }
@@ -101,6 +113,11 @@
 .wars-ui .aim:is([data-aim=power], [data-aim=full]) .ring { visibility: visible; }
 .wars-ui .aim[data-aim=full] .track { stroke-width: 15; opacity: .9; }
 .wars-ui .aim[data-aim=full] .fill { stroke: var(--yours); stroke-width: 10; }
+/* The ring closes on the aim, and is thick at the right moment. */
+.wars-ui .aim { overflow: visible; }
+.wars-ui .aim .cue { stroke: var(--yellow); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.wars-ui .aim[data-cue] .cue { visibility: visible; }
+.wars-ui .aim[data-cue=now] .cue { stroke-width: 7; }
 .wars-ui .aim[data-aim=mark] .corners { visibility: visible; }
 .wars-ui .aim[data-aim=mark] .line { stroke: var(--yellow); }
 .wars-ui .aim[data-aim=no] .dot { visibility: hidden; }
@@ -122,6 +139,25 @@
 .wars-ui.no-flash .knock { display: none; }
 @keyframes knock-a { from { opacity: .7; } }
 @keyframes knock-b { from { opacity: .7; } }
+
+/* A block at the right moment, and what it paid */
+.wars-ui .praise { position: absolute; left: 50%; top: 36%; display: flex; align-items: center; gap: .35em; padding: .2em .8em .25em; font-size: 1.15em; font-weight: 700; translate: -50% 0; opacity: 0; }
+.wars-ui .praise b { color: var(--yellow); }
+.wars-ui .praise .icon { width: 1.2em; height: 1.2em; }
+.wars-ui .praise[data-kick=a] { animation: praise-a 1.4s ease-out; }
+.wars-ui .praise[data-kick=b] { animation: praise-b 1.4s ease-out; }
+@keyframes praise-a { from, 75% { opacity: 1; } from { scale: .8; } 12% { scale: 1; } }
+@keyframes praise-b { from, 75% { opacity: 1; } from { scale: .8; } 12% { scale: 1; } }
+/* Paint in the eyes: blots from the edges. The middle stays clear enough to play on. */
+.wars-ui .fight { isolation: isolate; }
+.wars-ui .paint {
+  position: absolute; inset: 0; z-index: -1; opacity: .88;
+  background:
+    radial-gradient(circle at 4% 8%, var(--paint) 15%, transparent 15.6%), radial-gradient(circle at 25% -8%, var(--paint) 17%, transparent 17.5%),
+    radial-gradient(circle at 97% 18%, var(--paint) 13%, transparent 13.6%), radial-gradient(circle at 74% -6%, var(--paint) 12%, transparent 12.6%),
+    radial-gradient(circle at -3% 62%, var(--paint) 16%, transparent 16.6%), radial-gradient(circle at 103% 70%, var(--paint) 19%, transparent 19.5%),
+    radial-gradient(circle at 15% 101%, var(--paint) 14%, transparent 14.6%), radial-gradient(circle at 82% 104%, var(--paint) 15%, transparent 15.6%);
+}
 
 /* A narrow window: both corners move above the row. */
 @container (max-width: 66em) {

@@ -332,6 +332,8 @@ pub fn held_thing(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
     match kind {
         ThingKind::Gnome => upright(v(0.0, 0.085, -0.02), Quat::from_rotation_y(2.6), 0.62),
         ThingKind::BowlingBall => upright(v(0.0, 0.055, -0.02), Quat::from_rotation_y(2.4), 0.85),
+        // The knot shows above the fingers.
+        ThingKind::Balloon => upright(v(0.0, 0.055, -0.02), Quat::from_rotation_y(0.5), 0.70),
         // By its handle, with the egg towards you.
         ThingKind::FryingPan => upright(v(-0.02, 0.165, -0.10), Quat::from_rotation_x(1.05), 0.62),
         _ => hand * Mat4::from_scale(Vec3::splat(IN_HAND)),
@@ -346,8 +348,21 @@ pub(super) fn vacuum_rest() -> Mat4 {
 }
 const VACUUM: Vec3 = v(0.180, -0.365, -0.500);
 
+/// A trampoline is this much smaller in the hands, or it would hide the garden. It leans towards the
+/// eye, so that one sees the mat.
+const FLAT: f32 = 0.60;
+const LEANS: f32 = 0.20;
+
 /// The matrix for a tool in both hands. Its grip is in the right one and it looks ahead.
 pub fn held_tool(kind: ThingKind, hands: &[Hand; 2], eye: Mat4) -> Mat4 {
+    if kind == ThingKind::Trampoline {
+        // By its rim, on the left and on the right.
+        let [left, right] = [0, 1].map(|side| held(hands, side, eye).w_axis.truncate());
+        let (_, eye, _) = eye.to_scale_rotation_translation();
+        let turn = eye * Quat::from_rotation_x(LEANS);
+        let middle = (left + right) * 0.5 + eye * v(0.0, 0.0, -0.05);
+        return Mat4::from_scale_rotation_translation(Vec3::splat(FLAT), turn, middle);
+    }
     if kind == ThingKind::Vacuum {
         // The model starts at the eye, and only follows how the hand moves.
         let hand = Hand::of(Hold::Tool { kind, on: 0.0 }, 1, 0.0, 0.0, 0.0);
@@ -387,7 +402,8 @@ pub enum Hold {
     /// Something else on the palm, to be thrown like a rock.
     Thing { kind: ThingKind, pull: f32 },
     /// A tool for both hands, such as [`ThingKind::LeafBlower`]. It shakes while it works, with
-    /// `on` from 0 to 1.
+    /// `on` from 0 to 1. A [`ThingKind::Trampoline`] has left the hands as soon as `on` is above 0,
+    /// and they go up behind it.
     Tool { kind: ThingKind, on: f32 },
 }
 
@@ -450,6 +466,22 @@ impl Hand {
                 };
                 hand.wrist += shake + Vec3::Z * 0.03 * on;
                 hand
+            }
+            Hold::Tool {
+                kind: ThingKind::Trampoline,
+                on,
+            } => {
+                let holds = Self::new(
+                    v(0.330, -0.395, -0.500),
+                    (0.15, 0.30, 2.75),
+                    [0.85, 0.85, 0.35, 1.05, 1.05, 0.6],
+                );
+                let lets_go = Self::new(
+                    v(0.340, -0.270, -0.480),
+                    (0.95, 0.10, 2.95),
+                    [0.12, 0.18, 0.0, 0.20, 0.25, 0.1],
+                );
+                holds.mix(&lets_go, on)
             }
             Hold::Tool { kind, on } => {
                 let shake = v((t * 71.0).sin(), (t * 83.0).cos(), 0.0) * (0.0025 * on);

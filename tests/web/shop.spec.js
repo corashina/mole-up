@@ -34,6 +34,6 @@ test("a player buys the plane, keeps it after a reload and has it in the fight",
   await expect(button(page, /Piano by plane/)).toHaveAttribute("aria-pressed", "true");
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true });
-  await page.keyboard.press("Digit2");
+  await page.keyboard.press("Digit1");
   await expect.poll(() => state(page)).toMatchObject({ phone: true });
 });

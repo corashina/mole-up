@@ -39,11 +39,12 @@ impl Character {
             spread: 4.2,
             learning: 0.7,
             likes_rocks: 0.8,
-            likes: &[("gnomes", 0.8)],
+            likes: &[("gnomes", 0.8), ("paint_balloon", 0.6), ("trampoline", 0.5)],
             cunning: 0.15,
             spite: 0.05,
             player_pause: 14.0,
             repair_pause: None,
+            timing: (0.1, 0.25),
             alertness: 0.5,
             reaction: 0.6,
             ..Self::pensioner()
@@ -89,6 +90,7 @@ impl Character {
             call_pause: 45.0,
             repair_pause: Some(14.0),
 
+            timing: (0.2, 0.3),
             alertness: 0.6,
             reaction: 0.45,
             hide: 3.5,

@@ -53,6 +53,7 @@ struct Preview {
     name: String,
     lag_s: f32,
     last_ms: f64,
+    praised_ms: f64,
 }
 
 /// Starts the preview.
@@ -124,6 +125,7 @@ pub fn start() -> Result<(), JsValue> {
         name: name.to_owned(),
         lag_s: 0.0,
         last_ms: 0.0,
+        praised_ms: 0.0,
     };
     let next = FrameLoop::default();
     let again = next.clone();
@@ -189,6 +191,16 @@ impl Preview {
             if let Some(refusal) = sample.refusal {
                 self.ui.refuse(refusal);
             }
+            if sample.painted {
+                self.ui.paint(1.0);
+            }
+            // Again and again, to have time to look at it.
+            if let Some(coins) = sample.praise
+                && now_ms - self.praised_ms > 1500.0
+            {
+                self.praised_ms = now_ms;
+                self.ui.praise(coins);
+            }
             self.ui.show_guide(&GuideView {
                 tip: sample.tip,
                 ..GuideView::default()
@@ -202,7 +214,7 @@ impl Preview {
             if playing {
                 let [right, up] = self.ui.take_look();
                 world.turn(right, up);
-                for (tool, phone) in [(GameAction::Tool1, false), (GameAction::Tool2, true)] {
+                for (tool, phone) in [(GameAction::Rocks, false), (GameAction::Tool1, true)] {
                     if self.ui.take_pressed(tool) {
                         world.take_out(phone);
                     }

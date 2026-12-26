@@ -4,7 +4,7 @@
 
 use super::build::{add_shape, add_svg};
 pub(super) use super::tools::picture as tool;
-use crate::arsenal::Group;
+use wars_levels::Role;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
@@ -67,45 +67,18 @@ pub(super) const STAR: Icon = &[("y", "M24 3l6 14 15 1-12 10 4 16-13-9-14 9 5-16
 
 pub(super) const ARROW_LEFT: Icon = &[("a", "M5 24 24 7v11h19v12H24v11z")];
 
-/// The sign of a kind of tool.
-pub(super) fn group(group: Group) -> Icon {
-    match group {
-        Group::Hand => &[(
-            "p",
-            "M15 45 6 30c-2-4 3-6 5-3l5 6V10c0-5 6-5 6 0v14-18c0-5 6-5 6 0v18-15c0-5 6-5 6 0v17-11c0-5 6-5 6 0v18c0 7-3 9-5 14z",
+/// The sign for what a tool is for. They differ in shape, not only in colour.
+pub(super) fn role(role: Role) -> Icon {
+    match role {
+        Role::Attack => &[(
+            "attack",
+            "M24 2l5 12 12-6-5 12 11 5-11 5 5 12-12-5-5 11-5-11-12 5 5-12L1 25l11-5L7 8l12 6z",
         )],
-        Group::Machines => &[
-            (
-                "light",
-                "M4 45V15l5-6 5 6v30zM19 45V15l5-6 5 6v30zM34 45V15l5-6 5 6v30z",
-            ),
-            ("light", "M2 21h44v6H2zM2 34h44v6H2z"),
-        ],
-        Group::Phone => &[(
-            "a",
-            "M6 12c0-4 5-9 8-8l6 10-5 6c2 5 7 10 13 13l6-5 10 6c1 4-4 9-8 9C20 43 6 27 6 12z",
+        Role::Defence => &[(
+            "defence",
+            "M24 3l18 6v14c0 11-8 18-18 22C14 41 6 34 6 23V9z",
         )],
-        Group::Animals => &[
-            (
-                "s",
-                "M24 23c7 0 13 9 13 15 0 7-8 6-13 4-5 2-13 3-13-4 0-6 6-15 13-15z",
-            ),
-            (
-                "s",
-                "M9 27c-4 0-6-9-2-10s7 9 2 10zM39 27c4 0 6-9 2-10s-7 9-2 10zM18 18c-5 0-6-12-1-13s6 12 1 13zM30 18c5 0 6-12 1-13s-6 12-1 13z",
-            ),
-        ],
-        Group::Defence => &[
-            ("stone", "M24 3l18 6v14c0 11-8 18-18 22C14 41 6 34 6 23V9z"),
-            ("p", "M24 11v26c-6-3-10-8-10-14v-9z"),
-        ],
-        // A large head and a small one.
-        Group::Family => &[
-            ("p", "M3 45c0-11 4-17 13-17s13 6 13 17z"),
-            ("w2", "M16 27c-6 0-8-5-8-10S11 6 17 6s8 5 8 10-3 11-9 11z"),
-            ("a", "M26 45c0-8 3-12 9-12s10 4 10 12z"),
-            ("w2", "M35 32c-4 0-6-3-6-7s2-7 6-7 6 3 6 7-2 7-6 7z"),
-        ],
+        Role::Support => &[("support", "M17 4h14v13h13v14H31v13H17V31H4V17h13z")],
     }
 }
 

@@ -8,7 +8,7 @@ use crate::rival::{EYES, Practice, Task, sees_wall, weapon};
 use crate::{Character, Rival, Scene, Yard};
 
 /// They attack what still stands this close to the place that you showed them, in metres.
-const AROUND: f32 = 2.2;
+pub(crate) const AROUND: f32 = 2.2;
 /// Share of the wait between two activities that is left after something quick, so that they do not
 /// stand around between two stones for the catapult.
 const NEXT: f32 = 0.3;
@@ -123,7 +123,20 @@ impl Rival {
 
     /// The next thing to do for what they were asked. `None` while there is nothing to do.
     pub(crate) fn obey(&mut self, scene: &Scene, world: &impl World) -> Option<Task> {
-        match self.command? {
+        let command = self.command?;
+        if command != Command::Repair
+            && let Some(at) = self.painted(scene)
+        {
+            let tool = match command {
+                Command::Attack { tool, .. } if !tool.marks() => tool,
+                _ => Tool::Rocks,
+            };
+            let task = self.attack(tool, at, scene, world);
+            if task.is_some() {
+                return task;
+            }
+        }
+        match command {
             Command::Attack { tool, at } => self.attack(tool, at, scene, world),
             Command::Pester => {
                 let (at, _) = self.seen_foe.filter(|_| !scene.foe.safe)?;

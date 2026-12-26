@@ -62,6 +62,8 @@ pub enum Doing {
     /// Aims, gains power for a shot, or watches the stone fly.
     Using(Weapon),
     Repairing,
+    /// Waits with a trampoline for the right moment.
+    Blocking,
     /// Puts something into a machine, or switches it on.
     Loading,
     /// Crouches out of sight.

@@ -35,10 +35,12 @@ pub enum Lesson {
     Ask,
     /// What else they do.
     Chores,
+    /// Where to read what each tool does.
+    Tools,
 }
 
 impl Lesson {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Dodge,
         Self::Hit,
         Self::Stuck,
@@ -54,6 +56,7 @@ impl Lesson {
         Self::Phone,
         Self::Ask,
         Self::Chores,
+        Self::Tools,
     ];
 
     /// Name in the save. Never change one, or players are told again.
@@ -74,6 +77,7 @@ impl Lesson {
             Self::Phone => "phone",
             Self::Ask => "ask",
             Self::Chores => "chores",
+            Self::Tools => "tools",
         }
     }
 }

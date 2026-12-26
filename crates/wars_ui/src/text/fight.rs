@@ -23,6 +23,9 @@ pub fn supply(supply: Supply) -> &'static str {
     }
 }
 
+/// For a block at the right moment. The coins stand beside it.
+pub const PERFECT: &str = "Perfect!";
+
 /// What is in a machine.
 pub fn ammo([loads, most]: [u8; 2]) -> String {
     format!("{loads}/{most}")
@@ -190,6 +193,8 @@ pub fn threat(threat: ThreatValues) -> &'static str {
         Item::Goats => "Hungry goats",
         Item::Bees => "Bees",
         Item::Storm => "Tornado",
+        Item::Trampoline => "Trampoline",
+        Item::PaintBalloon => "Paint balloon",
         Item::Thundercloud => "Lightning",
         Item::Hail => "Hail",
         Item::Cyclone => "Cyclone",

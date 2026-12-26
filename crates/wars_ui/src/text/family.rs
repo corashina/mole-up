@@ -24,6 +24,16 @@ pub fn order(order: Order) -> String {
     }
 }
 
+/// The same in one word, for the stylesheet.
+pub fn state(task: Task) -> &'static str {
+    match task {
+        Task::Waits => "waits",
+        Task::Down => "down",
+        Task::Does(_) => "does",
+        Task::Done(_) => "done",
+    }
+}
+
 /// What one of them does now.
 pub fn task(task: Task) -> &'static str {
     match task {

@@ -48,8 +48,7 @@ pub mod heading {
     pub const GAME: &str = "Game";
     pub const KEYS: &str = "Keys";
     pub const CONTROLS_NOTE: &str = "Click a key to change it. Escape always pauses.";
-    pub const SHOP: &str = "The toolshed sale";
-    pub const SHOP_NOTE: &str = "What you buy is yours for good";
+    pub const SHOP: &str = "Shop";
     pub const COINS: &str = "Coins";
     pub const THEIR_HOUSE: &str = "Their house";
     pub const YOUR_HOUSE: &str = "Your house";
@@ -195,7 +194,8 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Interact => "Use, repair or take",
         GameAction::Grandpa => "Ask grandpa",
         GameAction::Son => "Ask your son",
-        GameAction::Tool1 => "Tool 1: rocks",
+        GameAction::Rocks => "Take rocks",
+        GameAction::Tool1 => "Tool 1",
         GameAction::Tool2 => "Tool 2",
         GameAction::Tool3 => "Tool 3",
         GameAction::Tool4 => "Tool 4",
@@ -205,7 +205,7 @@ pub fn game_action(action: GameAction) -> &'static str {
         GameAction::Tool8 => "Tool 8",
         GameAction::Tool9 => "Tool 9",
         GameAction::Tool10 => "Tool 10",
-        GameAction::Arsenal => "Open the arsenal",
+        GameAction::Arsenal => "See all tools",
         GameAction::Garden => "Back to the garden",
     }
 }
@@ -260,24 +260,14 @@ pub const ALL_YOURS: &str = "Every tool is yours, and calls are free";
 /// The rocks, which nobody has to buy.
 pub const ROCKS: &str = "Rocks";
 
-/// Heading before a fight.
-pub fn next_door(who: &str) -> String {
-    format!("Next door: {who}")
-}
-
 /// What the neighbour likes to use.
 pub fn favourite(tool: &str) -> String {
-    format!("Loves this: {tool}")
+    format!("Loves this: {}", tool.to_lowercase())
 }
 
 /// The hint at a weak point.
 pub fn hint(hint: &str) -> String {
-    format!("People say: \u{201c}{hint}.\u{201d}")
-}
-
-/// What beating the neighbour pays.
-pub fn prize(coins: u32) -> String {
-    format!("Win {coins} coins, and keep what the damage earns")
+    format!("\u{201c}{hint}\u{201d}")
 }
 
 /// How good the player's tool is.
@@ -306,11 +296,6 @@ pub fn offer(offer: &Offer<'_>) -> String {
         OfferState::Finished => "Nothing left to improve".to_owned(),
         OfferState::Locked(lock) => self::lock(lock),
     }
-}
-
-/// How many goods of a shelf the player can pay for.
-pub fn can_buy(count: usize) -> String {
-    format!("{count} you can buy now")
 }
 
 /// "Dog owner" with a small letter, but not "TV fan".

@@ -8,6 +8,7 @@ mod arsenal;
 mod build;
 mod family;
 mod fight;
+mod goods;
 mod guide;
 mod loading;
 mod menus;
@@ -18,6 +19,7 @@ mod store;
 mod tools;
 
 use crate::controls::{Binding, GameAction, PlayInput};
+use crate::family::FamilyView;
 use crate::fight::{FightView, Refusal};
 use crate::guide::{GuideView, Tip};
 use crate::navigation::{Area, Nav, arrive, next_focus};
@@ -25,6 +27,7 @@ use crate::screens::{
     Command, HouseCard, HouseReport, Mode, Notice, Pick, Screen, Screens, UiAction,
 };
 use crate::settings::{Settings, Slider};
+use crate::shelves;
 use crate::text::{self, KeyLayout};
 use build::{Control, Controls, add, add_html, kick};
 use fight::FightDisplay;
@@ -94,9 +97,10 @@ struct State {
 }
 
 impl Ui {
-    /// Fills the shelves of the shop. Call it once, before `show_progress`.
+    /// Fills the shop. Call it once, before `show_progress`.
     pub fn fill_shop(&self, shop: Shop) {
         self.with(|state| {
+            state.fight.show_shop(&shop);
             state.content.free_shop = shop.clone().for_free_play();
             state.content.shop = shop;
             Ok(())
@@ -139,10 +143,11 @@ impl Ui {
                 free: Player::default(),
                 shop: Shop::default(),
                 free_shop: Shop::default(),
-                shelf: None,
+                shelves: Vec::new(),
                 looks_at: None,
                 arsenal: Vec::new(),
                 planks: None,
+                family: FamilyView::default(),
                 just_bought: None,
                 report: None,
                 settings: Settings::default(),
@@ -226,6 +231,7 @@ impl Ui {
             state.content.arsenal.clear();
             state.content.arsenal.extend(crate::fight::arsenal(view));
             state.content.planks = view.planks;
+            state.content.family = view.family;
             state.refusal = state.refusal.filter(|(_, until)| now < *until);
             let refusal = state.refusal.map(|(refusal, _)| refusal);
             state.fight.update(view, refusal, now)
@@ -240,7 +246,26 @@ impl Ui {
         });
     }
 
-    /// Leads the player to something that they chose in the arsenal, also if they want no hints.
+    /// Praises the player for a block at the right moment, which has paid so many coins.
+    pub fn praise(&self, coins: u32) {
+        self.with(|state| state.fight.praise(coins));
+    }
+
+    /// The player has paint in the eyes for so many seconds.
+    pub fn paint(&self, seconds: f32) {
+        self.with(|state| {
+            let now = state.now();
+            state.fight.paint(seconds, now);
+            Ok(())
+        });
+    }
+
+    /// Whether the player looks at the window that explains the tools.
+    pub fn explains_tools(&self) -> bool {
+        self.read(|state| state.screens.top() == Screen::Arsenal)
+    }
+
+    /// Leads the player to something that they chose, also if they want no hints.
     pub fn lead(&self, tip: Option<Tip>) {
         self.with(|state| {
             state.lead = tip;
@@ -473,9 +498,11 @@ impl State {
         let in_house = self.screens.in_house();
         self.content.in_house = in_house;
         self.content.mode = self.screens.mode();
-        self.content.shelf = self.screens.shelf();
         self.content.looks_at = self.screens.looks_at().map(str::to_owned);
         self.content.listening = self.screens.listening();
+        if entering && top == Screen::Shop {
+            self.content.shelves = shelves::order(&self.content.shop, self.content.progress());
+        }
         let fight_visible = in_house && !matches!(top, Screen::Result(_));
         self.hud.set_hidden(!fight_visible);
         self.backdrop
@@ -483,8 +510,16 @@ impl State {
         self.root
             .class_list()
             .toggle_with_force("in-house", in_house)?;
+        // The window has the tools itself, in the same places.
+        self.root
+            .class_list()
+            .toggle_with_force("tools-open", top == Screen::Arsenal)?;
         self.menus.set_hidden(top == Screen::Playing);
 
+        // A tool that comes along moves to another place, and the focus goes with it.
+        let focused = self.screens.focus().filter(|_| !entering);
+        let focused = focused.and_then(|index| self.controls.list.get(index));
+        let focused = focused.and_then(|(element, _)| element.get_attribute("data-id"));
         let scrolled = self.menus.query_selector(".scroller")?;
         let scrolled = scrolled.filter(|_| !entering).map(|s| s.scroll_top());
         self.menus.set_text_content(None);
@@ -504,7 +539,12 @@ impl State {
             let is_it = |control: &Control| matches!(control, Control::Press(c) if c == button);
             self.controls.list.iter().position(|(_, c)| is_it(c))
         });
-        let focus = left_by.or(self.screens.focus());
+        let again = focused.and_then(|id| {
+            let is_it =
+                |element: &HtmlElement| element.get_attribute("data-id") == Some(id.clone());
+            self.controls.list.iter().position(|(e, _)| is_it(e))
+        });
+        let focus = left_by.or(again).or(self.screens.focus());
         let focus = focus.unwrap_or(self.controls.first);
         self.focus(focus)
     }
@@ -516,8 +556,8 @@ impl State {
             self.screens.remember_focus(index);
             element.focus()?;
         }
-        match &self.controls.strip {
-            Some(strip) => strip.explain(index),
+        match &self.controls.about {
+            Some(about) => about.explain(index),
             None => Ok(()),
         }
     }
@@ -833,9 +873,8 @@ impl State {
             _ if event.repeat() => return Ok(false),
             GameAction::Arsenal => Nav::Back,
             _ => {
-                let key = GameAction::TOOLS.iter().position(|tool| *tool == action);
                 let mut tools = self.content.arsenal.iter();
-                let Some(tool) = tools.find(|one| key.is_some() && one.key == key) else {
+                let Some(tool) = tools.find(|one| one.key == Some(action)) else {
                     return Ok(false);
                 };
                 let pick = Pick::Tool(tool.tool);
@@ -913,10 +952,10 @@ impl State {
         Ok(())
     }
 
-    /// The mouse chooses the tool that the arsenal explains.
+    /// The mouse chooses the tool that the card explains.
     fn mouse_over(&mut self, event: &Event) -> Result<(), JsValue> {
         // A panel that opens under a mouse at rest must not take the focus.
-        if self.controls.strip.is_none() || mouse_place(event) == self.mouse_at {
+        if self.controls.about.is_none() || mouse_place(event) == self.mouse_at {
             return Ok(());
         }
         match Self::control_at(event) {
@@ -925,10 +964,10 @@ impl State {
         }
     }
 
-    /// Whether the mouse is on the fight behind the arsenal.
+    /// Whether the mouse is on the fight behind the window with the tools.
     fn is_beside(event: &Event) -> bool {
         let target = event.target().and_then(|t| t.dyn_into::<Element>().ok());
-        target.is_some_and(|element| !matches!(element.closest("section"), Ok(Some(_))))
+        target.is_some_and(|element| !matches!(element.closest(".panel, .members"), Ok(Some(_))))
     }
 
     /// The right button is a game button, so no menu may pop up.

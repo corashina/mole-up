@@ -3,9 +3,9 @@
 
 use super::build::{Control, Controls, add, add_text};
 use super::pictures;
-use super::{arsenal, settings, shop};
-use crate::arsenal::Group;
+use super::{arsenal, goods, settings, shop};
 use crate::controls::GameAction;
+use crate::family::FamilyView;
 use crate::fight::ToolValues;
 use crate::screens::{Command, Ending, HouseCard, HouseReport, Mode, Notice, Question, Screen};
 use crate::settings::Settings;
@@ -29,12 +29,15 @@ pub(super) struct Content {
     pub shop: Shop,
     /// The same goods with the rules of free play.
     pub free_shop: Shop,
-    /// The open shelf of the shop, and the id of what the player looks at there.
-    pub shelf: Option<Group>,
+    /// The ids of the goods in the order in which they stand in the shop, see
+    /// [`order`](crate::shelves::order).
+    pub shelves: Vec<String>,
+    /// The id of what the player looks at in the shop or before a fight.
     pub looks_at: Option<String>,
-    /// What the player has with them in this fight, and how many planks.
+    /// What the player has with them in this fight, how many planks, and who helps.
     pub arsenal: Vec<ToolValues>,
     pub planks: Option<u8>,
+    pub family: FamilyView,
     /// Id of the tool that the player has bought with the last press.
     pub just_bought: Option<String>,
     pub report: Option<HouseReport>,
@@ -74,6 +77,12 @@ impl Content {
     /// What is printed on the key for an action.
     pub fn key(&self, action: GameAction) -> String {
         text::binding(self.settings.controls.binding(action), &self.layout)
+    }
+
+    /// Puts the player's own keys into a text about a tool.
+    pub fn with_keys(&self, how: &str) -> String {
+        let keys = text::arsenal::KEYS.map(|(_, action)| self.key(action));
+        text::arsenal::with_keys(how, &keys)
     }
 }
 
@@ -379,6 +388,9 @@ pub(super) fn top_row(
             return Ok(());
         }
         _ => {}
+    }
+    if controls.screen == Screen::Shop {
+        goods::legend(&top)?;
     }
     let jar = add(&top, "p", "coins")?;
     pictures::icon(&jar, "icon", pictures::COIN)?;

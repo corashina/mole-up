@@ -4,16 +4,21 @@
 //! Every kind of message has a lane of its own, and the lanes are cells of one grid. So messages
 //! push each other away instead of lying on top of each other, at every window and text size.
 
-use super::build::{add, add_html, add_shape, add_svg, kick};
+use super::build::{add, add_html, add_shape, add_svg, add_text, kick};
 use super::family::FamilyPanel;
+use super::goods::{icon as tool_icon, sign};
 use super::guide::turn;
 use super::pictures::{self, Icon};
+use crate::arsenal::{PLANKS, role};
 use crate::controls::{Controls, GameAction};
 use crate::fight::{
-    AimValue, Earnings, FightValues, FightView, HouseValues, Line, MAX_THREATS, Named, PhoneLine,
-    Prompt, ROW_PLACES, Readiness, Refusal, Row, STEPS, ThreatValues, Tool, ToolValues,
+    AimValue, CueValue, Earnings, FightValues, FightView, HouseValues, Line, MAX_THREATS, Named,
+    PhoneLine, Prompt, ROW_PLACES, Readiness, Refusal, Row, STEPS, ThreatValues, Tool, ToolValues,
 };
+use crate::screens::Pick;
 use crate::text::{self, KeyLayout, fight as words, heading};
+use wars_gear::Shop;
+use wars_levels::Role;
 use wars_tools::{Control, Item, Supply};
 use wasm_bindgen::JsValue;
 use web_sys::{Element, HtmlElement};
@@ -30,10 +35,13 @@ const CRACK: &str = "M23 3 15 16 25 21 13 37";
 /// Points away from the middle of the screen, to where an attack lands.
 const BEARING: &str = "M20 6 34 28 20 22 6 28z";
 
-fn tool_icon(tool: Tool) -> Icon {
+/// Where the ring for the right moment starts and where it meets the aim, as parts of [`RING`].
+const CUE: [f32; 2] = [2.2, 0.5];
+
+fn picture_of(tool: Tool) -> Icon {
     match tool {
         Tool::Rocks => pictures::ROCK,
-        Tool::Item(item) => pictures::tool(item.id()),
+        Tool::Item(item) => tool_icon(item.id()),
     }
 }
 
@@ -60,8 +68,10 @@ pub(super) struct FightDisplay {
     /// What the player carries to the machines, by [`Supply::index`].
     carried: Vec<(HtmlElement, Element)>,
     row: Vec<Place>,
-    /// What is printed on the key of each carried tool.
-    keys: [String; GameAction::TOOLS.len()],
+    /// What is printed on the key of each action.
+    keys: [String; GameAction::ALL.len()],
+    /// What each tool is for.
+    shop: Shop,
     family: FamilyPanel,
     /// The name of what the player has just taken in the hand.
     in_hand: HtmlElement,
@@ -71,6 +81,11 @@ pub(super) struct FightDisplay {
     line_text: Element,
     aim: Element,
     power: Element,
+    cue: Element,
+    praise: HtmlElement,
+    praise_coins: Element,
+    paint: HtmlElement,
+    painted_until_ms: f64,
     prompt: HtmlElement,
     prompt_key: Element,
     prompt_text: Element,
@@ -91,9 +106,12 @@ struct House {
     cracking: Element,
 }
 
-struct Place {
-    root: HtmlElement,
+/// One tool in the row, during a fight and in the window that explains the tools.
+pub(super) struct Place {
+    pub root: HtmlElement,
     picture: Element,
+    /// Rises while the right moment comes.
+    fill: HtmlElement,
     cover: HtmlElement,
     seconds: Element,
     ammo: Element,
@@ -114,6 +132,8 @@ impl FightDisplay {
     pub fn new(parent: &Element) -> Result<Self, JsValue> {
         let root = add_html(parent, "div", "fight")?;
         root.set_hidden(true);
+        let paint = add_html(&root, "div", "paint")?;
+        paint.set_hidden(true);
         let knock = add(&root, "div", "knock")?;
         let upper = add(&root, "div", "upper")?;
         let hints = add(&upper, "div", "hints")?;
@@ -138,7 +158,7 @@ impl FightDisplay {
         // Every place says its own name.
         in_hand.set_attribute("aria-hidden", "true")?;
         let belt = add(&middle, "div", "panel row-of-tools")?;
-        let row = (0..ROW_PLACES).map(|_| Place::new(&belt));
+        let row = (0..ROW_PLACES).map(|_| Place::new(&belt, "div"));
         let row = row.collect::<Result<_, _>>()?;
 
         let corner = add(&lower, "div", "corner")?;
@@ -154,7 +174,7 @@ impl FightDisplay {
         };
         let carried = Supply::ALL.map(|kind| supply(supply_icon(kind), words::supply(kind)));
         let carried = carried.into_iter().collect::<Result<_, JsValue>>()?;
-        let (planks, planks_count) = supply(pictures::PLANKS, words::PLANKS)?;
+        let (planks, planks_count) = supply(tool_icon(PLANKS), words::PLANKS)?;
         let (purse, coins) = supply(pictures::COIN, words::COINS)?;
         purse.class_list().add_1("purse")?;
         purse.set_hidden(false);
@@ -172,8 +192,14 @@ impl FightDisplay {
         ] {
             add_shape(&aim, "path", &[("class", class), ("d", path)])?;
         }
+        let cue = add_shape(&aim, "path", &[("class", "cue"), ("d", RING)])?;
         let power = [("class", "ring fill"), ("d", RING), ("pathLength", "100")];
         let power = add_shape(&aim, "path", &power)?;
+
+        let praise = add_html(&root, "p", "panel praise")?;
+        add_text(&praise, "b", "", words::PERFECT)?;
+        pictures::icon(&praise, "icon", pictures::COIN)?;
+        let praise_coins = add(&praise, "span", "")?;
 
         let bearing = add_html(&root, "div", "bearing")?;
         bearing.set_hidden(true);
@@ -202,6 +228,7 @@ impl FightDisplay {
             carried,
             row,
             keys: Default::default(),
+            shop: Shop::default(),
             family,
             in_hand,
             line,
@@ -210,6 +237,11 @@ impl FightDisplay {
             line_text,
             aim,
             power,
+            cue,
+            praise,
+            praise_coins,
+            paint,
+            painted_until_ms: 0.0,
             prompt,
             prompt_key,
             prompt_text,
@@ -236,12 +268,30 @@ impl FightDisplay {
     pub fn reset(&mut self) {
         self.shown = None;
         self.earnings = Earnings::default();
+        self.painted_until_ms = 0.0;
         self.root.set_hidden(true);
+    }
+
+    /// Says what each tool is for, before the first fight.
+    pub fn show_shop(&mut self, shop: &Shop) {
+        self.shop = shop.clone();
+    }
+
+    /// Praises the player for a block at the right moment, and says what it paid.
+    pub fn praise(&self, coins: u32) -> Drawn {
+        let coins = words::coins_change(coins.into());
+        self.praise_coins.set_text_content(Some(&coins));
+        kick(&self.praise)
+    }
+
+    /// Colours the edges of the picture for so many seconds.
+    pub fn paint(&mut self, seconds: f32, now_ms: f64) {
+        self.painted_until_ms = now_ms + f64::from(seconds) * 1000.0;
     }
 
     /// Writes the player's own keys on the display.
     pub fn show_keys(&mut self, controls: &Controls, layout: &KeyLayout) {
-        self.keys = GameAction::TOOLS.map(|tool| text::binding(controls.binding(tool), layout));
+        self.keys = GameAction::ALL.map(|action| text::binding(controls.binding(action), layout));
         let key = text::binding(controls.binding(GameAction::Interact), layout);
         self.prompt_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Use), layout);
@@ -254,6 +304,7 @@ impl FightDisplay {
     pub fn update(&mut self, view: &FightView<'_>, refusal: Option<Refusal>, now_ms: f64) -> Drawn {
         let change = self.earnings.update(view.coins, now_ms);
         self.show_change(change)?;
+        self.paint.set_hidden(now_ms >= self.painted_until_ms);
         let values = FightValues::new(view, refusal);
         let shown = self.shown.replace(values);
         if shown == Some(values) {
@@ -288,6 +339,12 @@ impl FightDisplay {
         }
         if changed(&values, shown, |v| v.row) {
             self.show_row(&values.row, shown.map(|s| &s.row))?;
+        }
+        if changed(&values, shown, |v| (v.cue, v.row.in_use())) {
+            self.show_cue(values.cue, &values.row)?;
+        }
+        if changed(&values, shown, |v| v.leads_to) || changed(&values, shown, |v| v.row) {
+            self.show_lead(values.leads_to, &values.row)?;
         }
         if changed(&values, shown, |v| v.family) {
             self.family.show(values.family, shown.map(|s| s.family))?;
@@ -327,8 +384,9 @@ impl FightDisplay {
         for (index, place) in self.row.iter().enumerate() {
             let (tool, old) = (now.0[index], before.map(|before| before.0[index]));
             if old != Some(tool) {
-                let key = tool.and_then(|tool| self.keys.get(tool.key?));
-                place.show(tool, old.flatten(), key.map(String::as_str))?;
+                let key = tool.and_then(|tool| self.keys.get(tool.key? as usize));
+                let role = tool.and_then(|tool| role(&self.shop, tool.tool));
+                place.show(tool, old.flatten(), key.map(String::as_str), role)?;
             }
         }
         let in_hand = now.in_use();
@@ -338,6 +396,47 @@ impl FightDisplay {
             self.in_hand.set_text_content(Some(words::tool(tool)));
             kick(&self.in_hand)?;
         }
+        Ok(())
+    }
+
+    /// A ring closes around the aim, and the tile of the tool fills. Both say "now" together.
+    fn show_cue(&self, cue: Option<CueValue>, row: &Row) -> Drawn {
+        let (state, steps) = match cue {
+            None => (None, 0),
+            Some(CueValue::Close(steps)) => (Some("close"), steps),
+            Some(CueValue::Now) => (Some("now"), STEPS),
+        };
+        let mark = |element: &Element| match state {
+            Some(state) => element.set_attribute("data-cue", state),
+            None => element.remove_attribute("data-cue"),
+        };
+        mark(&self.aim)?;
+        let part = f32::from(steps) / f32::from(STEPS);
+        let size = CUE[0] + (CUE[1] - CUE[0]) * part;
+        let around = format!("translate(50 50) scale({size}) translate(-50 -50)");
+        self.cue.set_attribute("transform", &around)?;
+        for (place, tool) in self.row.iter().zip(row.0) {
+            if tool.is_some_and(|tool| tool.in_use) {
+                mark(&place.root)?;
+                scale(&place.fill, "scaleY", steps)?;
+            } else {
+                place.root.remove_attribute("data-cue")?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Frames what the arrow leads to.
+    fn show_lead(&self, to: Option<Pick>, row: &Row) -> Drawn {
+        for (place, tool) in self.row.iter().zip(row.0) {
+            let leads = tool.is_some_and(|tool| to == Some(Pick::Tool(tool.tool)));
+            place
+                .root
+                .toggle_attribute_with_force("data-leads", leads)?;
+        }
+        let planks = to == Some(Pick::Planks);
+        self.planks
+            .toggle_attribute_with_force("data-leads", planks)?;
         Ok(())
     }
 
@@ -455,11 +554,17 @@ impl House {
 }
 
 impl Place {
-    fn new(parent: &Element) -> Result<Self, JsValue> {
-        let root = add_html(parent, "div", "place")?;
+    /// `tag` is `button` where the player can press it.
+    pub fn new(parent: &Element, tag: &str) -> Result<Self, JsValue> {
+        let root = add_html(parent, tag, "place")?;
         root.set_hidden(true);
-        root.set_attribute("role", "img")?;
-        let picture = add(&root, "span", "")?;
+        if tag == "button" {
+            root.set_attribute("type", "button")?;
+        } else {
+            root.set_attribute("role", "img")?;
+        }
+        let fill = add_html(&root, "i", "fill")?;
+        let picture = add(&root, "span", "picture")?;
         let cover = add_html(&root, "i", "cover")?;
         let seconds = add(&root, "b", "seconds")?;
         let ammo = add(&root, "b", "ammo")?;
@@ -470,6 +575,7 @@ impl Place {
         Ok(Self {
             root,
             picture,
+            fill,
             cover,
             seconds,
             ammo,
@@ -479,17 +585,19 @@ impl Place {
         })
     }
 
-    fn show(
+    pub fn show(
         &self,
         values: Option<ToolValues>,
         before: Option<ToolValues>,
         key: Option<&str>,
+        role: Option<Role>,
     ) -> Drawn {
         self.root.set_hidden(values.is_none());
         let Some(values) = values else { return Ok(()) };
         if before.map(|before| before.tool) != Some(values.tool) {
             self.picture.set_text_content(None);
-            pictures::icon(&self.picture, "icon", tool_icon(values.tool))?;
+            pictures::icon(&self.picture, "icon", picture_of(values.tool))?;
+            role.map(|role| sign(&self.picture, role)).transpose()?;
             pictures::icon(&self.picture, "icon hammer", pictures::HAMMER)?;
         }
         self.key.set_hidden(key.is_none());

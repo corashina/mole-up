@@ -5,16 +5,16 @@
 //! see, so the page is only touched when something visible changed.
 
 use wars_tools::Item;
-pub use wars_tools::{Supply, Tool};
+pub use wars_tools::{Cue, Supply, Tool};
 
 use crate::controls::GameAction;
 use crate::family::FamilyView;
 use crate::guide::Way;
+use crate::screens::Pick;
 
-/// Places in the row: everything with a number key, what stands in the garden, and one for a tool
-/// without a key that the player has just taken in the hand.
-pub const ROW_PLACES: usize =
-    GameAction::TOOLS.len() + wars_tools::MACHINES + wars_tools::SHIELDS + 1;
+/// Places in the row: rocks, everything with a number key, and one for a tool without a key while the
+/// player holds it.
+pub const ROW_PLACES: usize = 1 + GameAction::TOOLS.len() + 1;
 /// Tools that a player can have in a fight. Free play has more than there are keys.
 pub const MAX_ARSENAL: usize = wars_tools::MOST_ITEMS;
 /// Steps that a wait, a throw or a piece of work is shown in.
@@ -73,28 +73,6 @@ impl ToolView {
             in_use: false,
             price: 0,
             ammo: None,
-        }
-    }
-}
-
-/// Where a tool stands on the display, by how the player uses it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Place {
-    /// The hand throws or holds it.
-    Hand,
-    /// Somebody else comes when the player points at a place.
-    Call,
-    /// It stands in the garden, and the player walks up to it.
-    Garden,
-}
-
-impl From<Tool> for Place {
-    fn from(tool: Tool) -> Self {
-        match tool {
-            Tool::Rocks => Self::Hand,
-            Tool::Item(item) if item.held().is_none() => Self::Garden,
-            _ if tool.marks() => Self::Call,
-            Tool::Item(_) => Self::Hand,
         }
     }
 }
@@ -231,7 +209,7 @@ pub struct FightView<'a> {
     pub carried: [u8; 3],
     /// What the player carries in both arms.
     pub haul: Option<Named>,
-    /// The player's tools in a fixed order, at most [`MAX_ARSENAL`].
+    /// The player's tools in the order of the row, at most [`MAX_ARSENAL`].
     pub tools: &'a [ToolView],
     /// What the middle of the screen shows.
     pub aim: Aim,
@@ -243,6 +221,10 @@ pub struct FightView<'a> {
     pub family: FamilyView,
     /// Seconds until the player is up again, or 0.
     pub down_s: f32,
+    /// How close the right moment for the tool in the hand is.
+    pub cue: Option<Cue>,
+    /// Where the arrow leads after the player chose something that stands in the garden.
+    pub leads_to: Option<Pick>,
 }
 
 impl Default for FightView<'_> {
@@ -262,6 +244,8 @@ impl Default for FightView<'_> {
             threats: [None; MAX_THREATS],
             family: FamilyView::default(),
             down_s: 0.0,
+            cue: None,
+            leads_to: None,
         }
     }
 }
@@ -324,8 +308,8 @@ pub struct ToolValues {
     pub readiness: Readiness,
     /// Whether it is in the hand.
     pub in_use: bool,
-    /// The number of the key that takes it, counted from 0.
-    pub key: Option<usize>,
+    /// The key that chooses it. Only free play has more tools than keys.
+    pub key: Option<GameAction>,
     /// Coins for each use, or 0.
     pub price: u32,
     /// The player can't pay for it now.
@@ -335,7 +319,7 @@ pub struct ToolValues {
 }
 
 impl ToolValues {
-    fn new(tool: &ToolView, key: Option<usize>, coins: u32) -> Self {
+    fn new(tool: &ToolView, key: Option<GameAction>, coins: u32) -> Self {
         Self {
             tool: tool.tool,
             readiness: tool.state.into(),
@@ -348,33 +332,28 @@ impl ToolValues {
     }
 }
 
-/// Everything that the player has with them, in the order of the number keys: what the hand holds,
-/// then the calls. Machines and shields have no key, and neither has anything after the last key.
-/// The game hands out the keys the same way, see `Kit::carried`.
+/// Everything that the player has with them. Rocks have a key of their own, and the other tools
+/// have the number keys, in the order of the row.
 pub fn arsenal(view: &FightView<'_>) -> impl Iterator<Item = ToolValues> {
-    let (tools, coins) = (view.tools, view.coins);
-    let of = move |place| {
-        let tools = tools.iter();
-        tools.filter(move |tool| Place::from(tool.tool) == place)
-    };
-    let mut keys = 0..GameAction::TOOLS.len();
-    let keyed = of(Place::Hand).chain(of(Place::Call));
-    keyed
-        .map(move |tool| (tool, keys.next()))
-        .chain(of(Place::Garden).map(|tool| (tool, None)))
-        .map(move |(tool, key)| ToolValues::new(tool, key, coins))
+    let coins = view.coins;
+    let mut keys = GameAction::TOOLS.into_iter();
+    view.tools.iter().map(move |tool| {
+        let key = match tool.tool {
+            Tool::Rocks => Some(GameAction::Rocks),
+            Tool::Item(_) => keys.next(),
+        };
+        ToolValues::new(tool, key, coins)
+    })
 }
 
-/// The tools in the one row at the bottom, in the order of their keys. What has no key and is not in
-/// the garden is only in the arsenal, unless the player has just taken it from there.
+/// The tools in the one row at the bottom, in the order of their keys. What has no key joins them at
+/// the end for as long as the player holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Row(pub [Option<ToolValues>; ROW_PLACES]);
 
 impl Row {
     fn new(view: &FightView<'_>) -> Self {
-        let shown = arsenal(view).filter(|tool| {
-            tool.key.is_some() || tool.in_use || Place::from(tool.tool) == Place::Garden
-        });
+        let shown = arsenal(view).filter(|tool| tool.key.is_some() || tool.in_use);
         let mut places = [None; ROW_PLACES];
         for (place, tool) in places.iter_mut().zip(shown) {
             *place = Some(tool);
@@ -427,6 +406,25 @@ pub enum AimValue {
     },
 }
 
+/// A [`Cue`] in whole steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CueValue {
+    /// The moment comes. Holds 0 to [`STEPS`], which is right before it.
+    Close(u8),
+    /// A click is perfect now.
+    Now,
+}
+
+impl From<Cue> for CueValue {
+    fn from(cue: Cue) -> Self {
+        if cue.perfect {
+            Self::Now
+        } else {
+            Self::Close(steps(cue.close))
+        }
+    }
+}
+
 /// A [`Threat`] in whole seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "same as `Threat`, in whole seconds")]
@@ -454,6 +452,8 @@ pub struct FightValues {
     pub threats: [Option<ThreatValues>; MAX_THREATS],
     pub family: FamilyView,
     pub line: Option<Line>,
+    pub cue: Option<CueValue>,
+    pub leads_to: Option<Pick>,
 }
 
 impl FightValues {
@@ -511,6 +511,8 @@ impl FightValues {
                 ..view.family
             },
             line,
+            cue: view.cue.filter(|_| down_s == 0).map(CueValue::from),
+            leads_to: view.leads_to,
         }
     }
 }
@@ -629,6 +631,24 @@ mod tests {
             ..view
         };
         assert_eq!(line(down, broken), Some(Line::Down(2)));
+    }
+
+    #[test]
+    fn a_tool_without_a_key_is_in_the_row_only_while_it_is_held() {
+        let mut tools = vec![ToolView::new(Tool::Rocks)];
+        let items = Item::ALL.iter().take(GameAction::TOOLS.len() + 2);
+        tools.extend(items.map(|item| ToolView::new(Tool::Item(*item))));
+        let row = |tools: &[ToolView]| {
+            let view = FightView {
+                tools,
+                ..FightView::default()
+            };
+            let row = FightValues::new(&view, None).row.0;
+            (row.iter().flatten().count(), row[0].unwrap().key)
+        };
+        assert_eq!(row(&tools), (11, Some(GameAction::Rocks)));
+        tools[12].in_use = true;
+        assert_eq!(row(&tools).0, ROW_PLACES);
     }
 
     #[test]

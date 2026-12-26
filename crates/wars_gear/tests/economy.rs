@@ -111,6 +111,6 @@ fn each_win_brings_something_new_whatever_the_neighbours_like() {
         let before = player.progress.clone();
         player.fight(number, 0.7);
         let news = player.shop.news(&before, &player.progress).count();
-        assert!((1..=3).contains(&news), "win {number}: {news} new things");
+        assert!((1..=4).contains(&news), "win {number}: {news} new things");
     }
 }

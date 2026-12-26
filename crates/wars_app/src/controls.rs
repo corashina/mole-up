@@ -4,7 +4,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use wars_tools::{Kit, Tool};
+use wars_tools::{Item, Kit, Tool};
 use wars_ui::GameAction;
 
 /// Just short of straight up and down, where the view would flip over.
@@ -86,16 +86,26 @@ impl Controls {
     }
 
     /// Takes the tool in the hand whose key was `pressed`. `kit` is what the player has with them.
-    pub fn choose(&mut self, kit: &Kit, pressed: impl Fn(GameAction) -> bool) {
+    /// Returns the tool if it stands in the garden, for the way there. The hand then keeps what it
+    /// has.
+    pub fn choose(&mut self, kit: &Kit, pressed: impl Fn(GameAction) -> bool) -> Option<Item> {
         // It may still hold something from the last fight.
-        if kit.carried().all(|tool| tool != self.intent.tool) {
+        if !kit.can_hold(self.intent.tool) {
             self.intent.tool = Tool::Rocks;
         }
-        for (key, tool) in GameAction::TOOLS.into_iter().zip(kit.carried()) {
+        if pressed(GameAction::Rocks) {
+            self.intent.tool = Tool::Rocks;
+        }
+        let mut stands = None;
+        for (key, item) in GameAction::TOOLS.into_iter().zip(kit.items()) {
             if pressed(key) {
-                self.intent.tool = tool;
+                match item.held() {
+                    Some(tool) => self.intent.tool = tool,
+                    None => stands = Some(item),
+                }
             }
         }
+        stands
     }
 
     /// Takes this tool in the hand. What the player does not have turns into rocks in the next
@@ -123,8 +133,10 @@ mod tests {
     fn a_number_key_takes_a_tool_and_it_stays_in_the_hand() {
         let mut controls = Controls::default();
         assert_eq!(controls.intent().tool, Tool::Rocks);
-        controls.choose(&Kit::default(), |key| key == GameAction::Tool2);
-        controls.choose(&Kit::default(), |_| false);
+        let mut press = |pressed| controls.choose(&Kit::default(), |key| Some(key) == pressed);
+        press(Some(GameAction::Tool2));
+        press(None);
+        assert_eq!(press(Some(GameAction::Tool1)), Some(Item::Catapult));
         controls.release_all();
         assert_eq!(controls.intent().tool, Tool::PLANE);
     }

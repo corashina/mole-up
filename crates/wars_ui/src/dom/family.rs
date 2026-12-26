@@ -86,13 +86,8 @@ impl Tile {
         }
         let label = format!("{}: {}", words::name(now.who), words::task(now.task));
         self.root.set_attribute("aria-label", &label)?;
-        let state = match now.task {
-            Task::Waits => "waits",
-            Task::Down => "down",
-            Task::Does(_) => "does",
-            Task::Done(_) => "done",
-        };
-        self.root.set_attribute("data-state", state)?;
+        self.root
+            .set_attribute("data-state", words::state(now.task))?;
         // They wait for the player again.
         if now.task == Task::Waits && before.is_some() {
             kick(&self.root)?;
