@@ -1,6 +1,6 @@
 //! People take things out of their house, carry them and feed them to their machines.
 
-mod common;
+use crate::common;
 
 use common::{Fight, Houses, THEM, YOU};
 use wars_sim::MissileKind;
@@ -226,7 +226,7 @@ fn full_arms_do_not_use_tools() {
 }
 
 /// Prints what one shot of the catapult does to three houses, with a stone and with things:
-/// `cargo test --release -p wars_tools --test carry balance -- --ignored --nocapture`
+/// `cargo test --release -p wars_tools --test rules carry::balance -- --ignored --nocapture`
 #[test]
 #[ignore = "prints the balance"]
 fn balance() {

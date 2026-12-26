@@ -1,6 +1,6 @@
 //! Stopping attacks at the right moment, and paint that shows the others where to attack.
 
-mod common;
+use crate::common;
 
 use common::{Fight, THEM, YOU};
 use wars_sim::{Missile, MissileKind};

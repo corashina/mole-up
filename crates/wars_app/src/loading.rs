@@ -134,6 +134,12 @@ impl Loading {
         Ok(progress)
     }
 
+    /// Whether nothing is left to do until the player wants to fight.
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        matches!(self.stage, Stage::Shown(_))
+    }
+
     /// Whether only the first pictures are left to draw.
     #[must_use]
     pub fn only_draws(&self) -> bool {

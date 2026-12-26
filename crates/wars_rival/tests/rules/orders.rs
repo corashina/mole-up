@@ -1,6 +1,6 @@
 //! Your family does what you ask, and nothing else.
 
-mod common;
+use crate::common;
 
 use common::{Plot, tools_with_kits, yard};
 use wars_core::{Owner, Who};
