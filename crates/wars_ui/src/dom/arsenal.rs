@@ -126,16 +126,27 @@ pub(super) fn meet(
             pictures::icon(&slot, "icon", pictures::tool(&goods.id))?;
         }
     }
-    let taken = words::places(packed.len(), shop.places(), content.is_free());
+    let first_choice = shop.first_choice(progress);
+    let taken = if first_choice {
+        words::first_choice(progress.money)
+    } else {
+        words::places(packed.len(), shop.places(), content.is_free())
+    };
     add_text(&head, "p", "taken", &taken)?.set_attribute("role", "status")?;
     let cells = arsenal::before_a_fight(shop, progress);
     let strip = show(&camp, cells, content, controls)?;
 
     let bottom = add(&page, "footer", "bottom")?;
     strip.place(&bottom, controls)?;
-    controls.first = controls.list.len();
     let start = Command::Start(house.id.clone());
-    controls.button(&bottom, "sign main", button::FIGHT, start)?;
+    if first_choice {
+        controls.button(&bottom, "sign", button::FIGHT, start)?;
+        controls.first = controls.list.len();
+        controls.button(&bottom, "sign main", words::CHOOSE, Command::OpenShop)?;
+    } else {
+        controls.first = controls.list.len();
+        controls.button(&bottom, "sign main", button::FIGHT, start)?;
+    }
     Ok(())
 }
 

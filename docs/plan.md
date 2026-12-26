@@ -177,7 +177,7 @@ Six more follow: `docs/superpowers/specs/2026-12-26-one-tool-family-design.md`.
 - Between fights you buy and improve tools. They stay yours **[T]**.
 - If you lose, you keep your tools and the coins you have left **[T]**.
 - Every fight starts with 0 coins, so savings never decide it. The coins you have left go home with you, won or lost. A win adds the prize for that house. Leaving or starting again pays nothing **[C]**.
-- You start with rocks and a small catapult. The plane costs 150 coins **[C]**.
+- You are not stuck to one set of weapons at the beginning **[T]**. You start with rocks and 300 coins, and seven tools for 60 to 250 coins are for sale before the first fight. So you choose about two or three of them yourself **[C]**.
 - When you beat a neighbour, their favourite tool comes into the shop. Other tools come after a number of wins **[C]**.
 - An improvement makes a tool ready sooner, cheaper to call or tougher, or gives more of it. It never makes a hit stronger **[C]**.
 - You can fight a beaten neighbour again for 25% of the pay **[C]**.
