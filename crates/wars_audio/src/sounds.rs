@@ -2,7 +2,7 @@
 
 use crate::dsp::{Biquad, Rng, SR, fade_out, samples};
 use crate::synth::{
-    animals, blasts, fight, garden, house, machines, menu, neighbour, people, weather,
+    animals, blasts, defence, fight, garden, house, machines, menu, neighbour, people, weather,
 };
 
 /// How a sound sits in the mix.
@@ -212,6 +212,22 @@ sounds! {
     /// A leaf blower.
     LeafBlower = "Leaf blower", endless(-18.0, 16.0, 2), garden::blower_runs;
 
+    /// The right moment to click comes closer. Its pitch says how close it is. Softer than the
+    /// mildest creak.
+    CueRises = "Right moment: comes closer", endless(-25.0, 1.0, 2), defence::cue_rises;
+    /// A click is perfect from now on.
+    CueTick = "Right moment: now", spec(-24.0, 1, 1.0, 2, 0.3, 0.0), defence::cue_tick;
+    /// A trampoline shoots up on its springs.
+    SpringsShoot = "Trampoline: springs", spec(-18.0, 2, 18.0, 1, 0.1, 0.05), defence::springs_shoot;
+    /// A trampoline sends something back over the fence.
+    BoingBig = "Trampoline: perfect", spec(-14.0, 2, 26.0, 2, 0.2, 0.03), defence::boing_big;
+    /// A trampoline only pushes something into the garden.
+    BoingDull = "Trampoline: nearly", spec(-17.0, 1, 20.0, 2, 0.2, 0.05), defence::boing_dull;
+    /// Paint runs down a wall.
+    PaintRuns = "Paint runs down a wall", spec(-21.0, 1, 16.0, 1, 0.3, 0.06), garden::paint_runs;
+    /// Somebody has paint in the face.
+    Splutters = "Splutters: paint in the face", spec(-18.0, 2, 18.0, 1, 0.3, 0.04), garden::splutters;
+
     /// A vacuum cleaner. Its pitch says what it does.
     VacuumRuns = "Vacuum cleaner", endless(-19.0, 14.0, 2), machines::vacuum_runs;
     /// Something sticks to the nozzle.
@@ -277,6 +293,8 @@ sounds! {
     MagnetZaps = "Giant magnet: lightning", spec(-13.0, 2, 28.0, 1, 0.2, 0.05), blasts::lightning;
     /// The bag of the vacuum cleaner bursts.
     DustBag = "Dust bag bursts", spec(-14.0, 1, 22.0, 1, 0.3, 0.06), blasts::dust_bag;
+    /// A balloon full of paint bursts.
+    PaintBursts = "Paint balloon bursts", spec(-15.0, 2, 20.0, 1, 0.1, 0.06), blasts::paint;
     /// Acid eats a wall. At a lower pitch it is gas that hangs in the air.
     AcidFizzes = "Acid eats a wall", endless(-29.0, 7.0, 0), blasts::acid_fizzes;
 

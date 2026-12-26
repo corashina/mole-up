@@ -339,12 +339,34 @@ const DUST: &[Spray] = &[
     },
 ];
 
-const PAINT: &[Spray] = &[Spray {
-    count: 12,
-    colors: &[palette::MOLE_PINK],
-    size: [0.2, 0.12],
-    ..BITS
-}];
+/// Wet and short: it bursts, and then only drops are in the air.
+const PAINT: &[Spray] = &[
+    Spray {
+        count: 5,
+        colors: &[palette::MOLE_PINK, palette::BLOSSOM],
+        size: [0.25, 0.75],
+        out: 2.6,
+        drag: 4.0,
+        life: 0.4,
+        ..SMOKE
+    },
+    Spray {
+        shape: Shape::Drop,
+        count: 12,
+        colors: &[palette::MOLE_PINK, palette::BLOSSOM],
+        size: [0.24, 0.12],
+        out: 4.5,
+        up: 3.5,
+        life: 0.9,
+        ..BITS
+    },
+    Spray {
+        colors: &[palette::MOLE_PINK],
+        size: [0.3, 1.5],
+        life: 0.3,
+        ..RING
+    },
+];
 
 const STAR: Spray = Spray {
     shape: Shape::Star,

@@ -16,6 +16,7 @@ pub mod plane;
 pub mod repair;
 pub mod rock;
 pub mod storm;
+pub mod toys;
 
 use crate::mesh::{Grain, Material, Mesh, Surface};
 use crate::palette::Rgb;
@@ -166,6 +167,10 @@ mod tests {
             ("vacuum", house::vacuum(), 1_400),
             ("washer", house::washer(), 1_600),
             ("magnet", house::magnet(), 1_900),
+            ("trampoline", toys::trampoline(), 1_000),
+            ("spring", toys::spring(), 600),
+            ("paint", toys::paint(), 480),
+            ("balloon", toys::balloon(), 300),
             ("storm", storm::build(), 1_200),
         ];
         for (name, mesh, most) in all {

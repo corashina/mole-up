@@ -394,6 +394,7 @@ impl Director {
         if !scene.menu {
             self.creaks(scene);
         }
+        self.end_old_cue();
         self.steer_loops(dt);
         self.steer_rumble();
         self.steer_duck();
@@ -605,6 +606,13 @@ impl Director {
                 ..
             } = self.loops[i];
             let mut voice = self.place(sound, at, level);
+            if sound == Sound::CueRises {
+                // It comes from no place, or it would jump from ear to ear at every step.
+                voice = Voice {
+                    gain: level,
+                    ..FLAT
+                };
+            }
             voice.rate = pitch;
             // A storm goes on for so long that warnings need room in it.
             if matches!(sound, Sound::Rain | Sound::Tornado) {

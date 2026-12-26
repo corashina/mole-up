@@ -199,6 +199,16 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    pub fn is_paint(&self) -> bool {
+        self.shape == Shape::Thing(ThingKind::Paint)
+    }
+
+    pub fn shift(&mut self, by: Vec3) {
+        let by = Mat4::from_translation(by);
+        self.joints = self.joints.map(|joint| by * joint);
+        self.ball.0 = by.transform_point3(self.ball.0);
+    }
+
     /// How clearly one sees it, from 1 to 0 where it is lost in the haze. The camera sees only
     /// [`EDGE`] metres far, so something beyond that comes closer and gets smaller by the same
     /// share, which looks the same.
@@ -501,6 +511,11 @@ impl Shed {
         let held = match now.hold {
             Hold::Rock { .. } | Hold::Thing { .. } => palm(self.threw),
             Hold::Thrown { since } if since < LET_GO => palm(self.threw),
+            // It is on its way up.
+            Hold::Tool {
+                kind: ThingKind::Trampoline,
+                on,
+            } if on > 0.0 => None,
             Hold::Tool { kind, .. } => {
                 Some((Shape::Thing(kind), hands::held_tool(kind, &pair, eye)))
             }

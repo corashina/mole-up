@@ -8,16 +8,16 @@ use wars_core::{Owner, Who};
 use wars_feel::Sway;
 use wars_levels::{House, PartKind, Plot, Rules};
 use wars_render::{
-    Action, Animal, Burst, Catapult, Frame, Hands, Kind, Level, Mark, Person, Piece, PieceKind,
-    PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Storm, Thing,
-    ThingKind,
+    Action, Animal, Burst, Catapult, Frame, Hands, Hold, Kind, Level, Mark, Person, Piece,
+    PieceKind, PieceMaterial, PieceVertex, Place, Plane, Renderer, Site, Soil, SoilVertex, Storm,
+    Thing, ThingKind,
 };
 use wars_rival::Doing;
 use wars_sim::{Furniture, MissileKind, Pose, Sim, SoilMesh, Solid, Vector};
 use wars_tools::{Item, Load, Model, Part, Plane as Called, Threat, Weapon};
 
 use crate::family::{Shown, body};
-use crate::things::{flies, thing};
+use crate::things::{flies, laid, thing};
 use crate::tumble::{self, Sight, Tumble};
 use crate::{Fight, Helper, animals, carried, neighbours, obstacles::solid};
 
@@ -299,9 +299,37 @@ impl View {
         let mut people: Vec<_> = everybody.map(|one| person(one, fight, blend)).collect();
         people.extend(self.tumble.you(sim, eye, blend));
         self.limp = people.iter().filter(|one| one.limp.is_some()).count();
-        // Your own hands show your vacuum cleaner.
-        self.parts
-            .retain(|part| part.model != Model::Vacuum || Owner::of_side(part.at.z) != Owner::You);
+        // Your own hands show your vacuum cleaner, and your trampoline until it shoots up.
+        let yours = |part: &Part| Owner::of_side(part.at.z) == Owner::You;
+        let up = self
+            .parts
+            .iter()
+            .filter(|part| part.model == Model::Spring && yours(part))
+            .map(|part| part.stretch)
+            .fold(0.0, f32::max);
+        self.parts.retain(|part| match part.model {
+            Model::Vacuum => !yours(part),
+            Model::Trampoline => up > 0.0 || !yours(part),
+            _ => true,
+        });
+        let hands = moment.hands.map(|hands| match hands.hold {
+            Hold::Tool {
+                kind: kind @ ThingKind::Trampoline,
+                ..
+            } => Hands {
+                hold: Hold::Tool {
+                    kind,
+                    on: up.min(1.0),
+                },
+                ..hands
+            },
+            _ => hands,
+        });
+        for part in &mut self.parts {
+            if part.model == Model::Paint {
+                *part = laid(sim, *part);
+            }
+        }
         self.things.extend(self.parts.iter().map(thing));
         let animals = fight.tools().animals();
         let animals: Vec<Animal> = {
@@ -347,7 +375,7 @@ impl View {
             catapults: &catapults,
             planes: &planes,
             marks: &marks,
-            hands: moment.hands.filter(|_| !self.tumble.is_out()),
+            hands: hands.filter(|_| !self.tumble.is_out()),
             rich: moment.rich,
             air: fight.sky().air(),
             storms: &storms,

@@ -254,6 +254,15 @@ pub enum Fight {
     /// The neighbour says their own line: at the start, and when they dance.
     Greets { who: Person, at: Vec3 },
 
+    /// The sign for the right moment to click, for the ear: a soft tone that climbs while `close`
+    /// goes from 0 to 1, and a tick when `perfect` becomes true. Only for what the player has in the
+    /// hand. Report it in every step, until [`Fight::CueEnds`].
+    Cue { close: f32, perfect: bool },
+    /// There is no such sign now.
+    CueEnds,
+    /// A block has paid the player some coins. Report all that come in one step together.
+    Pays { perfect: bool },
+
     /// One blow of the hammer: a plank, a support or a repair.
     Hammer { at: Vec3 },
     /// The last blow: the plank, the support or the machine holds again.
@@ -277,6 +286,7 @@ pub enum Fight {
 
 /// Loop numbers next to [`super::RUMBLE`], where no other loop can be.
 const LOOPS: u32 = u32::MAX - 8;
+const CUE: LoopId = LoopId(LOOPS + 4);
 /// Length of [`Sound::Whistle`] in seconds.
 const WHISTLE: f32 = 1.6;
 /// Energy at which something lands as loud as it gets: a rock from a strong arm, in joules.
@@ -293,6 +303,9 @@ pub(super) struct Mood {
     pub danger_until: f64,
     /// Until when the neighbour speaks, and how much it matters.
     talking: (f64, u8),
+    /// Whether a click was perfect in the last [`Fight::Cue`], and when that was.
+    perfect: bool,
+    cued: f64,
 }
 
 impl Mood {
@@ -418,6 +431,23 @@ impl Director {
                 who.voice(),
             ),
 
+            Fight::Cue { close, perfect } => self.cue(unit(close), perfect),
+            Fight::CueEnds => {
+                self.fight.perfect = false;
+                self.loop_off(CUE);
+            }
+            Fight::Pays { perfect } => {
+                // After the block itself, so that both are heard. A perfect one jingles upwards.
+                let run: &[(f64, f32)] = if perfect {
+                    &[(0.22, 1.0), (0.3, 1.26), (0.38, 1.5)]
+                } else {
+                    &[(0.15, 1.0)]
+                };
+                for &(delay, rate) in run {
+                    self.play(Sound::Coin, Bus::Interface, Voice { rate, ..FLAT }, delay);
+                }
+            }
+
             Fight::Hammer { at } => self.play_at(Sound::Hammer, at, 1.0, 1.0),
             Fight::Mended { at } => {
                 self.play_at(Sound::Hammer, at, 1.0, 0.85);
@@ -506,6 +536,32 @@ impl Director {
         self.play_at(sound, at, gain, rate);
         self.shake(at, 0.35 * gain);
         self.make_room(1.0, -6.0);
+    }
+
+    fn cue(&mut self, close: f32, perfect: bool) {
+        self.fight.cued = self.now;
+        let before = std::mem::replace(&mut self.fight.perfect, perfect);
+        if perfect && !before {
+            self.play(Sound::CueTick, Bus::Effects, FLAT, 0.0);
+        }
+        if close >= 1.0 && !perfect {
+            // Too late for a perfect click.
+            if before {
+                self.loop_off(CUE);
+            }
+            return;
+        }
+        // One octave, evenly to the ear.
+        let (pitch, level) = (close.exp2(), 0.6 + 0.4 * close);
+        self.loop_on(CUE, Sound::CueRises, self.ear.at, pitch, level);
+        self.make_room(0.1, -4.0);
+    }
+
+    /// A fight that the player pauses reports nothing, and then the taps would go on for ever.
+    pub(super) fn end_old_cue(&mut self) {
+        if self.now > self.fight.cued + 0.25 {
+            self.loop_off(CUE);
+        }
     }
 
     fn comes_down(&mut self, at: Vec3, seconds: f32) {

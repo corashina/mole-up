@@ -1,7 +1,7 @@
 //! Turns what the tools show into models of the renderer.
 
 use wars_render::{Thing, ThingKind};
-use wars_sim::MissileKind;
+use wars_sim::{MissileKind, Sim, Vector};
 use wars_tools::{Model, Part};
 
 /// Each [`Model`] gets a line here, with its `ThingKind`.
@@ -47,13 +47,38 @@ pub fn thing(part: &Part) -> Thing {
             Model::Washer => ThingKind::Washer,
             Model::Magnet => ThingKind::Magnet,
             Model::Molehill => ThingKind::Molehill,
-            Model::Trampoline => ThingKind::Mattress,
-            Model::Spring => ThingKind::Band,
-            Model::Paint => ThingKind::Splash,
+            Model::Trampoline => ThingKind::Trampoline,
+            Model::Spring => ThingKind::Spring,
+            Model::Paint => ThingKind::Paint,
         },
         position: part.at.to_array(),
         rotation: turned([part.yaw, part.pitch, part.roll]),
         stretch: part.stretch,
+    }
+}
+
+/// Paint lies this far out, so that it covers the frames of windows too, in metres.
+const COVERS: f32 = 0.04;
+
+/// Lays paint flat onto the wall or the slope of the roof on which it is. The rules know only straight
+/// directions, and the middle of the balloon.
+pub fn laid(sim: &Sim, paint: Part) -> Part {
+    let (tilt, turn) = (paint.pitch.sin_cos(), paint.yaw.sin_cos());
+    let out = Vector::new(-tilt.0 * turn.0, tilt.1, tilt.0 * turn.1);
+    let Some(seen) = sim.look_at(paint.at + out * 0.6, -out, 1.0) else {
+        return paint;
+    };
+    let normal = seen.normal;
+    let level = normal.with_y(0.0).length() < 0.05;
+    Part {
+        at: seen.at + normal * COVERS,
+        yaw: if level {
+            paint.yaw
+        } else {
+            normal.x.atan2(-normal.z)
+        },
+        pitch: -normal.y.clamp(-1.0, 1.0).acos(),
+        ..paint
     }
 }
 
@@ -73,7 +98,7 @@ pub fn flies(kind: MissileKind) -> ThingKind {
         MissileKind::Rocket => ThingKind::Rocket,
         MissileKind::Mower => ThingKind::Lawnmower,
         MissileKind::TennisBall => ThingKind::TennisBall,
-        MissileKind::Balloon => ThingKind::BowlingBall,
+        MissileKind::Balloon => ThingKind::Balloon,
         // Its house draws furniture, so this is never seen.
         MissileKind::Furniture(_) => ThingKind::Stone,
     }

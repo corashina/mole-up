@@ -22,7 +22,7 @@ pub fn sound(kind: BurstKind) -> Sound {
         BurstKind::Foam => Sound::Foam,
         BurstKind::Lightning => Sound::MagnetZaps,
         BurstKind::Dust => Sound::DustBag,
-        BurstKind::Paint => Sound::Splat,
+        BurstKind::Paint => Sound::PaintBursts,
     }
 }
 
