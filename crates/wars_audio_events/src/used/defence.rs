@@ -12,6 +12,20 @@ pub fn moment(item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
         (Item::Trampoline, Moment::Fires) => Sound::SpringsShoot,
         (Item::Trampoline, Moment::Works) => Sound::BoingBig,
         (Item::Trampoline, Moment::Stopped) => Sound::BoingDull,
+
+        (Item::ButterflyNet, Moment::Warns) => Sound::NetSwings,
+        (Item::ButterflyNet, Moment::Works) => Sound::NetCatches,
+        (Item::ButterflyNet, Moment::Stopped) => Sound::NetFlaps,
+        (Item::ButterflyNet, Moment::Fires) => Sound::NetThrows,
+
+        (Item::Rug, Moment::Warns) => Sound::RugRolls,
+        (Item::Rug, Moment::Works) => Sound::RugFlips,
+        (Item::Rug, Moment::Stopped) => Sound::RugTrips,
+        (Item::Rug, Moment::Fires) => Sound::RugCracks,
+
+        (Item::CardboardHouse, Moment::Fires) => Sound::CardboardOpens,
+        (Item::CardboardHouse, Moment::Stopped) => Sound::CardboardKnock,
+        (Item::CardboardHouse, Moment::Ends) => Sound::CardboardFalls,
         _ => return,
     };
     cx.tell(makes(sound, at, 1.0));

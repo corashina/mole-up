@@ -5,7 +5,7 @@ use wars_core::Owner;
 use wars_sim::Vector;
 use wars_tools::{Animal, AnimalAction, AnimalKind, Item, Moment, Readiness};
 
-use super::{Cx, Hum, Used, announces, makes, shout};
+use super::{Cx, Hum, Last, Used, announces, makes, shout};
 
 pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
     let arrives = |cx: &Cx| match cx.tools.readiness(owner, item) {
@@ -32,6 +32,21 @@ pub fn moment(owner: Owner, item: Item, moment: Moment, at: Vector, cx: &mut Cx)
         (Item::Goats, Moment::Stopped) => cx.tell(makes(Sound::GoatBleats, at, 1.25)),
         // The swarm says it all.
         _ => {}
+    }
+}
+
+/// Something leaves a net. If it is the bees, they are out for this person now, although nobody has
+/// sent them.
+pub fn let_go(used: &mut Used, owner: Owner, at: Vector, all: &[Animal]) {
+    let bees = |one: &Animal| one.kind == AnimalKind::Bees && one.at.distance(at) < 0.1;
+    if all.iter().any(bees) {
+        used.forget(owner, Item::Bees);
+        used.last.push(Last {
+            owner,
+            item: Item::Bees,
+            moment: Moment::Fires,
+            since: 0.0,
+        });
     }
 }
 

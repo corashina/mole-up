@@ -68,7 +68,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--red)}
 </div>
 <div class="sides" id="sides"></div>
 <section class="band" id="more">
-  <h2>The other 29 tools and shields</h2><p>Each button plays the tool as it will sound in a fight: first the warning, then the attack.</p>
+  <h2>The other 32 tools and shields</h2><p>Each button plays the tool as it will sound in a fight: first the warning, then the attack.</p>
   <div class="row" role="group" aria-label="Who uses the tool"><button data-who="1" aria-pressed="true">The neighbour uses it</button><button data-who="0" aria-pressed="false">You use it</button></div>
   <div class="row" id="new"></div>
   <h2 class="next">The ten neighbours</h2><p>Each one has a pitch and a line of their own, without words. The neighbour you choose keeps talking in the rest of this page.</p>
@@ -115,6 +115,8 @@ function throwRock(w, a, by, target) {
 }
 function lands(w, a, { kind, by, target, at: [x, y] }) {
   const { side, room, person } = target;
+  // What stops it is heard instead.
+  if (target.caught) return;
   if (person) { send(w, a, "lands", kind + ":lawn", x, .2, 200); return knock(w, a, side); }
   if (target.soft && kind === "rock") return send(w, a, "stopped", "", x, y);
   const gone = w.fallen[side].has(room), on = gone ? "lawn" : target.on ?? MADE_OF[side][room];
@@ -236,6 +238,28 @@ const NEW = [
         if (good) later(w, .9, () => send(w, a, "comes_down", "", ...target.at, 1.7));
       });
     });
+  }],
+  // Two rocks and a swarm are caught and thrown back. The swing at the last rock comes too early.
+  ["net", "Butterfly net", (w, a, by, t) => {
+    const x = way(by) * STAND, sounds = (d, name) => [d, () => mk(w, a, "Butterfly net: " + name, x, 1.4)];
+    [0, .2, 11].forEach((d) => later(w, d, () => { send(w, a, "throw", "", -x, 1.6); fling(w, a, 1 - by, "rock", { side: by, caught: true, at: [x, 1.4] }, .8); }));
+    at(w, [sounds(.45, "swing"), sounds(.8, "caught"), sounds(1, "caught"), sounds(5.2, "swing"), sounds(5.5, "caught"), sounds(11.1, "swing"), sounds(11.8, "nearly")]);
+    at(w, [2, 2.6].map((d) => [d, () => { mk(w, a, "Butterfly net: throws it back", x, 1.5); fling(w, a, by, "rock", t, .85); }]));
+    at(w, [[4, () => run(w, a, "Bees", 1.5, line(-x, x, 1.5), "Bees")], sounds(7, "throws it back"), [7, () => run(w, a, "Bees", 3, line(x, -x, 1.5), "Bees")]]);
+  }],
+  // A mower flies back over the fence, the next one falls over, and the last pull comes too early.
+  ["rug", "Rug", (w, a, by) => {
+    const o = way(by), x = o * 3.2;
+    [[0, "perfect"], [5, "nearly"], [10, "nothing on it"]].forEach(([d, name], i) => {
+      later(w, d, () => mk(w, a, "Rug: rolls out", x, 0));
+      if (i < 2) later(w, d + 1, () => run(w, a, "Lawnmower", 1.6, line(-o * 2, x, .3), "Lawnmower"));
+      later(w, d + 2.6, () => { mk(w, a, "Rug: " + name, x, .2); if (!i) later(w, 1.3, () => mk(w, a, "Lawnmower gives up", -x, .3)); });
+    });
+  }],
+  ["cardboard", "Cardboard house", (w, a, by) => {
+    const x = way(by) * 1.6, sounds = (d, name) => [d, () => mk(w, a, "Cardboard house: " + name, x, 1.2)];
+    at(w, [sounds(0, "put up"), sounds(2.8, "hit"), sounds(4.8, "hit"), sounds(6.8, "falls apart")]);
+    [2, 4, 6].forEach((d) => later(w, d, () => { send(w, a, "throw", "", -way(by) * STAND, 1.6); fling(w, a, 1 - by, d < 6 ? "rock" : "boulder", { side: by, caught: true, at: [x, 1.2] }, .8); }));
   }],
   // The first one hits the house, the second one a person.
   ["paint", "Paint balloon", (w, a, by, t) => [[...t.at, "Paint runs down a wall"], [way(t.side) * STAND, 1.5, "Splutters: paint in the face"]].forEach(([x, y, after], i) => {

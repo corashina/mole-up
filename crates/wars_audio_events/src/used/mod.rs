@@ -174,6 +174,9 @@ impl Used {
                     (Item::Lawnmower, Moment::Fires) => self.starts(Hum::Mower, owner, at),
                     (Item::FryingPan, Moment::Fires) => self.starts(Hum::Pan, owner, at),
                     (Item::Washer, Moment::Fires) => self.starts(Hum::Washer, owner, at),
+                    (Item::ButterflyNet, Moment::Fires) => {
+                        animals::let_go(self, owner, at, &cx.tools.animals());
+                    }
                     _ => {}
                 }
             }
