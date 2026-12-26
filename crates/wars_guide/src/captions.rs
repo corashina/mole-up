@@ -3,7 +3,7 @@
 //! What means "run" is not here: the display shows that to everybody in the middle of the screen.
 
 use wars_sim::{BurstKind, Event as Seen, MissileKind, Owner, STEP, Sim, Vector, Who};
-use wars_tools::{Event, Moment, StormKind};
+use wars_tools::{Event, Item, Moment, StormKind};
 use wars_ui::guide::{Caption, MAX_CAPTIONS, Side};
 
 /// How long a line stays, in seconds.
@@ -147,6 +147,27 @@ impl Captions {
                 at,
                 2,
             ),
+            Event::Used {
+                owner,
+                item,
+                moment,
+                at,
+            } => {
+                let text = match (owner, item, moment) {
+                    (Owner::You, Item::Barbecue, Moment::Works) => "Ding! Your sausage is golden",
+                    (Owner::You, Item::Barbecue, Moment::Spoils) => "Your sausage burns",
+                    (Owner::You, Item::Barbecue, Moment::Stopped) => "Your barbecue falls over",
+                    (THEM, Item::RemoteCar, Moment::Fires) => "A toy car buzzes towards you",
+                    (THEM, Item::RemoteCar, Moment::Works) => {
+                        "Their toy car takes something of yours"
+                    }
+                    (THEM, Item::PartySpeaker, Moment::Fires) => {
+                        "Their party speaker plays. Get behind your house!"
+                    }
+                    _ => return,
+                };
+                self.say(text, at, 2);
+            }
             Event::Hammered { owner: THEM, at } => self.say("Hammering next door", at, 0),
             Event::MachineBroke { owner, at } => self.say(
                 of(owner, "Your catapult breaks", "Their catapult breaks"),

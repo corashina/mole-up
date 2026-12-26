@@ -20,6 +20,12 @@ pub(crate) enum Wish {
     Shield(Item),
     /// Put a cardboard house up on the lawn.
     PutUp(Item),
+    /// Put a sausage on the barbecue and wait for it.
+    Cook,
+    /// Fetch something with the remote-controlled car.
+    Drive,
+    /// Play the party speaker.
+    Play,
     /// Hold up a room before it falls.
     SaveRoom,
     FixMachine,
@@ -131,7 +137,8 @@ pub(crate) fn choose(
         (Wish::Use(item), attack && like > 0.0, like + hurry)
     });
     let errands = f.errands.iter().map(|&(wish, score)| {
-        let possible = f.may_attack || matches!(wish, Wish::Gather(_) | Wish::PutUp(_));
+        let possible =
+            f.may_attack || matches!(wish, Wish::Gather(_) | Wish::PutUp(_) | Wish::Cook);
         (wish, possible, score)
     });
     options

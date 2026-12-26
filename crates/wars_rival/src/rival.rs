@@ -15,6 +15,7 @@ use crate::mind::{Facts, Wish, choose};
 use crate::nav::PathFinder;
 use crate::orders::{AROUND, Command, rest_after};
 use crate::roster::MOODS;
+use crate::support::Memory;
 use crate::{Character, Doing, Event, NavGrid, Scene, Yard};
 
 pub(crate) const EYES: Vec3 = Vec3::new(0.0, 1.6, 0.0);
@@ -72,6 +73,8 @@ const TOY_LASTS: f32 = 4.0;
 const FETCH_PAUSE: f32 = 16.0;
 /// Seconds that they look at what they have fetched.
 const FETCH: f32 = 1.2;
+/// Share of the usual rest of somebody who helps and has eaten a good sausage.
+const WELL_FED: f32 = 0.6;
 /// Seconds until somebody who forgets a repair walks away from it.
 const DISTRACTED: f32 = 1.0;
 /// A player who moved less than this counts as standing still.
@@ -187,8 +190,10 @@ pub struct Rival {
     steps: u32,
 
     pub(crate) at: Vec3,
-    yaw: f32,
+    pub(crate) yaw: f32,
     pitch: f32,
+    /// Share of their usual speed. See [`wars_tools::Tools::pace`].
+    pace: f32,
     doing: Doing,
     doing_since: f32,
     since_footstep: f32,
@@ -229,8 +234,9 @@ pub struct Rival {
     /// Damage to the player's house and when it was noted.
     pride_mark: (f32, f32),
     /// The use key was down in the last step, and the fire button.
-    acted: bool,
+    pub(crate) acted: bool,
     pub(crate) pressed: bool,
+    pub(crate) memory: Memory,
 }
 
 impl Rival {
@@ -260,6 +266,7 @@ impl Rival {
             // Looks over the fence.
             yaw: if owner.sign() > 0.0 { 0.0 } else { PI },
             pitch: 0.0,
+            pace: 1.0,
             doing: Doing::Standing,
             doing_since: 0.0,
             since_footstep: 0.0,
@@ -292,6 +299,7 @@ impl Rival {
             pride_mark: (0.0, 0.0),
             acted: false,
             pressed: false,
+            memory: Memory::default(),
         }
     }
 
@@ -384,6 +392,7 @@ impl Rival {
     fn live(&mut self, scene: &Scene, world: &impl World) -> Intent {
         self.steps += 1;
         self.events.clear();
+        self.pace = scene.tools.pace(self.me);
         self.change_mood();
         self.look(scene, world);
         self.notice(scene);
@@ -392,6 +401,9 @@ impl Rival {
             return self.intent();
         }
 
+        if let Some(intent) = self.dance(scene, world) {
+            return intent;
+        }
         let holds_button = self.task.is_some_and(|task| task.holds_button());
         if !holds_button && let Some(intent) = self.guard(scene) {
             return intent;
@@ -460,6 +472,9 @@ impl Rival {
                 Wish::Gather(_) => NEXT_ONE,
                 _ => 1.0,
             };
+            if self.helps() && scene.tools.fed(self.owner) > 0.0 {
+                rest *= WELL_FED;
+            }
             self.think_at = now + rest * (0.7 + 0.6 * self.rng.unit());
         }
         intent
@@ -631,7 +646,8 @@ impl Rival {
         let mut tools = self.usable(scene);
         tools.extend(outings.iter().map(|one| one.item));
         let broken_machine = machine.and_then(|_| self.best_machine(scene));
-        let errands = self.errands(scene);
+        let mut errands = self.errands(scene);
+        errands.extend(self.support(scene, world));
         let facts = Facts {
             may_attack: now >= PEACE,
             has_targets: !scene.targets.is_empty(),
@@ -686,6 +702,9 @@ impl Rival {
                 let place = Vec3::new(x, 0.0, PUTS_UP * self.owner.sign());
                 task.stand = self.nav.nearest_open_point(place)?;
             }
+            Wish::Cook | Wish::Drive | Wish::Play => {
+                task.stand = self.support_spot(wish, scene)?;
+            }
             Wish::Use(item) if item.way() == Way::Hand => {
                 task.target = self.pick_target(scene)?;
                 task.stand = self.throwing_spot(weapon(item)?, task.target, world);
@@ -720,7 +739,7 @@ impl Rival {
                 task.stand = cover?;
                 self.events.push(Event::Hides);
             }
-            Wish::ScareAnimals => task.target = animals?,
+            Wish::ScareAnimals => task.target = self.ahead_of_car(scene, animals?),
             Wish::Gloat => {
                 self.next_pride = now + PRIDE_PAUSE;
                 self.events.push(Event::Gloats);
@@ -962,7 +981,7 @@ impl Rival {
             if like <= 0.0 || !works {
                 continue;
             }
-            if item == Item::CardboardHouse {
+            if matches!(item, Item::CardboardHouse | Item::Barbecue) {
                 let ready = tools.readiness(owner, item) == Readiness::Ready;
                 if ready && tools.lies(owner, item).is_none() && self.rested(item) {
                     found.push((Wish::PutUp(item), like + 0.3));
@@ -1070,7 +1089,7 @@ impl Rival {
     }
 
     /// The nearest place beside a wall where the player can't see them.
-    fn cover(&self, world: &impl World) -> Option<Vec3> {
+    pub(crate) fn cover(&self, world: &impl World) -> Option<Vec3> {
         let foe = self.seen_foe?.0 + EYES;
         let mut best: Option<Vec3> = None;
         for &(min, max) in &self.walls {
@@ -1098,7 +1117,7 @@ impl Rival {
     // --- Actions ----------------------------------------------------------------------------
 
     /// Runs from anything they noticed. Returns whether they are running.
-    fn dodge(&mut self, scene: &Scene) -> bool {
+    pub(crate) fn dodge(&mut self, scene: &Scene) -> bool {
         let blind = self.task.is_some_and(|t| match t.wish {
             Wish::Load(_) | Wish::SwitchOn(_) => self.who.admires_machine > 0.0,
             Wish::Rest => true,
@@ -1188,6 +1207,9 @@ impl Rival {
                 intent.yaw = self.yaw;
                 scene.tools.lies(self.owner, item).is_none() && since < MOMENT
             }
+            Wish::Cook => self.cook(scene, intent, since),
+            Wish::Drive => self.drive(scene, intent, since),
+            Wish::Play => self.play(scene, intent, since),
             Wish::SaveRoom | Wish::FixMachine | Wish::FixHole => {
                 let Some(job) = task.job else { return false };
                 if !scene.tools.jobs(self.owner).any(|j| same(j, &job)) {
@@ -1386,7 +1408,7 @@ impl Rival {
     // --- Movement ---------------------------------------------------------------------------
 
     /// Turns towards a direction. Returns true once there.
-    fn turn(&mut self, yaw: f32, pitch: f32) -> bool {
+    pub(crate) fn turn(&mut self, yaw: f32, pitch: f32) -> bool {
         let most = TURN * STEP;
         let left = (yaw - self.yaw + PI).rem_euclid(TAU) - PI;
         self.yaw += left.clamp(-most, most);
@@ -1413,7 +1435,8 @@ impl Rival {
             self.finder
                 .find(&mut self.nav, self.at, goal, &mut self.path);
         }
-        let mut reach = if run { self.who.run } else { self.who.walk } * STEP;
+        let speed = if run { self.who.run } else { self.who.walk };
+        let mut reach = speed * self.pace * STEP;
         let start = self.at;
         while let Some(&point) = self.path.get(self.path_next) {
             let distance = self.at.ground_distance(point);

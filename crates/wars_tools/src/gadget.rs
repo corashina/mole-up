@@ -101,7 +101,7 @@ pub trait Gadget: Debug + Send + Sync {
     }
 
     /// Where something is that this person has sent out and must find again.
-    fn out(&self) -> Option<Vec3> {
+    fn out(&self) -> Option<Sent> {
         None
     }
 
@@ -494,6 +494,15 @@ impl Body {
     pub fn stand(&self) -> Vec3 {
         crate::behind(self.at, self.yaw)
     }
+}
+
+/// Something that a person has sent out and steers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sent {
+    pub at: Vec3,
+    pub yaw: f32,
+    /// How many things it carries.
+    pub cargo: usize,
 }
 
 /// What a tool is doing, for the display.

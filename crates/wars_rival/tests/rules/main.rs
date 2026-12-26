@@ -4,3 +4,4 @@ mod behaviour;
 mod common;
 mod fight;
 mod orders;
+mod support;

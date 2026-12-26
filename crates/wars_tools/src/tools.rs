@@ -5,8 +5,8 @@ use crate::{
     Animal, Attack, Body, Cargo, Catapult, CatapultState, Context, Control, Cooking, Cue, Effect,
     Event, Flyer, Gadget, Goods, HOLD_REACH, Haul, Input, Item, Job, JobKind, Kit, Load, Loot,
     Lying, MACHINES, MOST_CARRIED, MOST_PLANKS, Model, Mover, Moving, Order, Paint, Part, Person,
-    Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Size, Solid, Storm, Supply, Threat,
-    Tool, Tuning, Use, Way,
+    Pile, Plane, Reach, Readiness, Refusal, SHIELDS, STEP, Sent, Size, Solid, Storm, Supply,
+    Threat, Tool, Tuning, Use, Way,
     aim::{self, Landing},
     attack::Attacks,
     auto::Dice,
@@ -633,7 +633,7 @@ impl Tools {
 
     /// Where something is that this person has sent out, such as the remote-controlled car.
     #[must_use]
-    pub fn out(&self, owner: Owner, item: Item) -> Option<Vec3> {
+    pub fn out(&self, owner: Owner, item: Item) -> Option<Sent> {
         self.slot(owner, item)?.gadget.out()
     }
 

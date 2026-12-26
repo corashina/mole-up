@@ -145,13 +145,13 @@ impl Lead {
 #[must_use]
 pub fn car(tools: &Tools, eye: Vec3, yaw: f32) -> Option<Tip> {
     let you = Owner::You;
-    let at = tools
+    let car = tools
         .out(you, Item::RemoteCar)
         .filter(|_| tools.drives(you))?;
     Some(Tip {
         title: Item::RemoteCar.name(),
         words: CAR,
-        way: Some(Way::new(eye.to_array(), at.to_array(), yaw)),
+        way: Some(Way::new(eye.to_array(), car.at.to_array(), yaw)),
         brief: false,
         done: false,
     })

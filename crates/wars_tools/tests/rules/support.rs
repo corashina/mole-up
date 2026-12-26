@@ -80,12 +80,11 @@ fn drive_to(fight: &mut Fight, goal: Vec3, near: f32) {
         let Some(car) = fight.tools.out(YOU, Item::RemoteCar) else {
             break;
         };
-        let way = (goal - car).with_y(0.0);
+        let way = (goal - car.at).with_y(0.0);
         if way.length() < near {
             break;
         }
-        let yaw = fight.part(wars_tools::Model::ToyCar).yaw;
-        let aside = libm::remainderf(libm::atan2f(way.x, -way.z) - yaw, std::f32::consts::TAU);
+        let aside = libm::remainderf(libm::atan2f(way.x, -way.z) - car.yaw, std::f32::consts::TAU);
         let forward = if aside.abs() < 0.8 { 1.0 } else { 0.4 };
         fight.people[0].intent.steer = [forward, (aside * 3.0).clamp(-1.0, 1.0)];
         fight.run(STEP);
@@ -129,7 +128,7 @@ fn a_rock_beside_the_car_keeps_the_stones_there() {
     let before = fight.tools.lying(THEM).len();
     let car = fight.tools.out(YOU, Item::RemoteCar).expect("it drives");
     assert_eq!(fight.tools.movers(THEM).len(), 1, "a rug can stop it too");
-    fight.tools.hit(Load::Rock, car + Vec3::X * 0.5);
+    fight.tools.hit(Load::Rock, car.at + Vec3::X * 0.5);
     fight.run(STEP * 2.0);
     assert!(fight.tools.out(YOU, Item::RemoteCar).is_none());
     assert!(fight.tools.lying(THEM).len() > before);

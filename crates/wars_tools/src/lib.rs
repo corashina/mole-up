@@ -50,7 +50,7 @@ pub use calls::Storm;
 pub use catapult::{Catapult, CatapultState, HOLD_REACH};
 pub use clouds::{Cloud, CloudKind};
 pub use event::{Event, Moment, Order, Refusal, Threat};
-pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness};
+pub use gadget::{Body, Context, Effect, Gadget, Input, Loot, Model, Part, Readiness, Sent};
 pub use glam::Vec3;
 pub use haul::{Cargo, Haul, Pile, in_arms};
 pub use intent::{Intent, Person, Tool};

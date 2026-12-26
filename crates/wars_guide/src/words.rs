@@ -136,6 +136,26 @@ pub fn of(lesson: Lesson, plane: usize, relative: GameAction) -> (&'static str, 
                 Say("again when the ring has closed to pull it away."),
             ],
         ),
+        Lesson::Cook => (
+            "Your barbecue",
+            &[
+                Say("Press"),
+                Key(FIRE),
+                Say("to put it on your lawn. Put a sausage on with"),
+                Key(USE),
+                Say("and take it off when the ring has closed. Then you are quick for 20 seconds."),
+            ],
+        ),
+        Lesson::Party => (
+            "Your party speaker",
+            &[
+                Say("Start the music in sight of the neighbour. After two beats, press"),
+                Key(FIRE),
+                Say(
+                    "on every beat, when the ring closes. They dance for as long as you keep it up.",
+                ),
+            ],
+        ),
         Lesson::Planks => (
             "A hole in your house",
             &[
@@ -188,6 +208,8 @@ pub fn is_news(lesson: Lesson) -> bool {
             | Lesson::Block
             | Lesson::Catch
             | Lesson::Pull
+            | Lesson::Cook
+            | Lesson::Party
     )
 }
 

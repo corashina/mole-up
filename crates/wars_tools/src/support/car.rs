@@ -8,7 +8,7 @@ use wars_core::Owner;
 
 use crate::{
     Body, Context, Effect, Fate, Gadget, Input, Item, Load, Model, Moment, Mover, Moving, Part,
-    Readiness, Refusal, STEP, Supply,
+    Readiness, Refusal, STEP, Sent, Supply, Threat,
     arms::first_met,
     garden::Wait,
     intent::direction,
@@ -286,8 +286,25 @@ impl Gadget for RemoteCar {
         Some(out.at + Vec3::Y * HIGH)
     }
 
-    fn out(&self) -> Option<Vec3> {
-        self.out.as_ref().map(|out| out.at)
+    fn out(&self) -> Option<Sent> {
+        self.out.as_ref().map(|out| Sent {
+            at: out.at,
+            yaw: out.yaw,
+            cargo: out.cargo.len(),
+        })
+    }
+
+    /// The other side sees it, and can throw a rock at it.
+    fn threats(&self, out: &mut Vec<Threat>) {
+        let car = self.out.as_ref();
+        let car = car.filter(|car| Owner::of_side(car.at.z) != self.owner);
+        out.extend(car.map(|car| Threat {
+            id: car.id,
+            item: Item::RemoteCar,
+            at: car.at,
+            radius: 0.0,
+            left: 0.0,
+        }));
     }
 
     fn use_key(&mut self) {
@@ -320,10 +337,6 @@ impl Gadget for RemoteCar {
         } else {
             Readiness::Waiting(self.wait.share())
         }
-    }
-
-    fn holds(&self) -> usize {
-        self.out.as_ref().map_or(0, |out| out.cargo.len())
     }
 
     fn show(&self, _body: Option<&Body>, out: &mut Vec<Part>) {
