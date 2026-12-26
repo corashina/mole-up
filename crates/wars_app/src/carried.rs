@@ -4,7 +4,7 @@
 use wars_core::{Owner, Parcel};
 use wars_render::{Catapult, Place, in_pot};
 use wars_sim::{Rotation, Sim, Vector};
-use wars_tools::{Cargo, Catapult as Machine, CatapultState, Item, Part, Use};
+use wars_tools::{Cargo, Catapult as Machine, CatapultState, Item, Use};
 
 use crate::Fight;
 
@@ -22,10 +22,8 @@ pub fn show(fight: &Fight, yaw: f32, blend: f32, places: &mut [Place]) {
     let (sim, tools, you) = (fight.sim(), fight.tools(), Owner::You);
     let eye = sim.person().eye_between(blend);
     if let Some(haul) = tools.hauls(you) {
-        // A machine is no furniture, see [`Overhead`].
-        if let Cargo::Thing(thing) = haul.cargo {
-            put(sim, thing, haul.seen_from(eye, yaw), yaw, places);
-        }
+        let Cargo::Thing(thing) = haul.cargo;
+        put(sim, thing, haul.seen_from(eye, yaw), yaw, places);
     } else if sim.down(you) <= 0.0 && fight.winner().is_none() {
         let chosen = match tools.offer(you) {
             Some(Use::Take(thing)) => Some(usize::from(thing.object)),
@@ -48,52 +46,6 @@ pub fn show(fight: &Fight, yaw: f32, blend: f32, places: &mut [Place]) {
         if let Some(thing) = first.filter(|_| machine.is_filled()) {
             let at = in_pot(&catapult(machine), Cargo::Thing(thing).flat());
             put(sim, thing, at.to_array().into(), machine.yaw, places);
-        }
-    }
-}
-
-/// How the machine over your head moves between two steps: with your eyes and your view. Without this
-/// it would stutter.
-#[derive(Clone, Copy, Debug)]
-pub struct Overhead {
-    item: Item,
-    from: Vector,
-    to: Vector,
-    turn: f32,
-}
-
-impl Overhead {
-    /// `None` if you carry no machine. `yaw` is where you look in this picture.
-    #[must_use]
-    pub fn new(fight: &Fight, yaw: f32, blend: f32) -> Option<Self> {
-        let (tools, person) = (fight.tools(), fight.sim().person());
-        Some(Self {
-            item: tools.moves(Owner::You)?,
-            from: person.eye(),
-            to: person.eye_between(blend),
-            turn: yaw - tools.hauls(Owner::You)?.yaw,
-        })
-    }
-
-    fn place(&self, at: &mut Vector, yaw: &mut f32) {
-        *at = self.to + Rotation::from_rotation_y(-self.turn) * (*at - self.from);
-        *yaw += self.turn;
-    }
-
-    /// Moves your catapult, if that is the machine.
-    pub fn catapult(&self, machine: &mut Catapult) {
-        if self.item == Item::Catapult {
-            let mut at = machine.position.into();
-            self.place(&mut at, &mut machine.yaw);
-            machine.position = at.to_array();
-        }
-    }
-
-    /// Moves everything that is over your head.
-    pub fn parts(&self, parts: &mut [Part]) {
-        let over = |at: Vector| at.y > self.from.y && at.distance(self.from) < 2.5;
-        for part in parts.iter_mut().filter(|part| over(part.at)) {
-            self.place(&mut part.at, &mut part.yaw);
         }
     }
 }
