@@ -160,7 +160,7 @@ impl Guide {
         let tip = self.shown.map(|shown| {
             let (title, words) = words::of(
                 shown.lesson,
-                self.facts.plane_key.unwrap_or(1),
+                self.facts.plane_key.unwrap_or(0),
                 self.facts.family_key.unwrap_or(GameAction::Grandpa),
             );
             let goal = rules::goal(shown.lesson, &self.facts);

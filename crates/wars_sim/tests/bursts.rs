@@ -77,6 +77,7 @@ fn every_blast_breaks_a_wall_that_was_hit_before() {
         });
         assert_eq!(bursts(&mut sim, 0.1).len(), 1);
         let more = sim.damage_share(Owner::Neighbour) - before;
-        assert_eq!(more > 0.0, kind != BurstKind::Pop, "{kind:?}: {more}");
+        let harmless = matches!(kind, BurstKind::Pop | BurstKind::Paint);
+        assert_eq!(more > 0.0, !harmless, "{kind:?}: {more}");
     }
 }

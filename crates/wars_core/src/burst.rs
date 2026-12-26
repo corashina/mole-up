@@ -30,6 +30,8 @@ pub enum BurstKind {
     Lightning,
     /// The bag of the vacuum cleaner bursts at whatever it has shot.
     Dust,
+    /// A balloon full of paint. It breaks nothing.
+    Paint,
 }
 
 /// What a [`BurstKind`] does.
@@ -48,7 +50,7 @@ pub struct Blast {
 }
 
 impl BurstKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Pop,
         Self::LittleGnome,
         Self::Strike,
@@ -63,12 +65,13 @@ impl BurstKind {
         Self::Foam,
         Self::Lightning,
         Self::Dust,
+        Self::Paint,
     ];
 
     #[must_use]
     pub fn blast(self) -> Blast {
         let [energy, reach, cracks, power] = match self {
-            Self::Pop => [0.0, 0.0, 0.0, 0.0],
+            Self::Pop | Self::Paint => [0.0, 0.0, 0.0, 0.0],
             Self::LittleGnome => [1_200.0, 1.4, 0.2, 0.4],
             Self::Strike => [20_000.0, 3.0, 0.23, 1.2],
             Self::Gong => [7_000.0, 2.6, 0.25, 0.5],

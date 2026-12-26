@@ -25,6 +25,7 @@ pub enum Weapon {
     FryingPan,
     Slingshot,
     Hose,
+    PaintBalloon,
 }
 
 impl Weapon {
@@ -39,6 +40,7 @@ impl Weapon {
             Self::FryingPan => Some(Item::FryingPan),
             Self::Slingshot => Some(Item::Slingshot),
             Self::Hose => Some(Item::Hose),
+            Self::PaintBalloon => Some(Item::PaintBalloon),
         }
     }
 
@@ -77,6 +79,7 @@ pub fn aim(weapon: Weapon, from: Vec3, target: Vec3) -> Option<Aim> {
     let thrown = |speed, hold| flat_throw(from, target, speed).map(|aim| Aim { hold, ..aim });
     match weapon {
         Weapon::Gnomes => thrown(garden::GNOMES.speed[1], garden::GNOMES.fill),
+        Weapon::PaintBalloon => thrown(garden::PAINT.speed[1], garden::PAINT.fill),
         Weapon::Slingshot => thrown(garden::SLINGSHOT_SPEED[1], garden::SLINGSHOT_FILL),
         Weapon::Hose => thrown(garden::WATER_SPEED, WATERS),
         Weapon::BowlingBall => (way.y < LOW).then_some(Aim {

@@ -80,21 +80,8 @@ impl Dice {
         if let Some((place, shots)) = &mut self.last[side]
             && *shots < self.stares[side]
         {
-            // From above, or into whatever stands there now.
-            let start = match reach {
-                Reach::Above => place.with_y(SKY),
-                Reach::Straight => from,
-                Reach::Low => from.with_y(0.8),
-            };
-            let end = match reach {
-                Reach::Above | Reach::Straight => *place,
-                Reach::Low => place.with_y(0.8),
-            };
             *shots += 1;
-            let on = end + (end - start).normalize_or_zero() * 8.0;
-            if let Some(at) = world.ray(start, on)
-                && stands(at, foe)
-            {
+            if let Some(at) = again(world, foe, from, reach, *place) {
                 return Some(at);
             }
         }
@@ -126,7 +113,88 @@ fn random_place(
     })
 }
 
+/// Whatever stands now where somebody has shot before.
+fn again(
+    world: &(impl World + ?Sized),
+    foe: Owner,
+    from: Vec3,
+    reach: Reach,
+    place: Vec3,
+) -> Option<Vec3> {
+    // From above, or into the first thing in the way.
+    let (start, end) = match reach {
+        Reach::Above => (place.with_y(SKY), place),
+        Reach::Straight => (from, place),
+        Reach::Low => (from.with_y(0.8), place.with_y(0.8)),
+    };
+    let on = end + (end - start).normalize_or_zero() * 8.0;
+    world.ray(start, on).filter(|at| stands(*at, foe))
+}
+
+/// Something that stands no more than a few steps from a place.
+pub(crate) fn close_to(
+    world: &(impl World + ?Sized),
+    foe: Owner,
+    from: Vec3,
+    reach: Reach,
+    place: Vec3,
+) -> Option<Vec3> {
+    /// In metres.
+    const CLOSE: f32 = 2.2;
+    let sides = [
+        Vec3::ZERO,
+        Vec3::X,
+        -Vec3::X,
+        -Vec3::Y,
+        Vec3::Z * foe.sign(),
+    ];
+    sides.into_iter().find_map(|aside| {
+        let at = again(world, foe, from, reach, place + aside * 0.9)?;
+        let way = at - place;
+        // The roof is above a wall, and its foot below it.
+        let far = match reach {
+            Reach::Straight => way.length(),
+            Reach::Above | Reach::Low => libm::hypotf(way.x, way.z),
+        };
+        (far < CLOSE).then_some(at)
+    })
+}
+
+/// What stands closest to a place of the lawn below it, seen from above.
+pub(crate) fn nearest_above(world: &dyn World, foe: Owner, place: Vec3) -> Option<Vec3> {
+    /// Metres between two tries, and how many there are to each side.
+    const STRIDE: f32 = 1.2;
+    const TRIES: i32 = 8;
+    let steps = || (-TRIES..=TRIES).map(|n| n as f32 * STRIDE);
+    let mut places: Vec<_> = steps()
+        .flat_map(|x| steps().map(move |z| Vec3::new(x, 0.0, z)))
+        .collect();
+    places.sort_by(|a, b| a.length().total_cmp(&b.length()));
+    places.into_iter().find_map(|aside| {
+        again(
+            world,
+            foe,
+            Vec3::ZERO,
+            Reach::Above,
+            place.with_y(0.0) + aside,
+        )
+    })
+}
+
+/// The way out of a wall or a roof at a place, along the closest of the straight directions.
+pub(crate) fn facing(world: &impl World, foe: Owner, at: Vec3) -> Vec3 {
+    let front = Vec3::Z * -foe.sign();
+    let far = |out: &Vec3| {
+        let seen = world.ray(at + *out * 0.6, at - *out * 0.4);
+        seen.map_or(f32::INFINITY, |seen| seen.distance(at))
+    };
+    let all = [front, Vec3::Y, Vec3::X, -Vec3::X];
+    all.into_iter()
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap_or(front)
+}
+
 /// Whether a place is on the house and not on rubble or the lawn.
-fn stands(at: Vec3, foe: Owner) -> bool {
+pub(crate) fn stands(at: Vec3, foe: Owner) -> bool {
     Owner::of_side(at.z) == foe && at.z.abs() > DEPTH[0] - 1.2 && at.y > RUBBLE
 }

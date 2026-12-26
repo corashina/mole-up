@@ -1,5 +1,5 @@
 [
-  {"house": "garden_shed", "who": "Homeowner", "favourite": "gnomes", "brings": ["gnomes"], "hint": "Never repairs a thing"},
+  {"house": "garden_shed", "who": "Homeowner", "favourite": "gnomes", "brings": ["gnomes", "trampoline", "paint_balloon"], "hint": "Never repairs a thing"},
   {"house": "holiday_cabin", "who": "Camper", "favourite": "slingshot", "brings": ["slingshot", "catapult", "gnomes"], "hint": "Wooden walls, and slow to step aside"},
   {"house": "brick_cottage", "who": "Pensioner", "favourite": "catapult", "brings": ["catapult", "plane", "mattress"], "hint": "Watches every stone fly, right next to the catapult"},
   {"house": "bungalow", "who": "Dog owner", "favourite": "dog", "brings": ["dog", "tennis_machine", "catapult", "plane"], "hint": "Runs after everything that lands on the lawn"},

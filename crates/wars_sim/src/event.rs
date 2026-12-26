@@ -25,6 +25,8 @@ pub enum Event {
     },
     /// The leaf blower of `owner` sent a thing back that somebody else threw.
     BlownBack {
+        /// See [`crate::Flying`].
+        id: u32,
         kind: MissileKind,
         owner: Owner,
         at: Vector,
@@ -67,6 +69,8 @@ pub enum Event {
     /// Something flew into a [`crate::Board`]. `board` is its number, and the rest is as in
     /// [`Event::Hit`].
     Stopped {
+        /// See [`crate::Flying`].
+        id: u32,
         board: u32,
         kind: MissileKind,
         owner: Owner,

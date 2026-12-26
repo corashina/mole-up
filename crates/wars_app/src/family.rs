@@ -218,18 +218,18 @@ impl Family {
                 return Some(Command::Pester);
             }
             if let Some(at) = tools.machines(Owner::Neighbour).find(|at| means(*at)) {
-                return Some(Command::Attack { tool, at });
+                return Some(Command::attack(tool, at));
             }
         }
         let seen = seen?;
         if Owner::of_side(seen.at.z) != you {
             if tool.marks() {
-                return Some(Command::Attack { tool, at: seen.at });
+                return Some(Command::attack(tool, seen.at));
             }
             let far = |at: &Vector| at.distance(seen.at);
             let targets = self.targets.iter().copied();
             let at = targets.min_by(|a, b| far(a).total_cmp(&far(b)))?;
-            return (far(&at) < NEAR_PLACE).then_some(Command::Attack { tool, at });
+            return (far(&at) < NEAR_PLACE).then_some(Command::attack(tool, at));
         }
         let machines = || {
             let mut items = tools.kit(you).items();

@@ -205,7 +205,10 @@ const PIXELS_PER_RADIAN = 1 / 0.0023;
 export async function attack(page, enough = 1, seconds = 600, person = false) {
   await page.evaluate(
     async ([enough, pixels, last, key, person]) => {
-      const phones = /"plane":[1-9]/.test(localStorage.getItem(key) ?? "");
+      const has = (tool) => new RegExp(`"${tool}":[1-9]`).test(localStorage.getItem(key) ?? "");
+      const phones = has("plane");
+      // The row has the order of the shop, where only the catapult comes before the plane.
+      const phone = has("catapult") ? "Digit2" : "Digit1";
       const now = () => {
         const state = window.gameState();
         window.mostDrawCalls = Math.max(window.mostDrawCalls ?? 0, state.draw_calls);
@@ -250,7 +253,7 @@ export async function attack(page, enough = 1, seconds = 600, person = false) {
         const [speed, gravity] = [15.5, 11];
         const root = speed ** 4 - gravity * (gravity * far * far + 2 * up * speed * speed);
         const pitch = Math.atan2(speed * speed - Math.sqrt(Math.max(root, 0)), gravity * far);
-        await press(calls ? "Digit2" : "Digit1");
+        await press(calls ? phone : "KeyQ");
         await turnTo(Math.atan2(right, ahead), calls ? Math.atan2(up, far) : pitch);
         button("mousedown");
         await steps(calls ? 3 : 58);

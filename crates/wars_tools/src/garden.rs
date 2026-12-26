@@ -18,13 +18,14 @@ pub(crate) use hose::SPEED as WATER_SPEED;
 pub(crate) use pan::{FILL as PAN_FILL, RANGE as PAN_RANGE};
 pub(crate) use slingshot::SPEED as SLINGSHOT_SPEED;
 pub(crate) use slingshot::{FILL as SLINGSHOT_FILL, MUZZLE as SLINGSHOT_MUZZLE};
-pub(crate) use throw::{BALL, GNOMES};
+pub(crate) use throw::{BALL, GNOMES, PAINT};
 
 /// Makes the tool for one of the items here.
 pub(crate) fn build(item: Item, owner: Owner) -> Option<Box<dyn Gadget>> {
     Some(match item {
         Item::Gnomes => Box::new(throw::Thrower::new(&throw::GNOMES)),
         Item::BowlingBall => Box::new(throw::Thrower::new(&throw::BALL)),
+        Item::PaintBalloon => Box::new(throw::Thrower::new(&throw::PAINT)),
         Item::FryingPan => Box::new(pan::Pan::default()),
         Item::Slingshot => Box::new(slingshot::Slingshot::new(owner)),
         Item::Fireworks => Box::new(fireworks::Fireworks::default()),
@@ -63,29 +64,29 @@ impl Pull {
 
 /// A wait until something can be used again.
 #[derive(Clone, Copy, Debug, Default)]
-struct Wait {
+pub(crate) struct Wait {
     left: f32,
     whole: f32,
 }
 
 impl Wait {
-    fn begin(&mut self, seconds: f32) {
+    pub fn begin(&mut self, seconds: f32) {
         (self.left, self.whole) = (seconds, seconds);
     }
 
     /// Returns whether it ended in this step.
-    fn pass(&mut self) -> bool {
+    pub fn pass(&mut self) -> bool {
         let before = self.over();
         self.left = (self.left - STEP).max(0.0);
         !before && self.over()
     }
 
-    fn over(&self) -> bool {
+    pub fn over(&self) -> bool {
         over(self.left)
     }
 
     /// From 1 to 0.
-    fn share(&self) -> f32 {
+    pub fn share(&self) -> f32 {
         self.left / self.whole.max(STEP)
     }
 }

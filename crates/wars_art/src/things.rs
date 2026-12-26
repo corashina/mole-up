@@ -4,7 +4,7 @@
 use crate::animals;
 use crate::ao;
 use crate::mesh::Mesh;
-use crate::tools::{arms, calls, drops, garden, house, repair, rock, storm};
+use crate::tools::{arms, calls, drops, garden, house, repair, rock, storm, toys};
 use glam::Vec3;
 
 /// One line for each kind: middle and radius of a ball around it, and the function that builds it.
@@ -117,6 +117,15 @@ things! {
     Washer: ([0.0, 0.8, 0.0], 1.4), house::washer();
     Magnet: ([0.0, 0.8, 0.0], 1.4), house::magnet();
 
+    // ---- Toys.
+    /// It lies flat, and its origin is the middle of the mat.
+    Trampoline: ([0.0, -0.05, 0.0], 0.6), toys::trampoline();
+    /// The long spring below it, one metre along +Y, to be stretched.
+    Spring: ([0.0, 0.5, 0.0], 0.55), toys::spring();
+    /// Paint on a house. +Y points out of the wall, and it runs down towards -Z.
+    Paint: ([0.0, 0.0, -0.1], 0.75), toys::paint();
+    Balloon: ([0.0, 0.02, 0.0], 0.17), toys::balloon();
+
     // ---- What comes by phone. Vehicles stand on their origin.
     WaterTruck: ([0.0, 1.4, 0.0], 3.6), calls::water_truck();
     /// The thick jet of the truck, one metre along +Y, to be stretched.
@@ -133,7 +142,7 @@ things! {
 }
 
 impl ThingKind {
-    /// Light, water, wind and crumbs throw no shadow. They come in rows, so this saves many draw
+    /// Light, water, wind, paint and crumbs throw no shadow. They come in rows, so this saves many draw
     /// calls.
     pub fn throws_shadow(self) -> bool {
         !matches!(
@@ -148,6 +157,8 @@ impl ThingKind {
                 | Self::Shard
                 | Self::Hailstone
                 | Self::Band
+                | Self::Spring
+                | Self::Paint
         )
     }
 }

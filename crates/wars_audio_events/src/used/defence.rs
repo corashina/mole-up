@@ -1,0 +1,42 @@
+//! Tools that stop an attack at the right moment, the sign for that moment, and what a block pays.
+
+use wars_audio::{Fight, Sound};
+use wars_core::Owner;
+use wars_sim::Vector;
+use wars_tools::{Event, Item, Moment};
+
+use super::{Cx, makes};
+
+pub fn moment(item: Item, moment: Moment, at: Vector, cx: &mut Cx) {
+    let sound = match (item, moment) {
+        (Item::Trampoline, Moment::Fires) => Sound::SpringsShoot,
+        (Item::Trampoline, Moment::Works) => Sound::BoingBig,
+        (Item::Trampoline, Moment::Stopped) => Sound::BoingDull,
+        _ => return,
+    };
+    cx.tell(makes(sound, at, 1.0));
+}
+
+/// The same for every tool of the player, because the tools say when a click is right.
+pub fn blocks(cx: &mut Cx) {
+    cx.tell(match cx.tools.cue(Owner::You) {
+        Some(cue) => Fight::Cue {
+            close: cue.close,
+            perfect: cue.perfect,
+        },
+        None => Fight::CueEnds,
+    });
+    let paid = cx.tools.events().iter().filter_map(|event| match *event {
+        Event::Blocked {
+            owner: Owner::You,
+            coins: 1..,
+            perfect,
+            ..
+        } => Some(perfect),
+        _ => None,
+    });
+    // One trampoline can send back many little gnomes at once.
+    if let Some(perfect) = paid.reduce(|a, b| a || b) {
+        cx.tell(Fight::Pays { perfect });
+    }
+}

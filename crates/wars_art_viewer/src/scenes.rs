@@ -47,7 +47,7 @@ pub const ARMS: Vec3 = Vec3::new(5.5, 0.0, 4.5);
 pub const FAMILY: Vec3 = Vec3::new(4.0, 0.0, 2.4);
 
 /// Your house is on +Z, the neighbour's on -Z, and the fence at `z = 0`.
-pub const SCENES: [Scene; 14] = [
+pub const SCENES: [Scene; 15] = [
     around("fight", Vec3::new(0.0, 2.0, 0.0), 1.05, 0.30, 27.0),
     around("tools", Vec3::new(-0.7, 0.8, 5.0), -2.95, 0.24, 4.4),
     around("arms", Vec3::new(ARMS.x - 0.7, 0.9, ARMS.z), -2.9, 0.2, 3.3),
@@ -63,6 +63,13 @@ pub const SCENES: [Scene; 14] = [
         Vec3::new(ARMS.x - 0.4, 0.8, ARMS.z),
         -2.85,
         0.16,
+        3.2,
+    ),
+    around(
+        "toys",
+        Vec3::new(ARMS.x - 0.3, 0.95, ARMS.z),
+        -2.85,
+        0.24,
         3.2,
     ),
     around(
@@ -97,9 +104,21 @@ pub fn find(name: &str) -> Scene {
 }
 
 /// Every way to hold something.
-pub const HOLDS: [&str; 12] = [
-    "empty", "rock", "gnome", "ball", "pan", "phone", "plank", "hammer", "machine", "hose",
-    "blower", "vacuum",
+pub const HOLDS: [&str; 14] = [
+    "empty",
+    "rock",
+    "gnome",
+    "ball",
+    "pan",
+    "phone",
+    "plank",
+    "hammer",
+    "machine",
+    "hose",
+    "blower",
+    "vacuum",
+    "trampoline",
+    "balloon",
 ];
 
 /// What the hands do, `s` seconds after somebody asked for it.
@@ -122,6 +141,7 @@ pub fn hold(name: &str, s: f32) -> Hold {
         "gnome" => throw(ThingKind::Gnome),
         "ball" => throw(ThingKind::BowlingBall),
         "pan" => throw(ThingKind::FryingPan),
+        "balloon" => throw(ThingKind::Balloon),
         "phone" => Hold::Phone,
         "plank" => Hold::Plank,
         "hammer" => Hold::Hammer { beat: s },
@@ -129,6 +149,11 @@ pub fn hold(name: &str, s: f32) -> Hold {
         "hose" => tool(ThingKind::Nozzle),
         "blower" => tool(ThingKind::LeafBlower),
         "vacuum" => tool(ThingKind::Vacuum),
+        // It is away for a third of the time.
+        "trampoline" => Hold::Tool {
+            kind: ThingKind::Trampoline,
+            on: ((s * 1.5).sin() * 2.0 - 1.0).max(0.0),
+        },
         _ => Hold::Empty,
     }
 }

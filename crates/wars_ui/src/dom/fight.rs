@@ -67,8 +67,8 @@ pub(super) struct FightDisplay {
     family: FamilyPanel,
     /// The key that opens the arsenal.
     all_key: Element,
-    /// What is printed on the key of each carried tool.
-    keys: [String; GameAction::TOOLS.len()],
+    /// What is printed on the key of each action.
+    keys: [String; GameAction::ALL.len()],
     /// The name of what the player has just taken in the hand.
     in_hand: HtmlElement,
     phone: HtmlElement,
@@ -283,7 +283,7 @@ impl FightDisplay {
 
     /// Writes the player's own keys on the display.
     pub fn show_keys(&mut self, controls: &Controls, layout: &KeyLayout) {
-        self.keys = GameAction::TOOLS.map(|tool| text::binding(controls.binding(tool), layout));
+        self.keys = GameAction::ALL.map(|action| text::binding(controls.binding(action), layout));
         let key = text::binding(controls.binding(GameAction::Interact), layout);
         self.prompt_key.set_text_content(Some(&key));
         let key = text::binding(controls.binding(GameAction::Use), layout);
@@ -534,7 +534,7 @@ impl<const N: usize> Bar<N> {
         for (index, place) in self.places.iter().enumerate() {
             let old = before.map(|before| before[index]);
             if old != Some(now[index]) {
-                let key = now[index].and_then(|tool| keys.get(tool.key?));
+                let key = now[index].and_then(|tool| keys.get(tool.key? as usize));
                 place.show(now[index], old.flatten(), key.map(String::as_str))?;
             }
         }
