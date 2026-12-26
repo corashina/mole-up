@@ -24,7 +24,7 @@ test("a new player chooses the plane, keeps it after a reload and has it in the 
   await page.reload();
   await button(page, "Pick a house").click();
   await button(page, FIRST).click();
-  await expect(button(page, /Piano by plane/)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".tile[data-id=plane]")).toHaveAttribute("aria-pressed", "true");
   await button(page, "Start the fight").click();
   await expect.poll(() => state(page)).toMatchObject({ house: true });
   await page.keyboard.press("Digit1");

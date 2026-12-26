@@ -32,17 +32,16 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await button(page, "Grand mansion").click();
   // Everything comes along, but the garden has room for five machines.
   const machines = page.locator(".tile[aria-pressed]");
-  await expect(page.locator(".tile")).toHaveCount(35);
+  await expect(page.locator(".tile")).toHaveCount(33);
   await expect(machines).toHaveCount(9);
   await expect(page.locator(".tile[aria-pressed=true]")).toHaveCount(5);
   await expect(button(page, "Shop")).toHaveCount(0);
-  // The first click shows a tool close up, and the button there packs it.
-  await button(page, /^Catapult/).first().click();
+  const packed = (id) => page.locator(`.tile[data-id=${id}]`);
+  // The first tool is close up already. A click shows another one, and the button there packs it.
   await button(page, "Catapult: Leave at home").click();
-  await button(page, /^Laser/).first().click();
+  await packed("laser").click();
   await button(page, "Laser: Take along").click();
   // The game acts on a click in its next frame, so a reload must not come before that.
-  const packed = (id) => page.locator(`.tile[data-id=${id}]`);
   await expect(packed("laser")).toHaveAttribute("aria-pressed", "true");
 
   // The choice is still there after a reload.
@@ -56,7 +55,7 @@ test("free play opens the last house, with any tool and free calls", async ({ pa
   await expect.poll(() => state(page)).toMatchObject({ house: true, coins: 0 });
   await page.mouse.click(400, 300, { button: "right" });
   const tools = page.locator(".tools-window").locator(".place, .tile, .member, .stock");
-  await expect(tools).toHaveCount(29);
+  await expect(tools).toHaveCount(31);
   // A click there would move the mouse, and so turn the player.
   await button(page, /^Wrecking ball/).press("Enter");
   await expect.poll(() => state(page)).toMatchObject({ phone: true, paused: false });

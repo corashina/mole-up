@@ -340,7 +340,10 @@ impl Screens {
                 self.looks_at = Some(id.clone());
                 return Some(UiAction::Buy(id));
             }
-            Command::Pack(id) => return Some(UiAction::Pack(id)),
+            Command::Pack(id) => {
+                self.looks_at = Some(id.clone());
+                return Some(UiAction::Pack(id));
+            }
             Command::Ask(question) => self.open(Screen::Confirm(question), button),
             Command::Start(id) => {
                 // A fight ends at the list of houses, also one that began after another.
