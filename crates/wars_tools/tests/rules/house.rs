@@ -1,7 +1,7 @@
 //! The tennis ball machine, the vacuum cleaner, the washing machine and the magnet, on two real
 //! houses.
 
-mod common;
+use crate::common;
 
 use common::{Fight, Owner, THEM, YOU};
 use wars_sim::RoomStatus;
@@ -162,7 +162,7 @@ fn the_magnet_borrows_a_machine() {
 }
 
 /// Prints what the washing machine, the vacuum cleaner and the magnet do to each house:
-/// `cargo test --release -p wars_tools --test house balance -- --ignored --nocapture`
+/// `cargo test --release -p wars_tools --test rules house::balance -- --ignored --nocapture`
 #[test]
 #[ignore = "prints the balance"]
 fn balance() {

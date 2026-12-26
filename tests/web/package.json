@@ -5,10 +5,10 @@
   "scripts": {
     "pretest": "cargo xtask web",
     "test": "playwright test --project=chromium",
+    "pretest:others": "cargo xtask web",
     "test:others": "playwright test --project=firefox --project=webkit"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
-    "binaryen": "132.0.0"
+    "@playwright/test": "1.63.0"
   }
 }
