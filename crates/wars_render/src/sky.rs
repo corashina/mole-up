@@ -16,7 +16,9 @@ const BILLOWS: u32 = 10;
 
 /// The last pictures are painted in tiles of this size, one in each frame.
 const TILE: (u32, u32) = (64, 8);
-/// The one of the first seconds has larger tiles, so that it is there soon.
+/// The first of them has larger ones, so that the sky is sharp after some ten seconds, and so has
+/// the one of the first seconds.
+const SOON_TILE: (u32, u32) = (128, 16);
 const FIRST_TILE: (u32, u32) = (128, 32);
 /// Seconds in which a sharper picture takes over from the first ones.
 const SHARPENS: f32 = 3.0;
@@ -216,7 +218,9 @@ impl Painter {
         let last = next.size == PICTURES[2];
         // At a low level a tile gets narrower and never less high, so that the tiles stay in rows.
         let (wide, high) = if last {
-            (((TILE.0 as f32 * share) as u32).max(8), TILE.1)
+            let first = shown.before.size == PICTURES[0];
+            let (wide, high) = if first { SOON_TILE } else { TILE };
+            (((wide as f32 * share) as u32).max(8), high)
         } else {
             FIRST_TILE
         };
