@@ -1,6 +1,6 @@
 # One family of tools, with more defence and support
 
-Status: waits for Tomasz's approval. Written on 26 December 2026.
+Status: approved by Tomasz on 26 December 2026. Step 1 of section 9 is built in the same pull request.
 
 Marks, as in [docs/plan.md](../../plan.md):
 - **[T]** Tomasz decided or agreed to it.

@@ -27,6 +27,19 @@ pub enum Command {
     Repair,
 }
 
+impl Command {
+    /// An attack with a tool, or with rocks if they do not use that tool.
+    #[must_use]
+    pub fn attack(tool: Tool, at: Vec3) -> Self {
+        let knows = |item: Item| item != Item::PaintBalloon && weapon(item).is_some();
+        let tool = match tool {
+            Tool::Item(item) if !knows(item) => Tool::Rocks,
+            _ => tool,
+        };
+        Self::Attack { tool, at }
+    }
+}
+
 impl Character {
     /// Slow, and sits down between two throws, but hits what he aims at.
     #[must_use]

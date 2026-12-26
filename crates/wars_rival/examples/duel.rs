@@ -157,6 +157,8 @@ struct Count {
     propped: u32,
     knocked: u32,
     rooms: u32,
+    /// Blocks, the perfect ones first, and the coins for them.
+    blocks: [u32; 3],
 }
 
 fn name(load: Load) -> &'static str {
@@ -461,6 +463,17 @@ fn fight(
             }
         }
         for seen in tools.events() {
+            if let Event::Blocked {
+                owner,
+                coins,
+                perfect,
+                ..
+            } = *seen
+            {
+                let blocks = &mut counts[owner.index()].blocks;
+                blocks[usize::from(!perfect)] += 1;
+                blocks[2] += coins;
+            }
             if let Event::Used {
                 owner,
                 item,
@@ -677,11 +690,15 @@ fn measure(
             print!(" {shots:.0} {what} at {each:.2}% each,");
         }
         println!(
-            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times",
+            " {:.1} holes closed, {:.1} of {:.1} cracking rooms held up, knocked over {:.1} times, \
+             {:.1} perfect and {:.1} near blocks for {:.0} coins",
             mean(&|c| c.patched as f32),
             mean(&|c| c.propped as f32),
             mean(&|c| c.rooms as f32),
             mean(&|c| c.knocked as f32),
+            mean(&|c| c.blocks[0] as f32),
+            mean(&|c| c.blocks[1] as f32),
+            mean(&|c| c.blocks[2] as f32),
         );
     }
 }

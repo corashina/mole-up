@@ -44,6 +44,7 @@ pub fn is_wanted(lesson: Lesson, facts: &Facts, lessons: &Lessons) -> bool {
         }
         Lesson::Ask => can_throw && facts.family_key.is_some(),
         Lesson::Chores => lessons.knows(Lesson::Ask) && facts.family_key.is_some(),
+        Lesson::Block => can_throw && facts.has_trampoline,
     }
 }
 
@@ -63,7 +64,7 @@ pub fn is_done(lesson: Lesson, facts: &Facts) -> bool {
         Lesson::Phone => facts.just(Deed::Called),
         Lesson::Ask => facts.just(Deed::AskedFamily),
         // News is not done but read.
-        Lesson::Hit | Lesson::Damage | Lesson::Chores => false,
+        Lesson::Hit | Lesson::Damage | Lesson::Chores | Lesson::Block => false,
     }
 }
 
@@ -129,7 +130,8 @@ pub fn goal(lesson: Lesson, facts: &Facts) -> Option<Vector> {
         | Lesson::Stuck
         | Lesson::Walk
         | Lesson::Damage
-        | Lesson::Chores => None,
+        | Lesson::Chores
+        | Lesson::Block => None,
     }
 }
 

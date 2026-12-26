@@ -54,6 +54,7 @@ pub struct Facts {
     pub plane_price: u32,
     /// What the player has brought.
     pub has_catapult: bool,
+    pub has_trampoline: bool,
     /// The number of the key that takes the plane. A plane without a key is only in the arsenal.
     pub plane_key: Option<usize>,
     /// The key that asks somebody of the family who has come along.
@@ -97,6 +98,7 @@ impl Facts {
             coins: 0,
             plane_price: 0,
             has_catapult: false,
+            has_trampoline: false,
             plane_key: None,
             family_key: None,
             loaded: 0,
@@ -184,6 +186,7 @@ impl Facts {
         self.catapult_broken = catapult.state == CatapultState::Broken;
         let kit = tools.kit(YOU);
         self.has_catapult = kit.has(Item::Catapult);
+        self.has_trampoline = kit.has(Item::Trampoline);
         let keys = GameAction::TOOLS.len();
         let mut row = kit.items().take(keys);
         self.plane_key = row.position(|item| item == Item::Plane);
