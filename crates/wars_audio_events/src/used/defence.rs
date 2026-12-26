@@ -47,6 +47,9 @@ pub fn blocks(cx: &mut Cx) {
             perfect,
             ..
         } => Some(perfect),
+        Event::Sold {
+            owner: Owner::You, ..
+        } => Some(false),
         _ => None,
     });
     // One trampoline can send back many little gnomes at once.

@@ -13,7 +13,12 @@ use wars_ui::GameAction;
 use wars_ui::fight::Refusal;
 use wars_ui::guide::{GuideView, Tip};
 
-use crate::{Fight, Helper, Intent, display, hands::Follow, lead::Lead, neighbours};
+use crate::{
+    Fight, Helper, Intent, display,
+    hands::Follow,
+    lead::{self, Lead},
+    neighbours,
+};
 
 pub struct Playing {
     pub fight: Fight,
@@ -143,7 +148,8 @@ impl Playing {
     #[must_use]
     pub fn way(&self, yaw: f32) -> Option<Tip> {
         let eye = self.fight.sim().person().eye();
-        self.lead.tip(self.fight.tools(), eye, yaw)
+        let tools = self.fight.tools();
+        lead::car(tools, eye, yaw).or_else(|| self.lead.tip(tools, eye, yaw))
     }
 
     /// Where the player listens from, and how the fight sounds in this frame.

@@ -41,6 +41,12 @@ const PLANKS: &[Word] = &[
     Word::Say("to take some."),
 ];
 
+const CAR: &[Word] = &[
+    Word::Say("Your walking keys steer it. Take their stones or planks and bring them home. Press"),
+    Word::Key(GameAction::Use),
+    Word::Say("to stop."),
+];
+
 /// Where the player wants to go.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Goal {
@@ -133,6 +139,22 @@ impl Lead {
             done: false,
         })
     }
+}
+
+/// The card with the arrow to the car that the player drives.
+#[must_use]
+pub fn car(tools: &Tools, eye: Vec3, yaw: f32) -> Option<Tip> {
+    let you = Owner::You;
+    let at = tools
+        .out(you, Item::RemoteCar)
+        .filter(|_| tools.drives(you))?;
+    Some(Tip {
+        title: Item::RemoteCar.name(),
+        words: CAR,
+        way: Some(Way::new(eye.to_array(), at.to_array(), yaw)),
+        brief: false,
+        done: false,
+    })
 }
 
 /// Whether the player holds this machine or shield, or it works without them.

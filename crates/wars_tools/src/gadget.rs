@@ -12,14 +12,15 @@ use glam::Vec3;
 use wars_core::Owner;
 
 use crate::{
-    Animal, Attack, Cannon, CloudKind, Cue, Event, Fate, Flyer, Item, Laser, Load, Moment, Mover,
-    Order, Paint, Person, Pile, Refusal, Shield, Solid, Threat, Tuning, World,
+    Animal, Attack, Cannon, CloudKind, Cue, Event, Fate, Flyer, Goods, Item, Laser, Load, Moment,
+    Mover, Order, Paint, Person, Pile, Refusal, Shield, Solid, Threat, Tuning, Use, World,
     animals::Animals,
     arms::first_met,
     auto::{Dice, Reach},
     calls::{Crane, Line, Pizza, Storm, Vehicle, WaterTruck, WeatherService},
     defence::{ButterflyNet, CardboardHouse, Rug, Trampoline},
     house::{Magnet, TennisMachine, Vacuum, Washer},
+    support::{Barbecue, PartySpeaker, RemoteCar},
 };
 
 /// One tool of one person, for a whole fight.
@@ -81,12 +82,28 @@ pub trait Gadget: Debug + Send + Sync {
         false
     }
 
-    /// Where it lies or stands on the lawn, if the use key takes it up from there.
+    /// Where it lies or stands on the lawn, if the use key does something with it there.
     fn lies(&self) -> Option<Vec3> {
         None
     }
 
-    fn take_up(&mut self) {}
+    /// What the use key does with it, and where. It takes it up if nothing else is said.
+    fn key(&self, item: Item) -> Option<(Vec3, Use)> {
+        Some((self.lies()?, Use::TakeUp(item)))
+    }
+
+    /// The person has pressed the use key there.
+    fn use_key(&mut self) {}
+
+    /// Whether the keys for walking steer it now, so that the person stands still.
+    fn drives(&self) -> bool {
+        false
+    }
+
+    /// Where something is that this person has sent out and must find again.
+    fn out(&self) -> Option<Vec3> {
+        None
+    }
 
     /// Where the other side attacks something that is not the house.
     fn decoy(&self) -> Option<Vec3> {
@@ -156,6 +173,9 @@ pub(crate) fn build(item: Item, owner: Owner, tuning: Tuning) -> Option<Box<dyn 
         Item::ButterflyNet => Some(Box::new(ButterflyNet::new(owner, tuning.amount))),
         Item::Rug => Some(Box::new(Rug::default())),
         Item::CardboardHouse => Some(Box::new(CardboardHouse::default())),
+        Item::Barbecue => Some(Box::new(Barbecue::default())),
+        Item::RemoteCar => Some(Box::new(RemoteCar::new(owner))),
+        Item::PartySpeaker => Some(Box::new(PartySpeaker::default())),
         Item::TennisMachine => Some(Box::new(TennisMachine::default())),
         Item::Vacuum => Some(Box::new(Vacuum::default())),
         Item::Washer => Some(Box::new(Washer::default())),
@@ -174,6 +194,8 @@ pub struct Input<'a> {
     pub person: &'a Person,
     /// The person on the other side.
     pub foe: &'a Person,
+    /// Smoke hides them, so nothing can aim at them.
+    pub hidden: bool,
     /// Everything in both gardens that can be stolen now.
     pub loot: &'a [Loot],
     /// It is in the hand, or the person holds on to the machine, and they have a hand free.
@@ -215,6 +237,8 @@ pub struct Context<'a> {
     pub attacks: &'a [Attack],
     /// What finds its own way against this side.
     pub movers: &'a [Mover],
+    /// What lies ready on the other side for the machines there, and the pile of planks.
+    pub goods: &'a [(Goods, Vec3)],
     /// The paint of this person on the other house.
     pub(crate) paint: &'a mut Option<Paint>,
     /// Where the machines of the other side stand that are not broken.
@@ -263,6 +287,20 @@ pub enum Effect {
     Wash { owner: Owner, at: Vec3, reach: f32 },
     /// Keeps the hands of a person busy, so that they cannot throw, aim, hold on or repair.
     Tie { owner: Owner, seconds: f32 },
+    /// Music makes a person dance. That keeps their hands busy too.
+    Dance { owner: Owner, seconds: f32 },
+    /// Everybody on this side has eaten well, and is quick for a while.
+    Feed { owner: Owner, seconds: f32 },
+    /// The car takes something off the lawn of this side.
+    Grab { from: Owner, goods: Goods, at: Vec3 },
+    /// The car of this person puts something down. `home` says whether it is theirs now, or stays
+    /// where it is.
+    Bring {
+        to: Owner,
+        goods: Goods,
+        at: Vec3,
+        home: bool,
+    },
     /// The plane of this person loses its load where it is now.
     ScarePlane { owner: Owner },
     /// The leaf blower of a person sends light things of the other side back.
@@ -602,6 +640,22 @@ pub enum Model {
     CardboardTorn,
     /// In the arms. The origin is its middle.
     CardboardFolded,
+    /// It stands on its origin, and its grate is 0.85 m high.
+    Grill,
+    /// In the arms. The origin is its middle.
+    GrillFolded,
+    /// A row of sausages. The origin is the middle of the grate below them.
+    SausagePale,
+    SausageGolden,
+    SausageBlack,
+    /// A jeep of 0.9 m with a tall flag. It stands on its origin, and its bed is 0.35 m high.
+    ToyCar,
+    /// In the hands. The origin is its middle.
+    RemoteControl,
+    /// One plank. The origin is its middle.
+    Plank,
+    /// In both arms. The origin is the middle of its bottom.
+    PartySpeaker,
 }
 
 impl Model {

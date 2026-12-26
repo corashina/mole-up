@@ -377,7 +377,7 @@ fn whoever_has_good_timing_catches_a_rock_and_pulls_the_rug_away() {
             for _ in 0..1200 {
                 garden.step(&Plot);
             }
-            thrown += u32::from(garden.tools.block_coins(ME) == 10);
+            thrown += u32::from(garden.tools.earned(ME) == 10);
         }
         assert_eq!(caught > 5, helps, "{timing:?}: {caught} caught");
         // Half of the mowers come along the edge of the garden, too far away to run to.

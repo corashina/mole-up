@@ -38,6 +38,7 @@ mod phone;
 mod repair;
 mod solid;
 mod supply;
+mod support;
 mod tools;
 
 pub use aim::{Aim, Weapon};
@@ -63,6 +64,7 @@ pub use phone::{CALL_PRICE, Plane};
 pub use repair::{Job, JobKind, MOST_PLANKS, Use};
 pub use solid::Solid;
 pub use supply::{Lying, MOST_CARRIED, Supply};
+pub use support::{Cooking, Goods};
 pub use tools::{Tools, Wall, World, Yard};
 
 /// Length of one step in seconds.

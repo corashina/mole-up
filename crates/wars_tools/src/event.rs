@@ -200,6 +200,12 @@ pub enum Event {
         coins: u32,
         perfect: bool,
     },
+    /// The car of this person brought something that they have no use for, so they sold it.
+    Sold {
+        owner: Owner,
+        at: Vec3,
+        coins: u32,
+    },
     /// A person has paint in the eyes for so many seconds.
     Painted {
         who: Who,
@@ -235,6 +241,8 @@ pub enum Moment {
     Ends,
     /// Somebody phoned for it. The place is the caller.
     Called,
+    /// Its owner has waited too long.
+    Spoils,
 }
 
 /// Why nothing happened when a person pressed a button.
@@ -266,6 +274,10 @@ pub enum Refusal {
     Full(Item),
     /// Something is in the way where this person wants to put a thing on the lawn.
     NoRoom,
+    /// The sausage is not done yet.
+    Raw,
+    /// The other person is too far away for the music, or behind a wall.
+    NotHeard,
 }
 
 /// Something large that is about to land.

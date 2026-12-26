@@ -323,6 +323,10 @@ impl Fight {
     /// unless you walk away from it.
     fn walk(&self, intent: &Intent) -> wars_sim::Intent {
         let mut walk = intent.walk();
+        // The same keys steer the car.
+        if self.tools.drives(Owner::You) {
+            (walk.forward, walk.right, walk.jump) = (0.0, 0.0, false);
+        }
         let pace = self.tools.pace(Owner::You);
         walk.forward *= pace;
         walk.right *= pace;
@@ -393,7 +397,7 @@ impl Fight {
         let scene = Scene {
             foe: Foe {
                 at: self.sim.person().feet,
-                safe: you.down || self.sim.safe(Owner::You) > 0.0,
+                safe: you.down || self.sim.safe(Owner::You) > 0.0 || self.tools.hidden(Owner::You),
             },
             damage: self.damage(Owner::Neighbour),
             foe_damage: self.damage(Owner::You),
@@ -409,7 +413,7 @@ impl Fight {
         let scene = Scene {
             foe: Foe {
                 at: self.rival.view().at,
-                safe: self.rival.is_safe(),
+                safe: self.rival.is_safe() || self.tools.hidden(Owner::Neighbour),
             },
             damage: scene.foe_damage,
             foe_damage: scene.damage,
@@ -702,7 +706,7 @@ impl Fight {
 
     #[must_use]
     pub fn coins(&self, owner: Owner) -> u32 {
-        let given = self.tools.block_coins(owner);
+        let given = self.tools.earned(owner);
         let purse = self.purses[owner.index()];
         Purse {
             given: purse.given + given,

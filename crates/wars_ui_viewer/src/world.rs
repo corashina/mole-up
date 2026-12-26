@@ -444,6 +444,7 @@ impl World {
             down_s: self.down_s,
             cue: None,
             leads_to: None,
+            mood: None,
         }
     }
 }

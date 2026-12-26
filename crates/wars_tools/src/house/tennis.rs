@@ -74,7 +74,12 @@ fn in_reach(body: &Body, foe: &Person) -> bool {
 
 impl TennisMachine {
     /// Turns a little towards a person.
-    fn follow(&mut self, body: &mut Body, foe: &Person) {
+    fn follow(&mut self, body: &mut Body, input: &Input) {
+        // Into smoke it shoots where somebody was last.
+        if input.hidden {
+            return;
+        }
+        let foe = input.foe;
         self.at = foe.feet();
         // Whoever is out of reach is safe.
         let Some(aim) = flat_throw(muzzle(body), chest(foe), SPEED) else {
@@ -109,7 +114,7 @@ impl Gadget for TennisMachine {
             return;
         }
         match self.state {
-            State::Ready if body.on && in_reach(&body, input.foe) => {
+            State::Ready if body.on && !input.hidden && in_reach(&body, input.foe) => {
                 self.state = State::Humming(HUMS);
                 self.id = cx.new_id();
                 self.at = input.foe.feet();
@@ -117,7 +122,7 @@ impl Gadget for TennisMachine {
             }
             State::Ready => {}
             State::Humming(left) => {
-                self.follow(&mut body, input.foe);
+                self.follow(&mut body, input);
                 self.state = if over(left - STEP) {
                     State::Shooting(BALLS + MORE * cx.tuning.amount, 0.0)
                 } else {
@@ -129,7 +134,7 @@ impl Gadget for TennisMachine {
                 cx.happens(Item::TennisMachine, Moment::Ends, body.middle());
             }
             State::Shooting(balls, left) => {
-                self.follow(&mut body, input.foe);
+                self.follow(&mut body, input);
                 self.state = if over(left) {
                     self.shoot(cx, muzzle(&body), body.yaw);
                     State::Shooting(balls - 1, EVERY)

@@ -121,7 +121,7 @@ impl Gadget for CardboardHouse {
         self.stands.map(|one| one.at + Vec3::Y * 0.8)
     }
 
-    fn take_up(&mut self) {
+    fn use_key(&mut self) {
         self.stands = None;
     }
 

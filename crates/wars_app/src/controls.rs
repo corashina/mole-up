@@ -54,6 +54,7 @@ impl Intent {
             act: self.act,
             lifts: true,
             leaves: false,
+            steer: [self.forward, self.right],
         }
     }
 }
