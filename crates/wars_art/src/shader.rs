@@ -345,7 +345,10 @@ void main() {
         vec4 layer = LAYERS[kind];
         vec2 p = v_side == 0 ? v_local.zy : v_side == 1 ? v_local.xz
             : v_side == 2 ? v_local.xy : v_local.zx;
-        float stain = texture(u_pattern, p * 0.35).r;
+        // On an old outer wall the rain has drawn the stains out into streaks.
+        bool flat_top = kind == TILES || v_normal.y > 0.3;
+        vec3 stains = texture(u_pattern, v_age.x > 0.0 && !flat_top ? p * vec2(0.55, 0.05) : p * 0.35).rgb;
+        float stain = stains.r;
         vec2 at = p * layer.xy;
         // The slope across and up, half the shade, and the mask.
         vec4 look = texture(u_detail, vec3(at, kind));
@@ -395,15 +398,16 @@ void main() {
             // Moss at the foot of a wall and in the joints of a roof, and streaks that the rain
             // left. The stains that are there anyway give all of it a ragged edge.
             float ragged = stain * 1.4 - 0.7;
-            float damp = kind == TILES || v_normal.y > 0.3 ? smoothstep(0.05, 0.45, ragged) * 0.8
-                : smoothstep(0.75, 0.0, v_age.y + ragged * 0.9);
-            float deep_ = clamp(1.15 - look.z * 0.9 + look.w * 0.6, 0.0, 1.0);
-            float moss = damp * v_age.x * smoothstep(0.30, 0.75, damp * 0.6 + deep_ * 0.55);
-            float run = texture(u_pattern, p * vec2(0.55, 0.045)).b;
-            base *= 1.0 - 0.25 * v_age.x * smoothstep(0.50, 0.85, run + 0.30 * ragged);
-            base *= 1.0 - 0.30 * v_age.x * damp;
-            base = mix(base, vec3(0.105, 0.150, 0.035) * look.z * 2.0, moss * 0.85);
-            shiny *= 1.0 - moss;
+            float damp = flat_top ? smoothstep(0.05, 0.45, ragged) * 0.8
+                : 1.0 - smoothstep(0.0, 0.75, v_age.y + ragged * 0.9);
+            if (!flat_top) base *= 1.0 - 0.25 * v_age.x * smoothstep(0.50, 0.85, stains.b + 0.30 * ragged);
+            if (damp > 0.0) {
+                float deep_ = clamp(1.15 - look.z * 0.9 + look.w * 0.6, 0.0, 1.0);
+                float moss = damp * v_age.x * smoothstep(0.30, 0.75, damp * 0.6 + deep_ * 0.55);
+                base *= 1.0 - 0.30 * v_age.x * damp;
+                base = mix(base, vec3(0.105, 0.150, 0.035) * look.z * 2.0, moss * 0.85);
+                shiny *= 1.0 - moss;
+            }
         } else if (kind == BOARDS && v_normal.y > 0.8) {
             // Feet have worn the floor.
             float worn = smoothstep(0.42, 0.70, stain);
