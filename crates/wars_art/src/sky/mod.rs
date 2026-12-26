@@ -17,8 +17,9 @@ pub use skies::{BEACH, MANSION, SHED};
 use crate::palette::Rgb;
 use crate::shader::{GRADE, Mood};
 
-/// The clouds of the first moment, of the first seconds, and all later ones: width and height.
-pub const PICTURES: [(u32, u32); 3] = [(320, 80), (1280, 320), (2560, 640)];
+/// The clouds of the first moment, of the first seconds, and all later ones: width and height,
+/// which are the same. They show the sky as a disc, see [`PLACE`].
+pub const PICTURES: [u32; 3] = [160, 640, 1280];
 
 /// A colour and its strength.
 pub type Light = (Rgb, f32);
@@ -178,7 +179,7 @@ impl Sky {
     /// For [`paint_fragment`]: a picture of this size with the clouds as they are after some
     /// seconds.
     #[must_use]
-    pub fn paint(&self, (width, height): (u32, u32), seconds: f32) -> Uniforms {
+    pub fn paint(&self, size: u32, seconds: f32) -> Uniforms {
         let (c, v) = (&self.clouds, &self.veil);
         let carried = c.wind.map(|w| w * seconds / 1000.0);
         let heaps = c.heaps.map(|heap| {
@@ -189,12 +190,7 @@ impl Sky {
         all.extend([
             (
                 "u_frame",
-                vec![
-                    1.0 / width as f32,
-                    1.0 / height as f32,
-                    carried[0],
-                    carried[1],
-                ],
+                vec![1.0 / size as f32, 1.0 / size as f32, carried[0], carried[1]],
             ),
             ("u_grown", vec![seconds * GROWS / 1000.0, 0.0, 0.0, 0.0]),
             ("u_light", four(strong(c.light), c.silver).into()),
@@ -222,12 +218,19 @@ impl Sky {
         let drift = ages.map(|age| c.wind.map(|w| w * age / height));
         let disc = &self.disc;
         let round = disc.radius.to_radians().cos();
+        let (falls, star, way) = if self.stars > 0.5 {
+            shooting_star(clock)
+        } else {
+            (0.0, Vec3::X, Vec3::Y)
+        };
         let mut all = self.common();
         all.extend([
             ("u_drift", drift.concat()),
             ("u_now", vec![later, clock, self.stars, self.milky_way]),
             ("u_disc", four(strong(disc.color), round).into()),
-            ("u_moon", vec![f32::from(disc.moon), 0.0, 0.0, 0.0]),
+            ("u_moon", vec![f32::from(disc.moon), falls, 0.0, 0.0]),
+            ("u_star", star.to_array().into()),
+            ("u_falls", way.to_array().into()),
         ]);
         all
     }
@@ -240,6 +243,21 @@ impl Sky {
         let side = self.sun_at().with_y(0.0).normalize_or(Vec3::X);
         [four(toward, 1.0), [side.x, side.z, 0.0, 0.0]]
     }
+}
+
+/// Seconds from one shooting star to the next, and how long one can see it.
+const WAITS: f32 = 41.0;
+const FALLS: f32 = 1.1;
+
+/// How far a shooting star has come, where it began and the way that it goes. Each begins somewhere
+/// else, high above the neighbour's house or beside it.
+fn shooting_star(clock: f32) -> (f32, Vec3, Vec3) {
+    let number = (clock / WAITS).floor();
+    let own = |k: f32| (number * k + 0.3).fract();
+    let star = direction([-60.0 + 75.0 * own(0.618), 38.0 + 22.0 * own(0.414)]);
+    let to = direction([-60.0 + 75.0 * own(0.618) - 40.0, 14.0]);
+    let falls = (clock - number * WAITS - 0.6 * WAITS) / FALLS;
+    (falls.clamp(0.0, 1.0), star, (to - star).normalize())
 }
 
 /// Clouds change their shape as if new air rose through them at this speed, in metres per second.

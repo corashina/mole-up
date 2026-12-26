@@ -29,7 +29,7 @@ out vec4 frag;
 
 // The earth is small here, so that clouds sink behind the horizon.
 const float EARTH = 700.0;
-const int STEPS = 110;
+const int STEPS = 128;
 
 // Distance to a height above the ground.
 float reach(vec3 d, float height) {
@@ -95,7 +95,7 @@ void main() {
         float deep = inside(p, height, t, true);
         if (deep <= 0.0) {
             before = deep;
-            step_ = max(-deep * u_deck.y * 0.5, grain);
+            step_ = max(-deep * u_deck.y * 0.36, grain);
             t += step_;
             continue;
         }

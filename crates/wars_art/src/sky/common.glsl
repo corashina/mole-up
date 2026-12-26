@@ -9,8 +9,9 @@ uniform vec3 u_sun_at;
 //PLACE
 // The way back.
 vec3 direction(vec2 at) {
-    float turn = (at.x - 0.5) * TURN, up = pow(at.y, 1.25) * TURN * 0.25;
-    return vec3(sin(turn) * cos(up), sin(up), -cos(turn) * cos(up));
+    vec2 p = at * 2.0 - 1.0;
+    float far = dot(p, p);
+    return normalize(vec3(2.0 * p.x, max(1.0 - far, 0.0), 2.0 * p.y));
 }
 
 vec3 background(vec3 d) {

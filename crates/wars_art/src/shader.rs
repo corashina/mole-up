@@ -414,7 +414,7 @@ void main() {
 
     // Haze, brighter towards the sun. What is near stays clear.
     float sunward = max(dot(-v, u_sun_dir), 0.0);
-    float side = 0.5 - 0.5 * dot(normalize(v.xz + 1e-5), u_sunside.xy);
+    float side = 0.5 - 0.5 * dot(v.xz, u_sunside.xy);
     vec3 haze = mix(u_fog.rgb, u_toward.rgb, side * side) + u_sun * u_air.y * sunward * sunward * sunward * sunward;
     base = mix(haze, base, exp(-max(dist - u_air.x, 0.0) * u_fog.w));
     base = base * (1.0 + base * 0.12) / (1.0 + base * 0.45) * 1.25;

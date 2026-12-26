@@ -23,7 +23,7 @@ const SHARPENS: f32 = 3.0;
 
 /// The clouds as they were at one time.
 struct Picture {
-    size: (u32, u32),
+    size: u32,
     texture: glow::Texture,
     target: glow::Framebuffer,
     /// Seconds since the sky appeared.
@@ -31,22 +31,15 @@ struct Picture {
 }
 
 impl Picture {
-    fn new(gl: &glow::Context, size: (u32, u32)) -> Result<Self, String> {
+    fn new(gl: &glow::Context, size: u32) -> Result<Self, String> {
         // SAFETY: the context is alive.
         unsafe {
             use glow::*;
             let texture = gl.create_texture()?;
             gl.active_texture(TEXTURE0 + BEFORE);
             gl.bind_texture(TEXTURE_2D, Some(texture));
-            gl.tex_storage_2d(TEXTURE_2D, 1, RGBA8, size.0 as i32, size.1 as i32);
-            // It goes on around the player, but not overhead.
-            for (key, value) in [
-                (TEXTURE_MIN_FILTER, LINEAR),
-                (TEXTURE_WRAP_S, REPEAT),
-                (TEXTURE_WRAP_T, CLAMP_TO_EDGE),
-            ] {
-                gl.tex_parameter_i32(TEXTURE_2D, key, value as i32);
-            }
+            gl.tex_storage_2d(TEXTURE_2D, 1, RGBA8, size as i32, size as i32);
+            gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_MIN_FILTER, LINEAR as i32);
             let target = gl.create_framebuffer()?;
             gl.bind_framebuffer(FRAMEBUFFER, Some(target));
             let color = Some(texture);
@@ -59,6 +52,16 @@ impl Picture {
                 when: 0.0,
             })
         }
+    }
+
+    /// Where the sky begins and ends in a row of tiles.
+    fn row(&self, y: u32, high: u32) -> (u32, u32) {
+        // The sky is a disc, with a small rim for the filter.
+        let middle = self.size as f32 / 2.0;
+        let off = (middle - (y + high) as f32).max(y as f32 - middle).max(0.0);
+        let half = ((middle + 2.0).powi(2) - off * off).max(1.0).sqrt();
+        let first = (middle - half).max(0.0) as u32;
+        (first, ((middle + half).ceil() as u32).min(self.size))
     }
 
     fn free(self, gl: &glow::Context) {
@@ -82,9 +85,9 @@ struct Shown {
     before: Picture,
     /// None as long as there is only one.
     after: Option<Picture>,
-    /// The next one, and the tiles of it that are ready.
+    /// The next one, and where its next tile begins.
     next: Picture,
-    tiles: u32,
+    tile: (u32, u32),
     /// How far `after` has taken over, and what that waits for: the next picture, or some seconds.
     later: f32,
     hurries: bool,
@@ -181,7 +184,7 @@ impl Painter {
             // SAFETY: the target came from this context, and the vertex shader needs no buffers.
             unsafe {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(picture.target));
-                gl.viewport(0, 0, picture.size.0 as i32, picture.size.1 as i32);
+                gl.viewport(0, 0, picture.size as i32, picture.size as i32);
                 gl.disable(glow::DEPTH_TEST);
                 gl.disable(glow::CULL_FACE);
                 gl.disable(glow::BLEND);
@@ -195,14 +198,14 @@ impl Painter {
         };
         let Some(shown) = &mut self.shown else {
             let first = Picture::new(gl, PICTURES[0])?;
-            paint(&first, [0, 0, first.size.0, first.size.1]);
+            paint(&first, [0, 0, first.size, first.size]);
             self.shown = Some(Shown {
                 sky,
                 clock: 0.0,
                 before: first,
                 after: None,
                 next: Picture::new(gl, PICTURES[1])?,
-                tiles: 0,
+                tile: (0, 0),
                 later: 0.0,
                 hurries: true,
             });
@@ -217,18 +220,23 @@ impl Painter {
         } else {
             FIRST_TILE
         };
-        // `tiles` counts texels along the rows, so that the width may change on the way.
-        let (x, y) = (shown.tiles % next.size.0, shown.tiles / next.size.0 * high);
-        let wide = wide.min(next.size.0 - x);
+        let (x, y) = shown.tile;
+        let (first, end) = next.row(y, high);
+        let x = x.max(first);
+        let wide = wide.min(end - x);
         paint(next, [x, y, wide, high]);
-        shown.tiles += wide;
-        let all = next.size.0 * next.size.1 / high;
+        shown.tile = if x + wide < end {
+            (x + wide, y)
+        } else {
+            (0, y + high)
+        };
+        let done = (x + wide - first) as f32 / (end - first) as f32;
         shown.later = if shown.hurries {
             (shown.later + seconds / SHARPENS).min(1.0)
         } else {
-            shown.tiles as f32 / all as f32
+            (y as f32 + done * high as f32) / next.size as f32
         };
-        if shown.tiles >= all {
+        if shown.tile.1 >= next.size {
             shown.turn_over(gl)?;
         }
         Ok(1)
@@ -241,7 +249,7 @@ impl Painter {
         unsafe {
             gl.active_texture(glow::TEXTURE0 + BILLOWS);
             gl.bind_texture(glow::TEXTURE_3D, Some(self.noise));
-            if let Some((first, texels)) = self.billows.next() {
+            if let Some((first, texels)) = self.billows.more() {
                 let layers = (texels.len() / (NOISE * NOISE * 2)) as i32;
                 gl.tex_sub_image_3d(
                     glow::TEXTURE_3D,
@@ -324,7 +332,7 @@ impl Shown {
         };
         self.after = Some(std::mem::replace(&mut self.next, next));
         self.next.when = self.clock;
-        self.tiles = 0;
+        self.tile = (0, 0);
         self.later = 0.0;
         self.hurries = self.before.size != sharp;
         Ok(())

@@ -28,7 +28,7 @@ pub struct Billows {
 impl Billows {
     /// The next layers and the number of the first one: two bytes for each voxel, billows and
     /// heaps. None once all are made.
-    pub fn next(&mut self) -> Option<(usize, Vec<u8>)> {
+    pub fn more(&mut self) -> Option<(usize, Vec<u8>)> {
         let first = self.made;
         if first >= SIZE {
             return None;
@@ -116,7 +116,7 @@ mod tests {
     fn the_block_has_no_edges_and_uses_its_range() {
         let mut billows = Billows::default();
         let mut all = Vec::new();
-        while let Some((first, part)) = billows.next() {
+        while let Some((first, part)) = billows.more() {
             assert_eq!(first * SIZE * SIZE * 2, all.len());
             all.extend(part);
         }

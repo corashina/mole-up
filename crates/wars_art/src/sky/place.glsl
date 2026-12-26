@@ -1,8 +1,4 @@
-const float TURN = 6.2831853;
-
-// The place of a direction in the picture of the sky. Rows are closer together low down,
-// where clouds look flat.
-vec2 place(vec3 d) {
-    float up = asin(clamp(d.y, 0.0, 1.0)) / (TURN * 0.25);
-    return vec2(atan(d.x, -d.z) / TURN + 0.5, pow(up, 0.8));
-}
+// The place of a direction in the picture of the sky: straight up is in the middle and the horizon
+// is the circle around it. Low down, where clouds look small, it has twice as many texels. What
+// looks down mirrors the sky.
+vec2 place(vec3 d) { return 0.5 + 0.5 * d.xz / (1.0 + abs(d.y)); }
