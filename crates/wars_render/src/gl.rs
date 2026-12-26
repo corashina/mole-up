@@ -13,6 +13,8 @@ use wars_art::{detail, texture, yard};
 
 /// Texture slot for the shade of the lawn.
 pub const YARD: u32 = 4;
+/// The part of the depth that belongs to the hands. The world only gets there closer than 7 cm.
+const HANDS: f32 = 0.1;
 /// Texture slot for clouds and cracks. Nothing else uses it, so it stays bound.
 pub const SHEET: u32 = 7;
 
@@ -498,10 +500,16 @@ impl Fixed {
     pub fn begin_hands(&self, gl: &glow::Context) {
         // SAFETY: plain state changes on a live context.
         unsafe {
-            gl.clear(glow::DEPTH_BUFFER_BIT);
+            // In front of everything, but the rest of the depth stays for the dark corners.
+            gl.depth_range_f32(0.0, HANDS);
             gl.enable(glow::CULL_FACE);
             gl.disable(glow::BLEND);
         }
+    }
+
+    pub fn end_hands(&self, gl: &glow::Context) {
+        // SAFETY: a plain state change on a live context.
+        unsafe { gl.depth_range_f32(0.0, 1.0) };
     }
 
     /// Draws sprites with the bound sprite program, over the finished picture.

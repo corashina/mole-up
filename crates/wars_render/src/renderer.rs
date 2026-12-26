@@ -675,6 +675,8 @@ impl Renderer {
         if let (Some(later), true) = (&self.later, rich) {
             let eye = Vec3::from(frame.eye);
             let sites = || self.sites.iter();
+            let tall = (FIELD_OF_VIEW * 0.5).tan();
+            let wide = frame.size.0 as f32 / frame.size.1.max(1) as f32;
             self.stats.draws += later.finish.end(
                 &self.gl,
                 self.fixed.empty,
@@ -685,6 +687,7 @@ impl Renderer {
                     mood: &weather::look(&self.sites[1].home.light, &frame.air).mood,
                     inside: sites().any(|site| site.home.holds(site.inside(eye))),
                     under: under(eye),
+                    lens: [2.0 * tall * wide, 2.0 * tall, NEAR, FAR],
                 },
             );
         }
@@ -728,15 +731,25 @@ impl Renderer {
                     .into_iter()
                     .map(|p| p.finish(gl))
                     .collect::<Result<_, _>>()?;
-                let [shadow, piece, piece_shadow, sprite, fall, air, blur, join] =
-                    done.try_into().map_err(|_| "a shader is missing")?;
+                let [
+                    shadow,
+                    piece,
+                    piece_shadow,
+                    sprite,
+                    fall,
+                    air,
+                    corners,
+                    smooth,
+                    blur,
+                    join,
+                ] = done.try_into().map_err(|_| "a shader is missing")?;
                 self.later = Some(Later {
                     shadow,
                     piece,
                     piece_shadow,
                     sprite,
                     fall,
-                    finish: Finish::new([air, blur, join]),
+                    finish: Finish::new([air, corners, smooth, blur, join]),
                 });
                 Stage::Ready
             }
@@ -1085,6 +1098,7 @@ impl Renderer {
                 count(&mut self.stats, model).draw(gl);
             }
         }
+        self.fixed.end_hands(gl);
     }
 }
 
